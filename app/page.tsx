@@ -22,7 +22,11 @@ import CinematicSkyBackground, {
   useIsDesktopSkyScreen,
   type CelestialTimeInfo,
 } from '@/components/CinematicSkyBackground';
-import StudentMoodPlaylists from '@/components/StudentMoodPlaylists';
+import StudentMoodPlaylists, {
+  STUDENT_MOOD_PLAYLISTS,
+  type PlaylistSong,
+  type PlayingTrackInfo,
+} from '@/components/StudentMoodPlaylists';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   trySolveMathQuerySafe,
@@ -3077,7 +3081,7 @@ export default function CampusAIChat() {
   const [studentReplyInput, setStudentReplyInput] = useState<string>('');
   const [isStudentWhisperBoxOpen, setIsStudentWhisperBoxOpen] = useState<boolean>(true);
 
-  const [showSakuraPetals, setShowSakuraPetals] = useState<boolean>(false);
+  const [showSakuraPetals, setShowSakuraPetals] = useState<boolean>(true);
 
   // COMBINED SAFE BUNK & SGPA PREDICTOR STATES
   const [totalClasses, setTotalClasses] = useState<number>(40);
@@ -3113,6 +3117,20 @@ export default function CampusAIChat() {
 
   const [currentClassInfo, setCurrentClassInfo] = useState({ status: 'Live', text: 'Loading schedule...', room: '' });
   const [countdowns, setCountdowns] = useState({ mt2: 0, pue: 0, endSem: 0 });
+  const [whisperIndex, setWhisperIndex] = useState(0);
+
+  // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS ACROSS PORTAL VIEWS)
+  const songAudioRef = useRef<HTMLAudioElement | null>(null);
+  const songQueueRef = useRef<Array<PlaylistSong & { moodName?: string; moodIcon?: string }>>(
+    STUDENT_MOOD_PLAYLISTS[0].songs
+  );
+  const [playingTrack, setPlayingTrack] = useState<PlayingTrackInfo | null>(null);
+  const [isTrackPlaying, setIsTrackPlaying] = useState<boolean>(false);
+  const [isTrackLoading, setIsTrackLoading] = useState<boolean>(false);
+  const [trackError, setTrackError] = useState<string>('');
+  const [trackCurrentTime, setTrackCurrentTime] = useState<number>(0);
+  const [trackDuration, setTrackDuration] = useState<number>(30);
+  const [trackVolume, setTrackVolume] = useState<number>(0.85);
   const [bossIntroTime, setBossIntroTime] = useState(0);
   const [isWhiteFlashing, setIsWhiteFlashing] = useState<boolean>(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
@@ -4022,7 +4040,6 @@ export default function CampusAIChat() {
   const [portalActiveSeconds, setPortalActiveSeconds] = useState<number>(0);
   const [isRequestBoxUnlocked, setIsRequestBoxUnlocked] = useState<boolean>(false);
   const [hasVipSecretCode, setHasVipSecretCode] = useState<boolean>(false);
-  const [unlockAnimStage, setUnlockAnimStage] = useState<'idle' | 'chains' | 'key_turn' | 'shatter'>('idle');
 
   const [isRequestBoxModalOpen, setIsRequestBoxModalOpen] = useState<boolean>(false);
   const [showEarlyCodePrompt, setShowEarlyCodePrompt] = useState<boolean>(false);
@@ -4051,20 +4068,13 @@ export default function CampusAIChat() {
     } catch {}
   }, [currentUser, requestBoxSecretCode]);
 
-  // Launch the 3.8-Second On-Screen "Runic Padlock & Chain-Shatter" Unlocking Animation
-  const triggerRequestBoxUnlockAnimation = useCallback((isVipCode = false) => {
-    playHorrorAudioStinger('bell');
-    setUnlockAnimStage('chains');
-    setTimeout(() => setUnlockAnimStage('key_turn'), 1300);
-    setTimeout(() => setUnlockAnimStage('shatter'), 2500);
-    setTimeout(() => {
-      setUnlockAnimStage('idle');
-      setIsRequestBoxUnlocked(true);
-      if (isVipCode) {
-        setHasVipSecretCode(true);
-        setIsRequestBoxModalOpen(true);
-      }
-    }, 3800);
+  // Unlock Request Box cleanly without blocking fullscreen animation
+  const unlockRequestBox = useCallback((isVipCode = false) => {
+    setIsRequestBoxUnlocked(true);
+    if (isVipCode) {
+      setHasVipSecretCode(true);
+      setIsRequestBoxModalOpen(true);
+    }
   }, []);
 
   // Rule #1: 2-Minute (120s) Active Portal Timer to Unlock Request Box Naturally
@@ -4074,13 +4084,13 @@ export default function CampusAIChat() {
       setPortalActiveSeconds((prev) => {
         const next = prev + 1;
         if (next === 120 && !isRequestBoxUnlocked) {
-          triggerRequestBoxUnlockAnimation(false);
+          unlockRequestBox(false);
         }
         return next;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [currentUser, currentWindow, isRequestBoxUnlocked, triggerRequestBoxUnlockAnimation]);
+  }, [currentUser, currentWindow, isRequestBoxUnlocked, unlockRequestBox]);
 
   // Rule #2: Stationary & Moveable Request Box (No Jumping — User Can Drag to Any Wise Place!)
 
@@ -4137,12 +4147,12 @@ export default function CampusAIChat() {
         }
         setShowEarlyCodePrompt(false);
         setEarlyCodeInput('');
-        triggerRequestBoxUnlockAnimation(true);
+        unlockRequestBox(true);
         return true;
       }
       return false;
     },
-    [currentUser, requestBoxSecretCode, triggerRequestBoxUnlockAnimation]
+    [currentUser, requestBoxSecretCode, unlockRequestBox]
   );
 
   // Submit a Request to Boss ikA (Works from both the Floating Box & Chat!)
@@ -4311,7 +4321,14 @@ export default function CampusAIChat() {
     };
   }, []);
 
+  const songFetchCacheRef = useRef<Record<string, PlayingTrackInfo>>({});
+  const playNextRef = useRef<() => void>(() => {});
+
   const startMusic = useCallback(() => {
+    if (songAudioRef.current && !songAudioRef.current.paused) {
+      songAudioRef.current.pause();
+      setIsTrackPlaying(false);
+    }
     if (audioRef.current) {
       audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
     }
@@ -4328,6 +4345,229 @@ export default function CampusAIChat() {
     if (isMusicPlaying) pauseMusic();
     else startMusic();
   }, [isMusicPlaying, pauseMusic, startMusic]);
+
+  const playSongOnSite = useCallback(
+    async (
+      song: PlaylistSong & { moodName?: string; moodIcon?: string },
+      queue?: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>
+    ) => {
+      if (queue && queue.length > 0) {
+        songQueueRef.current = queue;
+      }
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsMusicPlaying(false);
+      }
+
+      setTrackError('');
+      setIsTrackLoading(true);
+
+      const audioEl = songAudioRef.current;
+      // Synchronously prime HTMLAudioElement inside user tap gesture so mobile/Safari won't drop permission during fetch
+      const cachedInfo = songFetchCacheRef.current[song.id];
+      if (!cachedInfo && audioEl && !audioEl.src) {
+        try {
+          audioEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+          await audioEl.play().catch(() => {});
+          audioEl.pause();
+        } catch {}
+      }
+
+      try {
+        let info = cachedInfo;
+        if (!info) {
+          const params = new URLSearchParams({
+            q: song.query,
+            title: song.title,
+            artist: song.artist,
+          });
+          const res = await fetch(`/api/song-preview?${params.toString()}`);
+          const data = (await res.json()) as {
+            ok?: boolean;
+            previewUrl?: string;
+            artworkUrl?: string;
+            trackName?: string;
+            artistName?: string;
+            collectionName?: string;
+          };
+          if (!res.ok || !data.ok || !data.previewUrl) {
+            throw new Error('Preview stream not found for this song');
+          }
+          info = {
+            song,
+            previewUrl: data.previewUrl,
+            artworkUrl: data.artworkUrl,
+            trackName: data.trackName || song.title,
+            artistName: data.artistName || song.artist,
+            collectionName: data.collectionName || song.sourceInfo,
+          };
+          songFetchCacheRef.current[song.id] = info;
+        }
+
+        setPlayingTrack(info);
+        if (audioEl) {
+          const isSameSrc = audioEl.src === info.previewUrl;
+          if (!isSameSrc) {
+            audioEl.src = info.previewUrl;
+            audioEl.load();
+          } else if (audioEl.readyState >= 1) {
+            audioEl.currentTime = 0;
+          }
+          audioEl.volume = trackVolume;
+          await audioEl.play();
+          setIsTrackPlaying(true);
+        }
+      } catch (err) {
+        setIsTrackPlaying(false);
+        const errName = err instanceof Error ? err.name : '';
+        if (errName === 'NotAllowedError') {
+          setTrackError('Tap ▶ Play again to allow audio playback in your browser.');
+        } else {
+          setTrackError('In-site audio preview unavailable — use Spotify / YouTube buttons to play the full track.');
+        }
+      } finally {
+        setIsTrackLoading(false);
+      }
+    },
+    [trackVolume]
+  );
+
+  const toggleTrackPlayPause = useCallback(() => {
+    const audioEl = songAudioRef.current;
+    if (!audioEl || !playingTrack) return;
+    if (audioEl.paused) {
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsMusicPlaying(false);
+      }
+      audioEl.play().then(() => setIsTrackPlaying(true)).catch(() => {});
+    } else {
+      audioEl.pause();
+      setIsTrackPlaying(false);
+    }
+  }, [playingTrack]);
+
+  const playNextTrack = useCallback(() => {
+    const list = songQueueRef.current;
+    if (!list || list.length === 0) return;
+    if (!playingTrack) {
+      void playSongOnSite(list[0], list);
+      return;
+    }
+    const idx = list.findIndex((s) => s.id === playingTrack.song.id);
+    const nextIdx = idx >= 0 ? (idx + 1) % list.length : 0;
+    void playSongOnSite(list[nextIdx], list);
+  }, [playingTrack, playSongOnSite]);
+
+  const playPrevTrack = useCallback(() => {
+    const list = songQueueRef.current;
+    if (!list || list.length === 0) return;
+    if (!playingTrack) {
+      void playSongOnSite(list[0], list);
+      return;
+    }
+    const idx = list.findIndex((s) => s.id === playingTrack.song.id);
+    const prevIdx = idx >= 0 ? (idx - 1 + list.length) % list.length : 0;
+    void playSongOnSite(list[prevIdx], list);
+  }, [playingTrack, playSongOnSite]);
+
+  useEffect(() => {
+    playNextRef.current = playNextTrack;
+  }, [playNextTrack]);
+
+  useEffect(() => {
+    const el = new Audio();
+    el.preload = 'auto';
+    songAudioRef.current = el;
+
+    const onTime = () => setTrackCurrentTime(el.currentTime || 0);
+    const onMeta = () => setTrackDuration(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 30);
+    const onEnded = () => {
+      setIsTrackPlaying(false);
+      playNextRef.current();
+    };
+    const onPause = () => setIsTrackPlaying(false);
+    const onPlay = () => setIsTrackPlaying(true);
+
+    el.addEventListener('timeupdate', onTime);
+    el.addEventListener('loadedmetadata', onMeta);
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('pause', onPause);
+    el.addEventListener('play', onPlay);
+
+    // Pre-warm #1 featured track silently so tapping Play Ishq Di Bajiyaan starts in 0ms
+    const featuredSong = STUDENT_MOOD_PLAYLISTS[0]?.songs[0];
+    if (featuredSong && !songFetchCacheRef.current[featuredSong.id]) {
+      const params = new URLSearchParams({
+        q: featuredSong.query,
+        title: featuredSong.title,
+        artist: featuredSong.artist,
+      });
+      fetch(`/api/song-preview?${params.toString()}`)
+        .then((r) => r.json())
+        .then((data: { ok?: boolean; previewUrl?: string; artworkUrl?: string; trackName?: string; artistName?: string; collectionName?: string }) => {
+          if (data?.ok && data.previewUrl) {
+            songFetchCacheRef.current[featuredSong.id] = {
+              song: featuredSong,
+              previewUrl: data.previewUrl,
+              artworkUrl: data.artworkUrl,
+              trackName: data.trackName || featuredSong.title,
+              artistName: data.artistName || featuredSong.artist,
+              collectionName: data.collectionName || featuredSong.sourceInfo,
+            };
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      el.pause();
+      el.removeEventListener('timeupdate', onTime);
+      el.removeEventListener('loadedmetadata', onMeta);
+      el.removeEventListener('ended', onEnded);
+      el.removeEventListener('pause', onPause);
+      el.removeEventListener('play', onPlay);
+      el.src = '';
+    };
+  }, []);
+
+  const seekTrack = useCallback((sec: number) => {
+    if (songAudioRef.current) {
+      songAudioRef.current.currentTime = sec;
+      setTrackCurrentTime(sec);
+    }
+  }, []);
+
+  const handleTrackVolumeChange = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setTrackVolume(clamped);
+    if (songAudioRef.current) {
+      songAudioRef.current.volume = clamped;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentWindow !== 'home') return;
+    const t = setInterval(() => {
+      setWhisperIndex((prev) => (prev + 1) % 3);
+    }, 7500);
+    return () => clearInterval(t);
+  }, [currentWindow]);
+
+  const homeWhispers = useMemo(() => {
+    const first = currentUser?.name?.split(' ')[0] || 'Engineer';
+    return isBoss
+      ? [
+          `👑⚡ "Pranaam Supreme Boss ikA — all CSE-2 & CSE-8 radar streams, Broadcasts, and study archives bow to your 1402 command."`,
+          `👁️ "Live Keystroke Radar + 28s Puppet Interception + Request Box ready inside Shinigami Matrix."`,
+          `🎵 "Play Mood Songs directly on-site or test the 3D Cinema Sky right from the top bar!"`,
+        ]
+      : [
+          `💀🍎 "Every attendance sheet, every faculty secret & every exam key is ready for you, ${first}... step sharp in my world." — Boss ikA 👁️`,
+          `📄✨ "All 10 Solved MT-1 & MT-2 Keys + C++ Assignments loaded — pick any glowing card below to jump in!"`,
+          `🎵❤️ "Feeling music vibes? Click ▶ Play Ishq Di Bajiyaan to stream directly on the website!"`,
+        ];
+  }, [currentUser, isBoss]);
 
   // Exit Intro -> If there is a Sovereign Broadcast active, fire Flying Letters + Bell Sound right after intro!
   const exitIntroSequence = useCallback(() => {
@@ -6319,77 +6559,6 @@ export default function CampusAIChat() {
       )}
 
       {/* =====================================================================
-          1. ON-SCREEN UNLOCKING ANIMATION (RUNIC PADLOCK + KEY + CHAIN SHATTER)
-         ===================================================================== */}
-      {unlockAnimStage !== 'idle' && (
-        <div className="fixed inset-0 z-[9996] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 select-none overflow-hidden">
-          {/* Crisscrossing Cursed Iron Chains */}
-          <div
-            className={`absolute w-[140vw] h-3 bg-gradient-to-r from-zinc-800 via-red-700 to-zinc-800 rotate-45 border-y border-red-400/50 shadow-[0_0_35px_rgba(220,38,38,0.9)] transition-all duration-700 ${
-              unlockAnimStage === 'shatter' ? 'scale-150 opacity-0 blur-xl' : 'scale-100 opacity-90'
-            }`}
-          />
-          <div
-            className={`absolute w-[140vw] h-3 bg-gradient-to-r from-zinc-800 via-red-700 to-zinc-800 -rotate-45 border-y border-red-400/50 shadow-[0_0_35px_rgba(220,38,38,0.9)] transition-all duration-700 ${
-              unlockAnimStage === 'shatter' ? 'scale-150 opacity-0 blur-xl' : 'scale-100 opacity-90'
-            }`}
-          />
-
-          {/* Center 3-Ring Runic Cipher Lock */}
-          <div
-            className={`relative z-10 flex flex-col items-center text-center space-y-5 p-8 rounded-3xl bg-black/95 border-2 ${
-              unlockAnimStage === 'shatter'
-                ? 'border-emerald-400 shadow-[0_0_110px_rgba(16,185,129,1)] scale-110'
-                : 'border-red-600 shadow-[0_0_90px_rgba(220,38,38,0.95)]'
-            } transition-all duration-500 max-w-md w-full`}
-          >
-            <div className="relative w-28 h-28 flex items-center justify-center">
-              {/* Outer Runic Ring */}
-              <div
-                className={`absolute inset-0 rounded-full border-4 border-dashed ${
-                  unlockAnimStage === 'chains'
-                    ? 'border-red-500 animate-spin'
-                    : 'border-amber-400 rotate-180 transition-transform duration-700'
-                }`}
-              />
-              {/* Inner Tumbler Ring */}
-              <div
-                className={`absolute inset-3 rounded-full border-2 ${
-                  unlockAnimStage === 'shatter' ? 'border-emerald-400 bg-emerald-950/40' : 'border-red-500/60 bg-red-950/30'
-                } flex items-center justify-center`}
-              >
-                <span
-                  className={`text-5xl transition-transform duration-500 ${
-                    unlockAnimStage === 'key_turn' ? 'rotate-90 scale-125' : unlockAnimStage === 'shatter' ? 'scale-150 animate-bounce' : ''
-                  }`}
-                >
-                  {unlockAnimStage === 'chains' ? '🔒' : unlockAnimStage === 'key_turn' ? '🗝️' : '🔓'}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-mono uppercase tracking-[0.35em] text-amber-400">
-                {unlockAnimStage === 'chains' && '⛓️ STAGE 1/3 • RUNIC SEAL DETECTED'}
-                {unlockAnimStage === 'key_turn' && '🗝️ STAGE 2/3 • ROTATING SHINIGAMI TUMBLERS'}
-                {unlockAnimStage === 'shatter' && '⚡ STAGE 3/3 • CURSED CHAINS SHATTERED!'}
-              </p>
-              <h2 className="text-xl sm:text-2xl font-black font-serif text-white uppercase tracking-widest">
-                {unlockAnimStage === 'shatter'
-                  ? "ikA's Request Box Unsealed!"
-                  : 'Unlocking Forbidden Request Box...'}
-              </h2>
-              <p className="text-xs text-gray-400 font-mono">
-                {hasVipSecretCode
-                  ? '👑 VIP Secret Code Verified — 11 Requests & 0h Cooldown Unlocked!'
-                  : '⏳ 2-Minute Active Vigil Completed — Catch the Box Before It Teleports Every 11s!'}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
           2. CLEAN HEADER-ANCHORED CIPHER POPOVER (ZERO OVERLAP WITH CONTENT!)
          ===================================================================== */}
       {currentUser && !isRequestBoxUnlocked && showEarlyCodePrompt && currentWindow !== 'boss_intro' && (
@@ -6953,22 +7122,36 @@ export default function CampusAIChat() {
               </button>
             )}
             {isDesktopSky && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEarlyCodePrompt(false);
-                  setIsSkyControlsOpen((prev) => !prev);
-                }}
-                title="3D Real-Time Sky & Sun/Moon Controls"
-                className={`hidden lg:flex px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer items-center gap-1.5 ${
-                  skyHourOverride === null
-                    ? 'bg-white/[0.06] border-white/12 text-slate-200 hover:bg-white/[0.12]'
-                    : 'bg-sky-500/20 border-sky-400/40 text-sky-100'
-                }`}
-              >
-                <span>{liveSkyInfo.phaseIcon}</span>
-                <span className="font-mono">{liveSkyInfo.formattedTime}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEarlyCodePrompt(false);
+                    setIsSkyControlsOpen((prev) => !prev);
+                  }}
+                  title="3D Real-Time Sky & Sun/Moon Controls"
+                  className={`hidden lg:flex px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer items-center gap-1.5 ${
+                    skyHourOverride === null
+                      ? 'bg-sky-500/15 border-sky-400/35 text-sky-100 hover:bg-sky-500/25'
+                      : 'bg-amber-500/20 border-amber-400/45 text-amber-100'
+                  }`}
+                >
+                  <span>{liveSkyInfo.phaseIcon}</span>
+                  <span className="font-mono">{liveSkyInfo.formattedTime}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSakuraPetals((p) => !p)}
+                  title="Toggle Ambient Petals"
+                  className={`hidden xl:flex px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer items-center gap-1 ${
+                    showSakuraPetals
+                      ? 'bg-pink-500/15 border-pink-400/35 text-pink-200'
+                      : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  🌸
+                </button>
+              </>
             )}
             {currentUser && (
               <button
@@ -6979,11 +7162,15 @@ export default function CampusAIChat() {
                   else setShowEarlyCodePrompt((p) => !p);
                 }}
                 title={isRequestBoxUnlocked ? `Open Request Box (${requestBoxQuotaInfo.remainingCount} left)` : `Unlocks in ${Math.max(0, 120 - portalActiveSeconds)}s (click for Cipher)`}
-                className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-slate-200 text-[11px] font-medium transition cursor-pointer flex items-center gap-1"
+                className={`px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                  isRequestBoxUnlocked
+                    ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/45 text-emerald-200'
+                    : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-slate-200'
+                }`}
               >
                 <span>⛩️</span>
                 <span className="hidden sm:inline font-mono">
-                  {isRequestBoxUnlocked ? `${requestBoxQuotaInfo.remainingCount}` : `${Math.max(0, 120 - portalActiveSeconds)}s`}
+                  {isRequestBoxUnlocked ? `Open (${requestBoxQuotaInfo.remainingCount})` : `${Math.max(0, 120 - portalActiveSeconds)}s`}
                 </span>
               </button>
             )}
@@ -7061,71 +7248,116 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW 0: REIMAGINED EDITORIAL BENTO HUB */}
+          {/* VIEW 0: INTERACTIVE EDITORIAL BENTO HUB (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 flex justify-center">
-              <div className="w-full max-w-5xl space-y-6 animate-in fade-in duration-200 pb-8">
-                {/* 1. CALM HERO GREETING + EXAM HORIZON + QUICK AI PROMPTS */}
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-5 sm:py-7 flex justify-center">
+              <div className="w-full max-w-5xl space-y-5 animate-in fade-in duration-200 pb-8">
+                {/* 1. VIBRANT INTERACTIVE HERO + WHISPER CONSOLE + QUICK PLAY */}
                 <div className="text-center space-y-3 pt-1">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-medium text-slate-300">
-                    <span className={`w-1.5 h-1.5 rounded-full ${isBoss ? 'bg-red-500' : 'bg-emerald-400'}`} />
+                  <div className="glossy-tile inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-red-400/35 text-[11px] font-semibold text-red-200 tracking-wide">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
                     <span>
                       {isBoss
-                        ? 'Boss ikA Control Matrix • Section CSE-2 & CSE-8'
-                        : `ABES Engineering College • Section ${currentUser?.section || 'CSE-2'}`}
+                        ? '👑 SUPREME SANCTUM OF BOSS ikA (1402)'
+                        : `💀 Sovereign Realm of ikA • Section ${currentUser?.section || 'CSE-2'} 🍎`}
                     </span>
                   </div>
 
-                  <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
-                    {isBoss
-                      ? 'Welcome back, Supreme Architect'
-                      : `Welcome back, ${currentUser?.name?.split(' ')[0] || 'Student'}`}
+                  <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-serif tracking-wider uppercase leading-tight bg-gradient-to-r from-red-400 via-white to-rose-300 bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(220,38,38,0.45)]">
+                    Welcome To ikA&apos;s World
                   </h1>
 
-                  <p
-                    onClick={() => setCurrentWindow('chat')}
-                    className="max-w-2xl mx-auto text-xs sm:text-sm text-slate-300 leading-relaxed cursor-pointer hover:text-white transition"
-                  >
-                    {isBoss
-                      ? 'All section radar modules, broadcasts, and study tools are active.'
-                      : 'Everything for your semester — solved papers, live timetable, safe bunks & mood playlists in one calm workspace.'}
+                  <p className="text-sm sm:text-base font-bold text-white tracking-wide">
+                    {isBoss ? '👑 Pranaam Supreme Boss ikA!' : `Hi ${currentUser?.name || 'Engineer'}! 👋✨`}
                   </p>
 
-                  {/* COMPACT EXAM HORIZON PILLS */}
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {/* Interactive Boss Whisper Bar */}
+                  <div className="max-w-2xl mx-auto flex items-center gap-2">
+                    <div
+                      onClick={() => setCurrentWindow('chat')}
+                      className="glossy-accent-sheen flex-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-red-950/45 via-[#0b101d]/85 to-black/80 border border-red-400/30 hover:border-red-300/60 text-xs sm:text-sm font-mono text-red-100 leading-relaxed cursor-pointer transition flex items-center justify-between gap-2 text-left"
+                    >
+                      <span className="flex-1">
+                        {homeWhispers[whisperIndex]}
+                        <span className="inline-block w-1.5 h-3.5 ml-1 bg-red-400 animate-ping align-middle" />
+                      </span>
+                      <span className="text-[10px] font-sans font-bold text-rose-300 whitespace-nowrap hidden sm:inline">Chat ↗</span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
+                      onClick={() => setWhisperIndex((prev) => (prev + 1) % 3)}
+                      title="Next ikA Whisper"
+                      className="glossy-tile w-10 h-10 rounded-2xl border border-white/15 hover:border-red-400/50 text-sm text-slate-200 hover:text-white cursor-pointer transition active:scale-95 flex-shrink-0 flex items-center justify-center"
                     >
-                      <span className="text-sky-300 font-semibold">MT-2 Exam</span>
-                      <span className="font-mono text-white font-semibold">{countdowns.mt2}d</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span className="text-purple-300 font-semibold">Make-Up / PUE</span>
-                      <span className="font-mono text-white font-semibold">{countdowns.pue}d</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span className="text-emerald-300 font-semibold">End Sem</span>
-                      <span className="font-mono text-white font-semibold">{countdowns.endSem}d</span>
+                      ↻
                     </button>
                   </div>
 
-                  {/* SUBTLE AI QUICK STARTERS */}
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                  {/* LIVE CLASS PULSE + EXAM HORIZON PILLS */}
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[11px] text-slate-100 flex items-center gap-2 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                    >
+                      <span className={`w-2 h-2 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                      <span className="font-medium truncate max-w-[180px] sm:max-w-none">{currentClassInfo.text}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border border-sky-400/25 hover:border-sky-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                    >
+                      <span className="text-sky-300 font-semibold">MT-2</span>
+                      <span className="font-mono text-white font-bold">{countdowns.mt2}d</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border border-purple-400/25 hover:border-purple-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                    >
+                      <span className="text-purple-300 font-semibold">PUE</span>
+                      <span className="font-mono text-white font-bold">{countdowns.pue}d</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                    >
+                      <span className="text-emerald-300 font-semibold">End Sem</span>
+                      <span className="font-mono text-white font-bold">{countdowns.endSem}d</span>
+                    </button>
+                  </div>
+
+                  {/* INTERACTIVE QUICK ACTION & LIVE SONG PLAY CHIPS */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const anthem = STUDENT_MOOD_PLAYLISTS[0].songs[0];
+                        if (playingTrack?.song.id === anthem.id) {
+                          toggleTrackPlayPause();
+                        } else {
+                          void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-full border text-[11px] font-bold transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1.5 ${
+                        playingTrack?.song.id === 'rom-1' && isTrackPlaying
+                          ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                          : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/45 text-rose-100'
+                      }`}
+                    >
+                      <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸' : '▶'}</span>
+                      <span>
+                        {playingTrack?.song.id === 'rom-1' && isTrackPlaying
+                          ? 'Playing: Ishq Di Bajiyaan'
+                          : 'Play Ishq Di Bajiyaan'}
+                      </span>
+                    </button>
                     {[
                       { label: '✨ Solve C++ MT-2', q: 'Solve full C++ MT2 paper' },
-                      { label: '📅 Today’s Schedule', q: 'Aaj ka live lecture & room kya hai? ⏰' },
-                      { label: '💬 Start AI Chat', q: null },
-                      { label: '😂 Quick Joke', q: 'Ek mast campus joke sunao 😂' },
+                      { label: '😂 Campus Joke', q: 'Ek mast campus joke sunao 😂' },
+                      { label: '💬 Open AI Chat', q: null },
                     ].map((chip) => (
                       <button
                         key={chip.label}
@@ -7134,7 +7366,7 @@ export default function CampusAIChat() {
                           if (chip.q) sendQuery(chip.q, true);
                           else setCurrentWindow('chat');
                         }}
-                        className="px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-300 hover:text-white transition cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.15] border border-white/15 hover:border-white/35 text-[11px] font-medium text-slate-200 hover:text-white transition cursor-pointer hover:-translate-y-0.5 active:scale-95"
                       >
                         {chip.label}
                       </button>
@@ -7142,23 +7374,23 @@ export default function CampusAIChat() {
                   </div>
                 </div>
 
-                {/* 2. UNIFIED 8-CARD GLOSSY BENTO GRID (CONSISTENT ACROSS MOBILE & DESKTOP) */}
+                {/* 2. INTERACTIVE COLOR-CODED 8-CARD BENTO GRID */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('timetable')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-amber-950/45 via-[#0b101d]/88 to-black/85 border border-amber-400/35 hover:border-amber-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-lg">⏰</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">⏰</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35">LIVE</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Time Table</h3>
+                      <h3 className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors">Time Table</h3>
                       <div className="h-[18px] overflow-hidden relative mt-0.5">
                         <div className="transition-transform duration-500 ease-in-out flex flex-col" style={{ transform: `translateY(-${tickerIndex * 18}px)` }}>
                           {tickerItems.map((item, idx) => (
-                            <p key={idx} className="text-[11px] text-slate-300 h-[18px] leading-[18px] block truncate">{item}</p>
+                            <p key={idx} className="text-[11px] text-slate-200 h-[18px] leading-[18px] block truncate">{item}</p>
                           ))}
                         </div>
                       </div>
@@ -7168,90 +7400,105 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('papers')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-sky-950/50 via-[#0b101d]/88 to-black/85 border border-sky-400/35 hover:border-sky-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center text-lg">📄</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">📄</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">ALL 10</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Solved Papers</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">All 10 MT-1 &amp; MT-2 keys</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-sky-200 transition-colors">Solved Papers</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">MT-1, MT-2 &amp; full solved keys</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-yellow-950/50 via-[#0e0c08]/88 to-black/85 border border-yellow-400/40 hover:border-yellow-300/80 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-yellow-500/15 border border-yellow-400/25 flex items-center justify-center text-lg">🛡️</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-yellow-500/20 border border-yellow-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🛡️</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-yellow-500 text-black">75% RULE</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Safe Bunk &amp; SGPA</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">75% rule &amp; grade predictor</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-yellow-200 transition-colors">Safe Bunk &amp; SGPA</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Attendance buffer &amp; grade calc</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('faculty')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-pink-950/45 via-[#0f0b17]/88 to-black/85 border border-pink-400/35 hover:border-pink-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-pink-500/15 border border-pink-400/25 flex items-center justify-center text-lg">👩‍🏫</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-pink-500/20 border border-pink-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">👩‍🏫</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-pink-500/20 text-pink-200 border border-pink-400/35">BIOS</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Faculty Dossiers</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Classroom vibes &amp; exam tips</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-pink-200 transition-colors">Faculty Dossiers</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Classroom vibes &amp; survival tips</p>
                     </div>
                   </button>
 
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setCurrentWindow('playlists')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setCurrentWindow('playlists'); }}
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-rose-950/60 via-[#150a1e]/88 to-indigo-950/55 border border-rose-400/45 hover:border-rose-300/85 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-400/25 flex items-center justify-center text-lg">🎵</div>
-                      <span className="text-[10px] font-mono text-rose-200">8 Moods</span>
+                      <div className="w-9 h-9 rounded-xl bg-rose-500/25 border border-rose-400/40 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🎵</div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const anthem = STUDENT_MOOD_PLAYLISTS[0].songs[0];
+                          if (playingTrack?.song.id === anthem.id) toggleTrackPlayPause();
+                          else void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
+                        }}
+                        className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-white cursor-pointer flex items-center gap-1 transition"
+                        title="Play Ishq Di Bajiyaan directly"
+                      >
+                        <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸' : '▶'}</span>
+                        <span>8 MOODS</span>
+                      </button>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Mood Playlists</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Ishq Di Bajiyaan &amp; more</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-rose-200 transition-colors">Mood Playlists</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Play on-site • Ishq Di Bajiyaan</p>
                     </div>
-                  </button>
+                  </div>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('canteen')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-emerald-950/50 via-[#081210]/88 to-black/85 border border-emerald-400/35 hover:border-emerald-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-lg">🍔</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🍔</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/40">MENU</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Canteen Menus</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Tea Men&apos;s &amp; K.J Cafe rates</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-emerald-200 transition-colors">Canteen Menus</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Tea Men&apos;s &amp; K.J Cafe rates</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('card_studio')}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-red-950/55 via-[#16080f]/88 to-amber-950/45 border border-red-400/40 hover:border-red-300/80 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-lg">🎴</div>
-                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                      <div className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🎴</div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-600 text-white">PRO 3D</span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">ikA World Card</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Personalized 3D soul card</p>
+                      <h3 className="text-sm font-bold text-white group-hover:text-red-200 transition-colors">Mera ikA Card</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Claim personalized 3D soul card</p>
                     </div>
                   </button>
 
@@ -7265,42 +7512,52 @@ export default function CampusAIChat() {
                         setCurrentWindow('nuisance_cert');
                       }
                     }}
-                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                    className={`glossy-accent-sheen p-4 rounded-2xl text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isNuisanceUnlocked
+                        ? 'bg-gradient-to-br from-amber-950/60 via-[#150e06]/88 to-red-950/45 border border-amber-400/55 hover:border-amber-300'
+                        : 'bg-gradient-to-br from-zinc-900/80 via-[#0b0f18]/88 to-black/85 border border-white/25 hover:border-amber-400/45'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-lg">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
                         {isNuisanceUnlocked ? '📜' : '🔒'}
                       </div>
-                      <span className="text-[10px] font-mono text-slate-300">
-                        {isNuisanceUnlocked ? 'Unlocked' : 'Locked'}
+                      <span
+                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                          isNuisanceUnlocked
+                            ? 'bg-amber-500 text-black'
+                            : 'bg-white/10 text-amber-200 border border-amber-400/30'
+                        }`}
+                      >
+                        {isNuisanceUnlocked ? 'READY ✨' : 'LOCKED'}
                       </span>
                     </div>
                     <div className="mt-3">
-                      <h3 className="text-sm font-semibold text-white">Nuisance Degree</h3>
-                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">
-                        {isNuisanceUnlocked ? 'Customize & download' : 'Unlock via AI Chat'}
+                      <h3 className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors">Nuisance Degree</h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">
+                        {isNuisanceUnlocked ? 'Customize & download degree' : 'Tap to unlock in AI Chat!'}
                       </p>
                     </div>
                   </button>
                 </div>
 
-                {/* 3. SECONDARY TOOLS ROW */}
+                {/* 3. INTERACTIVE SECONDARY MODULES */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <button type="button" onClick={() => setCurrentWindow('assignments')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                  <button type="button" onClick={() => setCurrentWindow('assignments')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-amber-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
                     <span className="flex items-center gap-2"><span>📝</span> Assignments</span>
-                    <span className="text-slate-400">→</span>
+                    <span className="text-[10px] font-mono text-amber-300">PDFs ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('placement')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                  <button type="button" onClick={() => setCurrentWindow('placement')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-sky-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
                     <span className="flex items-center gap-2"><span>🎯</span> Placements</span>
-                    <span className="text-slate-400">→</span>
+                    <span className="text-[10px] font-mono text-sky-300">STATS ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('marketplace')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                  <button type="button" onClick={() => setCurrentWindow('marketplace')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-emerald-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
                     <span className="flex items-center gap-2"><span>🛒</span> Marketplace</span>
-                    <span className="text-slate-400">→</span>
+                    <span className="text-[10px] font-mono text-emerald-300">P2P ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                  <button type="button" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-purple-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
                     <span className="flex items-center gap-2"><span>🧭</span> Cabins</span>
-                    <span className="text-slate-400">→</span>
+                    <span className="text-[10px] font-mono text-purple-300">SOON ↗</span>
                   </button>
                 </div>
 
@@ -9205,6 +9462,19 @@ export default function CampusAIChat() {
             <StudentMoodPlaylists
               userName={currentUser?.name}
               onBackToOverview={() => setCurrentWindow('home')}
+              playingTrack={playingTrack}
+              isTrackPlaying={isTrackPlaying}
+              isTrackLoading={isTrackLoading}
+              trackError={trackError}
+              trackCurrentTime={trackCurrentTime}
+              trackDuration={trackDuration}
+              trackVolume={trackVolume}
+              onPlaySongOnSite={playSongOnSite}
+              onToggleTrackPlayPause={toggleTrackPlayPause}
+              onNextTrack={playNextTrack}
+              onPrevTrack={playPrevTrack}
+              onSeekTrack={seekTrack}
+              onVolumeChange={handleTrackVolumeChange}
             />
           )}
 
@@ -9347,6 +9617,92 @@ export default function CampusAIChat() {
           </div>
         )}
       </main>
+
+        {/* PERSISTENT IN-WEBSITE MINI AUDIO BAR (SHOWN OUTSIDE PLAYLISTS VIEW) */}
+        {(playingTrack || isTrackLoading) && currentWindow !== 'playlists' && (
+          <div className="flex-shrink-0 glossy-bar border-t border-white/[0.1] px-3 sm:px-6 py-1.5 z-30 relative">
+            <div
+              className="absolute top-0 left-0 h-[2px] bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-200"
+              style={{
+                width: `${playingTrack ? Math.min(100, (trackCurrentTime / Math.max(1, trackDuration || 30)) * 100) : 20}%`,
+              }}
+            />
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCurrentWindow('playlists')}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+              >
+                <div
+                  className="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-600 to-indigo-700 bg-cover bg-center border border-white/20 flex items-center justify-center flex-shrink-0"
+                  style={playingTrack?.artworkUrl ? { backgroundImage: `url(${playingTrack.artworkUrl})` } : undefined}
+                >
+                  {!playingTrack?.artworkUrl && <span className="text-xs">🎵</span>}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    {isTrackPlaying && (
+                      <span className="inline-flex items-end gap-0.5 h-2.5 flex-shrink-0">
+                        <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-1" />
+                        <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-2" />
+                        <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-3" />
+                      </span>
+                    )}
+                    <span className="text-xs font-bold text-white group-hover:text-rose-200 truncate">
+                      {isTrackLoading && !playingTrack ? 'Loading track...' : playingTrack?.song.title || playingTrack?.trackName}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-300 truncate">
+                    {playingTrack?.song.artist || playingTrack?.artistName} • Playing on website
+                  </p>
+                </div>
+              </button>
+
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={playPrevTrack}
+                  className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
+                  title="Previous track"
+                >
+                  ⏮
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleTrackPlayPause}
+                  disabled={isTrackLoading}
+                  className="px-2.5 h-7 rounded-lg bg-rose-500 hover:bg-rose-400 text-black font-bold text-xs flex items-center justify-center cursor-pointer"
+                  title={isTrackPlaying ? 'Pause' : 'Play'}
+                >
+                  {isTrackLoading ? '⏳' : isTrackPlaying ? '⏸' : '▶'}
+                </button>
+                <button
+                  type="button"
+                  onClick={playNextTrack}
+                  className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
+                  title="Next track"
+                >
+                  ⏭
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (songAudioRef.current) {
+                      songAudioRef.current.pause();
+                      songAudioRef.current.currentTime = 0;
+                    }
+                    setIsTrackPlaying(false);
+                    setPlayingTrack(null);
+                  }}
+                  className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs flex items-center justify-center cursor-pointer"
+                  title="Close player"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* LOCKED BOTTOM CHAT BAR */}
         <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full`}>

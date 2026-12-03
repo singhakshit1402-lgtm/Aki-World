@@ -25,6 +25,15 @@ export interface PlaylistSong {
   query: string;
 }
 
+export interface PlayingTrackInfo {
+  song: PlaylistSong & { moodName?: string; moodIcon?: string };
+  previewUrl: string;
+  artworkUrl?: string;
+  trackName: string;
+  artistName: string;
+  collectionName?: string;
+}
+
 export interface MoodPlaylist {
   id: MoodId;
   name: string;
@@ -864,12 +873,44 @@ function getYouTubeSearchUrl(query: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
 }
 
+function formatClockTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export default function StudentMoodPlaylists({
   userName,
   onBackToOverview,
+  playingTrack,
+  isTrackPlaying,
+  isTrackLoading,
+  trackError,
+  trackCurrentTime = 0,
+  trackDuration = 30,
+  trackVolume = 0.85,
+  onPlaySongOnSite,
+  onToggleTrackPlayPause,
+  onNextTrack,
+  onPrevTrack,
+  onSeekTrack,
+  onVolumeChange,
 }: {
   userName?: string;
   onBackToOverview?: () => void;
+  playingTrack?: PlayingTrackInfo | null;
+  isTrackPlaying?: boolean;
+  isTrackLoading?: boolean;
+  trackError?: string;
+  trackCurrentTime?: number;
+  trackDuration?: number;
+  trackVolume?: number;
+  onPlaySongOnSite?: (song: PlaylistSong & { moodName?: string; moodIcon?: string }, queue?: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>) => void;
+  onToggleTrackPlayPause?: () => void;
+  onNextTrack?: () => void;
+  onPrevTrack?: () => void;
+  onSeekTrack?: (sec: number) => void;
+  onVolumeChange?: (vol: number) => void;
 }) {
   const [selectedMoodId, setSelectedMoodId] = useState<MoodId>('romantic');
   const [industryFilter, setIndustryFilter] = useState<'ALL' | SongIndustry>('ALL');
@@ -912,11 +953,24 @@ export default function StudentMoodPlaylists({
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
   };
 
+  const triggerPlayOnSite = (song: PlaylistSong & { moodName?: string; moodIcon?: string }) => {
+    setPickedSongId(song.id);
+    if (playingTrack?.song.id === song.id && onToggleTrackPlayPause) {
+      onToggleTrackPlayPause();
+      return;
+    }
+    if (onPlaySongOnSite) {
+      onPlaySongOnSite(song, displayedSongs);
+    } else {
+      openTrack(song, defaultPlayer);
+    }
+  };
+
   const handleSurprisePick = () => {
     if (displayedSongs.length === 0) return;
     const randIndex = Math.floor(Math.random() * displayedSongs.length);
     const chosen = displayedSongs[randIndex];
-    openTrack(chosen, defaultPlayer);
+    triggerPlayOnSite(chosen);
   };
 
   const industryCounts = useMemo(() => {
@@ -952,7 +1006,7 @@ export default function StudentMoodPlaylists({
                 {userName ? `${userName.split(' ')[0]}'s Mood Playlists` : 'Student Mood Playlists'}
               </h2>
               <p className="text-xs text-slate-300">
-                Bollywood, Hindi Singles &amp; English Hits — click any track for Spotify or YouTube
+                Bollywood, Hindi Singles &amp; English Hits — play directly on website or open Spotify / YouTube
               </p>
             </div>
           </div>
@@ -982,6 +1036,152 @@ export default function StudentMoodPlaylists({
               <span>▶️</span> YouTube
             </button>
           </div>
+        </div>
+
+        {/* LIVE ON-WEBSITE MUSIC PLAYER DECK (ALWAYS VISIBLE ABOVE FOLD) */}
+        <div className="glossy-accent-sheen p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#130b1c]/90 via-[#0d101d]/90 to-[#0d141c]/90 border border-white/18 space-y-3">
+          {playingTrack || isTrackLoading ? (
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-12 h-12 rounded-xl flex-shrink-0 border border-white/25 bg-gradient-to-br from-rose-600/70 to-indigo-700/70 bg-cover bg-center flex items-center justify-center shadow-lg ${
+                      isTrackPlaying ? 'ring-2 ring-rose-400/50' : ''
+                    }`}
+                    style={playingTrack?.artworkUrl ? { backgroundImage: `url(${playingTrack.artworkUrl})` } : undefined}
+                  >
+                    {!playingTrack?.artworkUrl && <span className="text-xl">🎧</span>}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      {isTrackPlaying && (
+                        <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+                          <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-1" />
+                          <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-2" />
+                          <span className="w-0.5 h-full bg-emerald-400 rounded-full eq-bar-3" />
+                        </span>
+                      )}
+                      <h4 className="text-sm font-bold text-white truncate">
+                        {isTrackLoading && !playingTrack
+                          ? 'Loading track stream...'
+                          : playingTrack?.song.title || playingTrack?.trackName}
+                      </h4>
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 uppercase flex-shrink-0">
+                        {isTrackLoading ? 'Buffering' : isTrackPlaying ? 'Playing Live' : 'Paused'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 truncate">
+                      {playingTrack?.song.artist || playingTrack?.artistName}
+                      {playingTrack?.collectionName ? ` • ${playingTrack.collectionName}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onPrevTrack?.()}
+                    className="w-8 h-8 rounded-xl bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-white text-xs flex items-center justify-center cursor-pointer transition active:scale-95"
+                    title="Previous track"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleTrackPlayPause?.()}
+                    disabled={isTrackLoading}
+                    className="px-4 h-8 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-black font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition shadow-md active:scale-95"
+                  >
+                    <span>{isTrackLoading ? '⏳' : isTrackPlaying ? '⏸' : '▶'}</span>
+                    <span>{isTrackLoading ? 'Loading' : isTrackPlaying ? 'Pause' : 'Play'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNextTrack?.()}
+                    className="w-8 h-8 rounded-xl bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-white text-xs flex items-center justify-center cursor-pointer transition active:scale-95"
+                    title="Next track"
+                  >
+                    ⏭
+                  </button>
+                  {playingTrack && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openTrack(playingTrack.song, 'spotify')}
+                        className="px-2.5 h-8 rounded-xl bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-black border border-emerald-400/35 text-[11px] font-bold transition cursor-pointer"
+                      >
+                        Spotify ↗
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openTrack(playingTrack.song, 'youtube')}
+                        className="px-2.5 h-8 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-100 hover:text-white border border-red-400/35 text-[11px] font-bold transition cursor-pointer"
+                      >
+                        YouTube ↗
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 text-[10px] font-mono text-slate-300">
+                <span className="w-8 text-right">{formatClockTime(trackCurrentTime)}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, Math.floor(trackDuration || 30))}
+                  step={0.25}
+                  value={Math.min(trackDuration || 30, trackCurrentTime)}
+                  onChange={(e) => onSeekTrack?.(parseFloat(e.target.value))}
+                  aria-label="Seek song position"
+                  className="flex-1 accent-rose-400 cursor-pointer h-1.5"
+                />
+                <span className="w-8">{formatClockTime(trackDuration || 30)}</span>
+                <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-white/10">
+                  <span>🔊</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={trackVolume}
+                    onChange={(e) => onVolumeChange?.(parseFloat(e.target.value))}
+                    aria-label="Song volume"
+                    className="w-16 accent-emerald-400 cursor-pointer h-1"
+                  />
+                </div>
+              </div>
+
+              {trackError && (
+                <p className="text-[11px] text-amber-300">{trackError}</p>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-lg">
+                  🎵
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-bold text-white">On-Site Audio Player Ready</h4>
+                  <p className="text-[11px] text-slate-300">
+                    Click <strong className="text-white">▶ Play</strong> on any song below to listen directly on the website — or launch{' '}
+                    <span className="text-rose-300 font-semibold">Ishq Di Bajiyaan</span> right now!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const first = displayedSongs[0] || STUDENT_MOOD_PLAYLISTS[0].songs[0];
+                  if (first) triggerPlayOnSite(first);
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-black font-extrabold text-xs cursor-pointer transition shadow-lg whitespace-nowrap flex items-center gap-1.5 self-start sm:self-center active:scale-95"
+              >
+                <span>▶</span> Play {displayedSongs[0]?.title || 'Ishq Di Bajiyaan'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 8 EMOTION / MOOD SELECTOR GRID */}
@@ -1146,6 +1346,9 @@ export default function StudentMoodPlaylists({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {displayedSongs.map((song, idx) => {
+              const isThisActive = playingTrack?.song.id === song.id;
+              const isThisPlaying = isThisActive && Boolean(isTrackPlaying);
+              const isThisLoading = isThisActive && Boolean(isTrackLoading);
               const isPicked = pickedSongId === song.id;
               const industryBadgeColor =
                 song.industry === 'Bollywood'
@@ -1157,25 +1360,41 @@ export default function StudentMoodPlaylists({
               return (
                 <div
                   key={song.id}
-                  onClick={() => openTrack(song, defaultPlayer)}
-                  className={`glossy-tile p-4 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer group transition-all duration-200 ${
-                    song.featured
+                  onClick={() => triggerPlayOnSite(song)}
+                  className={`glossy-tile p-4 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer group hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 ${
+                    isThisPlaying
+                      ? 'border-emerald-400/75 ring-1 ring-emerald-400/45 shadow-[0_0_28px_rgba(16,185,129,0.22)]'
+                      : song.featured
                       ? 'border-rose-400/60 ring-1 ring-rose-400/35 shadow-[0_0_28px_rgba(244,63,94,0.22)]'
                       : isPicked
-                      ? 'border-emerald-400/60 ring-1 ring-emerald-400/30'
+                      ? 'border-amber-400/50 ring-1 ring-amber-400/25'
                       : 'border-white/20 hover:border-white/40'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono font-black text-xs flex-shrink-0 border ${
-                          song.featured
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono font-black text-xs flex-shrink-0 border transition-transform group-hover:scale-105 ${
+                          isThisPlaying
+                            ? 'bg-emerald-500 text-black border-emerald-300 shadow-lg'
+                            : song.featured
                             ? 'bg-gradient-to-br from-rose-600 to-amber-500 text-white border-rose-300/60 shadow-lg'
                             : 'bg-white/10 text-white border-white/20 group-hover:bg-white/20'
                         }`}
                       >
-                        {song.featured ? '❤️' : String(idx + 1).padStart(2, '0')}
+                        {isThisLoading ? (
+                          '⏳'
+                        ) : isThisPlaying ? (
+                          <span className="inline-flex items-end gap-0.5 h-3.5">
+                            <span className="w-0.5 h-full bg-black rounded-full eq-bar-1" />
+                            <span className="w-0.5 h-full bg-black rounded-full eq-bar-2" />
+                            <span className="w-0.5 h-full bg-black rounded-full eq-bar-3" />
+                          </span>
+                        ) : song.featured ? (
+                          '❤️'
+                        ) : (
+                          String(idx + 1).padStart(2, '0')
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1203,11 +1422,25 @@ export default function StudentMoodPlaylists({
                     </span>
                   </div>
 
-                  {/* DIRECT SPOTIFY & YOUTUBE OPEN BUTTONS */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-                    <span className="text-[10px] font-mono text-gray-300">
-                      Click card → {defaultPlayer === 'spotify' ? 'Spotify' : 'YouTube'} ↗
-                    </span>
+                  {/* PLAY ON SITE + DIRECT SPOTIFY & YOUTUBE OPEN BUTTONS */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerPlayOnSite(song);
+                      }}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1.5 border active:scale-95 ${
+                        isThisPlaying
+                          ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+                          : isThisLoading
+                          ? 'bg-amber-500/25 text-amber-100 border-amber-400/40'
+                          : 'bg-white text-black hover:bg-rose-400 hover:text-black border-white shadow'
+                      }`}
+                    >
+                      <span>{isThisLoading ? '⏳' : isThisPlaying ? '⏸' : '▶'}</span>
+                      <span>{isThisLoading ? 'Loading' : isThisPlaying ? 'Playing' : 'Play Here'}</span>
+                    </button>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
