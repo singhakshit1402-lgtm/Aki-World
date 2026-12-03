@@ -117,11 +117,11 @@ export default function TileAttachments({
       {/* Header bar */}
       <div className="flex items-center justify-between flex-wrap gap-2 px-1">
         <div className="flex items-center gap-2">
-          <span className="text-sm">📁</span>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-white">
-            {tileName ? `${tileName} • Shinigami Files & Documents` : 'Shinigami Uploads & Attachments'}
+          <span className="text-sm opacity-90">📁</span>
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            {tileName ? `${tileName}` : 'Shared Files & Documents'}
           </h4>
-          <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30 text-[10px] font-mono font-bold">
+          <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-slate-200 border border-white/15 text-[10px] font-mono">
             {tileItems.length} {tileItems.length === 1 ? 'File' : 'Files'}
           </span>
         </div>
@@ -170,9 +170,9 @@ export default function TileAttachments({
             <button
               type="button"
               onClick={() => onOpenUploadModal(tileId)}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white text-xs font-black flex items-center gap-1.5 shadow cursor-pointer transition"
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
-              <span>＋</span> Upload to this Tile
+              <span>＋</span> Upload File
             </button>
           )}
         </div>
@@ -180,17 +180,17 @@ export default function TileAttachments({
 
       {/* Empty State */}
       {tileItems.length === 0 && (
-        <div className="glossy-tile p-4 rounded-2xl border border-dashed border-red-400/40 text-center space-y-2">
-          <p className="text-xs text-gray-200">
+        <div className="glossy-tile p-4 rounded-2xl border border-dashed border-white/15 text-center space-y-2">
+          <p className="text-xs text-slate-300">
             Iss tile me abhi koi image ya document upload nahi hai.
           </p>
           {onOpenUploadModal && (
             <button
               type="button"
               onClick={() => onOpenUploadModal(tileId)}
-              className="px-3 py-1.5 rounded-xl bg-red-600/30 hover:bg-red-600 text-red-100 hover:text-white border border-red-400/45 text-xs font-semibold cursor-pointer transition inline-flex items-center gap-1"
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-semibold cursor-pointer transition inline-flex items-center gap-1"
             >
-              <span>⚡</span> Upload Image / Doc Now
+              <span>＋</span> Upload File
             </button>
           )}
         </div>
@@ -295,9 +295,9 @@ export default function TileAttachments({
                 <button
                   type="button"
                   onClick={(e) => openFileInNewTab(item, e)}
-                  className="flex-1 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
+                  className="flex-1 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
-                  <span>↗</span> Open in New Tab
+                  <span>↗</span> Open File
                 </button>
 
                 <a
@@ -352,7 +352,7 @@ export default function TileAttachments({
                 <button
                   type="button"
                   onClick={(e) => openFileInNewTab(selectedPreviewImage, e)}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white text-xs font-bold flex items-center gap-1 shadow cursor-pointer transition"
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition"
                 >
                   <span>↗</span> Open in New Tab
                 </button>

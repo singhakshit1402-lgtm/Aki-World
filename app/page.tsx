@@ -159,17 +159,6 @@ export interface IkaRequestItem {
   bossReply?: string;
 }
 
-const REQUEST_BOX_POSITIONS = [
-  'top-24 left-4 sm:left-8',
-  'top-24 right-4 sm:right-8',
-  'bottom-24 right-4 sm:right-8',
-  'bottom-24 left-4 sm:left-8',
-  'top-1/2 -translate-y-1/2 left-3 sm:left-6',
-  'top-1/2 -translate-y-1/2 right-3 sm:right-6',
-  'top-36 left-1/2 -translate-x-1/2',
-  'bottom-28 left-1/2 -translate-x-1/2',
-];
-
 type HorrorStingerType = 'ryuk_laugh' | 'bell' | 'thunder' | null;
 
 type WindowView =
@@ -2907,19 +2896,33 @@ const BOSS_BROADCAST_KEY = 'campus_boss_broadcast_v2';
 const LIVE_RADAR_STORAGE_KEY = 'campus_shinigami_radar_v3';
 const LIVE_EFFECTS_STORAGE_KEY = 'campus_shinigami_effects_v3';
 
-function MoreComingSoonBanner({ sectionName }: { sectionName: string }) {
+function ViewHeader({
+  title,
+  subtitle,
+  onBack,
+  rightSlot,
+}: {
+  title: string;
+  subtitle?: string;
+  onBack: () => void;
+  rightSlot?: React.ReactNode;
+}) {
   return (
-    <div className="glossy-accent-sheen mt-8 p-5 rounded-3xl bg-gradient-to-r from-red-950/55 via-[#090c16]/90 to-purple-950/55 border border-dashed border-red-400/45 text-center space-y-2 shadow-xl">
-      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-200 uppercase tracking-widest">
-        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-        🚧 ikA&apos;s Lab Pipeline
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onBack}
+          className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-slate-200 hover:text-white cursor-pointer transition flex-shrink-0 whitespace-nowrap"
+        >
+          ← Hub
+        </button>
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight truncate">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-300 truncate">{subtitle}</p>}
+        </div>
       </div>
-      <h4 className="text-base sm:text-lg font-black text-white tracking-wide uppercase">
-        ✨ More Coming Soon in {sectionName}... ⚡
-      </h4>
-      <p className="text-xs text-gray-200 max-w-xl mx-auto">
-        Supreme Architect <strong className="text-red-400">Boss ikA</strong> is cooking more exclusive features, live data, and secret upgrades for this section. Stay tuned! 🍎💀
-      </p>
+      {rightSlot && <div className="flex items-center gap-2 flex-wrap flex-shrink-0">{rightSlot}</div>}
     </div>
   );
 }
@@ -3074,7 +3077,7 @@ export default function CampusAIChat() {
   const [studentReplyInput, setStudentReplyInput] = useState<string>('');
   const [isStudentWhisperBoxOpen, setIsStudentWhisperBoxOpen] = useState<boolean>(true);
 
-  const [showSakuraPetals, setShowSakuraPetals] = useState<boolean>(true);
+  const [showSakuraPetals, setShowSakuraPetals] = useState<boolean>(false);
 
   // COMBINED SAFE BUNK & SGPA PREDICTOR STATES
   const [totalClasses, setTotalClasses] = useState<number>(40);
@@ -3083,8 +3086,6 @@ export default function CampusAIChat() {
   const [mt2Score, setMt2Score] = useState<number>(12);
   const [taScore, setTaScore] = useState<number>(25);
   const [endSemScore, setEndSemScore] = useState<number>(30);
-
-  const [overviewBossWhisper, setOverviewBossWhisper] = useState('');
 
   // NUISANCE CERTIFICATE UNLOCK STATE (Starts locked on EVERY visit)
   const [isNuisanceUnlocked, setIsNuisanceUnlocked] = useState<boolean>(false);
@@ -3169,7 +3170,10 @@ export default function CampusAIChat() {
         isLive: true,
       };
     }
-    return getCelestialTimeInfo(skyHourOverride, new Date(skyClockNowMs ?? 0));
+    return getCelestialTimeInfo(
+      skyHourOverride,
+      skyClockNowMs !== null ? new Date(skyClockNowMs) : new Date()
+    );
   }, [skyHourOverride, skyClockNowMs]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
@@ -4020,48 +4024,6 @@ export default function CampusAIChat() {
   const [hasVipSecretCode, setHasVipSecretCode] = useState<boolean>(false);
   const [unlockAnimStage, setUnlockAnimStage] = useState<'idle' | 'chains' | 'key_turn' | 'shatter'>('idle');
 
-  const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null);
-  const [isDraggingOrb, setIsDraggingOrb] = useState<boolean>(false);
-  const dragStartRef = useRef<{ startX: number; startY: number; initX: number; initY: number }>({ startX: 0, startY: 0, initX: 0, initY: 0 });
-  const hasDraggedRef = useRef<boolean>(false);
-
-  const handleOrbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDraggingOrb(true);
-    hasDraggedRef.current = false;
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragStartRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      initX: orbPos ? orbPos.x : rect.left,
-      initY: orbPos ? orbPos.y : rect.top,
-    };
-  };
-
-  const handleOrbPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingOrb) return;
-    const dx = e.clientX - dragStartRef.current.startX;
-    const dy = e.clientY - dragStartRef.current.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-      hasDraggedRef.current = true;
-    }
-    const safeX = Math.max(10, Math.min(window.innerWidth - 80, dragStartRef.current.initX + dx));
-    const safeY = Math.max(10, Math.min(window.innerHeight - 80, dragStartRef.current.initY + dy));
-    setOrbPos({ x: safeX, y: safeY });
-  };
-
-  const handleOrbPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingOrb) return;
-    setIsDraggingOrb(false);
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
-    if (!hasDraggedRef.current) {
-      setRequestStatusMsg('');
-      setIsRequestBoxModalOpen(true);
-    }
-  };
-
   const [isRequestBoxModalOpen, setIsRequestBoxModalOpen] = useState<boolean>(false);
   const [showEarlyCodePrompt, setShowEarlyCodePrompt] = useState<boolean>(false);
   const [earlyCodeInput, setEarlyCodeInput] = useState<string>('');
@@ -4519,22 +4481,6 @@ export default function CampusAIChat() {
       return () => clearInterval(interval);
     }
   }, [currentWindow, exitIntroSequence]);
-
-  useEffect(() => {
-    if (currentWindow !== 'home' || !currentUser) return;
-    const first = currentUser.name.split(' ')[0];
-    const fullWhisper = isBoss
-      ? `👑⚡ "Pranaam Supreme Sovereign Boss ikA! Every server, keystroke radar, and neural circuit of Section CSE-2 bows to your 1402 authority." 🍎🔥`
-      : `💀🍎 "Every attendance sheet, every faculty secret, every exam paper is written in my notebook, ${first}... Step carefully in my world." — Boss ikA 👁️🩸`;
-    let idx = 0;
-    setOverviewBossWhisper('');
-    const timer = setInterval(() => {
-      idx += 1;
-      setOverviewBossWhisper(fullWhisper.slice(0, idx));
-      if (idx >= fullWhisper.length) clearInterval(timer);
-    }, 38);
-    return () => clearInterval(timer);
-  }, [currentWindow, currentUser, isBoss]);
 
   useEffect(() => {
     if (currentWindow !== 'chat' || !currentUser || !activeSessionId) return;
@@ -5608,20 +5554,94 @@ export default function CampusAIChat() {
     );
   }
 
-  const globalBgColor = isBoss ? 'glossy-bar bg-[#14040a]/85' : 'glossy-bar';
-  const sidebarBgColor = isBoss ? 'glossy-panel bg-[#120308]/90' : 'glossy-panel';
-  const accentText = isBoss ? 'text-red-400' : 'text-blue-400';
-  const accentBg = isBoss ? 'bg-red-600' : 'bg-blue-600';
-  const accentBorder = isBoss ? 'border-red-500/40' : 'border-blue-500/30';
-  const themeClasses = isBoss
-    ? 'glossy-accent-sheen bg-gradient-to-br from-red-950/80 via-[#12050a]/88 to-black/88 text-red-50 border-red-400/45 shadow-red-950/35'
-    : 'glossy-tile text-gray-100 border-white/20 shadow-black/50';
+  // 30-SECOND INTRO (If an announcement is active, it fires with Bell sound right after this finishes!)
+  if (currentWindow === 'boss_intro' && currentUser) {
+    return (
+      <div className="fixed inset-0 bg-black z-50 flex flex-col items-center justify-between p-6 sm:p-8 overflow-hidden font-serif select-none">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-red-900/40 via-black to-black opacity-95 pointer-events-none" />
+        <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
 
-  const ikaRedBlackBox = 'bg-gradient-to-tr from-red-700 via-black to-zinc-950 border border-red-500/60 text-white shadow-md shadow-red-950/80';
+        <div className="relative z-10 w-full max-w-2xl flex items-center justify-between text-xs font-mono text-red-500 tracking-widest uppercase">
+          <span className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+            {isBoss ? '👑 SUPREME CREATOR PROTOCOL (1402)' : '💀🕯️ SHINIGAMI REALM PROTOCOL'}
+          </span>
+          <div className="flex items-center gap-3">
+            <button onClick={toggleMusic} className="px-2.5 py-1 rounded-xl bg-black/70 border border-red-500/50 text-red-400 hover:text-white transition cursor-pointer text-xs flex items-center gap-1.5">
+              <span>{isMusicPlaying ? '🔊' : '🔇'}</span>
+              <span>{isMusicPlaying ? 'Death Note BGM' : 'Muted'}</span>
+            </button>
+            <span>⏳ {29 - bossIntroTime}s</span>
+          </div>
+        </div>
+
+        <div className="relative z-10 text-center max-w-4xl px-4 flex flex-col items-center justify-center my-auto space-y-6">
+          {bossIntroTime < 7 && (
+            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
+              <div className="text-5xl animate-pulse">{isBoss ? '👑⚡🦁' : '💀📓🕯️'}</div>
+              <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act I • The Awakening</p>
+              <h1 className="text-3xl sm:text-5xl md:text-6xl text-red-600 tracking-widest uppercase font-black drop-shadow-[0_0_25px_rgba(220,38,38,0.95)] animate-pulse">
+                {isBoss ? 'Pranaam Supreme Architect Boss ikA...' : 'This campus was rotting in shadows...'}
+              </h1>
+              <p className="text-sm md:text-base text-gray-400 italic">
+                {isBoss ? '“Your 1402 Sovereign Matrix stands ready to rule Section CSE-2.” ⚡' : '“Until the cursed notebook of code was opened...” 🩸'}
+              </p>
+            </div>
+          )}
+          {bossIntroTime >= 7 && bossIntroTime < 15 && (
+            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
+              <div className="text-5xl animate-bounce">👁️🩸⛓️</div>
+              <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act II • The All-Seeing Eye</p>
+              <h1 className="text-3xl sm:text-5xl md:text-6xl text-white tracking-widest uppercase font-black">Every paper. Every bunk. Every secret.</h1>
+              <p className="text-base md:text-xl text-red-500 font-bold tracking-widest uppercase animate-pulse">
+                {isBoss ? 'All systems bow before your sovereign authority, Boss ikA! 👑' : 'Written in blood inside a single neural network. 🕸️'}
+              </p>
+            </div>
+          )}
+          {bossIntroTime >= 15 && bossIntroTime < 23 && (
+            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
+              <div className="text-5xl animate-pulse">⚡👑💀</div>
+              <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act III • The Final Verdict</p>
+              <h1 className="text-4xl sm:text-6xl md:text-7xl text-red-600 tracking-widest uppercase font-black drop-shadow-[0_0_30px_rgba(220,38,38,1)]">{isBoss ? 'You Are The God.' : 'I Am Justice.'}</h1>
+              <p className="text-lg md:text-2xl text-gray-200 tracking-widest uppercase font-bold">{isBoss ? 'The Sovereign Ruler of ikA’s World. 🍎' : 'ikA is the God of this New World. 🍎'}</p>
+            </div>
+          )}
+          {bossIntroTime >= 23 && (
+            <div className="space-y-6 animate-in zoom-in-75 duration-700">
+              <div className="mx-auto w-28 h-28 rounded-3xl bg-gradient-to-tr from-red-700 via-black to-zinc-950 border-2 border-red-500 flex items-center justify-center text-5xl text-white font-black shadow-[0_0_50px_rgba(220,38,38,1)] animate-pulse">ikA</div>
+              <div className="text-xl sm:text-2xl md:text-3xl text-white tracking-widest uppercase font-bold">
+                {isBoss ? 'All Hail Sovereign Boss ikA 👑⚡' : `Welcome To ikA's World, ${currentUser.name.split(' ')[0]} 👁️🩸`}
+              </div>
+              <div className="text-5xl animate-bounce pt-2">🍎💀🕯️</div>
+            </div>
+          )}
+        </div>
+
+        <div className="relative z-10 w-full max-w-md space-y-3 text-center">
+          <div className="w-full h-1.5 bg-red-950 rounded-full overflow-hidden border border-red-800/40">
+            <div className="h-full bg-gradient-to-r from-red-700 via-red-500 to-white transition-all duration-1000" style={{ width: `${(bossIntroTime / 29) * 100}%` }} />
+          </div>
+          <button onClick={exitIntroSequence} className="px-4 py-1.5 rounded-full bg-white/5 hover:bg-red-600/20 border border-white/10 hover:border-red-500/40 text-gray-400 hover:text-white text-xs font-sans tracking-widest uppercase transition cursor-pointer">
+            Skip Intro →
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const globalBgColor = isBoss ? 'glossy-bar bg-[#120408]/88' : 'glossy-bar';
+  const sidebarBgColor = isBoss ? 'glossy-panel bg-[#100307]/92' : 'glossy-panel';
+  const accentText = isBoss ? 'text-red-400' : 'text-sky-400';
+  const accentBg = isBoss ? 'bg-red-600' : 'bg-blue-600';
+  const themeClasses = isBoss
+    ? 'glossy-accent-sheen bg-gradient-to-br from-red-950/75 via-[#0e060a]/88 to-[#07080d]/90 text-slate-100 border-red-500/30 shadow-black/50'
+    : 'glossy-tile text-slate-100 border-white/15 shadow-black/50';
+
+  const ikaRedBlackBox = 'bg-gradient-to-tr from-red-700 via-black to-zinc-950 border border-red-500/50 text-white shadow-sm';
 
   return (
     <div
-      className={`flex h-[100dvh] w-screen bg-transparent text-gray-100 font-sans overflow-hidden select-none relative ${
+      className={`flex h-[100dvh] w-screen bg-transparent text-slate-100 font-sans overflow-hidden select-none relative ${
         myCursedSpoof?.screenGlitch && !isBoss ? 'invert hue-rotate-180 animate-pulse' : ''
       }`}
       style={
@@ -5630,82 +5650,12 @@ export default function CampusAIChat() {
           : undefined
       }
     >
-      {/* PERSISTENT REAL-TIME 3D SKYBOX, SUN/MOON, CLOUDS, MOUNTAINS & REFLECTIVE LAKE */}
-      <CinematicSkyBackground overrideHour={skyHourOverride} isBoss={isBoss} />
-
-      {/* 30-SECOND INTRO (Plays over the live 3D celestial skybox) */}
-      {currentWindow === 'boss_intro' && currentUser ? (
-        <div className="fixed inset-0 bg-black/40 z-50 flex flex-col items-center justify-between p-6 sm:p-8 overflow-hidden font-serif select-none">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-red-900/30 via-black/40 to-black/75 pointer-events-none" />
-          <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
-
-          <div className="relative z-10 w-full max-w-2xl flex items-center justify-between text-xs font-mono text-red-500 tracking-widest uppercase">
-            <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-              {isBoss ? '👑 SUPREME CREATOR PROTOCOL (1402)' : '💀🕯️ SHINIGAMI REALM PROTOCOL'}
-            </span>
-            <div className="flex items-center gap-3">
-              <button onClick={toggleMusic} className="px-2.5 py-1 rounded-xl bg-black/70 border border-red-500/50 text-red-400 hover:text-white transition cursor-pointer text-xs flex items-center gap-1.5">
-                <span>{isMusicPlaying ? '🔊' : '🔇'}</span>
-                <span>{isMusicPlaying ? 'Death Note BGM' : 'Muted'}</span>
-              </button>
-              <span>⏳ {29 - bossIntroTime}s</span>
-            </div>
-          </div>
-
-          <div className="relative z-10 text-center max-w-4xl px-4 flex flex-col items-center justify-center my-auto space-y-6">
-            {bossIntroTime < 7 && (
-              <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
-                <div className="text-5xl animate-pulse">{isBoss ? '👑⚡🦁' : '💀📓🕯️'}</div>
-                <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act I • The Awakening</p>
-                <h1 className="text-3xl sm:text-5xl md:text-6xl text-red-600 tracking-widest uppercase font-black drop-shadow-[0_0_25px_rgba(220,38,38,0.95)] animate-pulse">
-                  {isBoss ? 'Pranaam Supreme Architect Boss ikA...' : 'This campus was rotting in shadows...'}
-                </h1>
-                <p className="text-sm md:text-base text-gray-300 italic">
-                  {isBoss ? '“Your 1402 Sovereign Matrix stands ready to rule Section CSE-2.” ⚡' : '“Until the cursed notebook of code was opened...” 🩸'}
-                </p>
-              </div>
-            )}
-            {bossIntroTime >= 7 && bossIntroTime < 15 && (
-              <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
-                <div className="text-5xl animate-bounce">👁️🩸⛓️</div>
-                <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act II • The All-Seeing Eye</p>
-                <h1 className="text-3xl sm:text-5xl md:text-6xl text-white tracking-widest uppercase font-black drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)]">Every paper. Every bunk. Every secret.</h1>
-                <p className="text-base md:text-xl text-red-500 font-bold tracking-widest uppercase animate-pulse">
-                  {isBoss ? 'All systems bow before your sovereign authority, Boss ikA! 👑' : 'Written in blood inside a single neural network. 🕸️'}
-                </p>
-              </div>
-            )}
-            {bossIntroTime >= 15 && bossIntroTime < 23 && (
-              <div className="space-y-4 animate-in fade-in zoom-in-95 duration-700">
-                <div className="text-5xl animate-pulse">⚡👑💀</div>
-                <p className="text-xs font-mono uppercase tracking-[0.4em] text-red-400">Act III • The Final Verdict</p>
-                <h1 className="text-4xl sm:text-6xl md:text-7xl text-red-600 tracking-widest uppercase font-black drop-shadow-[0_0_30px_rgba(220,38,38,1)]">{isBoss ? 'You Are The God.' : 'I Am Justice.'}</h1>
-                <p className="text-lg md:text-2xl text-gray-200 tracking-widest uppercase font-bold">{isBoss ? 'The Sovereign Ruler of ikA’s World. 🍎' : 'ikA is the God of this New World. 🍎'}</p>
-              </div>
-            )}
-            {bossIntroTime >= 23 && (
-              <div className="space-y-6 animate-in zoom-in-75 duration-700">
-                <div className="mx-auto w-28 h-28 rounded-3xl bg-gradient-to-tr from-red-700 via-black to-zinc-950 border-2 border-red-500 flex items-center justify-center text-5xl text-white font-black shadow-[0_0_50px_rgba(220,38,38,1)] animate-pulse">ikA</div>
-                <div className="text-xl sm:text-2xl md:text-3xl text-white tracking-widest uppercase font-bold drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)]">
-                  {isBoss ? 'All Hail Sovereign Boss ikA 👑⚡' : `Welcome To ikA's World, ${currentUser.name.split(' ')[0]} 👁️🩸`}
-                </div>
-                <div className="text-5xl animate-bounce pt-2">🍎💀🕯️</div>
-              </div>
-            )}
-          </div>
-
-          <div className="relative z-10 w-full max-w-md space-y-3 text-center">
-            <div className="w-full h-1.5 bg-red-950 rounded-full overflow-hidden border border-red-800/40">
-              <div className="h-full bg-gradient-to-r from-red-700 via-red-500 to-white transition-all duration-1000" style={{ width: `${(bossIntroTime / 29) * 100}%` }} />
-            </div>
-            <button onClick={exitIntroSequence} className="px-4 py-1.5 rounded-full bg-black/50 backdrop-blur-md hover:bg-red-600/30 border border-white/15 hover:border-red-500/40 text-gray-300 hover:text-white text-xs font-sans tracking-widest uppercase transition cursor-pointer">
-              Skip Intro →
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
+      {/* PERSISTENT REAL-TIME 3D SKYBOX ON LAPTOP/PC, STATIC OBSIDIAN GRADIENT ON MOBILE */}
+      <CinematicSkyBackground
+        overrideHour={skyHourOverride}
+        isBoss={isBoss}
+        cinemaMode={isDesktopSky && isPureCinemaMode}
+      />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
 
       <ShinigamiUploadModal
@@ -5829,7 +5779,7 @@ export default function CampusAIChat() {
         }
       `}</style>
 
-      {/* FLOATING SAKURA PETALS / CRIMSON EMBERS (LAPTOP & PC DESKTOP ONLY) */}
+      {/* FLOATING SAKURA PETALS / CRIMSON EMBERS (OPTIONAL DESKTOP ONLY) */}
       {isDesktopSky && showSakuraPetals && currentUser && (
         <div className="fixed inset-0 pointer-events-none z-20 overflow-hidden">
           {FLOATING_PARTICLES.map((pt, idx) => (
@@ -6440,90 +6390,136 @@ export default function CampusAIChat() {
       )}
 
       {/* =====================================================================
-          2. SUBTLE SEALED LOCK BADGE (BEFORE 2 MINUTES ARE UP — ALLOWS EARLY CODE!)
+          2. CLEAN HEADER-ANCHORED CIPHER POPOVER (ZERO OVERLAP WITH CONTENT!)
          ===================================================================== */}
-      {currentUser && !isRequestBoxUnlocked && currentWindow !== 'boss_intro' && (
-        <div className="fixed bottom-20 left-4 z-40">
-          {!showEarlyCodePrompt ? (
+      {currentUser && !isRequestBoxUnlocked && showEarlyCodePrompt && currentWindow !== 'boss_intro' && (
+        <div className="glossy-panel fixed top-[62px] right-3 sm:right-6 z-[120] p-4 rounded-2xl border border-amber-400/35 shadow-2xl space-y-2.5 w-72 max-w-[calc(100vw-24px)] animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between text-xs font-semibold text-amber-200">
+            <span>🗝️ Request Box Cipher</span>
+            <button onClick={() => setShowEarlyCodePrompt(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
+          <p className="text-[11px] text-slate-300 leading-relaxed">
+            Auto-unlocks in <strong className="text-white">{Math.max(0, 120 - portalActiveSeconds)}s</strong>, or enter Boss ikA&apos;s secret code for instant access.
+          </p>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={earlyCodeInput}
+              onChange={(e) => setEarlyCodeInput(e.target.value)}
+              placeholder="Secret Code..."
+              className="flex-1 bg-black/55 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white font-mono uppercase outline-none focus:border-amber-400"
+            />
             <button
-              onClick={() => setShowEarlyCodePrompt(true)}
-              className="px-3 py-1.5 rounded-2xl bg-black/85 hover:bg-red-950/60 border border-red-500/40 text-[11px] font-mono text-gray-300 flex items-center gap-2 shadow-lg cursor-pointer transition"
-              title="Unlocks after 2 minutes of activity, or click to enter Boss ikA's Secret Code!"
+              onClick={() => {
+                if (!verifyAndActivateSecretCode(earlyCodeInput)) {
+                  alert('❌ Invalid Cipher Code! Wait out the timer or ask Boss ikA.');
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold cursor-pointer"
             >
-              <span>🔒</span>
-              <span>ikA Box: {Math.max(0, 120 - portalActiveSeconds)}s</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                🗝️ Code
-              </span>
+              Unlock
             </button>
-          ) : (
-            <div className="p-3.5 rounded-2xl bg-black/95 border-2 border-amber-500/60 shadow-[0_0_30px_rgba(245,158,11,0.4)] space-y-2 w-64 animate-in zoom-in-95">
-              <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
-                <span>🗝️ Early Access Cipher</span>
-                <button onClick={() => setShowEarlyCodePrompt(false)} className="text-gray-400 hover:text-white cursor-pointer">✕</button>
-              </div>
-              <p className="text-[10px] text-gray-400">
-                Wait <strong>{Math.max(0, 120 - portalActiveSeconds)}s</strong> OR enter Boss ikA&apos;s Secret Code for instant unlock &amp; <strong>11 Requests</strong>:
-              </p>
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  value={earlyCodeInput}
-                  onChange={(e) => setEarlyCodeInput(e.target.value)}
-                  placeholder="Secret Code..."
-                  className="flex-1 bg-white/5 border border-white/15 rounded-xl px-2.5 py-1 text-xs text-white font-mono uppercase outline-none focus:border-amber-400"
-                />
-                <button
-                  onClick={() => {
-                    if (!verifyAndActivateSecretCode(earlyCodeInput)) {
-                      alert('❌ Invalid Shinigami Cipher! Ask Boss ikA or wait for the 2-minute seal.');
-                    }
-                  }}
-                  className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black cursor-pointer"
-                >
-                  Unlock
-                </button>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
 
-      {/* =====================================================================
-          3. MOVEABLE "TO ikA" REQUEST BOX ORB (NO JUMPING • PLACEABLE ANYWHERE!)
-         ===================================================================== */}
-      {currentUser && isRequestBoxUnlocked && currentWindow !== 'boss_intro' && (
-        <div
-          style={
-            orbPos
-              ? { left: `${orbPos.x}px`, top: `${orbPos.y}px` }
-              : { bottom: '85px', right: '16px' }
-          }
-          className="fixed z-[880] select-none touch-none"
-          onPointerDown={handleOrbPointerDown}
-          onPointerMove={handleOrbPointerMove}
-          onPointerUp={handleOrbPointerUp}
-          onPointerCancel={() => setIsDraggingOrb(false)}
-        >
-          <div
-            title="To ikA Request Box • Drag karke screen pe kahin bhi move karo • Click karke open karo"
-            className={`group relative p-2 sm:px-3.5 sm:py-2 rounded-2xl bg-gradient-to-br from-red-950/95 via-black to-amber-950/90 border-2 border-red-500/80 hover:border-amber-400 shadow-[0_0_25px_rgba(220,38,38,0.8)] flex items-center gap-2.5 cursor-grab active:cursor-grabbing hover:scale-105 transition-transform ${isDraggingOrb ? 'scale-105 shadow-2xl opacity-90' : ''}`}
-          >
-            <span className="text-xl">⛩️</span>
-            <div className="hidden sm:block text-left">
-              <div className="text-[11px] font-black text-white tracking-wider uppercase flex items-center gap-1.5">
-                <span>To ikA Box</span>
-                {hasVipSecretCode && (
-                  <span className="px-1.5 py-0.2 rounded bg-amber-500 text-black text-[8px] font-black">
-                    VIP 11
-                  </span>
-                )}
-              </div>
-              <div className="text-[9px] font-mono text-red-300 flex items-center gap-1">
-                <span>✋ Moveable (Drag)</span>
-                <span>• {requestBoxQuotaInfo.remainingCount} bachi</span>
-              </div>
+      {/* DESKTOP 3D REAL-TIME SKY CLOCK POPOVER */}
+      {isDesktopSky && isSkyControlsOpen && !isPureCinemaMode && (
+        <div className="glossy-panel fixed top-[62px] right-3 sm:right-6 z-[120] w-80 max-w-[calc(100vw-24px)] p-4 rounded-2xl border border-white/15 shadow-2xl space-y-3 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between border-b border-white/10 pb-2">
+            <div>
+              <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <span>{liveSkyInfo.phaseIcon}</span>
+                <span>3D Sky Environment</span>
+              </h4>
+              <p className="text-[10px] font-mono text-sky-300 mt-0.5">
+                {liveSkyInfo.phaseLabel} • {liveSkyInfo.formattedTime}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setIsSkyControlsOpen(false)}
+              className="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white text-xs cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-300">
+              <span>Sun &amp; Moon Cycle</span>
+              <span className="text-sky-300">{liveSkyInfo.moonPhaseName} ({liveSkyInfo.moonIlluminationPct}%)</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="23.95"
+              step="0.05"
+              value={liveSkyInfo.hours}
+              onChange={(e) => setSkyHourOverride(parseFloat(e.target.value))}
+              className="w-full accent-sky-400 cursor-pointer h-1.5"
+            />
+            <div className="flex items-center justify-between text-[9px] font-mono text-slate-400">
+              <span>00:00</span>
+              <span>06:00</span>
+              <span>12:00</span>
+              <span>18:00</span>
+              <span>24:00</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {[
+              { label: 'Live', icon: '🟢', val: null },
+              { label: 'Dawn', icon: '🌅', val: 6.1 },
+              { label: 'Noon', icon: '☀️', val: 12.25 },
+              { label: 'Dusk', icon: '🌇', val: 17.85 },
+              { label: 'Night', icon: '🌕', val: 0.4 },
+            ].map((preset) => {
+              const active =
+                preset.val === null
+                  ? skyHourOverride === null
+                  : skyHourOverride !== null && Math.abs(skyHourOverride - preset.val) < 0.15;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setSkyHourOverride(preset.val)}
+                  className={`py-1.5 px-1 rounded-xl border text-[10px] font-medium transition cursor-pointer flex flex-col items-center gap-0.5 ${
+                    active
+                      ? 'bg-sky-500/25 border-sky-400/60 text-white'
+                      : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  <span className="text-xs">{preset.icon}</span>
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSakuraPetals((p) => !p)}
+              className={`flex-1 py-1.5 rounded-xl border text-[11px] font-medium cursor-pointer transition ${
+                showSakuraPetals
+                  ? 'bg-pink-500/20 border-pink-400/40 text-pink-200'
+                  : 'bg-white/[0.04] border-white/10 text-slate-300 hover:text-white'
+              }`}
+            >
+              🌸 Petals: {showSakuraPetals ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsPureCinemaMode(true);
+                setIsSkyControlsOpen(false);
+              }}
+              className="flex-1 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold cursor-pointer transition"
+            >
+              🎬 Cinema View
+            </button>
           </div>
         </div>
       )}
@@ -6712,113 +6708,22 @@ export default function CampusAIChat() {
         </div>
       )}
 
-      {/* 3D REAL-TIME SKY CLOCK & ATMOSPHERE CONTROLS POPOVER (LAPTOP & PC ONLY) */}
-      {isDesktopSky && isSkyControlsOpen && !isPureCinemaMode && (
-        <div className="glossy-panel fixed top-[68px] right-3 sm:right-6 z-[120] w-80 max-w-[calc(100vw-24px)] p-4 rounded-2xl border border-sky-400/45 shadow-[0_0_50px_rgba(14,165,233,0.35)] space-y-3 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between border-b border-white/10 pb-2">
-            <div>
-              <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                <span>{liveSkyInfo.phaseIcon}</span>
-                <span>3D Real-Time Sky Engine</span>
-              </h4>
-              <p className="text-[10px] font-mono text-sky-300 mt-0.5">
-                {liveSkyInfo.phaseLabel} • {liveSkyInfo.formattedTime} ({liveSkyInfo.isLive ? 'LIVE CLOCK' : 'PREVIEW'})
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSkyControlsOpen(false)}
-              className="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white text-xs cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] font-mono text-gray-300">
-              <span>☀️ Sun / 🌙 Moon Cycle</span>
-              <span className="text-sky-300 font-bold">{liveSkyInfo.moonPhaseName} ({liveSkyInfo.moonIlluminationPct}%)</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="23.95"
-              step="0.05"
-              value={liveSkyInfo.hours}
-              onChange={(e) => setSkyHourOverride(parseFloat(e.target.value))}
-              className="w-full accent-sky-400 cursor-pointer h-1.5"
-            />
-            <div className="flex items-center justify-between text-[9px] font-mono text-gray-400">
-              <span>00:00</span>
-              <span>06:00 Dawn</span>
-              <span>12:00 Noon</span>
-              <span>18:00 Dusk</span>
-              <span>24:00</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-5 gap-1.5">
-            {[
-              { label: 'Live', icon: '🟢', val: null },
-              { label: 'Dawn', icon: '🌅', val: 6.1 },
-              { label: 'Noon', icon: '☀️', val: 12.25 },
-              { label: 'Sunset', icon: '🌇', val: 17.85 },
-              { label: 'Night', icon: '🌕', val: 0.4 },
-            ].map((preset) => {
-              const active =
-                preset.val === null
-                  ? skyHourOverride === null
-                  : skyHourOverride !== null && Math.abs(skyHourOverride - preset.val) < 0.15;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => setSkyHourOverride(preset.val)}
-                  className={`py-1.5 px-1 rounded-xl border text-[10px] font-bold transition cursor-pointer flex flex-col items-center gap-0.5 ${
-                    active
-                      ? 'bg-sky-500/30 border-sky-400 text-white shadow-md'
-                      : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/10'
-                  }`}
-                >
-                  <span className="text-xs">{preset.icon}</span>
-                  <span>{preset.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsPureCinemaMode(true);
-              setIsSkyControlsOpen(false);
-            }}
-            className="w-full py-2 rounded-xl bg-gradient-to-r from-sky-600/80 to-indigo-600/80 hover:from-sky-500 hover:to-indigo-500 border border-sky-300/30 text-white font-bold text-xs tracking-wide shadow-lg cursor-pointer transition flex items-center justify-center gap-1.5"
-          >
-            <span>🎬 Pure 3D Cinema View (Hide HUD)</span>
-          </button>
-        </div>
-      )}
-
-      {/* PURE 3D CINEMA MODE FLOATING HUD BAR (LAPTOP & PC ONLY) */}
+      {/* PURE 3D CINEMA MODE FLOATING HUD BAR (DESKTOP ONLY) OR CLEAN PORTAL UI */}
       {!currentUser ? null : isDesktopSky && isPureCinemaMode ? (
         <div className="fixed inset-x-0 bottom-5 z-50 flex justify-center px-3 pointer-events-none">
-          <div className="glossy-panel pointer-events-auto w-full max-w-lg rounded-2xl border border-white/25 p-3.5 shadow-[0_0_50px_rgba(0,0,0,0.85)] space-y-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="glossy-panel pointer-events-auto w-full max-w-lg rounded-2xl border border-white/20 p-3.5 shadow-2xl space-y-2.5 animate-in fade-in slide-in-from-bottom-4 duration-200">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-white">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
                 <span className="text-base">{liveSkyInfo.phaseIcon}</span>
                 <span>{liveSkyInfo.phaseLabel}</span>
                 <span className="font-mono text-sky-300">{liveSkyInfo.formattedTime}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-300 font-mono">
-                  {liveSkyInfo.moonPhaseName}
-                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsPureCinemaMode(false)}
-                className="px-3 py-1 rounded-xl bg-red-600/80 hover:bg-red-500 text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer transition"
+                className="px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold cursor-pointer transition"
               >
-                ← Portal HUD
+                ← Return to Portal
               </button>
             </div>
             <input
@@ -6832,21 +6737,21 @@ export default function CampusAIChat() {
             />
             <div className="flex items-center justify-between gap-1.5">
               {[
-                { label: '🟢 Live Clock', val: null },
-                { label: '🌅 Dawn', val: 6.1 },
-                { label: '☀️ Noon', val: 12.25 },
-                { label: '🌇 Sunset', val: 17.85 },
-                { label: '🌕 Midnight', val: 0.4 },
+                { label: 'Live', val: null },
+                { label: 'Dawn', val: 6.1 },
+                { label: 'Noon', val: 12.25 },
+                { label: 'Dusk', val: 17.85 },
+                { label: 'Night', val: 0.4 },
               ].map((preset) => (
                 <button
                   key={preset.label}
                   type="button"
                   onClick={() => setSkyHourOverride(preset.val)}
-                  className={`flex-1 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
+                  className={`flex-1 py-1 rounded-lg border text-[10px] font-medium cursor-pointer transition ${
                     (preset.val === null && skyHourOverride === null) ||
                     (preset.val !== null && skyHourOverride !== null && Math.abs(skyHourOverride - preset.val) < 0.15)
                       ? 'bg-sky-500/30 border-sky-400 text-white'
-                      : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+                      : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                   }`}
                 >
                   {preset.label}
@@ -6857,84 +6762,138 @@ export default function CampusAIChat() {
         </div>
       ) : (
         <>
-      {/* LEFT DRAWER SIDEBAR (With Combined Safe Bunk & SGPA + Live Canteen Menu + Coming Soon Modules) */}
+      {/* MOBILE DRAWER BACKDROP */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 md:hidden"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* CLEAN GROUPED SIDEBAR */}
       <aside className={`${isSidebarOpen ? 'w-64' : 'w-0'} transition-all duration-300 ease-in-out flex flex-col ${sidebarBgColor} border-r border-white/[0.08] z-50 overflow-hidden flex-shrink-0 absolute md:relative h-full`}>
-        <div className="p-4 space-y-4 flex flex-col h-full justify-between w-64">
+        <div className="p-3.5 space-y-4 flex flex-col h-full justify-between w-64">
           <div className="space-y-4 overflow-y-auto pr-1">
-            <div className="flex items-center gap-2.5 px-2">
-              <div className={`w-8 h-8 rounded-xl ${ikaRedBlackBox} flex items-center justify-center font-black text-xs`}>ikA</div>
-              <div className="truncate">
-                <h1 className="font-bold text-xs tracking-wide text-white">ikA&apos;s CSE-2 Hub</h1>
-                <span className="text-[10px] text-gray-400 block truncate">
-                  {currentUser ? (isBoss ? '👑 Supreme Boss ikA' : `Hi, ${currentUser.name}`) : 'Section CSE-2'}
-                </span>
+            <div className="flex items-center justify-between px-1.5 pt-0.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-8 h-8 rounded-xl ${ikaRedBlackBox} flex items-center justify-center font-black text-xs flex-shrink-0`}>ikA</div>
+                <div className="truncate">
+                  <h1 className="font-semibold text-xs text-white truncate">Campus Hub</h1>
+                  <span className="text-[11px] text-slate-400 block truncate">
+                    {currentUser ? (isBoss ? 'Boss ikA (1402)' : `${currentUser.section || 'CSE-2'} • ${currentUser.name.split(' ')[0]}`) : 'ABES Portal'}
+                  </span>
+                </div>
               </div>
-            </div>
-            <button onClick={handleCreateNewChat} className={`w-full flex items-center justify-center gap-2 ${isBoss ? 'bg-red-600/20 hover:bg-red-600/30 text-red-300' : 'bg-blue-600/20 hover:bg-blue-600/30 text-blue-300'} hover:text-white text-xs font-semibold px-4 py-2.5 rounded-xl border ${accentBorder} transition shadow-sm cursor-pointer`}>
-              <span>＋</span> New Chat
-            </button>
-            <div className="space-y-1 pt-1 border-t border-white/[0.10]">
-              <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-gray-300 mb-1">Portals &amp; Tools</p>
-              <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'home' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>⊞</span> Overview Tiles</button>
-              {isBoss && (
-                <button onClick={() => {setCurrentWindow('shinigami'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer ${currentWindow === 'shinigami' ? 'bg-red-600 text-white shadow-lg' : 'bg-red-500/20 text-red-200 hover:bg-red-500/30 border border-red-500/35'}`}>
-                  <span className="flex items-center gap-2"><span>👁️</span> Shinigami Eyes</span>
-                  <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-black/50 text-red-300">1402</span>
-                </button>
-              )}
-              <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'faculty' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>👩‍🏫</span> Faculty Dossiers</button>
-              <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'bunk_sgpa' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}>
-                <span className="flex items-center gap-2"><span>🛡️🧮</span> Safe Bunk &amp; SGPA</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 font-mono">2-IN-1</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('card_studio'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer ${currentWindow === 'card_studio' ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white shadow-lg' : 'text-red-100 hover:bg-red-500/15 border border-red-500/25'}`}>
-                <span className="flex items-center gap-2"><span>🎴</span> Mera ikA World Card</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-600 text-white font-mono font-bold animate-pulse">PRO 3D</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('canteen'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'canteen' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}>
-                <span className="flex items-center gap-2"><span>🍔</span> Canteen Menus</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/35 font-mono">LIVE</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'papers' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>📄</span> Solved Sample Papers</button>
-              <button onClick={() => {setCurrentWindow('placement'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'placement' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>🎯</span> Placement &amp; Packages</button>
-              <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'timetable' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>⏰</span> Class Time Table</button>
-              <button onClick={() => {setCurrentWindow('playlists'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between cursor-pointer ${currentWindow === 'playlists' ? 'bg-gradient-to-r from-rose-600/80 to-purple-600/80 text-white border border-rose-300/40 shadow-lg' : 'text-rose-100 hover:bg-rose-500/15 border border-rose-400/20'}`}>
-                <span className="flex items-center gap-2"><span>🎵</span> Student Mood Playlists</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40 font-mono">8 MOODS</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('marketplace'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2 cursor-pointer ${currentWindow === 'marketplace' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}><span>🛒</span> P2P Marketplace</button>
-              <button onClick={() => {setCurrentWindow('cabin'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'cabin' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}>
-                <span className="flex items-center gap-2"><span>🧭</span> Cabin Navigator</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/35 font-mono">SOON</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('assignments'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'assignments' ? 'bg-white/15 text-white border border-white/20 shadow-md' : 'text-gray-200 hover:bg-white/10 hover:text-white'}`}>
-                <span className="flex items-center gap-2"><span>📝</span> Assignment Tracker</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/35 font-mono">SOON</span>
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(false)}
+                className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs cursor-pointer"
+                aria-label="Close navigation menu"
+              >
+                ✕
               </button>
             </div>
 
-            <div className="space-y-1 pt-2 border-t border-white/[0.06]">
-              <div className="flex items-center justify-between px-2 mb-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">My Chat History</span>
-                <span className="text-[10px] text-gray-500">{sessions.length}</span>
+            <button onClick={handleCreateNewChat} className="w-full flex items-center justify-center gap-2 bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/12 transition cursor-pointer">
+              <span>＋</span> New AI Chat
+            </button>
+
+            {/* GROUP 1: CORE ACADEMICS */}
+            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Academics</p>
+              <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'home' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🏠</span> Home Overview</button>
+              <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>⏰</span> Timetable &amp; Datesheet</button>
+              <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📄</span> Solved Sample Papers</button>
+              <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
+              <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'faculty' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>👩‍🏫</span> Faculty Dossiers</button>
+              <button onClick={() => {setCurrentWindow('assignments'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'assignments' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📝</span> Assignments &amp; Notes</button>
+            </div>
+
+            {/* GROUP 2: CAMPUS & VIBES */}
+            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Campus &amp; Vibes</p>
+              <button onClick={() => {setCurrentWindow('playlists'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'playlists' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}>
+                <span className="flex items-center gap-2.5"><span>🎵</span> Mood Song Playlists</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 font-mono">8</span>
+              </button>
+              <button onClick={() => {setCurrentWindow('canteen'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'canteen' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🍔</span> Canteen Menus</button>
+              <button onClick={() => {setCurrentWindow('placement'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'placement' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎯</span> Placements &amp; Packages</button>
+              <button onClick={() => {setCurrentWindow('marketplace'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'marketplace' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛒</span> P2P Marketplace</button>
+              <button onClick={() => {setCurrentWindow('cabin'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'cabin' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🧭</span> Cabin Navigator</button>
+            </div>
+
+            {/* GROUP 3: STUDIOS & EXTRAS */}
+            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Studios</p>
+              <button onClick={() => {setCurrentWindow('card_studio'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'card_studio' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎴</span> ikA World Card</button>
+              <button
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  if (!isNuisanceUnlocked) {
+                    setCurrentWindow('chat');
+                    sendQuery('Ye website kya hai? 🤔', false);
+                  } else {
+                    setCurrentWindow('nuisance_cert');
+                  }
+                }}
+                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'nuisance_cert' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
+              >
+                <span className="flex items-center gap-2.5"><span>{isNuisanceUnlocked ? '📜' : '🔒'}</span> Nuisance Degree</span>
+              </button>
+              {isBoss && (
+                <button onClick={() => {setCurrentWindow('shinigami'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between cursor-pointer ${currentWindow === 'shinigami' ? 'bg-red-600/80 text-white' : 'text-red-300 hover:bg-red-500/15'}`}>
+                  <span className="flex items-center gap-2.5"><span>👁️</span> Shinigami Matrix</span>
+                  <span className="text-[9px] font-mono opacity-80">1402</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1 pt-2 border-t border-white/[0.07]">
+              <div className="flex items-center justify-between px-2.5 mb-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent Chats</span>
+                <span className="text-[10px] text-slate-500">{sessions.length}</span>
               </div>
-              <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+              <div className="max-h-28 overflow-y-auto space-y-0.5 pr-1">
                 {sessions.map((sess) => (
                   <div key={sess.id} className="flex items-center gap-1 group">
-                    <button onClick={() => { setActiveSessionId(sess.id); setCurrentWindow('chat'); setIsSidebarOpen(false); }} className={`flex-1 text-left px-3 py-2 rounded-xl text-xs transition flex items-center justify-between truncate cursor-pointer ${activeSessionId === sess.id && currentWindow === 'chat' ? `${accentBg} text-white font-medium shadow-md` : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'}`}>
+                    <button onClick={() => { setActiveSessionId(sess.id); setCurrentWindow('chat'); setIsSidebarOpen(false); }} className={`flex-1 text-left px-3 py-1.5 rounded-xl text-xs transition flex items-center justify-between truncate cursor-pointer ${activeSessionId === sess.id && currentWindow === 'chat' ? 'bg-white/[0.12] text-white font-medium' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'}`}>
                       <span className="truncate flex items-center gap-2"><span>💬</span><span className="truncate">{sess.title}</span></span>
                     </button>
-                    <button onClick={(e) => { e.stopPropagation(); handleDeleteSession(sess.id); }} className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition text-xs flex-shrink-0 cursor-pointer" title="Delete this chat">
-                      🗑️
+                    <button onClick={(e) => { e.stopPropagation(); handleDeleteSession(sess.id); }} className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition text-[11px] flex-shrink-0 cursor-pointer" title="Delete chat">
+                      ✕
                     </button>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-          <div className="border-t border-white/[0.06] pt-3 px-2 text-[10px] text-gray-400 flex items-center justify-between">
-            <span className="font-mono">{currentUser?.admissionNo || 'CSE-2'}</span>
-            <button onClick={handleLogout} className="text-[10px] text-red-400 hover:underline cursor-pointer">Log out</button>
+
+          <div className="border-t border-white/[0.07] pt-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  if (isRequestBoxUnlocked) setIsRequestBoxModalOpen(true);
+                  else setShowEarlyCodePrompt(true);
+                }}
+                className="text-[11px] text-slate-300 hover:text-white cursor-pointer flex items-center gap-1.5"
+              >
+                <span>⛩️</span> Request Box
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsSidebarOpen(false); triggerMovieWhiteFlash(); setBossIntroTime(0); setCurrentWindow('boss_intro'); if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {}); } }}
+                className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+              >
+                Replay Intro
+              </button>
+            </div>
+            <div className="px-1.5 text-[10px] text-slate-400 flex items-center justify-between">
+              <span className="font-mono truncate">{currentUser?.admissionNo || 'CSE-2'}</span>
+              <button onClick={handleLogout} className="text-[11px] text-rose-400 hover:underline cursor-pointer">Log out</button>
+            </div>
           </div>
         </div>
       </aside>
@@ -6942,147 +6901,127 @@ export default function CampusAIChat() {
       {/* MAIN CONTAINER */}
       <div className="flex-1 flex flex-col h-full overflow-hidden relative z-10">
 
-        {/* TOP HEADER */}
-        <header className={`flex-shrink-0 flex items-center justify-between px-3 sm:px-6 py-3 border-b border-white/[0.08] ${globalBgColor} z-30 h-16 w-full`}>
-          <div className="flex items-center gap-2.5 sm:gap-3">
+        {/* SINGLE SLEEK TOP HEADER (ZERO STACKED BARS!) */}
+        <header className={`flex-shrink-0 flex items-center justify-between px-3 sm:px-5 border-b border-white/[0.08] ${globalBgColor} z-30 h-14 w-full`}>
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               aria-label="Toggle navigation menu"
               aria-expanded={isSidebarOpen}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-300 text-xs transition cursor-pointer"
+              className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs flex items-center justify-center transition cursor-pointer flex-shrink-0"
             >
               ☰
             </button>
-            <button onClick={() => setCurrentWindow('home')} className="flex items-center gap-2.5 text-left cursor-pointer group">
-              <div className={`w-8 h-8 rounded-xl ${ikaRedBlackBox} flex items-center justify-center font-black text-xs`}>ikA</div>
-              <div>
-                <h2 className="font-bold text-xs sm:text-sm tracking-wide text-white group-hover:text-red-400 transition-colors">Campus Portal</h2>
-                <span className="text-[10px] text-gray-300 block tracking-wider uppercase">{currentWindow === 'home' ? 'Overview' : currentWindow === 'playlists' ? 'Mood Playlists' : currentWindow.toUpperCase()}</span>
+            <button onClick={() => setCurrentWindow('home')} className="flex items-center gap-2.5 text-left cursor-pointer group min-w-0">
+              <div className={`w-7 h-7 rounded-lg ${ikaRedBlackBox} flex items-center justify-center font-black text-[11px] flex-shrink-0`}>ikA</div>
+              <div className="min-w-0">
+                <div className="font-semibold text-xs sm:text-sm text-white group-hover:text-slate-200 transition-colors truncate flex items-center gap-1.5">
+                  <span>Campus Hub</span>
+                  {currentWindow !== 'home' && (
+                    <span className="text-[11px] font-normal text-slate-400 hidden sm:inline">
+                      / {currentWindow === 'playlists' ? 'Mood Playlists' : currentWindow.replace('_', ' ')}
+                    </span>
+                  )}
+                </div>
               </div>
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs">
-            <span className={`w-2 h-2 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : currentClassInfo.status === 'Holiday' ? 'bg-amber-400 animate-pulse' : 'bg-blue-400'}`} />
-            <span className="text-gray-300 font-medium">{currentClassInfo.text}</span>
+          {/* CENTER LIVE STATUS (DESKTOP) */}
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-xs">
+            <span className={`w-1.5 h-1.5 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400' : currentClassInfo.status === 'Holiday' ? 'bg-amber-400' : 'bg-sky-400'}`} />
+            <span className="text-slate-200 font-medium">{currentClassInfo.text}</span>
             {currentClassInfo.room && (
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${currentClassInfo.status === 'Holiday' ? 'bg-amber-500/20 text-amber-300' : 'bg-white/10 text-blue-300'}`}>{currentClassInfo.room}</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-200">{currentClassInfo.room}</span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* RIGHT UTILITY CONTROLS (CLEAN & UNCLUTTERED) */}
+          <div className="flex items-center gap-1.5">
             {isBoss && (
-              <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600/40 border border-red-500/50 text-red-300 text-[11px] font-bold transition cursor-pointer flex items-center gap-1 shadow-[0_0_15px_rgba(239,68,68,0.25)]">
-                <span>👁️</span> <span className="hidden md:inline">Shinigami ({activeStudentsRoster.filter((s) => s.isOnline).length})</span>
+              <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/35 text-red-200 text-[11px] font-semibold transition cursor-pointer flex items-center gap-1">
+                <span>👁️</span> <span className="hidden md:inline">{activeStudentsRoster.filter((s) => s.isOnline).length}</span>
                 {pendingIntercepts.length > 0 && (
-                  <span className="ml-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[9px] font-black animate-ping">{pendingIntercepts.length}</span>
+                  <span className="px-1 rounded-full bg-amber-400 text-black text-[9px] font-bold">{pendingIntercepts.length}</span>
                 )}
               </button>
             )}
             {!isBoss && directChatMessages.length > 0 && !isStudentWhisperBoxOpen && (
-              <button onClick={() => setIsStudentWhisperBoxOpen(true)} className="px-2.5 py-1.5 rounded-xl bg-red-600 text-white text-[11px] font-bold animate-pulse cursor-pointer">
-                💬 Boss ikA ({directChatMessages.length})
+              <button onClick={() => setIsStudentWhisperBoxOpen(true)} className="px-2.5 py-1 rounded-xl bg-red-600 text-white text-[11px] font-semibold cursor-pointer">
+                💬 {directChatMessages.length}
               </button>
             )}
             {isDesktopSky && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsSkyControlsOpen((prev) => !prev)}
-                  title="3D Real-Time Sky & Sun/Moon Clock (Laptop/PC)"
-                  className={`hidden lg:flex px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition cursor-pointer items-center gap-1.5 backdrop-blur-md shadow-inner ${
-                    skyHourOverride === null
-                      ? 'bg-sky-500/20 border-sky-300/45 text-sky-100 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(56,189,248,0.25)]'
-                      : 'bg-amber-500/25 border-amber-300/55 text-amber-100 hover:bg-amber-500/35 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
-                  }`}
-                >
-                  <span>{liveSkyInfo.phaseIcon}</span>
-                  <span className="font-mono">{liveSkyInfo.formattedTime}</span>
-                  <span className="hidden xl:inline text-[10px] opacity-90">
-                    {skyHourOverride === null ? '• Live 3D' : '• Preview'}
-                  </span>
-                </button>
-                <button type="button" onClick={() => setShowSakuraPetals(!showSakuraPetals)} className={`hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition cursor-pointer ${showSakuraPetals ? 'bg-pink-500/20 border-pink-400/45 text-pink-200' : 'bg-white/[0.08] border-white/15 text-gray-200 hover:text-white'}`}>
-                  🌸 <span>{showSakuraPetals ? 'Petals' : 'Off'}</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEarlyCodePrompt(false);
+                  setIsSkyControlsOpen((prev) => !prev);
+                }}
+                title="3D Real-Time Sky & Sun/Moon Controls"
+                className={`hidden lg:flex px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer items-center gap-1.5 ${
+                  skyHourOverride === null
+                    ? 'bg-white/[0.06] border-white/12 text-slate-200 hover:bg-white/[0.12]'
+                    : 'bg-sky-500/20 border-sky-400/40 text-sky-100'
+                }`}
+              >
+                <span>{liveSkyInfo.phaseIcon}</span>
+                <span className="font-mono">{liveSkyInfo.formattedTime}</span>
+              </button>
             )}
-            <button onClick={toggleMusic} className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${isMusicPlaying ? 'bg-red-600/20 border-red-500/50 text-red-300 shadow-[0_0_15px_rgba(239,68,68,0.35)]' : 'bg-white/[0.05] border-white/10 text-gray-400 hover:text-white'}`}>
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSkyControlsOpen(false);
+                  if (isRequestBoxUnlocked) setIsRequestBoxModalOpen(true);
+                  else setShowEarlyCodePrompt((p) => !p);
+                }}
+                title={isRequestBoxUnlocked ? `Open Request Box (${requestBoxQuotaInfo.remainingCount} left)` : `Unlocks in ${Math.max(0, 120 - portalActiveSeconds)}s (click for Cipher)`}
+                className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-slate-200 text-[11px] font-medium transition cursor-pointer flex items-center gap-1"
+              >
+                <span>⛩️</span>
+                <span className="hidden sm:inline font-mono">
+                  {isRequestBoxUnlocked ? `${requestBoxQuotaInfo.remainingCount}` : `${Math.max(0, 120 - portalActiveSeconds)}s`}
+                </span>
+              </button>
+            )}
+            <button onClick={toggleMusic} title="Toggle BGM" className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${isMusicPlaying ? 'bg-red-500/20 border-red-400/40 text-red-200' : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'}`}>
               <span>{isMusicPlaying ? '🔊' : '🔇'}</span>
-              <span className="hidden sm:inline font-mono">BGM</span>
             </button>
             {currentUser && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-gray-300 bg-white/[0.05] border border-white/10 px-2.5 sm:px-3 py-1 rounded-xl">
-                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isBoss ? 'bg-red-500 animate-ping' : 'bg-emerald-400'}`} />
-                <span className="truncate max-w-[90px] sm:max-w-none">{isBoss ? '👑 Boss ikA' : currentUser.name}</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-200 bg-white/[0.06] border border-white/12 px-2.5 py-1 rounded-xl">
+                <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isBoss ? 'bg-red-500' : 'bg-emerald-400'}`} />
+                <span className="truncate max-w-[78px] sm:max-w-[130px]">{isBoss ? 'Boss ikA' : currentUser.name.split(' ')[0]}</span>
               </span>
-            )}
-            {currentWindow !== 'home' && (
-              <button onClick={() => setCurrentWindow('home')} className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-gray-200 transition flex items-center gap-1.5 cursor-pointer">
-                <span>⊞</span> <span className="hidden sm:inline">Overview</span>
-              </button>
             )}
           </div>
         </header>
 
-        {/* =================================================================
-            UPPER SOVEREIGN BROADCAST BAR (100% READABLE ON BOTH LAPTOP & MOBILE!)
-           ================================================================= */}
+        {/* OPTIONAL SOVEREIGN BROADCAST BAR (ONLY WHEN BOSS SENDS AN ACTIVE ANNOUNCEMENT) */}
         {sovereignBroadcast && (
-          <div className="flex-shrink-0 bg-gradient-to-r from-red-950/95 via-black to-red-950/95 border-b border-red-500/60 px-3 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-red-100 font-mono shadow-[0_4px_20px_rgba(220,38,38,0.3)] z-20">
-            <div className="flex items-start sm:items-center gap-2.5 w-full">
-              <span className="px-2 py-0.5 rounded bg-red-600 text-white font-black text-[10px] uppercase animate-pulse flex-shrink-0 mt-0.5 sm:mt-0">
-                🔔 Boss ikA Decree
-              </span>
-              <p className="font-bold text-white text-xs sm:text-sm break-words whitespace-normal leading-snug flex-1">
-                {sovereignBroadcast}
-              </p>
+          <div className="flex-shrink-0 bg-red-950/90 border-b border-red-500/40 px-4 py-2 flex items-center justify-between gap-3 text-xs text-red-100 z-20">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="px-2 py-0.5 rounded bg-red-600 text-white font-bold text-[10px] uppercase flex-shrink-0">Notice</span>
+              <p className="font-medium text-white truncate sm:whitespace-normal">{sovereignBroadcast}</p>
             </div>
-            <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => triggerFlyingAnnouncement(sovereignBroadcast, { notifyDevice: false })}
-                className="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white text-[10px] font-bold border border-red-500/40 cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] text-white cursor-pointer"
               >
-                🔔 Replay Animation
+                Replay
               </button>
               {isBoss && (
-                <button type="button" onClick={handleClearBroadcast} className="text-[10px] text-red-300 hover:text-white underline cursor-pointer">
-                  Clear ✕
+                <button type="button" onClick={handleClearBroadcast} className="text-[10px] text-red-200 hover:text-white cursor-pointer">
+                  ✕
                 </button>
               )}
             </div>
           </div>
         )}
-
-        {/* MOBILE-ONLY LIVE CLASS STRIP */}
-        <div className="flex lg:hidden items-center justify-between px-4 py-1.5 bg-white/[0.03] border-b border-white/[0.06] text-[11px]">
-          <div className="flex items-center gap-2 truncate">
-            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : currentClassInfo.status === 'Holiday' ? 'bg-amber-400 animate-pulse' : 'bg-blue-400'}`} />
-            <span className="text-gray-200 font-medium truncate">{currentClassInfo.text}</span>
-          </div>
-          {currentClassInfo.room && (
-            <span className={`text-[10px] font-mono px-2 py-0.5 rounded flex-shrink-0 ${currentClassInfo.status === 'Holiday' ? 'bg-amber-500/20 text-amber-300' : 'bg-white/10 text-blue-300'}`}>{currentClassInfo.room}</span>
-          )}
-        </div>
-
-        {/* COUNTDOWN BANNER STRIP */}
-        <div className="glossy-bar flex-shrink-0 border-b border-white/[0.14] px-4 sm:px-6 py-2 flex items-center justify-between text-xs overflow-x-auto gap-4">
-          <div className="flex items-center gap-4 sm:gap-6 flex-shrink-0">
-            <div className="flex items-center gap-2 whitespace-nowrap"><span className="text-blue-300 font-bold">MT-2 Exam:</span><span className="px-2 py-0.5 rounded bg-blue-500/25 border border-blue-400/35 text-blue-100 font-mono font-semibold">{countdowns.mt2} days left</span></div>
-            <div className="flex items-center gap-2 whitespace-nowrap"><span className="text-purple-300 font-bold">Make-Up / PUE:</span><span className="px-2 py-0.5 rounded bg-purple-500/25 border border-purple-400/35 text-purple-100 font-mono font-semibold">{countdowns.pue} days left</span></div>
-            <div className="flex items-center gap-2 whitespace-nowrap"><span className="text-emerald-300 font-bold">End Semester:</span><span className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/35 text-emerald-100 font-mono font-semibold">{countdowns.endSem} days left</span></div>
-          </div>
-          <div className="flex items-center gap-3 flex-shrink-0">
-            {isBoss ? (<button type="button" onClick={() => handleOpenUploadModal('home')} className="text-[11px] text-red-300 hover:underline font-bold whitespace-nowrap cursor-pointer">⛩️ Upload File</button>) : null}
-            <button type="button" onClick={() => setCurrentWindow('playlists')} className="text-[11px] text-rose-300 hover:underline font-bold whitespace-nowrap cursor-pointer">🎵 Mood Playlists</button>
-            <button type="button" onClick={() => setCurrentWindow('canteen')} className="text-[11px] text-emerald-300 hover:underline font-semibold whitespace-nowrap cursor-pointer">🍔 Canteen Menus</button>
-            <button onClick={() => setCurrentWindow('bunk_sgpa')} className="text-[11px] text-cyan-300 hover:underline font-semibold whitespace-nowrap cursor-pointer">🛡️🧮 Bunk &amp; SGPA</button>
-            <button onClick={() => sendQuery('Ek mast campus joke sunao 😂', true)} className="text-[11px] text-amber-300 hover:underline font-semibold whitespace-nowrap cursor-pointer">😂 250+ Jokes</button>
-            <button onClick={() => { triggerMovieWhiteFlash(); setBossIntroTime(0); setCurrentWindow('boss_intro'); if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {}); } }} className="text-[11px] text-red-300 hover:underline font-semibold whitespace-nowrap cursor-pointer">🍎 Replay Intro</button>
-          </div>
-        </div>
 
         {/* MIDDLE CONTENT AREA (WITH VOID EVAPORATION CURSE SUPPORT) */}
         <main
@@ -7122,158 +7061,254 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW 0: HOME OVERVIEW (4 MAIN TILES + HCL CAREER SHAPER + UPCOMING EXPANSIONS) */}
+          {/* VIEW 0: REIMAGINED EDITORIAL BENTO HUB */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto flex flex-col items-center justify-start p-4 sm:p-6 relative">
-              <div className={`absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] ${isBoss ? 'from-red-900/20 via-black/15 to-transparent' : 'from-black/20 via-transparent to-transparent'} opacity-75 pointer-events-none`} />
-              <div className="w-full max-w-4xl space-y-4 text-center relative z-10 animate-in fade-in zoom-in-95 duration-200 py-3 sm:py-6">
-                <div className="space-y-2 mb-1">
-                  <span className="glossy-tile inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-red-500/40 text-[11px] font-bold text-red-300 tracking-widest uppercase shadow-md">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" /> {isBoss ? '👑 SUPREME SANCTUM OF BOSS ikA (1402)' : '💀 Sovereign Realm of ikA • Section CSE-2 🍎'}
-                  </span>
-                  <h1 className={`text-3xl sm:text-4xl md:text-5xl font-black font-serif tracking-widest uppercase leading-tight ${isBoss ? 'text-red-500 drop-shadow-[0_4px_30px_rgba(220,38,38,1)]' : 'text-red-500 drop-shadow-[0_4px_28px_rgba(0,0,0,0.95)]'} animate-pulse`}>
-                    Welcome To ikA&apos;s World
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 flex justify-center">
+              <div className="w-full max-w-5xl space-y-6 animate-in fade-in duration-200 pb-8">
+                {/* 1. CALM HERO GREETING + EXAM HORIZON + QUICK AI PROMPTS */}
+                <div className="text-center space-y-3 pt-1">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-medium text-slate-300">
+                    <span className={`w-1.5 h-1.5 rounded-full ${isBoss ? 'bg-red-500' : 'bg-emerald-400'}`} />
+                    <span>
+                      {isBoss
+                        ? 'Boss ikA Control Matrix • Section CSE-2 & CSE-8'
+                        : `ABES Engineering College • Section ${currentUser?.section || 'CSE-2'}`}
+                    </span>
+                  </div>
+
+                  <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
+                    {isBoss
+                      ? 'Welcome back, Supreme Architect'
+                      : `Welcome back, ${currentUser?.name?.split(' ')[0] || 'Student'}`}
                   </h1>
-                  <p className="text-base md:text-xl font-bold text-white tracking-wide drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
-                    {isBoss ? '👑 Pranaam Supreme Boss ikA!' : `Hi ${currentUser?.name || 'Engineer'}! 👋✨`}
+
+                  <p
+                    onClick={() => setCurrentWindow('chat')}
+                    className="max-w-2xl mx-auto text-xs sm:text-sm text-slate-300 leading-relaxed cursor-pointer hover:text-white transition"
+                  >
+                    {isBoss
+                      ? 'All section radar modules, broadcasts, and study tools are active.'
+                      : 'Everything for your semester — solved papers, live timetable, safe bunks & mood playlists in one calm workspace.'}
                   </p>
-                  <div onClick={() => setCurrentWindow('chat')} className={`glossy-panel max-w-2xl mx-auto p-3 rounded-2xl border ${accentBorder} shadow-[0_0_25px_rgba(0,0,0,0.6)] text-xs sm:text-sm font-mono leading-relaxed cursor-pointer hover:border-white/40 transition`}>
-                    <span className="text-red-100">{overviewBossWhisper}</span>
-                    <span className="inline-block w-2 h-4 ml-1 bg-red-500 animate-ping align-middle" />
+
+                  {/* COMPACT EXAM HORIZON PILLS */}
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
+                    >
+                      <span className="text-sky-300 font-semibold">MT-2 Exam</span>
+                      <span className="font-mono text-white font-semibold">{countdowns.mt2}d</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
+                    >
+                      <span className="text-purple-300 font-semibold">Make-Up / PUE</span>
+                      <span className="font-mono text-white font-semibold">{countdowns.pue}d</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentWindow('timetable')}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border text-[11px] text-slate-200 flex items-center gap-2 cursor-pointer"
+                    >
+                      <span className="text-emerald-300 font-semibold">End Sem</span>
+                      <span className="font-mono text-white font-semibold">{countdowns.endSem}d</span>
+                    </button>
+                  </div>
+
+                  {/* SUBTLE AI QUICK STARTERS */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    {[
+                      { label: '✨ Solve C++ MT-2', q: 'Solve full C++ MT2 paper' },
+                      { label: '📅 Today’s Schedule', q: 'Aaj ka live lecture & room kya hai? ⏰' },
+                      { label: '💬 Start AI Chat', q: null },
+                      { label: '😂 Quick Joke', q: 'Ek mast campus joke sunao 😂' },
+                    ].map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => {
+                          if (chip.q) sendQuery(chip.q, true);
+                          else setCurrentWindow('chat');
+                        }}
+                        className="px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-300 hover:text-white transition cursor-pointer"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* 1A. MOBILE SCREEN TILES: SAFE BUNK & SGPA (PROMINENT TILE) + QUICK CARDS */}
-                <div className="block md:hidden max-w-xl mx-auto pt-2 space-y-3 w-full">
-                  {/* HERO SAFE BUNK TILE FOR MOBILE */}
-                  <div
-                    onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-r from-yellow-950/75 via-[#100e08]/88 to-amber-950/75 border-2 border-yellow-400/55 shadow-[0_0_25px_rgba(234,179,8,0.28)] cursor-pointer text-left flex items-center justify-between group active:scale-[0.98] transition-transform"
+                {/* 2. UNIFIED 8-CARD GLOSSY BENTO GRID (CONSISTENT ACROSS MOBILE & DESKTOP) */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('timetable')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
                   >
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-yellow-500/20 border border-yellow-400/50 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform shadow-inner">
-                        🛡️
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-black text-white group-hover:text-yellow-300 transition-colors">Safe Bunk &amp; SGPA</h3>
-                          <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-yellow-500 text-black">75% BUFFER</span>
-                        </div>
-                        <p className="text-[11px] text-gray-200 mt-0.5 leading-snug">Autonomous 75% rule &amp; SGPA calculator — calculate exact safe bunks!</p>
-                      </div>
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-lg">⏰</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
                     </div>
-                    <span className="text-yellow-300 font-bold text-xs ml-2">Open ↗</span>
-                  </div>
-
-                  {/* MOBILE 2-GRID: Mera ikA Card & Nuisance Certificate */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div
-                      onClick={() => setCurrentWindow('card_studio')}
-                      className="glossy-accent-sheen p-3 rounded-2xl bg-gradient-to-br from-red-950/70 via-[#10080c]/88 to-black/88 border border-red-400/45 shadow-lg cursor-pointer text-left active:scale-[0.98] transition-transform"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-2xl">🎴</span>
-                        <span className="text-[8px] font-mono px-1 rounded bg-red-600 text-white font-bold">3D CARD</span>
-                      </div>
-                      <h4 className="text-xs font-black text-white mt-1.5">Mera ikA Card</h4>
-                      <p className="text-[10px] text-gray-200 mt-0.5">Claim Hinglish soul card</p>
-                    </div>
-
-                    <div
-                      onClick={() => {
-                        if (!isNuisanceUnlocked) {
-                          setCurrentWindow('chat');
-                          sendQuery('Ye website kya hai? 🤔', false);
-                        } else {
-                          setCurrentWindow('nuisance_cert');
-                        }
-                      }}
-                      className={`glossy-accent-sheen p-3 rounded-2xl bg-gradient-to-br text-left active:scale-[0.98] transition-transform cursor-pointer ${
-                        isNuisanceUnlocked
-                          ? 'from-amber-950/70 via-[#120e07]/88 to-black/88 border border-amber-400/50 hover:border-amber-300 shadow-lg'
-                          : 'from-zinc-900/85 via-[#090c14]/90 to-zinc-950/90 border border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-2xl">{isNuisanceUnlocked ? '📜' : '🔒'}</span>
-                        <span
-                          className={`text-[8px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                            isNuisanceUnlocked
-                              ? 'bg-amber-500 text-black'
-                              : 'bg-zinc-800 text-zinc-200 border border-zinc-600'
-                          }`}
-                        >
-                          {isNuisanceUnlocked ? 'READY ✨' : 'LOCKED 🔒'}
-                        </span>
-                      </div>
-                      <h4 className="text-xs font-black text-white mt-1.5">
-                        {isNuisanceUnlocked ? 'My Nuisance Degree' : 'Nuisance Degree (Locked)'}
-                      </h4>
-                      <p className="text-[10px] text-gray-200 mt-0.5">
-                        {isNuisanceUnlocked
-                          ? 'View, customize & download degree'
-                          : 'Tap to ask in chat & unlock degree! 🔒'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* MOBILE MOOD PLAYLIST QUICK TILE */}
-                  <div
-                    onClick={() => setCurrentWindow('playlists')}
-                    className="glossy-accent-sheen p-3.5 rounded-2xl bg-gradient-to-r from-rose-950/75 via-[#13091a]/88 to-indigo-950/75 border border-rose-400/45 shadow-lg cursor-pointer text-left flex items-center justify-between active:scale-[0.98] transition-transform"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">🎵</span>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-xs font-black text-white">Student Mood Playlists</h4>
-                          <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-rose-500 text-white font-bold">8 MOODS</span>
-                        </div>
-                        <p className="text-[10px] text-gray-200 mt-0.5">Ishq Di Bajiyaan, Motivation, Focus • Open in Spotify / YT</p>
-                      </div>
-                    </div>
-                    <span className="text-rose-300 font-bold text-xs">Play ↗</span>
-                  </div>
-                </div>
-
-                {/* 1. THE 4 MAIN OVERVIEW TILES */}
-                <div className="hidden md:grid grid-cols-2 lg:grid-cols-4 gap-3.5 max-w-4xl mx-auto pt-1">
-                  <div onClick={() => setCurrentWindow('faculty')} className="glossy-tile p-4.5 rounded-2xl border border-white/20 hover:border-pink-400/60 shadow-xl transition-all cursor-pointer text-left flex flex-col justify-between h-32">
-                    <div className="flex items-center justify-between"><div className="w-9 h-9 rounded-xl bg-pink-500/20 border border-pink-400/35 flex items-center justify-center text-lg">👩‍🏫</div><span className="text-[10px] font-semibold text-pink-300">Dossiers</span></div>
-                    <div><h3 className="text-sm font-bold text-white">Faculty Dossiers</h3><p className="text-[11px] text-gray-200 mt-0.5">Vibes, background &amp; survival tips</p></div>
-                  </div>
-                  <div onClick={() => setCurrentWindow('timetable')} className="glossy-tile p-4.5 rounded-2xl border border-white/20 hover:border-amber-400/60 shadow-xl transition-all cursor-pointer text-left flex flex-col justify-between h-32">
-                    <div className="flex items-center justify-between"><div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-lg">⏰</div><span className="text-[10px] font-semibold text-amber-300">Live Status</span></div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white">Time Table</h3>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Time Table</h3>
                       <div className="h-[18px] overflow-hidden relative mt-0.5">
                         <div className="transition-transform duration-500 ease-in-out flex flex-col" style={{ transform: `translateY(-${tickerIndex * 18}px)` }}>
-                          {tickerItems.map((item, idx) => (<p key={idx} className="text-[11px] text-gray-200 h-[18px] flex items-center whitespace-nowrap">{item}</p>))}
+                          {tickerItems.map((item, idx) => (
+                            <p key={idx} className="text-[11px] text-slate-300 h-[18px] leading-[18px] block truncate">{item}</p>
+                          ))}
                         </div>
                       </div>
                     </div>
-                  </div>
-                  <div onClick={() => setCurrentWindow('bunk_sgpa')} className="glossy-tile p-4.5 rounded-2xl border border-white/20 hover:border-yellow-400/60 shadow-xl transition-all cursor-pointer text-left flex flex-col justify-between h-32 group">
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('papers')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-yellow-500/20 border border-yellow-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🛡️</div>
-                      <span className="text-[10px] font-semibold text-yellow-300">75% Buffer</span>
+                      <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center text-lg">📄</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white group-hover:text-yellow-300 transition-colors">Safe Bunk &amp; SGPA</h3>
-                      <p className="text-[11px] text-gray-200 mt-0.5">Autonomous 75% rule &amp; SGPA calculator</p>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Solved Papers</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">All 10 MT-1 &amp; MT-2 keys</p>
                     </div>
-                  </div>
-                  <div onClick={() => setCurrentWindow('papers')} className="glossy-tile p-4.5 rounded-2xl border border-white/20 hover:border-blue-400/60 shadow-xl transition-all cursor-pointer text-left flex flex-col justify-between h-32">
-                    <div className="flex items-center justify-between"><div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/35 flex items-center justify-center text-lg">📄</div><span className="text-[10px] font-semibold text-emerald-300">All 10 Solved!</span></div>
-                    <div><h3 className="text-sm font-bold text-white">Sample Papers &amp; Keys</h3><p className="text-[11px] text-gray-200 mt-0.5">MT-1, MT-2 &amp; Full Solved Keys</p></div>
-                  </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('bunk_sgpa')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-yellow-500/15 border border-yellow-400/25 flex items-center justify-center text-lg">🛡️</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Safe Bunk &amp; SGPA</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">75% rule &amp; grade predictor</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('faculty')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-pink-500/15 border border-pink-400/25 flex items-center justify-center text-lg">👩‍🏫</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Faculty Dossiers</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Classroom vibes &amp; exam tips</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('playlists')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-400/25 flex items-center justify-center text-lg">🎵</div>
+                      <span className="text-[10px] font-mono text-rose-200">8 Moods</span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Mood Playlists</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Ishq Di Bajiyaan &amp; more</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('canteen')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-lg">🍔</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Canteen Menus</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Tea Men&apos;s &amp; K.J Cafe rates</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('card_studio')}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-lg">🎴</div>
+                      <span className="text-xs text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition">→</span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">ikA World Card</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">Personalized 3D soul card</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isNuisanceUnlocked) {
+                        setCurrentWindow('chat');
+                        sendQuery('Ye website kya hai? 🤔', false);
+                      } else {
+                        setCurrentWindow('nuisance_cert');
+                      }
+                    }}
+                    className="glossy-tile p-4 rounded-2xl border text-left flex flex-col justify-between min-h-[118px] cursor-pointer group transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center text-lg">
+                        {isNuisanceUnlocked ? '📜' : '🔒'}
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-300">
+                        {isNuisanceUnlocked ? 'Unlocked' : 'Locked'}
+                      </span>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="text-sm font-semibold text-white">Nuisance Degree</h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 truncate">
+                        {isNuisanceUnlocked ? 'Customize & download' : 'Unlock via AI Chat'}
+                      </p>
+                    </div>
+                  </button>
                 </div>
 
-                {/* 1B. SHINIGAMI UPLOADED ASSETS & DOCUMENTS ON OVERVIEW */}
-                <div className="max-w-4xl mx-auto pt-1 w-full">
+                {/* 3. SECONDARY TOOLS ROW */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <button type="button" onClick={() => setCurrentWindow('assignments')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                    <span className="flex items-center gap-2"><span>📝</span> Assignments</span>
+                    <span className="text-slate-400">→</span>
+                  </button>
+                  <button type="button" onClick={() => setCurrentWindow('placement')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                    <span className="flex items-center gap-2"><span>🎯</span> Placements</span>
+                    <span className="text-slate-400">→</span>
+                  </button>
+                  <button type="button" onClick={() => setCurrentWindow('marketplace')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                    <span className="flex items-center gap-2"><span>🛒</span> Marketplace</span>
+                    <span className="text-slate-400">→</span>
+                  </button>
+                  <button type="button" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs text-slate-200 hover:text-white cursor-pointer transition">
+                    <span className="flex items-center gap-2"><span>🧭</span> Cabins</span>
+                    <span className="text-slate-400">→</span>
+                  </button>
+                </div>
+
+                {/* 4. SHARED DOCUMENTS & ASSIGNMENTS */}
+                <div className="w-full pt-1">
                   <TileAttachments
                     tileId="home"
-                    tileName="Overview & Campus Documents"
+                    tileName="Recent Campus Documents"
                     uploads={tileUploads}
                     isBoss={isBoss}
                     userSection={currentUser?.section}
@@ -7281,108 +7316,6 @@ export default function CampusAIChat() {
                     onOpenUploadModal={handleOpenUploadModal}
                   />
                 </div>
-
-                {/* 2. UPCOMING / COMING SOON & STUDIO TILES DIRECTLY UNDER THE 4 TILES (HIDDEN ON MOBILE) */}
-                <div className="hidden md:block max-w-4xl mx-auto pt-2 space-y-2">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-amber-300 flex items-center gap-1.5 drop-shadow">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
-                      🚧 Upcoming Expansions &amp; Vibes in ikA&apos;s Lab
-                    </span>
-                    <span className="text-[10px] text-gray-200 font-mono">v2.0 Pipeline</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div
-                      onClick={() => setCurrentWindow('playlists')}
-                      className="glossy-accent-sheen p-3.5 rounded-2xl bg-gradient-to-r from-rose-950/75 via-[#130a1c]/88 to-indigo-950/75 border border-rose-400/45 hover:border-rose-300 flex items-center justify-between cursor-pointer transition shadow-lg group"
-                    >
-                      <div className="flex items-center gap-2.5 text-left min-w-0">
-                        <span className="text-2xl group-hover:scale-110 transition-transform">🎵</span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs font-bold text-white truncate">Mood Playlists</h4>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500 text-white font-bold">8 MOODS</span>
-                          </div>
-                          <p className="text-[10px] text-gray-200 truncate">Bollywood, Singles &amp; English ↗</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      onClick={() => setCurrentWindow('card_studio')}
-                      className="glossy-accent-sheen p-3.5 rounded-2xl bg-gradient-to-r from-red-950/75 via-[#14090c]/88 to-amber-950/65 hover:from-red-950/85 hover:to-amber-950/75 border border-red-400/45 hover:border-red-300 flex items-center justify-between cursor-pointer transition shadow-lg group"
-                    >
-                      <div className="flex items-center gap-2.5 text-left min-w-0">
-                        <span className="text-2xl group-hover:scale-110 transition-transform">🎴</span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs font-bold text-white truncate">Mera ikA Card</h4>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-red-600 text-white font-bold animate-pulse">NEW ✨</span>
-                          </div>
-                          <p className="text-[10px] text-gray-200 truncate">Upload photo &amp; soul card!</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div onClick={() => setCurrentWindow('assignments')} className="glossy-tile p-3.5 rounded-2xl border border-dashed border-amber-400/45 flex items-center justify-between cursor-pointer transition">
-                      <div className="flex items-center gap-2.5 text-left min-w-0">
-                        <span className="text-xl">📝</span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs font-bold text-white truncate">Assignments</h4>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/40">SOON</span>
-                          </div>
-                          <p className="text-[10px] text-gray-200 truncate">Lab file &amp; quiz deadlines</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      onClick={() => {
-                        if (!isNuisanceUnlocked) {
-                          setCurrentWindow('chat');
-                          sendQuery('Ye website kya hai? 🤔', false);
-                        } else {
-                          setCurrentWindow('nuisance_cert');
-                        }
-                      }}
-                      className={`glossy-accent-sheen p-3.5 rounded-2xl flex items-center justify-between cursor-pointer transition shadow-lg group ${
-                        isNuisanceUnlocked
-                          ? 'bg-gradient-to-r from-amber-950/75 via-[#140e07]/88 to-red-950/65 border border-amber-400/50 hover:border-amber-300'
-                          : 'bg-[#0a0d16]/85 border border-white/25'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 text-left min-w-0">
-                        <span className="text-2xl group-hover:scale-110 transition-transform">
-                          {isNuisanceUnlocked ? '📜' : '🔒'}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-xs font-bold text-white truncate">
-                              {isNuisanceUnlocked ? 'Nuisance Degree' : 'Degree (Locked)'}
-                            </h4>
-                            <span
-                              className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                                isNuisanceUnlocked
-                                  ? 'bg-amber-500 text-black'
-                                  : 'bg-zinc-800 text-zinc-100 border border-zinc-600'
-                              }`}
-                            >
-                              {isNuisanceUnlocked ? 'READY' : 'LOCKED'}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-gray-200 truncate">
-                            {isNuisanceUnlocked
-                              ? 'Customize & download degree!'
-                              : 'Ask in chat to unlock! 🔒'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-gray-400 pt-1 md:hidden">💡 Tap <strong className="text-white">☰ Menu</strong> on the top-left to access all Portals &amp; Tools, or type below to chat!</p>
               </div>
             </div>
           )}
@@ -7390,15 +7323,20 @@ export default function CampusAIChat() {
           
           {/* VIEW: SHINIGAMI EYES ADMIN CONSOLE (BOSS ikA 1402 EXCLUSIVE) */}
           {currentWindow === 'shinigami' && isBoss && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-12">
-                <div className="p-6 rounded-3xl bg-gradient-to-br from-red-950/50 via-black to-black border border-red-500/50 shadow-[0_0_40px_rgba(220,38,38,0.25)] space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-12">
+                <ViewHeader
+                  title="Shinigami Matrix"
+                  subtitle="Admin Telemetry • Broadcasts • Access Control"
+                  onBack={() => setCurrentWindow('home')}
+                />
+                <div className="glossy-accent-sheen p-5 sm:p-6 rounded-2xl border border-red-500/35 space-y-6">
                   <div className="flex items-center justify-between flex-wrap gap-3 border-b border-red-500/20 pb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-2xl">👁️</div>
+                      <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-xl">👁️</div>
                       <div>
-                        <h3 className="text-xl font-black text-white tracking-wide">Shinigami Eyes — Supreme Boss ikA Matrix</h3>
-                        <p className="text-xs text-red-300">Keystroke &amp; Suggestion Radar • 28s Puppet Hijack • Flying Broadcast • Death Note Ban</p>
+                        <h3 className="text-base sm:text-lg font-bold text-white">Supreme Boss ikA Controls</h3>
+                        <p className="text-xs text-red-300/90">Keystroke &amp; Suggestion Radar • 28s Puppet Hijack • Broadcast • Access Bans</p>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -7958,71 +7896,75 @@ export default function CampusAIChat() {
               VIEW: COMBINED SAFE BUNK & AUTONOMOUS SGPA SUITE (ONE WINDOW!)
              ================================================================= */}
           {currentWindow === 'bunk_sgpa' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-12">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-12">
+                <ViewHeader
+                  title="Safe Bunk & SGPA Predictor"
+                  subtitle="ABES autonomous 75% attendance buffer & 100-mark SGPA calculator"
+                  onBack={() => setCurrentWindow('home')}
+                />
                 {/* SECTION 1: SAFE BUNK CALCULATOR */}
                 <TileAttachments
                   tileId="bunk_sgpa"
-                  tileName="Safe Bunk & SGPA Suite"
+                  tileName="Safe Bunk & SGPA Files"
                   uploads={tileUploads}
                   isBoss={isBoss}
                   userSection={currentUser?.section}
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className={`p-6 rounded-3xl ${themeClasses} border shadow-2xl space-y-5`}>
+                <div className={`p-6 rounded-2xl ${themeClasses} border space-y-5`}>
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-2xl">🛡️</div>
+                    <div className="w-10 h-10 rounded-xl bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center text-xl">🛡️</div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">1. Safe Bunk &amp; 75% Attendance Buffer Calculator</h3>
-                      <p className="text-xs text-gray-400">Strictly calibrated to the ABES autonomous 75% attendance rule</p>
+                      <h3 className="text-base font-bold text-white">1. Safe Bunk &amp; 75% Attendance Buffer</h3>
+                      <p className="text-xs text-slate-300">Strictly calibrated to the ABES autonomous 75% attendance rule</p>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-gray-300">Total Classes Conducted</label>
-                      <input type="number" min="1" value={totalClasses} onChange={(e) => setTotalClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white outline-none" />
+                      <label className="text-xs font-semibold text-slate-200">Total Classes Conducted</label>
+                      <input type="number" min="1" value={totalClasses} onChange={(e) => setTotalClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-3 text-sm text-white outline-none focus:border-white/35" />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-gray-300">Classes Attended</label>
-                      <input type="number" min="0" value={attendedClasses} onChange={(e) => setAttendedClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white outline-none" />
+                      <label className="text-xs font-semibold text-slate-200">Classes Attended</label>
+                      <input type="number" min="0" value={attendedClasses} onChange={(e) => setAttendedClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-3 text-sm text-white outline-none focus:border-white/35" />
                     </div>
                   </div>
-                  <div className={`p-5 rounded-2xl border ${attendanceStats.isSafe ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200' : 'bg-red-950/30 border-red-500/40 text-red-200'} space-y-2`}>
+                  <div className={`p-5 rounded-2xl border ${attendanceStats.isSafe ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-100' : 'bg-red-950/35 border-red-500/40 text-red-100'} space-y-1.5`}>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase">Current Attendance Percentage:</span>
-                      <span className="text-2xl font-mono font-extrabold">{attendanceStats.pct}%</span>
+                      <span className="text-xs font-semibold uppercase tracking-wider">Current Attendance</span>
+                      <span className="text-2xl font-mono font-bold">{attendanceStats.pct}%</span>
                     </div>
-                    <p className="text-sm font-medium">{attendanceStats.message}</p>
+                    <p className="text-sm">{attendanceStats.message}</p>
                   </div>
                 </div>
 
                 {/* SECTION 2: AUTONOMOUS SGPA & INTERNAL MARKS PREDICTOR */}
-                <div className={`p-6 rounded-3xl ${themeClasses} border shadow-2xl space-y-5`}>
+                <div className={`p-6 rounded-2xl ${themeClasses} border space-y-5`}>
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-2xl">🧮</div>
+                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-xl">🧮</div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">2. Autonomous SGPA &amp; Internal Marks Predictor</h3>
-                      <p className="text-xs text-gray-400">ABES 100-Mark Formula: MT-1 (15) + MT-2 (15) + Teacher Assessment (30) + End-Sem (40)</p>
+                      <h3 className="text-base font-bold text-white">2. Autonomous SGPA &amp; Internal Marks</h3>
+                      <p className="text-xs text-slate-300">ABES 100-Mark Formula: MT-1 (15) + MT-2 (15) + TA (30) + End-Sem (40)</p>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="space-y-1"><label className="text-[11px] font-semibold text-blue-300">MT-1 (Max 15)</label><input type="number" min="0" max="15" value={mt1Score} onChange={(e) => setMt1Score(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
+                    <div className="space-y-1"><label className="text-[11px] font-semibold text-sky-300">MT-1 (Max 15)</label><input type="number" min="0" max="15" value={mt1Score} onChange={(e) => setMt1Score(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
                     <div className="space-y-1"><label className="text-[11px] font-semibold text-purple-300">MT-2 (Max 15)</label><input type="number" min="0" max="15" value={mt2Score} onChange={(e) => setMt2Score(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
                     <div className="space-y-1"><label className="text-[11px] font-semibold text-emerald-300">TA / Quiz (Max 30)</label><input type="number" min="0" max="30" value={taScore} onChange={(e) => setTaScore(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
                     <div className="space-y-1"><label className="text-[11px] font-semibold text-amber-300">End-Sem (Max 40)</label><input type="number" min="0" max="40" value={endSemScore} onChange={(e) => setEndSemScore(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="p-4 rounded-2xl bg-black/40 border border-white/10 text-center"><div className="text-[10px] uppercase text-gray-400 font-bold">Internal Score</div><div className="text-2xl font-mono font-black text-cyan-400 mt-1">{sgpaStats.internalOutOf60} / 60</div></div>
-                    <div className="p-4 rounded-2xl bg-black/40 border border-white/10 text-center"><div className="text-[10px] uppercase text-gray-400 font-bold">Total Marks</div><div className="text-2xl font-mono font-black text-white mt-1">{sgpaStats.totalOutOf100} / 100</div></div>
-                    <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 text-center"><div className="text-[10px] uppercase text-emerald-300 font-bold">Grade &amp; SGPA</div><div className="text-lg font-mono font-black text-emerald-400 mt-1">{sgpaStats.gp}.0 SGPA ({sgpaStats.grade.split(' ')[0]})</div></div>
+                    <div className="p-4 rounded-xl bg-black/45 border border-white/10 text-center"><div className="text-[10px] uppercase text-slate-400 font-semibold">Internal Score</div><div className="text-xl font-mono font-bold text-cyan-300 mt-1">{sgpaStats.internalOutOf60} / 60</div></div>
+                    <div className="p-4 rounded-xl bg-black/45 border border-white/10 text-center"><div className="text-[10px] uppercase text-slate-400 font-semibold">Total Marks</div><div className="text-xl font-mono font-bold text-white mt-1">{sgpaStats.totalOutOf100} / 100</div></div>
+                    <div className="p-4 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-center"><div className="text-[10px] uppercase text-emerald-300 font-semibold">Predicted Grade</div><div className="text-lg font-mono font-bold text-emerald-300 mt-1">{sgpaStats.gp}.0 SGPA ({sgpaStats.grade.split(' ')[0]})</div></div>
                   </div>
-                  <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5 text-xs text-gray-300">
-                    <div>🎯 <strong>Target 9.0 SGPA (A+ / 80M):</strong> Need <strong>{sgpaStats.neededFor9SGPA > 40 ? '40+ (Increase Internals!)' : `${sgpaStats.neededFor9SGPA} / 40`}</strong> in End-Sem.</div>
-                    <div>🏆 <strong>Target 10.0 SGPA (O / 90M):</strong> Need <strong>{sgpaStats.neededFor10SGPA > 40 ? '40+ (Increase Internals!)' : `${sgpaStats.neededFor10SGPA} / 40`}</strong> in End-Sem.</div>
+                  <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1 text-xs text-slate-200">
+                    <div>🎯 <strong>Target 9.0 SGPA (A+ / 80M):</strong> Need <strong>{sgpaStats.neededFor9SGPA > 40 ? '40+ (Increase Internals)' : `${sgpaStats.neededFor9SGPA} / 40`}</strong> in End-Sem.</div>
+                    <div>🏆 <strong>Target 10.0 SGPA (O / 90M):</strong> Need <strong>{sgpaStats.neededFor10SGPA > 40 ? '40+ (Increase Internals)' : `${sgpaStats.neededFor10SGPA} / 40`}</strong> in End-Sem.</div>
                   </div>
                 </div>
-                <MoreComingSoonBanner sectionName="Safe Bunk & SGPA Suite" />
               </div>
             </div>
           )}
@@ -8031,8 +7973,21 @@ export default function CampusAIChat() {
               VIEW: LIVE ABES CANTEEN MENUS (TEA MEN'S CAFE & BOYS HOSTEL K.J CAFE)
              ================================================================= */}
           {currentWindow === 'canteen' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-12">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-12">
+                <ViewHeader
+                  title="ABES Canteen & Cafe Menus"
+                  subtitle="Tea Men's Cafe (Upper Canteen) & K.J Cafe (Boys Hostel)"
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    <button
+                      onClick={() => setShowCanteenBoardPhotos(!showCanteenBoardPhotos)}
+                      className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-amber-200 hover:text-white cursor-pointer transition"
+                    >
+                      {showCanteenBoardPhotos ? 'Hide Menu Photos' : '📸 Original Menu Boards'}
+                    </button>
+                  }
+                />
                 <TileAttachments
                   tileId="canteen"
                   tileName="Canteen Menus & Food Rates"
@@ -8042,66 +7997,47 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className="glossy-accent-sheen p-5 rounded-3xl bg-gradient-to-r from-orange-950/65 via-[#090d17]/90 to-amber-950/55 border border-orange-400/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 text-[10px] font-bold uppercase">
-                      🍔 Official Rate Lists • Campus &amp; Boys Hostel
-                    </div>
-                    <h3 className="text-lg sm:text-xl font-black text-white">ABES Live Canteen &amp; Cafe Menus ☕🍜</h3>
-                    <p className="text-xs text-gray-300">
-                      Search <strong>&ldquo;Boys hostel waali canteen&rdquo;</strong> (K.J Cafe) or <strong>&ldquo;College upper waali canteen&rdquo;</strong> (Tea Men&apos;s Cafe)!
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setShowCanteenBoardPhotos(!showCanteenBoardPhotos)}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-amber-300 border border-amber-500/30 cursor-pointer transition"
-                    >
-                      {showCanteenBoardPhotos ? '🙈 Hide Original Menu Boards' : '📸 View Original Menu Photos'}
-                    </button>
-                  </div>
-                </div>
 
                 {/* Original Uploaded Menu Board Photos Toggle */}
                 {showCanteenBoardPhotos && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-3xl bg-black/70 border border-white/15">
+                  <div className="glossy-panel grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl border border-white/15">
                     <div className="space-y-2">
-                      <span className="text-xs font-bold text-amber-300 block">🏫 Tea Men&apos;s Cafe (College Upper Canteen)</span>
-                      <img src="/tea men's cafe.jpeg" alt="Tea Men's Cafe Menu" className="w-full rounded-2xl border border-white/15 object-cover" />
+                      <span className="text-xs font-semibold text-amber-300 block">🏫 Tea Men&apos;s Cafe (Upper Canteen)</span>
+                      <img src="/tea men's cafe.jpeg" alt="Tea Men's Cafe Menu" className="w-full rounded-xl border border-white/15 object-cover" />
                     </div>
                     <div className="space-y-2">
-                      <span className="text-xs font-bold text-emerald-300 block">🏠 K.J Cafe (Boys Hostel Waali Canteen)</span>
-                      <img src="/boys hostel canteen.jpeg" alt="Boys Hostel K.J Cafe Menu" className="w-full rounded-2xl border border-white/15 object-cover" />
+                      <span className="text-xs font-semibold text-emerald-300 block">🏠 K.J Cafe (Boys Hostel)</span>
+                      <img src="/boys hostel canteen.jpeg" alt="Boys Hostel K.J Cafe Menu" className="w-full rounded-xl border border-white/15 object-cover" />
                     </div>
                   </div>
                 )}
 
                 {/* Filter Tabs + Live Search Bar */}
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <div className="flex items-center gap-1.5 bg-black/50 p-1.5 rounded-2xl border border-white/10 flex-shrink-0 overflow-x-auto">
+                  <div className="glossy-tile flex items-center gap-1 p-1 rounded-xl border flex-shrink-0 overflow-x-auto">
                     <button
                       onClick={() => setCanteenTab('all')}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                        canteenTab === 'all' ? 'bg-orange-600 text-white shadow' : 'text-gray-400 hover:text-white'
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                        canteenTab === 'all' ? 'bg-white/15 text-white' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      🍽️ Both Canteens ({ALL_CANTEEN_ITEMS.length})
+                      All ({ALL_CANTEEN_ITEMS.length})
                     </button>
                     <button
                       onClick={() => setCanteenTab('teamen')}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                        canteenTab === 'teamen' ? 'bg-amber-600 text-white shadow' : 'text-gray-400 hover:text-white'
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                        canteenTab === 'teamen' ? 'bg-amber-500/30 text-amber-100' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      🏫 Tea Men&apos;s Cafe (College Upper)
+                      🏫 Tea Men&apos;s
                     </button>
                     <button
                       onClick={() => setCanteenTab('hostel')}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                        canteenTab === 'hostel' ? 'bg-emerald-600 text-white shadow' : 'text-gray-400 hover:text-white'
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                        canteenTab === 'hostel' ? 'bg-emerald-500/30 text-emerald-100' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      🏠 K.J Cafe (Boys Hostel)
+                      🏠 K.J Cafe
                     </button>
                   </div>
 
@@ -8109,15 +8045,15 @@ export default function CampusAIChat() {
                     type="text"
                     value={canteenSearch}
                     onChange={(e) => setCanteenSearch(e.target.value)}
-                    placeholder="Search dish or canteen (e.g. Maggi, Kurkure Momos, Samosa, Cold Coffee, Paratha, Boys Hostel)..."
-                    className="flex-1 bg-black/40 border border-white/15 rounded-2xl px-4 py-2.5 text-xs text-white outline-none focus:border-orange-500"
+                    placeholder="Search dish (Maggi, Momos, Cold Coffee, Paratha)..."
+                    className="glossy-panel flex-1 border border-white/15 rounded-xl px-4 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-white/35"
                   />
                 </div>
 
                 {/* Canteen Important Notice Strip */}
-                <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>⚠️ <strong>Tea Men&apos;s Cafe Rule:</strong> Peak time me <strong>CASH PAYMENT ONLY</strong>! Order cancel/exchange nahi hota &amp; packing charges extra.</span>
-                  <span>🏠 <strong>K.J Cafe Rule:</strong> Extra Amul/Mother Dairy butter ₹10 extra.</span>
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                  <span><strong>Tea Men&apos;s Cafe:</strong> Cash payment only during peak hours • No cancellation/exchange</span>
+                  <span><strong>K.J Cafe:</strong> Extra Amul/Mother Dairy butter ₹10</span>
                 </div>
 
                 {/* Menu Cards Grid */}
@@ -8125,43 +8061,52 @@ export default function CampusAIChat() {
                   {filteredCanteenItems.map((it, idx) => (
                     <div
                       key={idx}
-                      className="glossy-tile p-4 rounded-2xl border border-white/20 transition flex items-center justify-between gap-3"
+                      className="glossy-tile p-4 rounded-2xl border transition flex items-center justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded ${
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
                               it.canteen === 'teamen'
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                ? 'bg-amber-500/15 text-amber-200'
+                                : 'bg-emerald-500/15 text-emerald-200'
                             }`}
                           >
-                            {it.canteen === 'teamen' ? "🏫 Tea Men's (Upper)" : '🏠 K.J Cafe (Hostel)'}
+                            {it.canteen === 'teamen' ? "Tea Men's" : 'K.J Cafe'}
                           </span>
-                          <span className="text-[10px] text-gray-200 font-medium">{it.category}</span>
+                          <span className="text-[11px] text-slate-400">{it.category}</span>
                           {it.badge && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-500/20 text-red-200">
                               {it.badge}
                             </span>
                           )}
                         </div>
-                        <h4 className="text-sm font-bold text-white break-words">{it.name}</h4>
+                        <h4 className="text-sm font-semibold text-white break-words">{it.name}</h4>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <span className="text-base font-mono font-black text-emerald-400">{it.price}</span>
+                        <span className="text-base font-mono font-bold text-emerald-300">{it.price}</span>
                       </div>
                     </div>
                   ))}
                 </div>
-                <MoreComingSoonBanner sectionName="Campus & Hostel Canteen Menus" />
               </div>
             </div>
           )}
 
           {/* VIEW: PLACEMENT & PACKAGES REALITY */}
           {currentWindow === 'placement' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-10">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+                <ViewHeader
+                  title="Campus Placement & Packages"
+                  subtitle="Click any topic card to discuss that roadmap with AI"
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    <button onClick={() => sendQuery('Kya 50 LPA ka package lagta hai?', true)} className={`glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium ${accentText} hover:text-white cursor-pointer`}>
+                      Ask AI ↗
+                    </button>
+                  }
+                />
                 <TileAttachments
                   tileId="placement"
                   tileName="Placement Reality & Career Documents"
@@ -8171,40 +8116,36 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className="flex items-center justify-between">
-                  <div><h3 className="font-bold text-lg text-white">Campus Placement &amp; Package Reality</h3><p className="text-xs text-gray-400">Click any card to discuss that exact topic with the AI Oracle!</p></div>
-                  <button onClick={() => sendQuery('Kya 50 LPA ka package lagta hai?', true)} className={`text-xs ${accentText} hover:underline cursor-pointer`}>Ask in AI Chat ↗</button>
-                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div onClick={() => sendQuery('Kya 50 LPA ka package lagta hai?', true)} className="glossy-tile p-5 rounded-2xl border border-white/20 hover:border-yellow-400/55 transition shadow-xl space-y-3 cursor-pointer">
-                    <h4 className="font-bold text-sm text-white">💰 Salary Package Breakdown</h4>
-                    <ul className="text-xs space-y-2 text-gray-200">
+                  <div onClick={() => sendQuery('Kya 50 LPA ka package lagta hai?', true)} className="glossy-tile p-5 rounded-2xl border hover:border-yellow-400/45 transition space-y-3 cursor-pointer">
+                    <h4 className="font-semibold text-sm text-white">💰 Salary Package Breakdown</h4>
+                    <ul className="text-xs space-y-2 text-slate-200">
                       <li>• <strong>3.5 – 5.0 LPA (60-65%):</strong> Bulk recruiters (TCS Ninja, Infosys, Cognizant, Wipro).</li>
                       <li>• <strong>6.0 – 9.0 LPA (15-20%):</strong> TCS Digital, Nucleus Software, Nagarro, Hexaware.</li>
                       <li>• <strong>10.0 – 18.0 LPA (5-8%):</strong> Cisco, BNY Mellon, MAQ Software, Super Dream offers.</li>
                       <li>• <strong>20.0 – 60.0 LPA (Under 2%):</strong> Atlassian (59.9 LPA), Microsoft, Google.</li>
                     </ul>
                   </div>
-                  <div onClick={() => sendQuery('CGPA kitni matter karti hai?', true)} className="glossy-tile p-5 rounded-2xl border border-white/20 hover:border-blue-400/55 transition shadow-xl space-y-3 cursor-pointer">
-                    <h4 className="font-bold text-sm text-white">🎯 CGPA Truth &amp; Thresholds</h4>
-                    <ul className="text-xs space-y-2 text-gray-200">
+                  <div onClick={() => sendQuery('CGPA kitni matter karti hai?', true)} className="glossy-tile p-5 rounded-2xl border hover:border-sky-400/45 transition space-y-3 cursor-pointer">
+                    <h4 className="font-semibold text-sm text-white">🎯 CGPA Truth &amp; Thresholds</h4>
+                    <ul className="text-xs space-y-2 text-slate-200">
                       <li>• <strong>Below 6.0:</strong> Disqualified from 90% company placement tests.</li>
                       <li>• <strong>6.0 – 7.5:</strong> Basic eligibility for service companies with 0 backlogs.</li>
                       <li>• <strong>7.5 – 8.0 (Sweet Spot):</strong> Safe for 90%+ company eligibility filters.</li>
                       <li>• <strong>8.5+:</strong> Required for resume shortlisting in high-applicant drives.</li>
                     </ul>
                   </div>
-                  <div onClick={() => sendQuery('Real placement record kitna hai?', true)} className="glossy-tile p-5 rounded-2xl border border-white/20 hover:border-purple-400/55 transition shadow-xl space-y-3 cursor-pointer">
-                    <h4 className="font-bold text-sm text-white">📊 Real Placement Numbers</h4>
-                    <ul className="text-xs space-y-2 text-gray-200">
+                  <div onClick={() => sendQuery('Real placement record kitna hai?', true)} className="glossy-tile p-5 rounded-2xl border hover:border-purple-400/45 transition space-y-3 cursor-pointer">
+                    <h4 className="font-semibold text-sm text-white">📊 Real Placement Numbers</h4>
+                    <ul className="text-xs space-y-2 text-slate-200">
                       <li>• <strong>NIRF Median Package:</strong> ₹4.50 – ₹5.75 LPA for B.Tech.</li>
                       <li>• <strong>Unique Placed Students:</strong> ~850–900 out of ~1,100 graduates (~80%).</li>
                       <li>• <strong>Multiple Offers:</strong> 1,600+ total offers reflect top performers bagging 2–3 offers each.</li>
                     </ul>
                   </div>
-                  <div onClick={() => sendQuery('15+ LPA crack karne ka roadmap kya hai?', true)} className="glossy-tile p-5 rounded-2xl border border-white/20 hover:border-emerald-400/55 transition shadow-xl space-y-3 cursor-pointer">
-                    <h4 className="font-bold text-sm text-white">🚀 How to Beat the Average (10-25+ LPA)</h4>
-                    <ul className="text-xs space-y-2 text-gray-200">
+                  <div onClick={() => sendQuery('15+ LPA crack karne ka roadmap kya hai?', true)} className="glossy-tile p-5 rounded-2xl border hover:border-emerald-400/45 transition space-y-3 cursor-pointer">
+                    <h4 className="font-semibold text-sm text-white">🚀 How to Beat the Average (10-25+ LPA)</h4>
+                    <ul className="text-xs space-y-2 text-slate-200">
                       <li>• <strong>DSA:</strong> 300+ LeetCode problems (Strings, Trees, Graphs, DP).</li>
                       <li>• <strong>CS Fundamentals:</strong> Deep knowledge of OS, DBMS (SQL), and Networks.</li>
                       <li>• <strong>Proof of Work:</strong> Deployed full-stack systems and Smart India Hackathon (SIH).</li>
@@ -8217,8 +8158,46 @@ export default function CampusAIChat() {
 
           {/* VIEW: FACULTY DOSSIERS (SECTION-ISOLATED: CSE-8 ONLY FOR CSE-8, CSE-2 ONLY FOR CSE-2, BOSS TOGGLE) */}
           {currentWindow === 'faculty' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-10">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+                <ViewHeader
+                  title={isCSE8 ? 'Section CSE-8 Faculty Dossiers' : 'Section CSE-2 Faculty Dossiers'}
+                  subtitle={
+                    isCSE8
+                      ? 'Official CSE-8 Timetable faculty roster & classroom survival guide'
+                      : 'Verified faculty roster, teaching style & classroom tips'
+                  }
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    <>
+                      {isBoss && (
+                        <div className="flex items-center p-0.5 rounded-xl bg-black/55 border border-white/15 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setBossSectionOverride('CSE-2')}
+                            className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                              bossSectionOverride === 'CSE-2' ? 'bg-red-600 text-white' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            CSE-2
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBossSectionOverride('CSE-8')}
+                            className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                              bossSectionOverride === 'CSE-8' ? 'bg-red-600 text-white' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            CSE-8
+                          </button>
+                        </div>
+                      )}
+                      <button onClick={() => sendQuery('Show all faculty', true)} className={`glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium ${accentText} hover:text-white cursor-pointer`}>
+                        Full Directory ↗
+                      </button>
+                    </>
+                  }
+                />
                 <TileAttachments
                   tileId="faculty"
                   tileName="Faculty Dossiers"
@@ -8228,50 +8207,6 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 mb-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Verified {isCSE8 ? 'Section CSE-8' : 'Section CSE-2'} Faculty Directory
-                    </div>
-                    <h3 className="font-bold text-lg text-white">
-                      {isCSE8 ? 'Section CSE-8 Faculty Dossiers' : 'Section CSE-2 Faculty Dossiers'}
-                    </h3>
-                    <p className="text-xs text-gray-400">
-                      {isCSE8
-                        ? 'Official faculty roster from CSE-8 Timetable (w.e.f. 28.10.2026) • Classroom reality & survival tips'
-                        : 'Complete classroom reality guides, academic pedigrees & survival tips'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {isBoss && (
-                      <div className="flex items-center p-1 rounded-xl bg-black/60 border border-white/10 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setBossSectionOverride('CSE-2')}
-                          className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
-                            bossSectionOverride === 'CSE-2' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
-                          }`}
-                        >
-                          CSE-2
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBossSectionOverride('CSE-8')}
-                          className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
-                            bossSectionOverride === 'CSE-8' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
-                          }`}
-                        >
-                          CSE-8
-                        </button>
-                      </div>
-                    )}
-
-                  
-                    <button onClick={() => sendQuery('Show all faculty', true)} className={`text-xs ${accentText} hover:underline cursor-pointer`}>
-                      View Full Directory in Chat ↗
-                    </button>
-                  </div>
-                </div>
 
                 {isCSE8 ? (
                   <>
@@ -8821,24 +8756,26 @@ export default function CampusAIChat() {
               </>
             )}
 
-            {/* MORE COMING SOON AT THE END OF FACULTY DOSSIERS */}
-                <MoreComingSoonBanner sectionName="Faculty Dossiers" />
               </div>
             </div>
           )}
 
           {/* VIEW: SAMPLE PAPERS (ALL 10 SUBJECTS WITH ONE-CLICK SOLVED MT-2 ANSWER KEY) */}
           {currentWindow === 'papers' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-4 animate-in fade-in zoom-in-95 duration-200 pb-10">
-                <div className="glossy-tile flex flex-col md:flex-row md:items-center justify-between p-4 rounded-2xl border border-white/20 gap-3">
-                  <div><h3 className="font-bold text-sm text-white">Question Papers &amp; Solved MT-2 Answer Keys</h3><p className="text-[11px] text-gray-200">All 10 Subjects • Official MT-1 &amp; MT-2 Papers + Complete Solved Answer Keys</p></div>
-                  <div className="flex items-center gap-1 bg-black/55 p-1 rounded-xl border border-white/15">
-                    <button onClick={() => setSelectedTerm('both')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'both' ? 'bg-red-600 text-white' : 'text-gray-200'}`}>Both</button>
-                    <button onClick={() => setSelectedTerm('mt1')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt1' ? 'bg-blue-600 text-white' : 'text-gray-200'}`}>MT 1</button>
-                    <button onClick={() => setSelectedTerm('mt2')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt2' ? 'bg-purple-600 text-white' : 'text-gray-200'}`}>MT 2</button>
-                  </div>
-                </div>
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+                <ViewHeader
+                  title="Question Papers & Answer Keys"
+                  subtitle="All 10 subjects • MT-1 & MT-2 PDFs + solved answers"
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    <div className="glossy-tile flex items-center gap-1 p-1 rounded-xl border">
+                      <button onClick={() => setSelectedTerm('both')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'both' ? 'bg-white/15 text-white' : 'text-slate-300'}`}>Both</button>
+                      <button onClick={() => setSelectedTerm('mt1')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt1' ? 'bg-sky-500/30 text-sky-100' : 'text-slate-300'}`}>MT-1</button>
+                      <button onClick={() => setSelectedTerm('mt2')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt2' ? 'bg-purple-500/30 text-purple-100' : 'text-slate-300'}`}>MT-2</button>
+                    </div>
+                  }
+                />
                 <TileAttachments
                   tileId="papers"
                   tileName="Sample Papers & Notes"
@@ -8848,15 +8785,15 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <input type="text" value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search subject (e.g. Maths, Physics, C++, AI, BEE)..." className="glossy-panel w-full border border-white/20 rounded-2xl px-4 py-3 text-xs text-white placeholder-gray-300 outline-none focus:border-red-500" />
+                <input type="text" value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search subject (e.g. Maths, Physics, C++, AI, BEE)..." className="glossy-panel w-full border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-400 outline-none focus:border-white/35" />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {filteredPapers.map((paper) => (
-                    <div key={paper.id} className="glossy-tile p-4 rounded-2xl border border-white/20 flex flex-col justify-between space-y-3">
+                    <div key={paper.id} className="glossy-tile p-4 rounded-2xl border flex flex-col justify-between space-y-3">
                       <div>
-                        <div className="flex items-center justify-between"><span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">{paper.code}</span><span className="text-lg">{paper.icon}</span></div>
+                        <div className="flex items-center justify-between"><span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-200 border border-sky-400/25">{paper.code}</span><span className="text-lg">{paper.icon}</span></div>
                         <h4 className="font-semibold text-sm text-white mt-2">{paper.name}</h4>
                       </div>
-                      <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                      <div className="space-y-2 pt-2 border-t border-white/[0.08]">
                         <button
                           onClick={() => {
                             const cmdMap: Record<string, string> = {
@@ -8873,40 +8810,64 @@ export default function CampusAIChat() {
                             };
                             sendQuery(cmdMap[paper.id] || `Solve full ${paper.short} MT2 paper`, true);
                           }}
-                          className="w-full px-3 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 hover:text-white text-xs font-bold border border-emerald-500/30 transition cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 hover:text-white text-xs font-semibold border border-emerald-400/30 transition cursor-pointer"
                         >
-                          ✅ View Solved MT-2 Answer Key (Sec A, B &amp; C)
+                          ✅ View Solved MT-2 Key
                         </button>
-                        <button onClick={() => sendQuery(selectedTerm === 'mt1' ? `${paper.short} MT 1 paper dikhao` : selectedTerm === 'mt2' ? `${paper.short} MT 2 paper dikhao` : `${paper.short} both MT 1 and MT 2 paper dikhao`, true)} className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-red-600/25 via-blue-600/25 to-purple-600/25 hover:from-red-600/40 hover:to-purple-600/40 text-white text-xs font-semibold border border-white/15 transition cursor-pointer">
-                          💬 Open {selectedTerm === 'mt1' ? 'MT 1' : selectedTerm === 'mt2' ? 'MT 2' : 'Both (MT 1 & MT 2)'} in Chat
+                        <button onClick={() => sendQuery(selectedTerm === 'mt1' ? `${paper.short} MT 1 paper dikhao` : selectedTerm === 'mt2' ? `${paper.short} MT 2 paper dikhao` : `${paper.short} both MT 1 and MT 2 paper dikhao`, true)} className="w-full px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] text-slate-100 text-xs font-medium border border-white/15 transition cursor-pointer">
+                          💬 Open {selectedTerm === 'mt1' ? 'MT 1' : selectedTerm === 'mt2' ? 'MT 2' : 'Both'} in Chat
                         </button>
                         <div className="grid grid-cols-2 gap-2">
-                          {(selectedTerm === 'both' || selectedTerm === 'mt1') && <a href={paper.mt1} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-blue-600/20 text-blue-300 text-xs font-medium hover:bg-blue-600 hover:text-white transition`}>📥 Download MT 1</a>}
-                          {(selectedTerm === 'both' || selectedTerm === 'mt2') && <a href={paper.mt2} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-purple-600/20 text-purple-300 text-xs font-medium hover:bg-purple-600 hover:text-white transition`}>📥 Download MT 2</a>}
+                          {(selectedTerm === 'both' || selectedTerm === 'mt1') && <a href={paper.mt1} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-sky-200 text-xs font-medium transition border border-white/10`}>📥 MT 1</a>}
+                          {(selectedTerm === 'both' || selectedTerm === 'mt2') && <a href={paper.mt2} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-purple-200 text-xs font-medium transition border border-white/10`}>📥 MT 2</a>}
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
-                <MoreComingSoonBanner sectionName="Solved Sample Papers & Answer Keys" />
               </div>
             </div>
           )}
 
-          {/* VIEW: CHAT VIEW */}
+          {/* VIEW: CHAT VIEW (AIRY EDITORIAL CONVERSATION WORKSPACE) */}
           {currentWindow === 'chat' && (
             <div className="flex-1 w-full h-full overflow-y-auto px-4 md:px-8 py-6 flex justify-center relative">
-              <div className="w-full max-w-4xl space-y-6 pb-20 animate-in fade-in duration-200">
+              <div className="w-full max-w-3xl space-y-5 pb-16 animate-in fade-in duration-200">
                 {activeSession?.messages.length === 0 && !streamingText && (
-                  <div className="flex flex-col items-center justify-center h-[50vh] text-center text-gray-400 space-y-3">
-                    <div className={`w-14 h-14 rounded-2xl ${ikaRedBlackBox} flex items-center justify-center text-lg font-black`}>ikA</div>
-                    <p className="text-base font-bold text-white">{currentUser ? `Hey ${currentUser.name.split(' ')[0]}! Initializing neural link...` : 'Kuch bhi pucho dost, main hoon na!'}</p>
+                  <div className="flex flex-col items-center justify-center min-h-[55vh] text-center space-y-5 px-2">
+                    <div className={`w-12 h-12 rounded-2xl ${ikaRedBlackBox} flex items-center justify-center text-sm font-black`}>ikA</div>
+                    <div className="space-y-1">
+                      <h3 className="text-lg font-bold text-white">
+                        {currentUser ? `Hey ${currentUser.name.split(' ')[0]}, ask anything` : 'Ask Campus AI anything'}
+                      </h3>
+                      <p className="text-xs text-slate-300 max-w-md mx-auto">
+                        Solved papers, faculty reality, canteen rates, attendance buffer, ya C++ assignments — type below or start quickly:
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-lg text-left">
+                      {[
+                        { icon: '💻', title: 'C++ Assignment 2 & 3', q: 'C++ Assignment 2 & 3 Solved 💻' },
+                        { icon: '📄', title: 'Solve AI MT-2 Paper', q: 'Solve full AI MT2 paper' },
+                        { icon: '🛡️', title: 'Safe Bunk & 75% Rule', q: 'Safe bunk & SGPA kaise check karu? 🧮' },
+                        { icon: '🍔', title: 'Canteen Menu Rates', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕" },
+                      ].map((item) => (
+                        <button
+                          key={item.title}
+                          type="button"
+                          onClick={() => sendQuery(item.q, true)}
+                          className="glossy-tile p-3.5 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition"
+                        >
+                          <span className="text-lg">{item.icon}</span>
+                          <span className="text-xs font-medium text-white">{item.title}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {activeSession?.messages.map((msg, index) => (
-                  <div key={index} className={`flex gap-4 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    {msg.role === 'assistant' && <div className={`w-8 h-8 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black`}>ikA</div>}
-                    <div className={`max-w-[90%] md:max-w-[85%] rounded-3xl px-5 py-4 ${msg.role === 'user' ? `${accentBg} glossy-accent-sheen text-white rounded-tr-sm shadow-lg border border-white/25` : 'glossy-panel border border-white/20 text-gray-100'}`}>
+                  <div key={index} className={`flex gap-3.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    {msg.role === 'assistant' && <div className={`w-7 h-7 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black mt-0.5`}>ikA</div>}
+                    <div className={`max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 ${msg.role === 'user' ? `${accentBg} text-white rounded-tr-sm shadow-sm border border-white/15` : 'glossy-panel border border-white/12 text-slate-100'}`}>
                       {msg.role === 'user' ? (
                         <p className="text-sm">{msg.content}</p>
                       ) : (
@@ -8924,9 +8885,9 @@ export default function CampusAIChat() {
                   </div>
                 ))}
                 {streamingText && (
-                  <div className="flex gap-4 justify-start">
-                    <div className={`w-8 h-8 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black animate-pulse`}>ikA</div>
-                    <div className="glossy-panel max-w-[90%] md:max-w-[85%] rounded-3xl px-5 py-4 border border-white/20 text-gray-100">
+                  <div className="flex gap-3.5 justify-start">
+                    <div className={`w-7 h-7 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black mt-0.5`}>ikA</div>
+                    <div className="glossy-panel max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 border border-white/12 text-slate-100">
                       <FormattedMessage
                         text={streamingText}
                         onSelectSuggestion={(q, fromSugg) => sendQuery(q, fromSugg)}
@@ -8940,8 +8901,8 @@ export default function CampusAIChat() {
                   </div>
                 )}
                 {isLoading && !streamingText && (
-                  <div className="flex items-center gap-2 text-xs text-red-400 pl-12 font-mono">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" /> 💀 Boss ikA&apos;s Oracle is inscribing...
+                  <div className="flex items-center gap-2 text-xs text-slate-300 pl-10 font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" /> Thinking...
                   </div>
                 )}
                 <div ref={messagesEndRef} />
@@ -8949,10 +8910,39 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW: TIMETABLE + OFFICIAL ACADEMIC CALENDAR & SYLLABUS PDFs UNDERNEATH (SECTION ISOLATED) */}
+          {/* VIEW: TIMETABLE + OFFICIAL ACADEMIC CALENDAR & SYLLABUS PDFs */}
           {currentWindow === 'timetable' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-10">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+                <ViewHeader
+                  title={isCSE8 ? 'Section CSE-8 Timetable & Datesheet' : 'Section CSE-2 Timetable & Datesheet'}
+                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'Classroom RJ-102 • ODD Semester 2026-27'}
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    isBoss ? (
+                      <div className="flex items-center p-0.5 rounded-xl bg-black/55 border border-white/15 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setBossSectionOverride('CSE-2')}
+                          className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                            bossSectionOverride === 'CSE-2' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          CSE-2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBossSectionOverride('CSE-8')}
+                          className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                            bossSectionOverride === 'CSE-8' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          CSE-8
+                        </button>
+                      </div>
+                    ) : undefined
+                  }
+                />
                 <TileAttachments
                   tileId="timetable"
                   tileName="Time Table & Schedules"
@@ -8962,61 +8952,29 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className="glossy-accent-sheen p-5 rounded-2xl bg-gradient-to-r from-blue-950/75 via-[#090d1a]/88 to-purple-950/75 border border-blue-400/40 shadow-lg flex flex-col md:flex-row gap-4 justify-between items-center">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-500/20 text-blue-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" /> Live Academic Status • {isCSE8 ? 'Section CSE-8' : 'Section CSE-2'}
-                      </div>
-                      {isBoss && (
-                        <div className="flex items-center p-0.5 rounded-lg bg-black/50 border border-white/10 text-[10px]">
-                          <button
-                            type="button"
-                            onClick={() => setBossSectionOverride('CSE-2')}
-                            className={`px-2 py-0.5 rounded font-bold transition cursor-pointer ${
-                              bossSectionOverride === 'CSE-2' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            CSE-2
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBossSectionOverride('CSE-8')}
-                            className={`px-2 py-0.5 rounded font-bold transition cursor-pointer ${
-                              bossSectionOverride === 'CSE-8' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            CSE-8
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <h4 className="text-white font-bold text-lg">
-                      ODD Semester (2026-27) — {isCSE8 ? 'Section CSE-8 Timetable' : 'Section CSE-2 Timetable'}
-                    </h4>
-                    <p className="text-xs text-blue-200/80">
-                      {isCSE8
-                        ? 'Classrooms: RJ-204 (Mon) • RJ-205 (Tue) • RJ-207 (Wed-Fri) • w.e.f. 28.10.2026'
-                        : 'Classroom: RJ-102 • Applied Science & Humanities • w.e.f. 10.09.2026'}
-                    </p>
+                <div className="glossy-panel p-4 rounded-2xl border border-white/15 flex flex-col md:flex-row gap-4 justify-between items-center">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-white">Semester Milestones</div>
+                    <p className="text-[11px] text-slate-300">Classes • MT-1 • MT-2 (Nov 30–Dec 4) • End Sem (Jan)</p>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-medium w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-                    <div className="flex flex-col items-center gap-1 opacity-50"><span className="w-3 h-3 rounded-full bg-emerald-500" /><span className="text-gray-400">Classes Began</span><span className="text-[10px] text-gray-500">Sep 10</span></div>
-                    <div className="h-0.5 w-8 bg-gray-700" />
-                    <div className="flex flex-col items-center gap-1 opacity-50"><span className="w-3 h-3 rounded-full bg-emerald-500" /><span className="text-gray-400">MT-1 Exams</span><span className="text-[10px] text-gray-500">Oct 12-16</span></div>
-                    <div className="h-0.5 w-8 bg-blue-500" />
-                    <div className="flex flex-col items-center gap-1 p-2 rounded-xl bg-blue-500/10 border border-blue-500/30">
-                      <span className="w-3 h-3 rounded-full bg-blue-500 animate-ping absolute" /><span className="w-3 h-3 rounded-full bg-blue-500 relative z-10" /><span className="text-blue-300 font-bold">MT-2 Exams</span><span className="text-[10px] text-blue-400">Nov 30 - Dec 4</span>
+                  <div className="flex items-center gap-3 text-xs font-medium w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /><span className="text-[10px] text-slate-300">Sep 10</span></div>
+                    <div className="h-px w-6 bg-white/15" />
+                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /><span className="text-[10px] text-slate-300">MT-1</span></div>
+                    <div className="h-px w-6 bg-sky-400/50" />
+                    <div className="px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/35 text-center">
+                      <span className="text-sky-200 font-semibold block text-[11px]">MT-2</span>
+                      <span className="text-[10px] text-sky-300 font-mono">Nov 30</span>
                     </div>
-                    <div className="h-0.5 w-8 bg-gray-700" />
-                    <div className="flex flex-col items-center gap-1 opacity-50"><span className="w-3 h-3 rounded-full bg-gray-600" /><span className="text-gray-400">End Sem</span><span className="text-[10px] text-gray-500">Jan 04-25</span></div>
+                    <div className="h-px w-6 bg-white/15" />
+                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-slate-500" /><span className="text-[10px] text-slate-300">End Sem</span></div>
                   </div>
                 </div>
 
                 {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED) */}
                 {isCSE8 ? (
                   /* SECTION CSE-8 OFFICIAL TIME TABLE (w.e.f. 28.10.2026) */
-                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/20">
+                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/15">
                     <table className="w-full text-left text-xs text-gray-300 min-w-[760px]">
                       <thead className="bg-white/[0.04] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
                         <tr>
@@ -9108,7 +9066,7 @@ export default function CampusAIChat() {
                   </div>
                 ) : (
                   /* SECTION CSE-2 TIME TABLE */
-                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/20">
+                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/15">
                     <table className="w-full text-left text-xs text-gray-300">
                       <thead className="bg-white/[0.04] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
                         <tr><th className="p-3.5">Day</th><th className="p-3.5">08:50 - 10:30 AM</th><th className="p-3.5">10:40 - 12:20 PM</th><th className="p-3.5">12:20 - 01:10</th><th className="p-3.5">01:10 - 02:50 PM</th><th className="p-3.5">02:50 - 04:30 PM</th></tr>
@@ -9125,31 +9083,27 @@ export default function CampusAIChat() {
                 )}
 
                 {/* OFFICIAL MT-2 EXAMINATION DATESHEET (FOR CSE-2 & CSE-8) */}
-                <div className="glossy-accent-sheen p-5 rounded-3xl bg-gradient-to-br from-red-950/70 via-[#0a0c16]/90 to-amber-950/50 border border-red-400/45 shadow-xl space-y-4">
+                <div className="glossy-panel p-5 rounded-2xl border border-white/15 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">📅⚡</span>
-                        <h4 className="text-sm sm:text-base font-black text-white">
-                          ABES {isCSE8 ? 'Section CSE-8' : 'Section CSE-2'} — Official MT-2 Exam Datesheet
+                        <h4 className="text-sm sm:text-base font-bold text-white">
+                          📅 ABES {isCSE8 ? 'Section CSE-8' : 'Section CSE-2'} — MT-2 Exam Datesheet
                         </h4>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600/30 text-red-300 border border-red-500/40 font-bold">
-                          {isCSE8 ? 'SECTION CSE-8' : 'SECTION CSE-2'}
-                        </span>
                       </div>
-                      <p className="text-xs text-gray-400 mt-1">
-                        ⏰ <strong>Exam Timing:</strong> <span className="text-amber-300 font-mono font-bold">3:00 PM to 4:15 PM</span> (Daily) • Autonomous Exam Hall
+                      <p className="text-xs text-slate-300 mt-1">
+                        <strong>Timing:</strong> <span className="text-amber-200 font-mono">3:00 PM – 4:15 PM</span> (Daily) • Autonomous Exam Hall
                       </p>
                     </div>
                     <button
                       onClick={() => sendQuery(isCSE8 ? 'CSE-8 MT2 examination datesheet dikhao' : 'MT2 examination datesheet dikhao', true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-200 text-xs font-bold transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+                      className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-slate-200 hover:text-white transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
                     >
-                      <span>💬</span> Ask In Chat
+                      Ask AI ↗
                     </button>
                   </div>
 
-                    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
+                    <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/45">
                       <table className="w-full text-left text-xs text-gray-300">
                         <thead className="bg-white/[0.05] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
                           <tr>
@@ -9207,14 +9161,14 @@ export default function CampusAIChat() {
                   </div>
 
                 {/* OFFICIAL PDF DOCUMENTS UNDER TIMETABLE (VIEW & DOWNLOAD) */}
-                <div className="glossy-panel p-5 rounded-3xl border border-white/20 space-y-4">
+                <div className="glossy-panel p-5 rounded-2xl border border-white/15 space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <h4 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                        <span>📂</span> Official ABES Documents &amp; Section {isCSE8 ? 'CSE-8' : 'CSE-2'} Files
+                        <span>📂</span> Official ABES Documents ({isCSE8 ? 'CSE-8' : 'CSE-2'})
                       </h4>
-                      <p className="text-xs text-gray-200">
-                        Click <strong>👁️ View</strong> to read the PDF right here, <strong>↗ Full Tab</strong> for fullscreen, or <strong>📥 Download</strong>!
+                      <p className="text-xs text-slate-300">
+                        View right here or download PDF directly
                       </p>
                     </div>
                     <button
@@ -9242,8 +9196,6 @@ export default function CampusAIChat() {
                     filesCsv="/btech_syllabus.pdf"
                   />
                 </div>
-
-                <MoreComingSoonBanner sectionName="Live Class Time Table" />
               </div>
             </div>
           )}
@@ -9258,41 +9210,42 @@ export default function CampusAIChat() {
 
           {/* VIEW: GLOBAL P2P MARKETPLACE */}
           {currentWindow === 'marketplace' && (
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-6 animate-in fade-in zoom-in-95 duration-200 pb-10">
-                <div className="glossy-tile flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-white/20">
-                  <div>
-                    <h3 className="font-bold text-lg text-white">Live P2P Student Marketplace 🛒</h3>
-                    <p className="text-xs text-gray-200">Synced across Laptop &amp; Mobile! Type <span className="text-emerald-300 font-mono">&ldquo;I want to sell my drafter for 250 no. - 9811223344&rdquo;</span> or use form:</p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <button onClick={() => setShowSellForm(!showSellForm)} className={`px-4 py-2 rounded-xl ${accentBg} text-white text-xs font-semibold shadow cursor-pointer`}>{showSellForm ? '✕ Close Form' : '＋ List Item Form'}</button>
-                    <button onClick={() => { setInput('I want to sell my scientific calculator for 500 no. - 9811223344'); setCurrentWindow('chat'); }} className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold border border-white/15 cursor-pointer">💬 Sell via Chat</button>
-                  </div>
-                </div>
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+                <ViewHeader
+                  title="P2P Student Marketplace"
+                  subtitle="Synced across Laptop & Mobile — type or use form to list items"
+                  onBack={() => setCurrentWindow('home')}
+                  rightSlot={
+                    <>
+                      <button onClick={() => setShowSellForm(!showSellForm)} className={`px-3.5 py-1.5 rounded-xl ${accentBg} text-white text-xs font-semibold cursor-pointer`}>{showSellForm ? 'Close Form' : '＋ List Item'}</button>
+                      <button onClick={() => { setInput('I want to sell my scientific calculator for 500 no. - 9811223344'); setCurrentWindow('chat'); }} className="glossy-tile px-3 py-1.5 rounded-xl border text-white text-xs font-medium cursor-pointer">Sell via Chat</button>
+                    </>
+                  }
+                />
 
                 {showSellForm && (
-                  <form onSubmit={handleDirectSellSubmit} className="p-5 rounded-2xl bg-black/60 border border-emerald-500/40 shadow-xl space-y-4">
-                    <h4 className="text-sm font-bold text-emerald-300">📦 List Your Item for All CSE-2 Students</h4>
+                  <form onSubmit={handleDirectSellSubmit} className="glossy-panel p-5 rounded-2xl border border-emerald-500/30 shadow-xl space-y-4">
+                    <h4 className="text-sm font-semibold text-emerald-300">📦 List Your Item for Section Peers</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <input type="text" required value={sellTitle} onChange={(e) => setSellTitle(e.target.value)} placeholder="Item Name (e.g. Mini Drafter)" className="bg-white/5 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none" />
                       <input type="text" required value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} placeholder="Price in ₹ (e.g. 250)" className="bg-white/5 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none" />
                       <input type="text" required value={sellContact} onChange={(e) => setSellContact(e.target.value)} placeholder="10-Digit Phone / WhatsApp No." className="bg-white/5 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none" />
                     </div>
-                    <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow cursor-pointer">✅ Publish Listing Live</button>
+                    <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow cursor-pointer">Publish Listing Live</button>
                   </form>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {marketplaceItems.map((item) => (
-                    <div key={item.id} className={`p-5 rounded-2xl ${item.seized ? 'bg-red-950/30 border-red-500/60' : themeClasses} border hover:bg-white/[0.08] transition flex flex-col justify-between space-y-4`}>
+                    <div key={item.id} className={`glossy-tile p-5 rounded-2xl border ${item.seized ? 'bg-red-950/25 border-red-500/45' : 'border-white/10'} hover:bg-white/[0.06] transition flex flex-col justify-between space-y-4`}>
                       <div>
                         <div className="flex items-center justify-between flex-wrap gap-1.5">
                           <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md border ${item.seized ? 'bg-red-600 text-white border-red-400' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'}`}>
                             {item.seized ? '⚡ SEIZED BY BOSS ikA' : item.tag}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-base font-extrabold text-white">{item.price}</span>
+                            <span className="text-base font-bold text-white">{item.price}</span>
                             {isBoss && (
                               <>
                                 <button onClick={() => handleSeizeMarketplaceItem(item.id)} className="text-[10px] px-2 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/30 cursor-pointer" title="Seize / Unseize Item">
@@ -9312,18 +9265,17 @@ export default function CampusAIChat() {
                           <span className="text-2xl">{item.icon}</span>
                           <div>
                             <h4 className="font-semibold text-sm text-white leading-snug">{item.title}</h4>
-                            <p className="text-xs text-gray-300">👤 Seller: {item.seller}</p>
+                            <p className="text-xs text-slate-300">👤 Seller: {item.seller}</p>
                             <p className="text-xs text-emerald-400 font-mono mt-0.5">📞 Contact: {item.contact}</p>
                           </div>
                         </div>
                       </div>
-                      <button onClick={() => sendQuery(`Connect me with the seller of ${item.title}`, true)} className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-white transition border border-white/10 cursor-pointer">
+                      <button onClick={() => sendQuery(`Connect me with the seller of ${item.title}`, true)} className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white transition border border-white/10 cursor-pointer">
                         Get Seller Info in Chat 💬
                       </button>
                     </div>
                   ))}
                 </div>
-                <MoreComingSoonBanner sectionName="P2P Student Marketplace" />
               </div>
             </div>
           )}
@@ -9350,52 +9302,46 @@ export default function CampusAIChat() {
 
           {/* VIEW: COMING SOON MODULES (CABIN NAVIGATOR & ASSIGNMENT TRACKER) */}
         {(currentWindow === 'cabin' || currentWindow === 'assignments') && (
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 flex items-center justify-center w-full">
-            <div className={`w-full max-w-lg p-8 rounded-3xl ${themeClasses} border shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-200`}>
-              <div className="mx-auto w-20 h-20 rounded-3xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-4xl shadow-[0_0_30px_rgba(220,38,38,0.25)] animate-bounce">
-                {currentWindow === 'cabin' ? '🧭' : '📝'}
-              </div>
-              <div className="space-y-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono font-bold text-amber-300 uppercase tracking-widest">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
-                  🚧 Under Construction in ikA&apos;s Lab
-                </span>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-wide">
-                  {currentWindow === 'cabin' ? 'Faculty Cabin Navigator' : 'CSE-2 Assignment Tracker'}
-                </h3>
-                <p className="text-lg font-extrabold text-red-400 tracking-widest uppercase animate-pulse">
-                  Coming Soon... ⚡
-                </p>
-              </div>
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
+            <div className="w-full max-w-4xl space-y-6 animate-in fade-in duration-200 pb-12">
+              <ViewHeader
+                title={currentWindow === 'cabin' ? 'Faculty Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
+                subtitle={currentWindow === 'cabin' ? 'Campus block, floor, and cabin mapping' : 'Shared assignments, lab sheets & upcoming deadline tracker'}
+                onBack={() => setCurrentWindow('home')}
+              />
 
-              {/* SHINIGAMI ASSIGNMENTS & RESOURCES ATTACHMENTS */}
-              {currentWindow === 'assignments' && (
-                <div className="w-full text-left">
-                  <TileAttachments
-                    tileId="assignments"
-                    tileName="Assignments & Resources"
-                    uploads={tileUploads}
-                    isBoss={isBoss}
-                    userSection={currentUser?.section}
-                    onDelete={handleDeleteUpload}
-                    onOpenUploadModal={handleOpenUploadModal}
-                  />
+              <div className="glossy-tile p-6 sm:p-8 rounded-2xl border border-white/10 text-center space-y-5">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-2xl">
+                  {currentWindow === 'cabin' ? '🧭' : '📝'}
                 </div>
-              )}
+                <div className="space-y-2 max-w-lg mx-auto">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300">
+                    Roadmap Module • Coming Soon
+                  </span>
+                  <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                    {currentWindow === 'cabin' ? 'Interactive Cabin Lookup' : 'Live Deadline Matrix'}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    {currentWindow === 'cabin'
+                      ? 'Exact block, floor, and cabin numbers for ABES faculty members are being verified and mapped here.'
+                      : 'Section submission deadlines and lab sheets are shared below via shared attachments while live automated alerts roll out.'}
+                  </p>
+                </div>
 
-              <p className="text-xs sm:text-sm text-gray-400 leading-relaxed">
-                {currentWindow === 'cabin'
-                  ? 'Exact block, floor, and cabin numbers for every ABES faculty member are being mapped into the neural matrix.'
-                  : 'Live submission deadlines, lab file alerts, and pending assignment checklists for Section CSE-2 will unlock here soon.'}
-              </p>
-
-              <div className="pt-2">
-                <button
-                  onClick={() => setCurrentWindow('home')}
-                  className={`px-6 py-2.5 rounded-xl ${accentBg} hover:opacity-90 text-white text-xs font-bold uppercase tracking-wider shadow-lg transition cursor-pointer`}
-                >
-                  ← Back to Overview
-                </button>
+                {/* SHINIGAMI ASSIGNMENTS & RESOURCES ATTACHMENTS */}
+                {currentWindow === 'assignments' && (
+                  <div className="w-full text-left pt-2">
+                    <TileAttachments
+                      tileId="assignments"
+                      tileName="Assignments & Resources"
+                      uploads={tileUploads}
+                      isBoss={isBoss}
+                      userSection={currentUser?.section}
+                      onDelete={handleDeleteUpload}
+                      onOpenUploadModal={handleOpenUploadModal}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -9403,27 +9349,27 @@ export default function CampusAIChat() {
       </main>
 
         {/* LOCKED BOTTOM CHAT BAR */}
-        <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.12] p-3 sm:p-4 z-30 h-16 sm:h-20 flex items-center w-full`}>
-          <form onSubmit={handleSubmit} className="glossy-panel w-full max-w-4xl mx-auto flex items-center border border-white/20 focus-within:border-red-500/75 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-2xl transition">
+        <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full`}>
+          <form onSubmit={handleSubmit} className="glossy-panel w-full max-w-4xl mx-auto flex items-center border border-white/15 focus-within:border-white/35 rounded-2xl px-3.5 py-1 shadow-xl transition">
             <input
               type="text"
-              aria-label="Ask ikA's Oracle anything"
+              aria-label="Ask Campus AI anything"
               value={input}
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder={
                 currentUser
                   ? isBoss
-                    ? 'Hukum kijiye Supreme Boss ikA (e.g. Upload file to tile, Boys hostel canteen, AI MT2, Safe bunk)...'
-                    : `${currentUser.name.split(' ')[0]}, kuch bhi puch mere dost (e.g. Canteen menu, Safe bunk, MT2 solve ya koi bhi baat)...`
-                  : 'Kuch bhi pucho dost...'
+                    ? 'Command the network (e.g. Upload file, Canteen menu, AI MT-2)...'
+                    : `Ask anything, ${currentUser.name.split(' ')[0]} (MT-2 solutions, safe bunk, canteen, songs)...`
+                  : 'Ask anything...'
               }
-              className="flex-1 bg-transparent px-2 py-1.5 sm:py-2 text-xs sm:text-sm text-white placeholder-gray-400 outline-none"
+              className="flex-1 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
             />
             <button
               type="submit"
               aria-label="Send message"
               disabled={!input.trim() || isLoading}
-              className={`${accentBg} disabled:bg-gray-700 disabled:text-gray-500 text-white font-black w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition cursor-pointer text-xs sm:text-sm shadow-md`}
+              className={`${accentBg} disabled:bg-white/10 disabled:text-slate-500 text-white font-bold w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer text-xs shadow`}
             >
               ↑
             </button>
@@ -9568,8 +9514,6 @@ export default function CampusAIChat() {
             </div>
           </div>
         </div>
-      )}
-        </>
       )}
     </div>
   );

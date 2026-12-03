@@ -701,9 +701,11 @@ export function useIsDesktopSkyScreen(): boolean {
 export default function CinematicSkyBackground({
   overrideHour = null,
   isBoss = false,
+  cinemaMode = false,
 }: {
   overrideHour?: number | null;
   isBoss?: boolean;
+  cinemaMode?: boolean;
 }) {
   const isDesktop = useIsDesktopSkyScreen();
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1096,8 +1098,14 @@ export default function CinematicSkyBackground({
         ref={fxCanvasRef}
         className="absolute inset-0 w-full h-full block"
       />
-      {/* Subtle atmospheric contrast vignette so foreground glass tiles & text pop clearly */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/38 pointer-events-none" />
+      {/* Calm obsidian readability scrim during normal browsing; lifts cleanly in Pure 3D Cinema Mode */}
+      <div
+        className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
+          cinemaMode
+            ? 'opacity-0'
+            : 'bg-gradient-to-b from-[#060912]/48 via-[#070a14]/34 to-[#05070e]/58 opacity-100'
+        }`}
+      />
     </div>
   );
 }

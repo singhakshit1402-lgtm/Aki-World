@@ -933,61 +933,60 @@ export default function StudentMoodPlaylists({
   }, [activeMood]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
       <div className="w-full max-w-5xl space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-12">
-        {/* TOP HERO GLOSSY PANEL */}
-        <div className="glossy-accent-sheen p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-[#0e1528]/90 via-[#150d24]/88 to-[#070b14]/92 border border-white/20 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] font-bold uppercase tracking-widest text-rose-200">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span>🎧 Campus Mood Jukebox • Bollywood • Hindi Singles • English Hits</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {userName ? `${userName.split(' ')[0]}'s Mood Song Playlists` : 'Student Mood Song Playlists'} 🎵
+        {/* TOP NAVIGATION HEADER */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            {onBackToOverview && (
+              <button
+                type="button"
+                onClick={onBackToOverview}
+                className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-slate-200 hover:text-white cursor-pointer transition whitespace-nowrap flex-shrink-0"
+              >
+                ← Hub
+              </button>
+            )}
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                {userName ? `${userName.split(' ')[0]}'s Mood Playlists` : 'Student Mood Playlists'}
               </h2>
-              <p className="text-xs sm:text-sm text-gray-200 leading-relaxed">
-                Har mood ke hisaab se handpicked playlist! Kisi bhi gaane par click karo aur turant{' '}
-                <strong className="text-emerald-300">Spotify</strong> ya{' '}
-                <strong className="text-red-300">YouTube</strong> mein suno — Romantic mein{' '}
-                <strong className="text-rose-300">Ishq Di Bajiyaan</strong> featured hai! ❤️
+              <p className="text-xs text-slate-300">
+                Bollywood, Hindi Singles &amp; English Hits — click any track for Spotify or YouTube
               </p>
-            </div>
-
-            {/* DEFAULT ONE-CLICK PLAYER SWITCHER */}
-            <div className="flex flex-col sm:items-end gap-2 flex-shrink-0">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-300">
-                Tap Card Action (Default Open):
-              </span>
-              <div className="inline-flex items-center p-1 rounded-2xl bg-black/60 border border-white/20 shadow-inner">
-                <button
-                  type="button"
-                  onClick={() => setDefaultPlayer('spotify')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    defaultPlayer === 'spotify'
-                      ? 'bg-emerald-500 text-black shadow-[0_0_20px_rgba(16,185,129,0.5)]'
-                      : 'text-gray-300 hover:text-white'
-                  }`}
-                >
-                  <span>🟢</span> Spotify
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDefaultPlayer('youtube')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    defaultPlayer === 'youtube'
-                      ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.55)]'
-                      : 'text-gray-300 hover:text-white'
-                  }`}
-                >
-                  <span>▶️</span> YouTube
-                </button>
-              </div>
             </div>
           </div>
 
-          {/* 8 EMOTION / MOOD SELECTOR GRID */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          {/* DEFAULT ONE-CLICK PLAYER SWITCHER */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-black/55 border border-white/15">
+            <button
+              type="button"
+              onClick={() => setDefaultPlayer('spotify')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                defaultPlayer === 'spotify'
+                  ? 'bg-emerald-500 text-black'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <span>🟢</span> Spotify
+            </button>
+            <button
+              type="button"
+              onClick={() => setDefaultPlayer('youtube')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                defaultPlayer === 'youtube'
+                  ? 'bg-red-600 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <span>▶️</span> YouTube
+            </button>
+          </div>
+        </div>
+
+        {/* 8 EMOTION / MOOD SELECTOR GRID */}
+        <div className="glossy-panel p-4 rounded-2xl border border-white/12">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {STUDENT_MOOD_PLAYLISTS.map((mood) => {
               const isSelected = mood.id === selectedMoodId;
               return (
@@ -998,26 +997,26 @@ export default function StudentMoodPlaylists({
                     setSelectedMoodId(mood.id);
                     setSearchAcrossAll(false);
                   }}
-                  className={`glossy-accent-sheen text-left p-3 rounded-2xl border transition cursor-pointer group ${
+                  className={`text-left p-3 rounded-xl border transition cursor-pointer group ${
                     isSelected
-                      ? `bg-gradient-to-br ${mood.accentGradient} ${mood.borderAccent} ring-2 ring-white/30 scale-[1.01]`
-                      : 'bg-black/55 hover:bg-black/75 border-white/15 hover:border-white/30'
+                      ? `bg-gradient-to-br ${mood.accentGradient} ${mood.borderAccent} ring-1 ring-white/25`
+                      : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xl group-hover:scale-110 transition-transform">{mood.icon}</span>
+                    <span className="text-lg group-hover:scale-105 transition-transform">{mood.icon}</span>
                     <span
-                      className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md border font-bold ${
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border font-semibold ${
                         isSelected
                           ? mood.badgeClass
-                          : 'bg-white/10 text-gray-200 border-white/15'
+                          : 'bg-white/[0.06] text-slate-300 border-white/10'
                       }`}
                     >
-                      {mood.songs.length} tracks
+                      {mood.songs.length}
                     </span>
                   </div>
-                  <div className="text-xs font-extrabold text-white mt-1.5 truncate">{mood.name}</div>
-                  <div className="text-[10px] text-gray-300 truncate mt-0.5">{mood.studentScene}</div>
+                  <div className="text-xs font-semibold text-white mt-1.5 truncate">{mood.name}</div>
+                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{mood.studentScene}</div>
                 </button>
               );
             })}
