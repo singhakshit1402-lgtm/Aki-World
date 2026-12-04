@@ -327,6 +327,27 @@ async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArti
   }
 }
 
+function parseClockDuration(text: string): number {
+  const parts = text.trim().split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n))) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+function extractYouTubeDurationFromHtml(html: string, vid: string): number {
+  const idx = html.indexOf(`"videoId":"${vid}"`);
+  if (idx === -1) return 220;
+  const slice = html.slice(idx, Math.min(html.length, idx + 4500));
+  const lengthMatch = slice.match(/"lengthText":\{"accessibility":\{[^}]*\},"simpleText":"([0-9:]+)"\}/) ||
+    slice.match(/"lengthText":\{"simpleText":"([0-9:]+)"\}/);
+  if (lengthMatch?.[1]) {
+    const sec = parseClockDuration(lengthMatch[1]);
+    if (sec >= 45 && sec <= 1200) return sec;
+  }
+  return 220;
+}
+
 async function searchYouTubeAudioTrack(term: string, title: string, artist: string): Promise<ResolvedTrackPayload | null> {
   try {
     const cleanQ = sanitizeQueryWords(`${title} ${artist}`.trim() || term);
@@ -343,17 +364,18 @@ async function searchYouTubeAudioTrack(term: string, title: string, artist: stri
       const vidTitle = (oj.title || '').toLowerCase();
       if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('slowed')) continue;
 
-      const peakStartSec = computePeakStart(title || cleanQ, 220);
+      const parsedDuration = extractYouTubeDurationFromHtml(html, vid);
+      const peakStartSec = computePeakStart(title || cleanQ, parsedDuration);
       return {
         youtubeVideoId: vid,
         artworkUrl: oj.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
         trackName: title || oj.title || cleanQ,
         artistName: artist || oj.author_name || 'Verified Audio',
-        collectionName: 'YouTube Full Audio',
+        collectionName: 'Full Audio Stream',
         itunesUrl: `https://www.youtube.com/watch?v=${vid}`,
-        durationSec: 220,
+        durationSec: parsedDuration,
         peakStartSec,
-        clipDurationSec: TARGET_CLIP_SEC,
+        clipDurationSec: Math.min(TARGET_CLIP_SEC, Math.max(45, parsedDuration - peakStartSec)),
         sourceProvider: 'youtube',
       };
     }

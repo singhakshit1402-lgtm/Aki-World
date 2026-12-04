@@ -198,6 +198,53 @@ float fbmClouds(vec2 p) {
   return v;
 }
 
+vec3 renderMeteors(vec3 rd, float nightW, float twilightW, float t, bool isReflection) {
+  float vis = clamp(nightW * 1.1 + twilightW * 0.55 + 0.12, 0.0, 1.0) * smoothstep(0.015, 0.14, rd.y);
+  if (vis < 0.02) return vec3(0.0);
+
+  vec3 meteorCol = vec3(0.0);
+  vec2 p = vec2(rd.x / max(0.22, rd.z + 0.65), rd.y);
+
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float period = 3.2 + fi * 1.15;
+    float cycleTime = t * (0.92 + fi * 0.11) + fi * 2.37;
+    float cycleId = floor(cycleTime / period);
+    float phase = fract(cycleTime / period);
+
+    // Each meteor blazes across cleanly in the active 38% fraction of its orbit cycle
+    float activeMask = smoothstep(0.0, 0.07, phase) * (1.0 - smoothstep(0.32, 0.44, phase));
+    if (activeMask > 0.005) {
+      vec3 rnd = hash33(vec3(cycleId, fi * 7.3, 19.1));
+      vec2 startPos = vec2(-0.78 + rnd.x * 1.38, 0.20 + rnd.y * 0.28);
+      float slopeSign = mix(-1.0, 1.0, step(0.35, rnd.z));
+      vec2 dir = normalize(vec2(0.84 * slopeSign, -(0.36 + rnd.z * 0.24)));
+
+      float travel = (phase / 0.42) * (0.42 + rnd.x * 0.28);
+      vec2 headPos = startPos + dir * travel;
+      vec2 rel = p - headPos;
+      float along = dot(rel, -dir); // positive behind the head along wake
+      float perp = abs(dot(rel, vec2(-dir.y, dir.x)));
+
+      float tailLen = isReflection ? 0.18 : 0.24;
+      float alongMask = smoothstep(-0.008, 0.0, along) * exp(-along / max(0.04, tailLen * 0.45)) * step(along, tailLen);
+      float thickness = mix(0.0022, 0.0005, clamp(along / tailLen, 0.0, 1.0));
+      float wakeGlow = smoothstep(thickness * 4.5, 0.0, perp) * alongMask;
+      float headDist = length(rel);
+      float coreHead = smoothstep(0.0055, 0.0006, headDist);
+      float haloHead = exp(-headDist * 95.0);
+
+      vec3 nightTint = mix(vec3(1.0, 0.22, 0.28), u_accentCol * 1.15 + vec3(0.45, 0.15, 0.1), 0.35);
+      vec3 headTint = mix(vec3(1.0, 0.94, 0.88), nightTint, 0.35);
+      vec3 wakeTint = mix(nightTint, vec3(0.85, 0.12, 0.22), clamp(nightW, 0.0, 1.0));
+
+      float intensity = activeMask * vis * (isReflection ? 0.82 : 1.35);
+      meteorCol += (headTint * (coreHead * 2.4 + haloHead * 0.9) + wakeTint * wakeGlow * 1.45) * intensity;
+    }
+  }
+  return meteorCol;
+}
+
 float starLayer(vec3 dir, float scale, float density) {
   vec3 p = dir * scale;
   vec3 id = floor(p);
@@ -329,31 +376,40 @@ vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, f
     }
   }
 
-  // 4. Forward-Moving Heavy Volumetric Cloudscape (bright cumulus in Day -> Dark Red-Black Storm Horror Clouds at Night!)
+  // 4. Domain-Warped Turbulent Horror Storm Clouds & Sheet-Lightning Veins
   if (rd.y > 0.008) {
     float cDist = 1.0 / (rd.y + 0.068);
     vec2 cloudUV = vec2(rd.x * cDist * 0.55, cDist * 0.68 + travelZ * 0.26);
-    float dBase = fbmClouds(cloudUV);
-    // Denser, heavier brooding cloud deck at night
-    float coverage = mix(0.47, 0.34, nightW);
-    float cloudDensity = smoothstep(coverage, 0.84, dBase);
+    vec2 warpField = vec2(
+      fbmClouds(cloudUV * 1.25 + vec2(travelZ * 0.04, 1.9)),
+      fbmClouds(cloudUV * 1.25 + vec2(5.1, -travelZ * 0.035))
+    );
+    float dMacro = fbmClouds(cloudUV + (warpField - 0.5) * 0.68);
+    float dTendrils = noise2D(cloudUV * 4.4 + warpField * 2.2) * 0.16;
+    float dBase = clamp(dMacro + dTendrils - 0.06, 0.0, 1.0);
+
+    // Towering brooding supercell storm cover at night with sharp dark silhouettes
+    float coverage = mix(0.46, 0.35, nightW);
+    float cloudDensity = smoothstep(coverage, 0.74, dBase);
 
     if (cloudDensity > 0.005) {
       vec3 activeLightDir = u_sunDir.y > -0.02 ? u_sunDir : u_moonDir;
-      float shadowStep = fbmClouds(cloudUV + normalize(activeLightDir.xz + vec2(0.001, 0.01)) * 0.14);
-      float lightDiff = clamp((dBase - shadowStep) * 3.6 + 0.48, 0.0, 1.0);
+      float shadowStep = fbmClouds(cloudUV + (warpField - 0.5) * 0.62 + normalize(activeLightDir.xz + vec2(0.001, 0.01)) * 0.15);
+      float rawDiff = clamp((dBase - shadowStep) * 4.2 + 0.38, 0.0, 1.0);
+      float lightDiff = mix(rawDiff, pow(rawDiff, 2.2), nightW);
 
-      // Night Horror Cloud Palette: pitch-black storm clouds with smoldering blood-crimson rim!
-      vec3 cloudDarkNight = vec3(0.005, 0.001, 0.002);
-      vec3 cloudLitNight = mix(vec3(0.42, 0.012, 0.024), vec3(0.54, 0.016, 0.030), 0.35) + vec3(u_accentCol.r * 0.06, 0.0, u_accentCol.b * 0.02);
+      // Night Horror Cloud Palette: jet-black cumulonimbus bellies carved by blood-crimson rims + glowing lightning fissures
+      vec3 cloudDarkNight = vec3(0.001, 0.0004, 0.0008);
+      vec3 cloudLitNight = mix(vec3(0.48, 0.014, 0.026), vec3(0.66, 0.018, 0.032), 0.35) + vec3(u_accentCol.r * 0.04, 0.0, u_accentCol.b * 0.015);
 
-      // Subtle periodic crimson horror sheet-lightning inside distant storm clouds at night
-      float lPhase = fract(u_time * 0.14);
-      float lStrike = smoothstep(0.03, 0.015, abs(lPhase - 0.22)) + 0.65 * smoothstep(0.025, 0.01, abs(lPhase - 0.26));
-      float lPatch = smoothstep(0.62, 0.85, noise2D(cloudUV * 0.4 + vec2(floor(u_time * 0.14) * 3.7, 1.2)));
-      cloudLitNight += vec3(0.95, 0.10, 0.14) * lStrike * lPatch * nightW * 0.85;
+      // Branching lightning fissures & rolling thunder-flash inside distant horror storm clouds at night
+      float lPhase = fract(u_time * 0.18);
+      float lStrike = smoothstep(0.032, 0.012, abs(lPhase - 0.22)) + 0.72 * smoothstep(0.025, 0.008, abs(lPhase - 0.265));
+      float lPatch = smoothstep(0.58, 0.84, noise2D(cloudUV * 0.42 + vec2(floor(u_time * 0.18) * 3.7, 1.2)));
+      float lVeins = pow(max(0.0, 1.0 - abs(noise2D(cloudUV * 3.8 + warpField * 2.4) - 0.5) * 8.5), 3.0);
+      cloudLitNight += vec3(1.0, 0.14, 0.18) * (lStrike * lPatch * 0.95 + lVeins * (0.28 + lStrike * 1.4)) * nightW;
 
-      vec3 cloudDarkTw = vec3(0.12, 0.03, 0.08);
+      vec3 cloudDarkTw = vec3(0.10, 0.025, 0.07);
       vec3 cloudLitTw = vec3(0.98, 0.36, 0.18);
 
       vec3 cloudDarkDay = vec3(0.24, 0.33, 0.46);
@@ -364,17 +420,20 @@ vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, f
       vec3 cLit = (cloudLitDay * dayW + cloudLitTw * twilightW + cloudLitNight * nightW) / wSum;
 
       float activeDot = max(dot(rd, activeLightDir), 0.0);
-      float silverLining = pow(activeDot, 10.0) * (1.0 - cloudDensity * 0.55) * 0.85;
+      float silverLining = pow(activeDot, 9.0) * (1.0 - cloudDensity * 0.52) * 0.92;
       vec3 silverCol = u_sunDir.y > -0.02
         ? vec3(1.0, 0.68, 0.36)
-        : mix(vec3(0.88, 0.08, 0.14), u_accentCol, 0.35);
+        : mix(vec3(0.92, 0.09, 0.15), u_accentCol, 0.30);
 
       vec3 cloudCol = mix(cDark, cLit, lightDiff) + silverCol * silverLining;
-      float horizFade = smoothstep(0.008, 0.14, rd.y);
-      float cloudAlpha = cloudDensity * mix(0.82, 0.94, nightW) * horizFade;
+      float horizFade = smoothstep(0.008, 0.13, rd.y);
+      float cloudAlpha = cloudDensity * mix(0.84, 0.96, nightW) * horizFade;
       col = mix(col, cloudCol, cloudAlpha);
     }
   }
+
+  // 5. Blazing Diagonal Meteor Shower (glides above cloud breaks & reflects cleanly in lake water!)
+  col += renderMeteors(rd, nightW, twilightW, u_time, isReflection);
 
   return col;
 }
@@ -841,14 +900,45 @@ export default function CinematicSkyBackground({
             ctx.fill();
           }
 
-          // Forward-drifting dark crimson/obsidian horror clouds on mobile
-          ctx.fillStyle = isNight ? 'rgba(12, 2, 5, 0.72)' : 'rgba(255, 255, 255, 0.12)';
-          for (let c = 0; c < 4; c++) {
-            const cyCloud = h * (0.12 + c * 0.075);
-            const cxCloud = ((w * 0.35 * c + t * (16 + c * 4)) % (w + 220)) - 110;
+          // Swirling dark obsidian-crimson horror storm clouds + subtle lightning glow on mobile
+          const mobileLightning = Math.max(0, Math.sin(t * 2.1) * Math.sin(t * 7.3) - 0.85) * 5.0;
+          for (let c = 0; c < 6; c++) {
+            const cyCloud = h * (0.09 + (c % 3) * 0.085);
+            const cxCloud = ((w * 0.28 * c + t * (14 + c * 3.5)) % (w + 260)) - 130;
+            ctx.fillStyle = isNight
+              ? `rgba(${Math.round(14 + mobileLightning * 45)}, 2, 5, 0.82)`
+              : 'rgba(255, 255, 255, 0.14)';
             ctx.beginPath();
-            ctx.ellipse(cxCloud, cyCloud, 95, 24, 0, 0, Math.PI * 2);
+            ctx.ellipse(cxCloud, cyCloud, 110, 26, 0, 0, Math.PI * 2);
+            ctx.ellipse(cxCloud + 42, cyCloud - 10, 68, 20, 0, 0, Math.PI * 2);
+            ctx.ellipse(cxCloud - 44, cyCloud + 6, 62, 18, 0, 0, Math.PI * 2);
             ctx.fill();
+          }
+
+          // Mobile Shooting Meteor Shower Streaks
+          for (let m = 0; m < 4; m++) {
+            const period = 3.4 + m * 1.1;
+            const phase = ((t * 0.95 + m * 1.8) % period) / period;
+            if (phase < 0.42) {
+              const pNorm = phase / 0.42;
+              const startX = w * (0.15 + ((m * 0.23) % 0.65));
+              const startY = h * (0.05 + (m % 2) * 0.08);
+              const mx = startX + pNorm * w * 0.34;
+              const my = startY + pNorm * h * 0.16;
+              const tx = mx - w * 0.12;
+              const ty = my - h * 0.055;
+              const alpha = Math.sin(pNorm * Math.PI) * (isNight ? 0.92 : 0.45);
+              const mg = ctx.createLinearGradient(tx, ty, mx, my);
+              mg.addColorStop(0, 'rgba(0,0,0,0)');
+              mg.addColorStop(0.7, isNight ? `rgba(244, 63, 94, ${alpha * 0.65})` : `rgba(255, 215, 160, ${alpha * 0.5})`);
+              mg.addColorStop(1, `rgba(255, 245, 240, ${alpha})`);
+              ctx.strokeStyle = mg;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(tx, ty);
+              ctx.lineTo(mx, my);
+              ctx.stroke();
+            }
           }
 
           // Dark water corridor + perspective forward ribs & side monolith pillars

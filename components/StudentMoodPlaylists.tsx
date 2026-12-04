@@ -254,11 +254,11 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
       },
       {
         id: 'mot-8',
-        title: 'Parinda (Unplugged / Search)',
-        artist: 'Sukhbir & Bilal',
-        sourceInfo: 'Rise Up Single',
+        title: 'Aashayein',
+        artist: 'KK & Salim-Sulaiman',
+        sourceInfo: 'Iqbal • Never Give Up Anthem',
         industry: 'Hindi Singles',
-        query: 'Zinda Hoon Yaar Kaafi Hai Amit Trivedi',
+        query: 'Aashayein Iqbal KK',
       },
       {
         id: 'mot-9',
@@ -892,9 +892,9 @@ export default function StudentMoodPlaylists({
   isTrackLoading,
   trackError,
   trackCurrentTime = 0,
-  trackDuration = 131,
+  trackDuration = 220,
   trackVolume = 0.85,
-  playPeakMode = true,
+  playPeakMode = false,
   onTogglePeakMode,
   onJumpToPeak,
   onPlaySongOnSite,
@@ -1089,9 +1089,9 @@ export default function StudentMoodPlaylists({
                               ? 'bg-rose-500/25 text-rose-200 border-rose-400/45 hover:bg-rose-500/35'
                               : 'bg-sky-500/20 text-sky-200 border-sky-400/35 hover:bg-sky-500/30'
                           }`}
-                          title="Switch between Peak Drop 2:11 showcase and Full Song"
+                          title="Switch between Full Song (default) and 2:11 Chorus Drop showcase"
                         >
-                          {playPeakMode ? '🔥 Peak 2:11' : '🎵 Full Track'}
+                          {playPeakMode ? '🔥 Peak 2:11' : '🎵 Full Song'}
                         </button>
                       )}
                     </div>
@@ -1218,9 +1218,9 @@ export default function StudentMoodPlaylists({
                   🎵
                 </div>
                 <div>
-                  <h4 className="text-xs sm:text-sm font-bold text-white">On-Site Audio Player Ready (~2:11 Peak Drops)</h4>
+                  <h4 className="text-xs sm:text-sm font-bold text-white">Full-Song Audio Player Ready</h4>
                   <p className="text-[11px] text-slate-300">
-                    Click <strong className="text-white">▶ Play</strong> on any song below to cue the chorus drop &amp; listen directly on the website — or launch{' '}
+                    Click <strong className="text-white">▶ Play Full</strong> on any track below to listen to the entire song directly on the website — or launch{' '}
                     <span className="text-rose-300 font-semibold">Ishq Di Bajiyaan</span> right now!
                   </p>
                 </div>
@@ -1494,7 +1494,7 @@ export default function StudentMoodPlaylists({
                       }`}
                     >
                       <span>{isThisLoading ? '⏳' : isThisPlaying ? '⏸' : '▶'}</span>
-                      <span>{isThisLoading ? 'Loading' : isThisPlaying ? 'Playing' : 'Play Here'}</span>
+                      <span>{isThisLoading ? 'Loading' : isThisPlaying ? 'Playing' : 'Play Full'}</span>
                     </button>
                     <div className="flex items-center gap-1.5">
                       <button
