@@ -878,6 +878,67 @@ function getYouTubeSearchUrl(query: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
 }
 
+// Curated hooky, instant-grab bangers spanning all 8 mood playlists
+const HOOKY_ANTHEM_IDS: string[] = [
+  'rom-1',  // Ishq Di Bajiyaan
+  'par-8',  // Blinding Lights
+  'rom-3',  // Apna Bana Le
+  'par-2',  // Tauba Tauba
+  'rom-8',  // Husn
+  'par-1',  // Badtameez Dil
+  'foc-9',  // Starboy
+  'sad-1',  // Channa Mereya
+  'mot-1',  // Kar Har Maidaan Fateh
+  'nos-1',  // Tera Yaar Hoon Main
+  'rom-11', // Until I Found You
+  'mot-10', // Believer
+  'cal-1',  // Khaabon Ke Parinday
+  'bst-10', // Till I Collapse
+  'rom-2',  // Tum Se Hi
+  'par-6',  // Brown Munde
+  'foc-1',  // Kun Faya Kun
+  'sad-5',  // Jo Tum Mere Ho
+];
+
+export function shuffleTracks<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * Builds a dynamic non-fixed queue across ALL playlists:
+ * - First 10 songs: randomly drawn & shuffled from the hookiest tracks across all moods.
+ * - Remaining songs (11+): auto-shuffled from every remaining track across all 8 playlists.
+ */
+export function buildAnthemShuffleQueue(
+  avoidFirstId?: string
+): Array<PlaylistSong & { moodName?: string; moodIcon?: string }> {
+  const allTracks = STUDENT_MOOD_PLAYLISTS.flatMap((mood) =>
+    mood.songs.map((s) => ({ ...s, moodName: mood.name, moodIcon: mood.icon }))
+  );
+
+  const byId = new Map(allTracks.map((t) => [t.id, t]));
+  const hookyCandidates = HOOKY_ANTHEM_IDS
+    .map((id) => byId.get(id))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+  const shuffledHooky = shuffleTracks(hookyCandidates);
+  if (avoidFirstId && shuffledHooky.length > 1 && shuffledHooky[0].id === avoidFirstId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (shuffledHooky.length - 1));
+    [shuffledHooky[0], shuffledHooky[swapIdx]] = [shuffledHooky[swapIdx], shuffledHooky[0]];
+  }
+
+  const first10Hooky = shuffledHooky.slice(0, 10);
+  const first10Ids = new Set(first10Hooky.map((s) => s.id));
+  const remainingTracks = shuffleTracks(allTracks.filter((s) => !first10Ids.has(s.id)));
+
+  return [...first10Hooky, ...remainingTracks];
+}
+
 function formatClockTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const s = Math.floor(sec);
@@ -903,6 +964,7 @@ export default function StudentMoodPlaylists({
   onPrevTrack,
   onSeekTrack,
   onVolumeChange,
+  attachmentsSlot,
 }: {
   userName?: string;
   onBackToOverview?: () => void;
@@ -922,6 +984,7 @@ export default function StudentMoodPlaylists({
   onPrevTrack?: () => void;
   onSeekTrack?: (sec: number) => void;
   onVolumeChange?: (vol: number) => void;
+  attachmentsSlot?: React.ReactNode;
 }) {
   const [selectedMoodId, setSelectedMoodId] = useState<MoodId>('romantic');
   const [industryFilter, setIndustryFilter] = useState<'ALL' | SongIndustry>('ALL');
@@ -979,9 +1042,13 @@ export default function StudentMoodPlaylists({
 
   const handleSurprisePick = () => {
     if (displayedSongs.length === 0) return;
-    const randIndex = Math.floor(Math.random() * displayedSongs.length);
-    const chosen = displayedSongs[randIndex];
-    triggerPlayOnSite(chosen);
+    const shuffledQueue = shuffleTracks(displayedSongs);
+    if (onPlaySongOnSite) {
+      setPickedSongId(shuffledQueue[0].id);
+      onPlaySongOnSite(shuffledQueue[0], shuffledQueue);
+    } else {
+      triggerPlayOnSite(shuffledQueue[0]);
+    }
   };
 
   const industryCounts = useMemo(() => {
@@ -1524,6 +1591,8 @@ export default function StudentMoodPlaylists({
             })}
           </div>
         )}
+
+        {attachmentsSlot}
 
         {onBackToOverview && (
           <div className="flex justify-center pt-2">

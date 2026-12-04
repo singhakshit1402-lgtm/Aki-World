@@ -12,16 +12,74 @@ interface ShinigamiUploadModalProps {
 
 const TILE_OPTIONS = [
   { id: 'home', label: '🏠 Home / Overview', icon: '🏠' },
-  { id: 'papers', label: '📄 Sample Papers & Notes', icon: '📄' },
+  { id: 'papers', label: '📄 Solved Papers & Notes', icon: '📄' },
   { id: 'assignments', label: '📝 Assignment Tracker', icon: '📝' },
-  { id: 'faculty', label: '👩‍🏫 Faculty Dossiers', icon: '👩‍🏫' },
   { id: 'timetable', label: '⏰ Time Table', icon: '⏰' },
-  { id: 'placement', label: '🎯 Placement Reality', icon: '🎯' },
+  { id: 'bunk_sgpa', label: '🛡️ Safe Bunk & SGPA', icon: '🛡️' },
+  { id: 'faculty', label: '👩‍🏫 Faculty Dossiers', icon: '👩‍🏫' },
+  { id: 'playlists', label: '🎧 Mood Playlists', icon: '🎧' },
   { id: 'canteen', label: '🍔 Canteen Menus', icon: '🍔' },
-  { id: 'bunk_sgpa', label: '🛡️🧮 Safe Bunk & SGPA Suite', icon: '🛡️' },
+  { id: 'placement', label: '🎯 Placement Reality', icon: '🎯' },
+  { id: 'marketplace', label: '🛒 P2P Marketplace', icon: '🛒' },
+  { id: 'cabin', label: '🧭 Cabin Navigator', icon: '🧭' },
   { id: 'personal_cards', label: '🎴 Student Soul Cards', icon: '🎴' },
   { id: 'all', label: '🌟 All Tiles (Universal)', icon: '🌟' },
 ];
+
+function normalizeTileId(raw?: string): string {
+  if (!raw) return 'home';
+  if (raw === 'card_studio') return 'personal_cards';
+  return raw;
+}
+
+async function optimizeImageFileIfNeeded(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size <= 900 * 1024) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(url);
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+            } else {
+              const cleanName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
+              resolve(new File([blob], cleanName, { type: 'image/jpeg' }));
+            }
+          },
+          'image/jpeg',
+          0.86
+        );
+      } catch {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
 
 export default function ShinigamiUploadModal({
   isOpen,
@@ -29,7 +87,7 @@ export default function ShinigamiUploadModal({
   initialTileId = 'home',
   onUploadSuccess,
 }: ShinigamiUploadModalProps) {
-  const [selectedTile, setSelectedTile] = useState<string>(initialTileId);
+  const [selectedTile, setSelectedTile] = useState<string>(() => normalizeTileId(initialTileId));
   const [targetSection, setTargetSection] = useState<'CSE-2' | 'CSE-8' | 'both'>('both');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState<string>('');
@@ -96,29 +154,64 @@ export default function ShinigamiUploadModal({
     setErrorMsg('');
 
     try {
-      const formData = new FormData();
-      // Append each file under 'files'
-      selectedFiles.forEach((file) => {
-        formData.append('files', file);
-      });
-      formData.append('tile', selectedTile);
-      formData.append('targetSection', targetSection);
-      formData.append('title', title.trim());
-      formData.append('description', description.trim());
-      formData.append('badge', badge.trim());
-      formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
+      const preparedFiles = await Promise.all(selectedFiles.map(optimizeImageFileIfNeeded));
+      const oversized = preparedFiles.find((f) => f.size > 4.2 * 1024 * 1024);
+      if (oversized) {
+        setErrorMsg(`"${oversized.name}" is ${formatSize(oversized.size)} — maximum 4.2 MB per file is supported.`);
+        setIsUploading(false);
+        return;
+      }
 
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      const preparedTotal = preparedFiles.reduce((acc, f) => acc + f.size, 0);
+      // Upload in batch if <= 3.5 MB total, or file-by-file automatically so multi-file uploads never hit 413!
+      const batches: File[][] =
+        preparedTotal <= 3.5 * 1024 * 1024 ? [preparedFiles] : preparedFiles.map((f) => [f]);
 
-      const data = await res.json();
-      if (res.ok && data.success) {
-        onUploadSuccess(data.items?.[0] || data.item, data.uploads);
+      let latestItem: TileUploadItem | null = null;
+      let latestUploads: TileUploadItem[] = [];
+
+      for (let b = 0; b < batches.length; b++) {
+        const batch = batches[b];
+        const formData = new FormData();
+        batch.forEach((file) => {
+          formData.append('files', file);
+        });
+        const batchTitle =
+          title.trim() && batches.length > 1
+            ? `${title.trim()} (${b + 1}/${batches.length})`
+            : title.trim();
+        formData.append('tile', selectedTile);
+        formData.append('targetSection', targetSection);
+        formData.append('title', batchTitle);
+        formData.append('description', description.trim());
+        formData.append('badge', badge.trim());
+        formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
+
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const rawText = await res.text();
+        let data: { success?: boolean; error?: string; item?: TileUploadItem; items?: TileUploadItem[]; uploads?: TileUploadItem[] } = {};
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(res.status === 413 ? 'File exceeds 4.5 MB upload limit. Try a smaller file.' : `Upload error (${res.status})`);
+        }
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || `Upload failed (${res.status}). Kripya dobara try karein.`);
+        }
+        latestItem = data.items?.[0] || data.item || latestItem;
+        if (Array.isArray(data.uploads)) {
+          latestUploads = data.uploads;
+        }
+      }
+
+      if (latestItem) {
+        onUploadSuccess(latestItem, latestUploads);
         onClose();
       } else {
-        setErrorMsg(data.error || 'Upload failed. Kripya dobara try karein.');
+        setErrorMsg('Upload response empty. Kripya dobara try karein.');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Upload connection error';

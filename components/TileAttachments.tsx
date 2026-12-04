@@ -67,20 +67,14 @@ export default function TileAttachments({
     }
   };
 
-  // Safe new-tab opener: converts dataUrl to a blob objectURL so Chrome/Firefox NEVER block navigation!
+  // Safe new-tab opener: converts dataUrl to a blob objectURL first (100% resilient offline/serverless)
   const openFileInNewTab = (item: TileUploadItem, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
     }
     if (typeof window === 'undefined') return;
 
-    // 1. Direct server/external URL
-    if (item.fileUrl && !item.fileUrl.startsWith('data:')) {
-      window.open(item.fileUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    // 2. Base64 Data URL -> Blob URL (Opens instantly in native browser PDF/Image viewer)
+    // 1. Base64 Data URL -> Blob URL (Opens instantly in native browser PDF/Image viewer)
     if (item.dataUrl) {
       try {
         const parts = item.dataUrl.split(',');
@@ -97,6 +91,12 @@ export default function TileAttachments({
       } catch {
         // Fallback
       }
+    }
+
+    // 2. Direct server/external URL
+    if (item.fileUrl && !item.fileUrl.startsWith('data:')) {
+      window.open(item.fileUrl, '_blank', 'noopener,noreferrer');
+      return;
     }
 
     // 3. Fallback server streaming endpoint

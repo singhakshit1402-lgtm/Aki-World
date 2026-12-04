@@ -4,11 +4,12 @@ import path from 'path';
 
 export interface TileUploadItem {
   id: string;
-  tile: string; // 'home' | 'papers' | 'faculty' | 'timetable' | 'placement' | 'canteen' | 'bunk_sgpa' | 'assignments' | 'personal_cards' | 'all'
+  tile: string; // 'home' | 'papers' | 'faculty' | 'timetable' | 'placement' | 'canteen' | 'bunk_sgpa' | 'assignments' | 'playlists' | 'marketplace' | 'cabin' | 'personal_cards' | 'all'
   title: string;
   description?: string;
   badge?: string;
   fileName: string;
+  diskFileName?: string;
   fileUrl: string;
   dataUrl?: string; // Instant base64 data URI (100% resilient on serverless Vercel)
   fileType: 'image' | 'pdf' | 'doc' | 'code' | 'archive' | 'other';
@@ -154,15 +155,18 @@ export async function GET(req: NextRequest) {
 
       // Fallback to disk if dataUrl missing
       try {
-        const localPath = path.join(UPLOADS_DIR, item.fileName);
-        if (fs.existsSync(localPath)) {
-          const buffer = fs.readFileSync(localPath);
-          return new NextResponse(buffer, {
-            headers: {
-              'Content-Type': item.mimeType || 'application/octet-stream',
-              'Content-Disposition': `inline; filename="${encodeURIComponent(item.fileName)}"`,
-            },
-          });
+        const candidates = [item.diskFileName, item.fileName].filter(Boolean) as string[];
+        for (const name of candidates) {
+          const localPath = path.join(UPLOADS_DIR, name);
+          if (fs.existsSync(localPath)) {
+            const buffer = fs.readFileSync(localPath);
+            return new NextResponse(buffer, {
+              headers: {
+                'Content-Type': item.mimeType || 'application/octet-stream',
+                'Content-Disposition': `inline; filename="${encodeURIComponent(item.fileName)}"`,
+              },
+            });
+          }
         }
       } catch {}
 
@@ -195,7 +199,8 @@ export async function POST(req: NextRequest) {
     const singleFile = formData.get('file') as File | null;
     const allFiles: File[] = rawFiles.length > 0 ? rawFiles : (singleFile ? [singleFile] : []);
 
-    const tile = (formData.get('tile') as string) || 'home';
+    const rawTile = ((formData.get('tile') as string) || 'home').trim();
+    const tile = rawTile === 'card_studio' ? 'personal_cards' : rawTile;
     const title = (formData.get('title') as string) || '';
     const description = (formData.get('description') as string) || '';
     const badge = (formData.get('badge') as string) || 'Notice';
@@ -254,6 +259,7 @@ export async function POST(req: NextRequest) {
         description: description.trim(),
         badge: badge.trim() || 'Notice',
         fileName: file.name,
+        diskFileName: uniqueFileName,
         fileUrl: dataUrl,
         dataUrl,
         fileType,
@@ -307,9 +313,12 @@ export async function DELETE(req: NextRequest) {
     if (target) {
       // Try delete file from disk if it exists
       try {
-        const filePath = path.join(UPLOADS_DIR, target.fileName);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
+        const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
+        for (const name of candidates) {
+          const filePath = path.join(UPLOADS_DIR, name);
+          if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+          }
         }
       } catch {}
     }

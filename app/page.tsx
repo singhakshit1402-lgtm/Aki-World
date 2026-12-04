@@ -25,6 +25,8 @@ import CinematicSkyBackground, {
 } from '@/components/CinematicSkyBackground';
 import StudentMoodPlaylists, {
   STUDENT_MOOD_PLAYLISTS,
+  buildAnthemShuffleQueue,
+  shuffleTracks,
   type PlaylistSong,
   type PlayingTrackInfo,
 } from '@/components/StudentMoodPlaylists';
@@ -3151,6 +3153,11 @@ export default function CampusAIChat() {
   const [playingTrack, setPlayingTrack] = useState<PlayingTrackInfo | null>(null);
   const [playPeakMode, setPlayPeakMode] = useState<boolean>(false);
   const [showAllHubModules, setShowAllHubModules] = useState<boolean>(false);
+  const [showWebsiteAudioPrompt, setShowWebsiteAudioPrompt] = useState<boolean>(false);
+  const pendingAudioPromptAfterAgrimaRef = useRef<boolean>(false);
+  const bgmAutoActiveRef = useRef<boolean>(false);
+  const userMutedBgmRef = useRef<boolean>(false);
+  const bgmResumeTimerRef = useRef<number | null>(null);
   const [isTrackPlaying, setIsTrackPlaying] = useState<boolean>(false);
   const [isTrackLoading, setIsTrackLoading] = useState<boolean>(false);
   const [trackError, setTrackError] = useState<string>('');
@@ -3437,7 +3444,10 @@ export default function CampusAIChat() {
           setTileUploads(combined);
           await saveUploadsToDb(combined);
           try {
-            localStorage.setItem('shinigami_tile_uploads', JSON.stringify(combined));
+            const compact = combined.map((u) =>
+              u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
+            );
+            localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
           } catch {}
         }
       } catch {}
@@ -3450,7 +3460,10 @@ export default function CampusAIChat() {
       setTileUploads((prev) => {
         const remaining = prev.filter((u) => u.id !== id);
         try {
-          localStorage.setItem('shinigami_tile_uploads', JSON.stringify(remaining));
+          const compact = remaining.map((u) =>
+            u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
+          );
+          localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
         } catch {}
         return remaining;
       });
@@ -3470,7 +3483,10 @@ export default function CampusAIChat() {
     setTileUploads(combined);
     await saveUploadsToDb(combined);
     try {
-      localStorage.setItem('shinigami_tile_uploads', JSON.stringify(combined));
+      const compact = combined.map((u) =>
+        u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
+      );
+      localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
     } catch {}
   };
 
@@ -4401,16 +4417,21 @@ export default function CampusAIChat() {
   const playNextRef = useRef<() => void>(() => {});
 
   const startMusic = useCallback(() => {
+    userMutedBgmRef.current = false;
+    bgmAutoActiveRef.current = true;
     if (songAudioRef.current && !songAudioRef.current.paused) {
       songAudioRef.current.pause();
-      setIsTrackPlaying(false);
     }
+    ytPlayerRef.current?.pauseVideo?.();
+    setIsTrackPlaying(false);
     if (audioRef.current) {
       audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
     }
   }, []);
 
   const pauseMusic = useCallback(() => {
+    userMutedBgmRef.current = true;
+    bgmAutoActiveRef.current = false;
     if (audioRef.current) {
       audioRef.current.pause();
       setIsMusicPlaying(false);
@@ -4421,6 +4442,46 @@ export default function CampusAIChat() {
     if (isMusicPlaying) pauseMusic();
     else startMusic();
   }, [isMusicPlaying, pauseMusic, startMusic]);
+
+  // Keep BGM automatically OFF while any song plays, and ON when song stops/closes (unless explicitly muted)
+  useEffect(() => {
+    if (bgmResumeTimerRef.current !== null) {
+      window.clearTimeout(bgmResumeTimerRef.current);
+      bgmResumeTimerRef.current = null;
+    }
+    if (isTrackPlaying) {
+      if (!userMutedBgmRef.current) {
+        bgmAutoActiveRef.current = true;
+      }
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsMusicPlaying(false);
+      }
+      return;
+    }
+    if (
+      !isTrackLoading &&
+      currentUser &&
+      currentWindow !== 'boss_intro' &&
+      !showWebsiteAudioPrompt &&
+      !showAgrimaPixelReveal &&
+      bgmAutoActiveRef.current &&
+      !userMutedBgmRef.current
+    ) {
+      bgmResumeTimerRef.current = window.setTimeout(() => {
+        const songActive = Boolean(songAudioRef.current && !songAudioRef.current.paused);
+        if (!songActive && audioRef.current && audioRef.current.paused && !userMutedBgmRef.current) {
+          audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+        }
+      }, 320);
+    }
+    return () => {
+      if (bgmResumeTimerRef.current !== null) {
+        window.clearTimeout(bgmResumeTimerRef.current);
+        bgmResumeTimerRef.current = null;
+      }
+    };
+  }, [isTrackPlaying, isTrackLoading, currentUser, currentWindow, showWebsiteAudioPrompt, showAgrimaPixelReveal]);
 
   const startYouTubeAudioTrack = useCallback(
     async (videoId: string, startSec: number, endSec?: number): Promise<void> => {
@@ -4530,6 +4591,9 @@ export default function CampusAIChat() {
     ) => {
       if (queue && queue.length > 0) {
         songQueueRef.current = queue;
+      }
+      if (!userMutedBgmRef.current) {
+        bgmAutoActiveRef.current = true;
       }
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
@@ -4677,15 +4741,45 @@ export default function CampusAIChat() {
 
   const playNextTrack = useCallback(() => {
     const list = songQueueRef.current;
-    if (!list || list.length === 0) return;
+    if (!list || list.length === 0) {
+      const fresh = buildAnthemShuffleQueue(playingTrack?.song.id);
+      if (fresh.length > 0) void playSongOnSite(fresh[0], fresh);
+      return;
+    }
     if (!playingTrack) {
       void playSongOnSite(list[0], list);
       return;
     }
     const idx = list.findIndex((s) => s.id === playingTrack.song.id);
-    const nextIdx = idx >= 0 ? (idx + 1) % list.length : 0;
-    void playSongOnSite(list[nextIdx], list);
+    if (idx < 0 || idx + 1 >= list.length) {
+      // Auto-shuffle across all tracks continuously when reaching end of queue
+      const reshuffled =
+        list.length > 15
+          ? buildAnthemShuffleQueue(playingTrack.song.id)
+          : shuffleTracks(list);
+      if (reshuffled.length > 0) {
+        void playSongOnSite(reshuffled[0], reshuffled);
+      }
+      return;
+    }
+    void playSongOnSite(list[idx + 1], list);
   }, [playingTrack, playSongOnSite]);
+
+  const playAnthemMix = useCallback(
+    async (forceNewMix = false) => {
+      userMutedBgmRef.current = false;
+      bgmAutoActiveRef.current = true;
+      if (!forceNewMix && playingTrack && songQueueRef.current.length >= 10) {
+        toggleTrackPlayPause();
+        return;
+      }
+      const queue = buildAnthemShuffleQueue(playingTrack?.song.id);
+      if (queue.length > 0) {
+        await playSongOnSite(queue[0], queue);
+      }
+    },
+    [playingTrack, toggleTrackPlayPause, playSongOnSite]
+  );
 
   const playPrevTrack = useCallback(() => {
     const list = songQueueRef.current;
@@ -4913,7 +5007,7 @@ export default function CampusAIChat() {
         ];
   }, [currentUser, isBoss]);
 
-  // Exit Intro -> Launch Agrima's pixel-sphere portrait reveal (for Agrima) + any Sovereign Broadcast!
+  // Exit Intro -> Launch Agrima's finale (if Agrima), then ask "Want to listen to this website?" Yes/No!
   const exitIntroSequence = useCallback(() => {
     const isAgrima = Boolean(
       currentUser?.gender === 'F' &&
@@ -4923,7 +5017,10 @@ export default function CampusAIChat() {
     setTimeout(() => {
       setCurrentWindow('home');
       if (isAgrima) {
+        pendingAudioPromptAfterAgrimaRef.current = true;
         setShowAgrimaPixelReveal(true);
+      } else {
+        setShowWebsiteAudioPrompt(true);
       }
       const bText = pendingPostIntroBroadcastRef.current || sovereignBroadcast;
       if (bText && bText.trim()) {
@@ -5040,6 +5137,8 @@ export default function CampusAIChat() {
     }
     setCurrentWindow('boss_intro');
     triggerMovieWhiteFlash();
+    userMutedBgmRef.current = false;
+    bgmAutoActiveRef.current = true;
     if (audioRef.current) {
       audioRef.current.currentTime = 0;
       audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
@@ -6292,16 +6391,81 @@ export default function CampusAIChat() {
       {currentUser && showAgrimaPixelReveal && isAgrimaUser && (
         <AgrimaCelestialFinale
           userName={currentUser.name}
-          onComplete={() => setShowAgrimaPixelReveal(false)}
+          onComplete={() => {
+            setShowAgrimaPixelReveal(false);
+            if (pendingAudioPromptAfterAgrimaRef.current) {
+              pendingAudioPromptAfterAgrimaRef.current = false;
+              setShowWebsiteAudioPrompt(true);
+            }
+          }}
         />
       )}
 
-      <ShinigamiUploadModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        initialTileId={activeUploadTileId}
-        onUploadSuccess={handleUploadSuccess}
-      />
+      {/* POST-INTRO "WANT TO LISTEN TO THIS WEBSITE?" YES / NO MODAL */}
+      {currentUser && showWebsiteAudioPrompt && currentWindow !== 'boss_intro' && !showAgrimaPixelReveal && (
+        <div
+          className="fixed inset-0 z-[220] bg-black/70 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="listen-website-title"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-[#0e060c]/95 border border-rose-500/45 shadow-[0_0_60px_rgba(244,63,94,0.35)] p-6 text-center space-y-5 animate-in zoom-in-95 duration-200">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500/25 via-pink-500/20 to-amber-500/20 border border-rose-400/50 flex items-center justify-center text-3xl shadow-lg">
+              🎧
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-rose-300">
+                Soundtrack Experience • ikA&apos;s World
+              </p>
+              <h3 id="listen-website-title" className="text-lg sm:text-xl font-bold text-white">
+                Want to listen to this website?
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Start full-length hooky anthems shuffled from every playlist (top 10 hooky hits first, then auto-shuffle). Death Note BGM pauses automatically whenever a song plays.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWebsiteAudioPrompt(false);
+                  userMutedBgmRef.current = false;
+                  bgmAutoActiveRef.current = true;
+                  void playAnthemMix(true);
+                }}
+                className="py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-black font-extrabold text-xs sm:text-sm cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.4)] transition active:scale-95"
+              >
+                ✓ Yes, Play Song
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWebsiteAudioPrompt(false);
+                  userMutedBgmRef.current = false;
+                  bgmAutoActiveRef.current = false;
+                  if (audioRef.current) {
+                    audioRef.current.pause();
+                    setIsMusicPlaying(false);
+                  }
+                }}
+                className="py-2.5 px-4 rounded-2xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-slate-200 hover:text-white font-semibold text-xs sm:text-sm cursor-pointer transition active:scale-95"
+              >
+                ✕ No
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isUploadModalOpen && (
+        <ShinigamiUploadModal
+          key={activeUploadTileId}
+          isOpen={isUploadModalOpen}
+          onClose={() => setIsUploadModalOpen(false)}
+          initialTileId={activeUploadTileId}
+          onUploadSuccess={handleUploadSuccess}
+        />
+      )}
 
       {/* HORROR & FLYING LETTER KEYFRAME ANIMATIONS */}
       <style>{`
@@ -7546,7 +7710,21 @@ export default function CampusAIChat() {
               </button>
               <button
                 type="button"
-                onClick={() => { setIsSidebarOpen(false); triggerMovieWhiteFlash(); setBossIntroTime(0); setCurrentWindow('boss_intro'); if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {}); } }}
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  triggerMovieWhiteFlash();
+                  setBossIntroTime(0);
+                  if (songAudioRef.current && !songAudioRef.current.paused) songAudioRef.current.pause();
+                  ytPlayerRef.current?.pauseVideo?.();
+                  setIsTrackPlaying(false);
+                  userMutedBgmRef.current = false;
+                  bgmAutoActiveRef.current = true;
+                  setCurrentWindow('boss_intro');
+                  if (audioRef.current) {
+                    audioRef.current.currentTime = 0;
+                    audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+                  }
+                }}
                 className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
               >
                 Replay Intro
@@ -7868,25 +8046,40 @@ export default function CampusAIChat() {
                       <button
                         type="button"
                         onClick={() => {
-                          const anthem = STUDENT_MOOD_PLAYLISTS[0].songs[0];
-                          if (playingTrack?.song.id === anthem.id) {
+                          if (playingTrack) {
                             toggleTrackPlayPause();
                           } else {
-                            void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
+                            void playAnthemMix(true);
                           }
                         }}
                         className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold transition cursor-pointer active:scale-95 flex items-center gap-1.5 ${
-                          playingTrack?.song.id === 'rom-1' && isTrackPlaying
+                          isTrackPlaying
                             ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
                             : isPinkTheme
                             ? 'bg-pink-500/20 hover:bg-pink-500/35 border-pink-400/45 text-pink-100'
                             : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/40 text-rose-100'
                         }`}
-                        title="Play full Ishq Di Bajiyaan song on-site"
+                        title="Play random hooky hits from all playlists (top 10 hooky first, then auto-shuffle)"
                       >
-                        <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸' : '▶'}</span>
-                        <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? 'Playing Full' : 'Play Anthem'}</span>
+                        <span>{isTrackPlaying ? '⏸' : '▶'}</span>
+                        <span className="max-w-[110px] truncate">
+                          {isTrackPlaying && playingTrack
+                            ? playingTrack.song.title
+                            : playingTrack
+                            ? 'Resume'
+                            : 'Play Anthem'}
+                        </span>
                       </button>
+                      {playingTrack && (
+                        <button
+                          type="button"
+                          onClick={() => void playAnthemMix(true)}
+                          title="Shuffle another hooky anthem from all playlists"
+                          className="h-7 w-7 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-[11px] text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition active:scale-95"
+                        >
+                          🔀
+                        </button>
+                      )}
                       {isAgrimaUser && (
                         <button
                           type="button"
@@ -8038,13 +8231,11 @@ export default function CampusAIChat() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              const anthem = STUDENT_MOOD_PLAYLISTS[0].songs[0];
-                              if (playingTrack?.song.id === anthem.id) toggleTrackPlayPause();
-                              else void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
+                              void playAnthemMix(true);
                             }}
                             className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-white cursor-pointer"
                           >
-                            {playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸ FULL' : '▶ FULL'}
+                            {isTrackPlaying ? '🔀 MIX' : '▶ MIX'}
                           </button>
                         </div>
                         <div className="mt-2">
@@ -8128,6 +8319,26 @@ export default function CampusAIChat() {
                         <span className="text-[9px] font-mono text-purple-300">MAP ↗</span>
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* 5. HOME / OVERVIEW TARGETED UPLOADS (SHOWN ONLY IF FILES EXIST FOR HOME/ALL OR BOSS EXPANDED DRAWER) */}
+                {(tileUploads.some(
+                  (u) =>
+                    (u.tile === 'home' || u.tile === 'all') &&
+                    (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
+                ) ||
+                  (isBoss && showAllHubModules)) && (
+                  <div className="w-full max-w-4xl text-left pt-1">
+                    <TileAttachments
+                      tileId="home"
+                      tileName="Home Notices & Shared Files"
+                      uploads={tileUploads}
+                      isBoss={isBoss}
+                      userSection={currentUser?.section}
+                      onDelete={handleDeleteUpload}
+                      onOpenUploadModal={handleOpenUploadModal}
+                    />
                   </div>
                 )}
               </div>
@@ -8665,16 +8876,19 @@ export default function CampusAIChat() {
                     </div>
 
                     {/* Summary Tile Badges */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2 pt-1 font-mono text-[10px]">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-1 font-mono text-[10px]">
                       {[
                         { id: 'home', label: 'Home' },
                         { id: 'papers', label: 'Papers' },
-                        { id: 'faculty', label: 'Faculty' },
-                        { id: 'timetable', label: 'TimeTable' },
-                        { id: 'placement', label: 'Placement' },
-                        { id: 'canteen', label: 'Canteen' },
-                        { id: 'bunk_sgpa', label: 'Bunk/SGPA' },
                         { id: 'assignments', label: 'Assign' },
+                        { id: 'timetable', label: 'TimeTable' },
+                        { id: 'bunk_sgpa', label: 'Bunk/SGPA' },
+                        { id: 'faculty', label: 'Faculty' },
+                        { id: 'playlists', label: 'Playlists' },
+                        { id: 'canteen', label: 'Canteen' },
+                        { id: 'placement', label: 'Placement' },
+                        { id: 'marketplace', label: 'Market' },
+                        { id: 'cabin', label: 'Cabins' },
                         { id: 'personal_cards', label: 'Cards 🎴' },
                       ].map((tl) => {
                         const count = tileUploads.filter((u) => u.tile === tl.id).length;
@@ -10035,6 +10249,17 @@ export default function CampusAIChat() {
               onPrevTrack={playPrevTrack}
               onSeekTrack={seekTrack}
               onVolumeChange={handleTrackVolumeChange}
+              attachmentsSlot={
+                <TileAttachments
+                  tileId="playlists"
+                  tileName="Playlist Shared Audio & Notes"
+                  uploads={tileUploads}
+                  isBoss={isBoss}
+                  userSection={currentUser?.section}
+                  onDelete={handleDeleteUpload}
+                  onOpenUploadModal={handleOpenUploadModal}
+                />
+              }
             />
           )}
 
@@ -10052,6 +10277,15 @@ export default function CampusAIChat() {
                       <button onClick={() => { setInput('I want to sell my scientific calculator for 500 no. - 9811223344'); setCurrentWindow('chat'); }} className="glossy-tile px-3 py-1.5 rounded-xl border text-white text-xs font-medium cursor-pointer">Sell via Chat</button>
                     </>
                   }
+                />
+                <TileAttachments
+                  tileId="marketplace"
+                  tileName="Marketplace Catalogs & Flyers"
+                  uploads={tileUploads}
+                  isBoss={isBoss}
+                  userSection={currentUser?.section}
+                  onDelete={handleDeleteUpload}
+                  onOpenUploadModal={handleOpenUploadModal}
                 />
 
                 {showSellForm && (
@@ -10116,6 +10350,17 @@ export default function CampusAIChat() {
               currentUser={currentUser}
               onBackToOverview={() => setCurrentWindow('home')}
               isBoss={isBoss}
+              attachmentsSlot={
+                <TileAttachments
+                  tileId="personal_cards"
+                  tileName="Student Soul Cards & Shared Templates"
+                  uploads={tileUploads}
+                  isBoss={isBoss}
+                  userSection={currentUser?.section}
+                  onDelete={handleDeleteUpload}
+                  onOpenUploadModal={handleOpenUploadModal}
+                />
+              }
             />
           )}
 
@@ -10159,20 +10404,18 @@ export default function CampusAIChat() {
                   </p>
                 </div>
 
-                {/* SHINIGAMI ASSIGNMENTS & RESOURCES ATTACHMENTS */}
-                {currentWindow === 'assignments' && (
-                  <div className="w-full text-left pt-2">
-                    <TileAttachments
-                      tileId="assignments"
-                      tileName="Assignments & Resources"
-                      uploads={tileUploads}
-                      isBoss={isBoss}
-                      userSection={currentUser?.section}
-                      onDelete={handleDeleteUpload}
-                      onOpenUploadModal={handleOpenUploadModal}
-                    />
-                  </div>
-                )}
+                {/* SHINIGAMI ASSIGNMENTS OR CABIN ATTACHMENTS */}
+                <div className="w-full text-left pt-2">
+                  <TileAttachments
+                    tileId={currentWindow === 'cabin' ? 'cabin' : 'assignments'}
+                    tileName={currentWindow === 'cabin' ? 'Cabin Maps & Floor Guides' : 'Assignments & Resources'}
+                    uploads={tileUploads}
+                    isBoss={isBoss}
+                    userSection={currentUser?.section}
+                    onDelete={handleDeleteUpload}
+                    onOpenUploadModal={handleOpenUploadModal}
+                  />
+                </div>
               </div>
             </div>
           </div>

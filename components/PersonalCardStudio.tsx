@@ -7,6 +7,7 @@ interface PersonalCardStudioProps {
   currentUser: StudentUser | null;
   onBackToOverview: () => void;
   isBoss: boolean;
+  attachmentsSlot?: React.ReactNode;
 }
 
 export interface StudentCardRecord {
@@ -227,7 +228,7 @@ const CARD_THEMES = [
   },
 ];
 
-export default function PersonalCardStudio({ currentUser, onBackToOverview, isBoss }: PersonalCardStudioProps) {
+export default function PersonalCardStudio({ currentUser, onBackToOverview, isBoss, attachmentsSlot }: PersonalCardStudioProps) {
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [selectedArchetypeIndex, setSelectedArchetypeIndex] = useState<number>(0);
   const [selectedThemeId, setSelectedThemeId] = useState<string>('crimson');
@@ -1512,6 +1513,7 @@ export default function PersonalCardStudio({ currentUser, onBackToOverview, isBo
         </div>
         )}
 
+        {attachmentsSlot}
       </div>
     </div>
   );
