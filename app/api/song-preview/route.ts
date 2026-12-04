@@ -1,7 +1,295 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// Pure-TypeScript DES-ECB implementation for JioSaavn CDN decryption (independent of OpenSSL 3 legacy flags)
+const IP = [58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,57,49,41,33,25,17,9,1,59,51,43,35,27,19,11,3,61,53,45,37,29,21,13,5,63,55,47,39,31,23,15,7];
+const FP = [40,8,48,16,56,24,64,32,39,7,47,15,55,23,63,31,38,6,46,14,54,22,62,30,37,5,45,13,53,21,61,29,36,4,44,12,52,20,60,28,35,3,43,11,51,19,59,27,34,2,42,10,50,18,58,26,33,1,41,9,49,17,57,25];
+const E_TBL = [32,1,2,3,4,5,4,5,6,7,8,9,8,9,10,11,12,13,12,13,14,15,16,17,16,17,18,19,20,21,20,21,22,23,24,25,24,25,26,27,28,29,28,29,30,31,32,1];
+const P_TBL = [16,7,20,21,29,12,28,17,1,15,23,26,5,18,31,10,2,8,24,14,32,27,3,9,19,13,30,6,22,11,4,25];
+const PC1 = [57,49,41,33,25,17,9,1,58,50,42,34,26,18,10,2,59,51,43,35,27,19,11,3,60,52,44,36,63,55,47,39,31,23,15,7,62,54,46,38,30,22,14,6,61,53,45,37,29,21,13,5,28,20,12,4];
+const PC2 = [14,17,11,24,1,5,3,28,15,6,21,10,23,19,12,4,26,8,16,7,27,20,13,2,41,52,31,37,47,55,30,40,51,45,33,48,44,49,39,56,34,53,46,42,50,36,29,32];
+const SHIFTS = [1,1,2,2,2,2,2,2,1,2,2,2,2,2,2,1];
+const SBOX = [
+  [14,4,13,1,2,15,11,8,3,10,6,12,5,9,0,7,0,15,7,4,14,2,13,1,10,6,12,11,9,5,3,8,4,1,14,8,13,6,2,11,15,12,9,7,3,10,5,0,15,12,8,2,4,9,1,7,5,11,3,14,10,0,6,13],
+  [15,1,8,14,6,11,3,4,9,7,2,13,12,0,5,10,3,13,4,7,15,2,8,14,12,0,1,10,6,9,11,5,0,14,7,11,10,4,13,1,5,8,12,6,9,3,2,15,13,8,10,1,3,15,4,2,11,6,7,12,0,5,14,9],
+  [10,0,9,14,6,3,15,5,1,13,12,7,11,4,2,8,13,7,0,9,3,4,6,10,2,8,5,14,12,11,15,1,13,6,4,9,8,15,3,0,11,1,2,12,5,10,14,7,1,10,13,0,6,9,8,7,4,15,14,3,11,5,2,12],
+  [7,13,14,3,0,6,9,10,1,2,8,5,11,12,4,15,13,8,11,5,6,15,0,3,4,7,2,12,1,10,14,9,10,6,9,0,12,11,7,13,15,1,3,14,5,2,8,4,3,15,0,6,10,1,13,8,9,4,5,11,12,7,2,14],
+  [2,12,4,1,7,10,11,6,8,5,3,15,13,0,14,9,14,11,2,12,4,7,13,1,5,0,15,10,3,9,8,6,4,2,1,11,10,13,7,8,15,9,12,5,6,3,0,14,11,8,12,7,1,14,2,13,6,15,0,9,10,4,5,3],
+  [12,1,10,15,9,2,6,8,0,13,3,4,14,7,5,11,10,15,4,2,7,12,9,5,6,1,13,14,0,11,3,8,9,14,15,5,2,8,12,3,7,0,4,10,1,13,11,6,4,3,2,12,9,5,15,10,11,14,1,7,6,0,8,13],
+  [4,11,2,14,15,0,8,13,3,12,9,7,5,10,6,1,13,0,11,7,4,9,1,10,14,3,5,12,2,15,8,6,1,4,11,13,12,3,7,14,10,15,6,8,0,5,9,2,6,11,13,8,1,4,10,7,9,5,0,15,14,2,3,12],
+  [13,2,8,4,6,15,11,1,10,9,3,14,5,0,12,7,1,15,13,8,10,3,7,4,12,5,6,11,0,14,9,2,7,11,4,1,9,12,14,2,0,6,10,13,15,3,5,8,2,1,14,7,4,10,8,13,15,12,9,0,3,5,6,11]
+];
+
+function bytesToBits(bytes: Uint8Array): Uint8Array {
+  const bits = new Uint8Array(bytes.length * 8);
+  for (let i = 0; i < bytes.length; i++) {
+    for (let b = 0; b < 8; b++) bits[i * 8 + b] = (bytes[i] >> (7 - b)) & 1;
+  }
+  return bits;
+}
+
+function bitsToBytes(bits: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(bits.length / 8);
+  for (let i = 0; i < bytes.length; i++) {
+    let v = 0;
+    for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+    bytes[i] = v;
+  }
+  return bytes;
+}
+
+function permute(bits: Uint8Array, table: number[]): Uint8Array {
+  const out = new Uint8Array(table.length);
+  for (let i = 0; i < table.length; i++) out[i] = bits[table[i] - 1];
+  return out;
+}
+
+function generateSubkeys(keyStr: string): Uint8Array[] {
+  const kb = Uint8Array.from(Buffer.from(keyStr, 'utf8'));
+  const k56 = permute(bytesToBits(kb), PC1);
+  let C = k56.slice(0, 28);
+  let D = k56.slice(28, 56);
+  const subkeys: Uint8Array[] = [];
+  for (let r = 0; r < 16; r++) {
+    const s = SHIFTS[r];
+    const nc = new Uint8Array(28);
+    const nd = new Uint8Array(28);
+    for (let i = 0; i < 28; i++) {
+      nc[i] = C[(i + s) % 28];
+      nd[i] = D[(i + s) % 28];
+    }
+    C = nc;
+    D = nd;
+    const cd = new Uint8Array(56);
+    cd.set(C, 0);
+    cd.set(D, 28);
+    subkeys.push(permute(cd, PC2));
+  }
+  return subkeys;
+}
+
+const SAAVN_SUBKEYS = generateSubkeys('38346591');
+
+function feistel(R: Uint8Array, subkey: Uint8Array): Uint8Array {
+  const exp = permute(R, E_TBL);
+  const sOut = new Uint8Array(32);
+  for (let i = 0; i < 8; i++) {
+    const x0 = exp[i * 6] ^ subkey[i * 6];
+    const x1 = exp[i * 6 + 1] ^ subkey[i * 6 + 1];
+    const x2 = exp[i * 6 + 2] ^ subkey[i * 6 + 2];
+    const x3 = exp[i * 6 + 3] ^ subkey[i * 6 + 3];
+    const x4 = exp[i * 6 + 4] ^ subkey[i * 6 + 4];
+    const x5 = exp[i * 6 + 5] ^ subkey[i * 6 + 5];
+    const row = (x0 << 1) | x5;
+    const col = (x1 << 3) | (x2 << 2) | (x3 << 1) | x4;
+    const val = SBOX[i][row * 16 + col];
+    sOut[i * 4] = (val >> 3) & 1;
+    sOut[i * 4 + 1] = (val >> 2) & 1;
+    sOut[i * 4 + 2] = (val >> 1) & 1;
+    sOut[i * 4 + 3] = val & 1;
+  }
+  return permute(sOut, P_TBL);
+}
+
+function decryptJioSaavnUrl(encryptedB64: string): string {
+  const raw = Buffer.from(encryptedB64, 'base64');
+  if (raw.length === 0 || raw.length % 8 !== 0) return '';
+  const data = Uint8Array.from(raw);
+  const out = Buffer.alloc(data.length);
+  for (let off = 0; off < data.length; off += 8) {
+    const block = permute(bytesToBits(data.subarray(off, off + 8)), IP);
+    let L = block.slice(0, 32);
+    let R = block.slice(32, 64);
+    for (let r = 15; r >= 0; r--) {
+      const f = feistel(R, SAAVN_SUBKEYS[r]);
+      const nextR = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) nextR[i] = L[i] ^ f[i];
+      L = R;
+      R = nextR;
+    }
+    const pre = new Uint8Array(64);
+    pre.set(R, 0);
+    pre.set(L, 32);
+    out.set(bitsToBytes(permute(pre, FP)), off);
+  }
+  const pad = out[out.length - 1];
+  const decoded = out.subarray(0, out.length - (pad > 0 && pad <= 8 ? pad : 0)).toString('utf8');
+  return decoded.replace('_96.mp4', '_160.mp4').replace('http://', 'https://').trim();
+}
+
+const TARGET_CLIP_SEC = 131; // ~2:11 minutes peak showcase window
+
+// Curated chorus / drop peak timestamps (seconds) for iconic campus playlist anthems
+const CURATED_PEAK_START_SEC: Array<[string, number]> = [
+  ['ishq di baaj', 46],
+  ['ishq di baaz', 46],
+  ['tum se hi', 52],
+  ['kesariya', 48],
+  ['apna bana le', 42],
+  ['ve kamleya', 45],
+  ['zaalima', 48],
+  ['raataan lambiyan', 40],
+  ['tera ban jaunga', 44],
+  ['shayad', 46],
+  ['kun faya kun', 62],
+  ['channa mereya', 46],
+  ['agar tum saath ho', 54],
+  ['apna time aayega', 36],
+  ['kar har maidaan', 48],
+  ['zinda', 44],
+  ['lakshya', 52],
+  ['aarambh', 40],
+  ['blinding lights', 32],
+  ['die with a smile', 44],
+  ['starboy', 38],
+  ['believer', 34],
+  ['levitating', 35],
+  ['lover', 38],
+  ['sweater weather', 46],
+  ['sunflower', 36],
+  ['tauba tauba', 34],
+  ['pasoori', 46],
+  ['iktara', 44],
+  ['gulabi', 32],
+  ['chaleya', 42],
+  ['heeriye', 38],
+  ['tu aake dekhle', 34],
+];
+
+function computePeakStart(titleStr: string, durationSec: number): number {
+  if (!Number.isFinite(durationSec) || durationSec <= 40) return 0;
+  const maxStart = Math.max(0, durationSec - TARGET_CLIP_SEC);
+  const lower = titleStr.toLowerCase();
+  for (const [needle, sec] of CURATED_PEAK_START_SEC) {
+    if (lower.includes(needle)) {
+      return Math.min(sec, maxStart);
+    }
+  }
+  // Smart structural chorus heuristic (~24% into track), clamped to leave 2:11 (131s)
+  const heuristic = Math.round(durationSec * 0.24);
+  return Math.max(12, Math.min(heuristic, maxStart));
+}
+
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+interface ResolvedTrackPayload {
+  previewUrl: string;
+  artworkUrl: string;
+  trackName: string;
+  artistName: string;
+  collectionName: string;
+  itunesUrl: string;
+  durationSec: number;
+  peakStartSec: number;
+  clipDurationSec: number;
+  sourceProvider: 'jiosaavn' | 'itunes';
+}
+
+const previewCache = new Map<string, ResolvedTrackPayload>();
+
+function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desiredTitle: string, desiredArtist: string): number {
+  const t = rawTitle.toLowerCase();
+  const a = rawSub.toLowerCase();
+  const col = rawAlbum.toLowerCase();
+  const wantT = desiredTitle.toLowerCase();
+  const wantA = desiredArtist.toLowerCase();
+
+  let score = 0;
+  if (wantT && t === wantT) score += 65;
+  else if (wantT && t.includes(wantT)) score += 40;
+  else if (wantT) {
+    const words = wantT.split(/\s+/).filter((w) => w.length > 2);
+    const matched = words.filter((w) => t.includes(w)).length;
+    score += matched * 12;
+  }
+
+  if (wantA) {
+    const artistTokens = wantA.split(/[\s,&ft.]+/).filter((w) => w.length > 2);
+    const matchedArtist = artistTokens.filter((w) => a.includes(w)).length;
+    score += matchedArtist * 14;
+  }
+
+  const penalizedVariants = ['remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental', 'cover', '8d', 'mashup', 'unplugged'];
+  for (const bad of penalizedVariants) {
+    if ((t.includes(bad) || col.includes(bad)) && !wantT.includes(bad)) {
+      score -= 30;
+    }
+  }
+  return score;
+}
+
+interface JioSaavnSongRaw {
+  title?: string;
+  subtitle?: string;
+  image?: string;
+  perma_url?: string;
+  more_info?: {
+    duration?: string | number;
+    encrypted_media_url?: string;
+    album?: string;
+    artistMap?: { primary_artists?: Array<{ name?: string }> };
+  };
+}
+
+async function searchJioSaavn(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
+  try {
+    const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=6`;
+    const res = await fetch(url, { next: { revalidate: 86400 } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { results?: JioSaavnSongRaw[] };
+    const candidates = Array.isArray(data?.results) ? data.results : [];
+
+    const scored = candidates
+      .map((item) => {
+        const enc = item.more_info?.encrypted_media_url || '';
+        const streamUrl = enc ? decryptJioSaavnUrl(enc) : '';
+        if (!streamUrl.startsWith('https://')) return null;
+        const tName = decodeHtmlEntities(item.title || desiredTitle);
+        const primaryArtists = item.more_info?.artistMap?.primary_artists?.map((p) => p.name).filter(Boolean).join(', ');
+        const aName = decodeHtmlEntities(primaryArtists || item.subtitle || desiredArtist || 'Unknown Artist');
+        const colName = decodeHtmlEntities(item.more_info?.album || '');
+        const durationSec = Number(item.more_info?.duration || 0) || 180;
+        const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 120 ? 15 : 0);
+        return { item, streamUrl, tName, aName, colName, durationSec, score };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      .sort((a, b) => b.score - a.score);
+
+    const best = scored[0];
+    if (!best) return null;
+
+    const artworkRaw = best.item.image || '';
+    const artworkUrl = artworkRaw
+      ? artworkRaw.replace('150x150', '500x500').replace('50x50', '500x500').replace('http://', 'https://')
+      : '';
+
+    const peakStartSec = computePeakStart(best.tName || desiredTitle, best.durationSec);
+    const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(30, best.durationSec - peakStartSec));
+
+    return {
+      previewUrl: best.streamUrl,
+      artworkUrl,
+      trackName: best.tName,
+      artistName: best.aName,
+      collectionName: best.colName,
+      itunesUrl: best.item.perma_url || '',
+      durationSec: best.durationSec,
+      peakStartSec,
+      clipDurationSec,
+      sourceProvider: 'jiosaavn',
+    };
+  } catch {
+    return null;
+  }
+}
+
 interface ITunesResult {
-  trackId?: number;
   trackName?: string;
   artistName?: string;
   collectionName?: string;
@@ -11,59 +299,8 @@ interface ITunesResult {
   trackViewUrl?: string;
 }
 
-const previewCache = new Map<
-  string,
-  {
-    previewUrl: string;
-    artworkUrl: string;
-    trackName: string;
-    artistName: string;
-    collectionName: string;
-    itunesUrl: string;
-  }
->();
-
-function scoreTrack(item: ITunesResult, desiredTitle: string, desiredArtist: string): number {
-  const t = (item.trackName || '').toLowerCase();
-  const a = (item.artistName || '').toLowerCase();
-  const col = (item.collectionName || '').toLowerCase();
-  const wantT = desiredTitle.toLowerCase();
-  const wantA = desiredArtist.toLowerCase();
-
-  let score = 0;
-  if (!item.previewUrl) return -999;
-
-  if (wantT && t === wantT) score += 60;
-  else if (wantT && t.includes(wantT)) score += 35;
-  else if (wantT) {
-    const words = wantT.split(/\s+/).filter((w) => w.length > 2);
-    const matched = words.filter((w) => t.includes(w)).length;
-    score += matched * 10;
-  }
-
-  if (wantA) {
-    const artistTokens = wantA.split(/[\s,&ft.]+/).filter((w) => w.length > 2);
-    const matchedArtist = artistTokens.filter((w) => a.includes(w)).length;
-    score += matchedArtist * 14;
-  }
-
-  // Prefer original releases over remixes / lofi / slowed / karaoke covers unless requested
-  const penalizedVariants = ['remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental', 'cover', '8d audio'];
-  for (const bad of penalizedVariants) {
-    if ((t.includes(bad) || col.includes(bad)) && !wantT.includes(bad)) {
-      score -= 28;
-    }
-  }
-
-  if (col.includes('original motion picture') || col.includes('deluxe')) {
-    score += 8;
-  }
-
-  return score;
-}
-
 async function queryITunes(term: string, country: string): Promise<ITunesResult[]> {
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&media=music&entity=song&limit=8`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&media=music&entity=song&limit=6`;
   const res = await fetch(url, { next: { revalidate: 86400 } });
   if (!res.ok) return [];
   const data = (await res.json()) as { results?: ITunesResult[] };
@@ -91,37 +328,48 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    let candidates = await queryITunes(searchTerm, 'IN');
-    if (candidates.length === 0) {
-      candidates = await queryITunes(searchTerm, 'US');
-    }
-    if (candidates.length === 0 && title) {
-      candidates = await queryITunes(title, 'IN');
+    // 1. Primary: Full-Length JioSaavn Audio Stream (plays ~2:11 peak drop & full tracks!)
+    let payload = await searchJioSaavn(searchTerm, title, artist);
+    if (!payload && title) {
+      payload = await searchJioSaavn(`${title} ${artist}`.trim(), title, artist);
     }
 
-    const playable = candidates
-      .filter((c) => Boolean(c.previewUrl))
-      .sort((a, b) => scoreTrack(b, title, artist) - scoreTrack(a, title, artist));
+    // 2. Fallback: iTunes 30s Preview (only if JioSaavn yields nothing)
+    if (!payload) {
+      let candidates = await queryITunes(searchTerm, 'IN');
+      if (candidates.length === 0) candidates = await queryITunes(searchTerm, 'US');
+      if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
 
-    const best = playable[0];
-    if (!best || !best.previewUrl) {
-      return NextResponse.json({ ok: false, error: 'No audio stream matched' }, { status: 404 });
+      const playable = candidates
+        .filter((c) => Boolean(c.previewUrl))
+        .sort(
+          (a, b) =>
+            scoreNameMatch(b.trackName || '', b.artistName || '', b.collectionName || '', title, artist) -
+            scoreNameMatch(a.trackName || '', a.artistName || '', a.collectionName || '', title, artist)
+        );
+
+      const best = playable[0];
+      if (!best || !best.previewUrl) {
+        return NextResponse.json({ ok: false, error: 'No audio stream matched' }, { status: 404 });
+      }
+
+      const artworkRaw = best.artworkUrl100 || best.artworkUrl60 || '';
+      const artworkUrl = artworkRaw ? artworkRaw.replace(/\d+x\d+bb/, '300x300bb') : '';
+      payload = {
+        previewUrl: best.previewUrl,
+        artworkUrl,
+        trackName: best.trackName || title || searchTerm,
+        artistName: best.artistName || artist || 'Unknown Artist',
+        collectionName: best.collectionName || '',
+        itunesUrl: best.trackViewUrl || '',
+        durationSec: 30,
+        peakStartSec: 0,
+        clipDurationSec: 30,
+        sourceProvider: 'itunes',
+      };
     }
-
-    const artworkRaw = best.artworkUrl100 || best.artworkUrl60 || '';
-    const artworkUrl = artworkRaw ? artworkRaw.replace(/\d+x\d+bb/, '300x300bb') : '';
-
-    const payload = {
-      previewUrl: best.previewUrl,
-      artworkUrl,
-      trackName: best.trackName || title || searchTerm,
-      artistName: best.artistName || artist || 'Unknown Artist',
-      collectionName: best.collectionName || '',
-      itunesUrl: best.trackViewUrl || '',
-    };
 
     previewCache.set(cacheKey, payload);
-
     return NextResponse.json(
       { ok: true, ...payload },
       { headers: { 'Cache-Control': 'public, max-age=86400' } }

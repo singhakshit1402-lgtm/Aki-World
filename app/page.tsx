@@ -21,12 +21,14 @@ import CinematicSkyBackground, {
   getCelestialTimeInfo,
   useIsDesktopSkyScreen,
   type CelestialTimeInfo,
+  type SkyThemeVariant,
 } from '@/components/CinematicSkyBackground';
 import StudentMoodPlaylists, {
   STUDENT_MOOD_PLAYLISTS,
   type PlaylistSong,
   type PlayingTrackInfo,
 } from '@/components/StudentMoodPlaylists';
+import PixelSpherePortrait from '@/components/PixelSpherePortrait';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   trySolveMathQuerySafe,
@@ -3119,22 +3121,44 @@ export default function CampusAIChat() {
   const [countdowns, setCountdowns] = useState({ mt2: 0, pue: 0, endSem: 0 });
   const [whisperIndex, setWhisperIndex] = useState(0);
 
-  // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS ACROSS PORTAL VIEWS)
+  // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
   const songAudioRef = useRef<HTMLAudioElement | null>(null);
   const songQueueRef = useRef<Array<PlaylistSong & { moodName?: string; moodIcon?: string }>>(
     STUDENT_MOOD_PLAYLISTS[0].songs
   );
+  const pendingSeekSecRef = useRef<number | null>(null);
+  const peakWindowEndRef = useRef<number | null>(null);
+  const peakAutoAdvancedRef = useRef<boolean>(false);
+  const playPeakModeRef = useRef<boolean>(true);
   const [playingTrack, setPlayingTrack] = useState<PlayingTrackInfo | null>(null);
+  const [playPeakMode, setPlayPeakMode] = useState<boolean>(true);
   const [isTrackPlaying, setIsTrackPlaying] = useState<boolean>(false);
   const [isTrackLoading, setIsTrackLoading] = useState<boolean>(false);
   const [trackError, setTrackError] = useState<string>('');
   const [trackCurrentTime, setTrackCurrentTime] = useState<number>(0);
-  const [trackDuration, setTrackDuration] = useState<number>(30);
+  const [trackDuration, setTrackDuration] = useState<number>(131);
   const [trackVolume, setTrackVolume] = useState<number>(0.85);
   const [bossIntroTime, setBossIntroTime] = useState(0);
+  const [showAgrimaPixelReveal, setShowAgrimaPixelReveal] = useState<boolean>(false);
   const [isWhiteFlashing, setIsWhiteFlashing] = useState<boolean>(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [userThemeMode, setUserThemeMode] = useState<'auto' | SkyThemeVariant>(() => {
+    if (typeof window === 'undefined') return 'auto';
+    try {
+      const saved = localStorage.getItem('ika_portal_theme_v1');
+      if (
+        saved === 'sakura_pink' ||
+        saved === 'death_note' ||
+        saved === 'l_sapphire' ||
+        saved === 'kira_gold' ||
+        saved === 'auto'
+      ) {
+        return saved;
+      }
+    } catch {}
+    return 'auto';
+  });
 
   const jokeCursorRef = useRef<number>(0);
   const usedSuggestionsRef = useRef<string[]>([]);
@@ -3200,6 +3224,35 @@ export default function CampusAIChat() {
     if (!currentUser?.email) return false;
     return currentUser.email.toLowerCase().trim().startsWith('1402akshit');
   }, [currentUser]);
+
+  const isAgrimaUser = useMemo(() => {
+    if (!currentUser?.name) return false;
+    return (
+      currentUser.gender === 'F' &&
+      currentUser.name.toLowerCase().split(/\s+/).includes('agrima')
+    );
+  }, [currentUser]);
+
+  const activePortalTheme: SkyThemeVariant = useMemo(() => {
+    if (userThemeMode !== 'auto') return userThemeMode;
+    if (isBoss) return 'death_note';
+    if (currentUser?.gender === 'F') return 'sakura_pink';
+    return 'l_sapphire';
+  }, [userThemeMode, isBoss, currentUser?.gender]);
+
+  const selectPortalTheme = useCallback((mode: 'auto' | SkyThemeVariant) => {
+    setUserThemeMode(mode);
+    try {
+      localStorage.setItem('ika_portal_theme_v1', mode);
+    } catch {}
+  }, []);
+
+  const cyclePortalTheme = useCallback(() => {
+    const order: SkyThemeVariant[] = ['death_note', 'sakura_pink', 'l_sapphire', 'kira_gold'];
+    const idx = order.indexOf(activePortalTheme);
+    const next = order[(idx + 1) % order.length];
+    selectPortalTheme(next);
+  }, [activePortalTheme, selectPortalTheme]);
 
   const isNormalAkshit = useMemo(() => {
     return !isBoss && currentUser?.admissionNo === '2026B01010274';
@@ -3861,7 +3914,7 @@ export default function CampusAIChat() {
     return () => clearInterval(interval);
   }, [syncWithServer]);
 
-  // Trigger Dissolve-to-Ash Animation; stays locked in 'void' even across browser refreshes!
+  // Trigger Dissolve-to-Ash Animation on secondary tiles; Overview ('home') NEVER evaporates!
   useEffect(() => {
     if (!myEvaporateCurse || isBoss) {
       setEvaporationStage('none');
@@ -3869,6 +3922,7 @@ export default function CampusAIChat() {
       return;
     }
     try { localStorage.setItem('shinigami_my_evaporate', 'true'); } catch {}
+    if (currentWindow === 'home') return;
     if (evaporationStage === 'void') return;
     setEvaporationStage('dissolving');
     playHorrorAudioStinger('bell');
@@ -4389,6 +4443,10 @@ export default function CampusAIChat() {
             trackName?: string;
             artistName?: string;
             collectionName?: string;
+            durationSec?: number;
+            peakStartSec?: number;
+            clipDurationSec?: number;
+            sourceProvider?: 'jiosaavn' | 'itunes';
           };
           if (!res.ok || !data.ok || !data.previewUrl) {
             throw new Error('Preview stream not found for this song');
@@ -4400,21 +4458,42 @@ export default function CampusAIChat() {
             trackName: data.trackName || song.title,
             artistName: data.artistName || song.artist,
             collectionName: data.collectionName || song.sourceInfo,
+            durationSec: data.durationSec || 180,
+            peakStartSec: data.peakStartSec ?? 0,
+            clipDurationSec: data.clipDurationSec ?? 131,
+            sourceProvider: data.sourceProvider || 'jiosaavn',
           };
           songFetchCacheRef.current[song.id] = info;
         }
 
         setPlayingTrack(info);
+        const startOffset =
+          playPeakModeRef.current && (info.peakStartSec || 0) > 0 && (info.durationSec || 0) > 45
+            ? info.peakStartSec || 0
+            : 0;
+        const clipLen = info.clipDurationSec || 131;
+        peakWindowEndRef.current =
+          playPeakModeRef.current && (info.durationSec || 0) > 45
+            ? startOffset + clipLen
+            : null;
+        peakAutoAdvancedRef.current = false;
+
         if (audioEl) {
           const isSameSrc = audioEl.src === info.previewUrl;
+          pendingSeekSecRef.current = startOffset;
           if (!isSameSrc) {
             audioEl.src = info.previewUrl;
             audioEl.load();
           } else if (audioEl.readyState >= 1) {
-            audioEl.currentTime = 0;
+            audioEl.currentTime = startOffset;
+            pendingSeekSecRef.current = null;
           }
           audioEl.volume = trackVolume;
           await audioEl.play();
+          if (pendingSeekSecRef.current !== null && audioEl.readyState >= 1) {
+            audioEl.currentTime = pendingSeekSecRef.current;
+            pendingSeekSecRef.current = null;
+          }
           setIsTrackPlaying(true);
         }
       } catch (err) {
@@ -4480,8 +4559,31 @@ export default function CampusAIChat() {
     el.preload = 'auto';
     songAudioRef.current = el;
 
-    const onTime = () => setTrackCurrentTime(el.currentTime || 0);
-    const onMeta = () => setTrackDuration(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 30);
+    const onTime = () => {
+      const cur = el.currentTime || 0;
+      setTrackCurrentTime(cur);
+      if (
+        playPeakModeRef.current &&
+        peakWindowEndRef.current !== null &&
+        !peakAutoAdvancedRef.current &&
+        cur >= peakWindowEndRef.current
+      ) {
+        peakAutoAdvancedRef.current = true;
+        playNextRef.current();
+      }
+    };
+    const onMeta = () => {
+      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180;
+      setTrackDuration(dur);
+      if (pendingSeekSecRef.current !== null) {
+        const target = Math.min(pendingSeekSecRef.current, Math.max(0, dur - 25));
+        pendingSeekSecRef.current = null;
+        try {
+          el.currentTime = target;
+          setTrackCurrentTime(target);
+        } catch {}
+      }
+    };
     const onEnded = () => {
       setIsTrackPlaying(false);
       playNextRef.current();
@@ -4505,7 +4607,18 @@ export default function CampusAIChat() {
       });
       fetch(`/api/song-preview?${params.toString()}`)
         .then((r) => r.json())
-        .then((data: { ok?: boolean; previewUrl?: string; artworkUrl?: string; trackName?: string; artistName?: string; collectionName?: string }) => {
+        .then((data: {
+          ok?: boolean;
+          previewUrl?: string;
+          artworkUrl?: string;
+          trackName?: string;
+          artistName?: string;
+          collectionName?: string;
+          durationSec?: number;
+          peakStartSec?: number;
+          clipDurationSec?: number;
+          sourceProvider?: 'jiosaavn' | 'itunes';
+        }) => {
           if (data?.ok && data.previewUrl) {
             songFetchCacheRef.current[featuredSong.id] = {
               song: featuredSong,
@@ -4514,6 +4627,10 @@ export default function CampusAIChat() {
               trackName: data.trackName || featuredSong.title,
               artistName: data.artistName || featuredSong.artist,
               collectionName: data.collectionName || featuredSong.sourceInfo,
+              durationSec: data.durationSec || 180,
+              peakStartSec: data.peakStartSec ?? 0,
+              clipDurationSec: data.clipDurationSec ?? 131,
+              sourceProvider: data.sourceProvider || 'jiosaavn',
             };
           }
         })
@@ -4546,6 +4663,41 @@ export default function CampusAIChat() {
     }
   }, []);
 
+  const togglePlayPeakMode = useCallback(() => {
+    setPlayPeakMode((prev) => {
+      const next = !prev;
+      playPeakModeRef.current = next;
+      const el = songAudioRef.current;
+      if (playingTrack && (playingTrack.durationSec || 0) > 45) {
+        const peakStart = playingTrack.peakStartSec || 0;
+        const clipLen = playingTrack.clipDurationSec || 131;
+        peakWindowEndRef.current = next ? peakStart + clipLen : null;
+        peakAutoAdvancedRef.current = false;
+        if (next && el && el.readyState >= 1 && peakStart > 0) {
+          el.currentTime = peakStart;
+          setTrackCurrentTime(peakStart);
+        }
+      }
+      return next;
+    });
+  }, [playingTrack]);
+
+  const jumpToTrackPeak = useCallback(() => {
+    const el = songAudioRef.current;
+    if (!el || !playingTrack) return;
+    const peakStart = playingTrack.peakStartSec || 0;
+    const clipLen = playingTrack.clipDurationSec || 131;
+    playPeakModeRef.current = true;
+    setPlayPeakMode(true);
+    peakWindowEndRef.current = peakStart + clipLen;
+    peakAutoAdvancedRef.current = false;
+    if (el.readyState >= 1) {
+      el.currentTime = peakStart;
+      setTrackCurrentTime(peakStart);
+    }
+    el.play().then(() => setIsTrackPlaying(true)).catch(() => {});
+  }, [playingTrack]);
+
   useEffect(() => {
     if (currentWindow !== 'home') return;
     const t = setInterval(() => {
@@ -4569,20 +4721,27 @@ export default function CampusAIChat() {
         ];
   }, [currentUser, isBoss]);
 
-  // Exit Intro -> If there is a Sovereign Broadcast active, fire Flying Letters + Bell Sound right after intro!
+  // Exit Intro -> Launch Agrima's pixel-sphere portrait reveal (for Agrima) + any Sovereign Broadcast!
   const exitIntroSequence = useCallback(() => {
+    const isAgrima = Boolean(
+      currentUser?.gender === 'F' &&
+      currentUser?.name?.toLowerCase().split(/\s+/).includes('agrima')
+    );
     triggerMovieWhiteFlash();
     setTimeout(() => {
       setCurrentWindow('home');
+      if (isAgrima) {
+        setShowAgrimaPixelReveal(true);
+      }
       const bText = pendingPostIntroBroadcastRef.current || sovereignBroadcast;
       if (bText && bText.trim()) {
         pendingPostIntroBroadcastRef.current = '';
         setTimeout(() => {
           triggerFlyingAnnouncement(bText);
-        }, 350);
+        }, isAgrima ? 1200 : 350);
       }
     }, 200);
-  }, [sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
+  }, [currentUser, sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
   const getNextTwoSuggestions = useCallback((currentQuery: string, preferredFirst?: string): string => {
     const normCurrent = currentQuery.toLowerCase().trim();
@@ -5869,15 +6028,55 @@ export default function CampusAIChat() {
     );
   }
 
-  const globalBgColor = isBoss ? 'glossy-bar bg-[#120408]/88' : 'glossy-bar';
-  const sidebarBgColor = isBoss ? 'glossy-panel bg-[#100307]/92' : 'glossy-panel';
-  const accentText = isBoss ? 'text-red-400' : 'text-sky-400';
-  const accentBg = isBoss ? 'bg-red-600' : 'bg-blue-600';
-  const themeClasses = isBoss
+  const isPinkTheme = activePortalTheme === 'sakura_pink';
+  const isCrimsonTheme = activePortalTheme === 'death_note';
+  const isGoldTheme = activePortalTheme === 'kira_gold';
+
+  const globalBgColor = isPinkTheme
+    ? 'glossy-bar bg-[#150510]/88'
+    : isCrimsonTheme
+    ? 'glossy-bar bg-[#120408]/88'
+    : isGoldTheme
+    ? 'glossy-bar bg-[#120c04]/88'
+    : 'glossy-bar bg-[#060914]/88';
+
+  const sidebarBgColor = isPinkTheme
+    ? 'glossy-panel bg-[#12040d]/92'
+    : isCrimsonTheme
+    ? 'glossy-panel bg-[#100307]/92'
+    : isGoldTheme
+    ? 'glossy-panel bg-[#100b04]/92'
+    : 'glossy-panel bg-[#060913]/92';
+
+  const accentText = isPinkTheme
+    ? 'text-pink-400'
+    : isCrimsonTheme
+    ? 'text-red-400'
+    : isGoldTheme
+    ? 'text-amber-400'
+    : 'text-sky-400';
+
+  const accentBg = isPinkTheme
+    ? 'bg-pink-600'
+    : isCrimsonTheme
+    ? 'bg-red-600'
+    : isGoldTheme
+    ? 'bg-amber-600'
+    : 'bg-blue-600';
+
+  const themeClasses = isPinkTheme
+    ? 'glossy-accent-sheen bg-gradient-to-br from-pink-950/65 via-[#130610]/88 to-[#07050c]/90 text-slate-100 border-pink-400/30 shadow-black/50'
+    : isCrimsonTheme
     ? 'glossy-accent-sheen bg-gradient-to-br from-red-950/75 via-[#0e060a]/88 to-[#07080d]/90 text-slate-100 border-red-500/30 shadow-black/50'
+    : isGoldTheme
+    ? 'glossy-accent-sheen bg-gradient-to-br from-amber-950/60 via-[#120d06]/88 to-[#070709]/90 text-slate-100 border-amber-400/30 shadow-black/50'
     : 'glossy-tile text-slate-100 border-white/15 shadow-black/50';
 
-  const ikaRedBlackBox = 'bg-gradient-to-tr from-red-700 via-black to-zinc-950 border border-red-500/50 text-white shadow-sm';
+  const ikaRedBlackBox = isPinkTheme
+    ? 'bg-gradient-to-tr from-pink-600 via-black to-rose-950 border border-pink-400/60 text-white shadow-sm'
+    : isGoldTheme
+    ? 'bg-gradient-to-tr from-amber-600 via-black to-red-950 border border-amber-400/60 text-white shadow-sm'
+    : 'bg-gradient-to-tr from-red-700 via-black to-zinc-950 border border-red-500/50 text-white shadow-sm';
 
   return (
     <div
@@ -5890,13 +6089,21 @@ export default function CampusAIChat() {
           : undefined
       }
     >
-      {/* PERSISTENT REAL-TIME 3D SKYBOX ON LAPTOP/PC, STATIC OBSIDIAN GRADIENT ON MOBILE */}
+      {/* PERSISTENT FORWARD-TRAVELLING DEATH NOTE 3D WORLD */}
       <CinematicSkyBackground
         overrideHour={skyHourOverride}
         isBoss={isBoss}
         cinemaMode={isDesktopSky && isPureCinemaMode}
+        themeVariant={activePortalTheme}
       />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
+      {currentUser && showAgrimaPixelReveal && isAgrimaUser && (
+        <PixelSpherePortrait
+          userName={currentUser.name}
+          imageSrc="/agrima-portrait.jpg"
+          onComplete={() => setShowAgrimaPixelReveal(false)}
+        />
+      )}
 
       <ShinigamiUploadModal
         isOpen={isUploadModalOpen}
@@ -7038,8 +7245,47 @@ export default function CampusAIChat() {
             </div>
           </div>
 
-          <div className="border-t border-white/[0.07] pt-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 px-1">
+          <div className="border-t border-white/[0.07] pt-3 space-y-2.5">
+            {/* DEATH NOTE & GENDER THEME SWITCHER */}
+            <div className="space-y-1.5 px-1">
+              <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <span>🎨 Portal Vibe</span>
+                <span className="font-mono text-[9px] text-slate-300">
+                  {userThemeMode === 'auto' ? `Auto (${isPinkTheme ? 'Pink' : isCrimsonTheme ? 'Crimson' : isGoldTheme ? 'Gold' : 'Sapphire'})` : 'Custom'}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: 'auto', icon: '✨', label: 'Auto' },
+                    { id: 'sakura_pink', icon: '🌸', label: 'Pink' },
+                    { id: 'death_note', icon: '💀', label: 'Red' },
+                    { id: 'l_sapphire', icon: '💎', label: 'Blue' },
+                    { id: 'kira_gold', icon: '🪙', label: 'Gold' },
+                  ] as const
+                ).map((tOpt) => {
+                  const selected = userThemeMode === tOpt.id;
+                  return (
+                    <button
+                      key={tOpt.id}
+                      type="button"
+                      onClick={() => selectPortalTheme(tOpt.id)}
+                      className={`py-1 rounded-lg text-[9px] font-semibold border transition cursor-pointer flex flex-col items-center justify-center ${
+                        selected
+                          ? `${accentBg} text-white border-white/40 shadow`
+                          : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/[0.10]'
+                      }`}
+                      title={`Switch to ${tOpt.label} Death Note theme`}
+                    >
+                      <span className="text-[11px]">{tOpt.icon}</span>
+                      <span>{tOpt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => {
@@ -7174,7 +7420,23 @@ export default function CampusAIChat() {
                 </span>
               </button>
             )}
-            <button onClick={toggleMusic} title="Toggle BGM" className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${isMusicPlaying ? 'bg-red-500/20 border-red-400/40 text-red-200' : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'}`}>
+            <button
+              type="button"
+              onClick={cyclePortalTheme}
+              title={`Theme: ${isPinkTheme ? 'Sakura Pink Death Note' : isCrimsonTheme ? 'Shinigami Crimson' : isGoldTheme ? 'Kira Imperial Gold' : 'L Midnight Sapphire'} (Tap to switch)`}
+              className={`px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${
+                isPinkTheme
+                  ? 'bg-pink-500/20 border-pink-400/45 text-pink-200'
+                  : isCrimsonTheme
+                  ? 'bg-red-500/20 border-red-400/45 text-red-200'
+                  : isGoldTheme
+                  ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                  : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
+              }`}
+            >
+              {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
+            </button>
+            <button onClick={toggleMusic} title="Toggle BGM" className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${isMusicPlaying ? `${accentBg}/25 border-white/25 text-white` : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'}`}>
               <span>{isMusicPlaying ? '🔊' : '🔇'}</span>
             </button>
             {currentUser && (
@@ -7213,16 +7475,16 @@ export default function CampusAIChat() {
         {/* MIDDLE CONTENT AREA (WITH VOID EVAPORATION CURSE SUPPORT) */}
         <main
           className={`flex-1 flex flex-col overflow-hidden relative w-full ${
-            evaporationStage === 'dissolving' ? 'pointer-events-none' : ''
+            evaporationStage === 'dissolving' && currentWindow !== 'home' ? 'pointer-events-none' : ''
           }`}
           style={
-            evaporationStage === 'dissolving'
+            evaporationStage === 'dissolving' && currentWindow !== 'home'
               ? { animation: 'evaporateIntoAsh 1.15s cubic-bezier(0.4, 0, 0.2, 1) forwards' }
               : undefined
           }
         >
-          {/* SHINIGAMI VOID EVAPORATION CURSE OVERLAY */}
-          {!isBoss && myEvaporateCurse && evaporationStage === 'void' && (
+          {/* SHINIGAMI VOID EVAPORATION CURSE OVERLAY (Never blanks out Overview 'home') */}
+          {!isBoss && myEvaporateCurse && evaporationStage === 'void' && currentWindow !== 'home' && (
             <div className="absolute inset-0 z-[850] bg-black flex flex-col items-center justify-center p-6 text-center select-none animate-in fade-in duration-500">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-red-950/45 via-black to-black pointer-events-none" />
               <div className="relative z-10 max-w-xl space-y-6 p-8 rounded-3xl bg-black/90 border border-red-600/60 shadow-[0_0_80px_rgba(220,38,38,0.65)]">
@@ -7248,65 +7510,111 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW 0: INTERACTIVE EDITORIAL BENTO HUB (ikA's WORLD) */}
+          {/* VIEW 0: INTERACTIVE DEATH NOTE EDITORIAL BENTO HUB (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-5 sm:py-7 flex justify-center">
-              <div className="w-full max-w-5xl space-y-5 animate-in fade-in duration-200 pb-8">
-                {/* 1. VIBRANT INTERACTIVE HERO + WHISPER CONSOLE + QUICK PLAY */}
-                <div className="text-center space-y-3 pt-1">
-                  <div className="glossy-tile inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-red-400/35 text-[11px] font-semibold text-red-200 tracking-wide">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5 flex justify-center">
+              <div className="w-full max-w-5xl space-y-3.5 sm:space-y-4 animate-in fade-in duration-200 pb-5 sm:pb-6">
+                {/* 1. COMPACT INTERACTIVE DEATH NOTE HERO + WHISPER CONSOLE */}
+                <div className="text-center space-y-2 sm:space-y-2.5 pt-0.5">
+                  <div
+                    className={`glossy-tile inline-flex items-center gap-2 px-3 py-0.5 sm:px-3.5 sm:py-1 rounded-full border text-[10px] sm:text-[11px] font-semibold tracking-wide ${
+                      isPinkTheme
+                        ? 'border-pink-400/45 text-pink-200'
+                        : isGoldTheme
+                        ? 'border-amber-400/45 text-amber-200'
+                        : isCrimsonTheme
+                        ? 'border-red-400/45 text-red-200'
+                        : 'border-sky-400/45 text-sky-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full animate-ping ${
+                        isPinkTheme ? 'bg-pink-400' : isGoldTheme ? 'bg-amber-400' : isCrimsonTheme ? 'bg-red-500' : 'bg-sky-400'
+                      }`}
+                    />
                     <span>
                       {isBoss
-                        ? '👑 SUPREME SANCTUM OF BOSS ikA (1402)'
-                        : `💀 Sovereign Realm of ikA • Section ${currentUser?.section || 'CSE-2'} 🍎`}
+                        ? '👑 SUPREME SANCTUM OF BOSS ikA (1402) • DEATH NOTE'
+                        : isPinkTheme
+                        ? `🌸💀 Sakura Death Note • Section ${currentUser?.section || 'CSE-2'} 🍎`
+                        : `💀 Death Note Realm of ikA • Section ${currentUser?.section || 'CSE-2'} 🍎`}
                     </span>
                   </div>
 
-                  <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-serif tracking-wider uppercase leading-tight bg-gradient-to-r from-red-400 via-white to-rose-300 bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(220,38,38,0.45)]">
+                  <h1
+                    className={`text-2xl sm:text-4xl lg:text-[42px] font-black font-serif tracking-wider uppercase leading-tight bg-gradient-to-r bg-clip-text text-transparent ${
+                      isPinkTheme
+                        ? 'from-pink-300 via-white to-rose-400 drop-shadow-[0_4px_24px_rgba(236,72,153,0.5)]'
+                        : isGoldTheme
+                        ? 'from-amber-300 via-white to-red-400 drop-shadow-[0_4px_24px_rgba(245,158,11,0.45)]'
+                        : isCrimsonTheme
+                        ? 'from-red-400 via-white to-rose-300 drop-shadow-[0_4px_24px_rgba(220,38,38,0.5)]'
+                        : 'from-sky-300 via-white to-rose-300 drop-shadow-[0_4px_24px_rgba(56,189,248,0.45)]'
+                    }`}
+                  >
                     Welcome To ikA&apos;s World
                   </h1>
 
-                  <p className="text-sm sm:text-base font-bold text-white tracking-wide">
-                    {isBoss ? '👑 Pranaam Supreme Boss ikA!' : `Hi ${currentUser?.name || 'Engineer'}! 👋✨`}
+                  <p className="text-xs sm:text-sm font-bold text-white tracking-wide">
+                    {isBoss
+                      ? '👑 Pranaam Supreme Boss ikA!'
+                      : `Hi ${currentUser?.name || 'Engineer'}! ${isPinkTheme ? '🌸✨' : '👋⚡'}`}
                   </p>
 
                   {/* Interactive Boss Whisper Bar */}
-                  <div className="max-w-2xl mx-auto flex items-center gap-2">
+                  <div className="max-w-2xl mx-auto flex items-center gap-1.5 sm:gap-2">
                     <div
                       onClick={() => setCurrentWindow('chat')}
-                      className="glossy-accent-sheen flex-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-red-950/45 via-[#0b101d]/85 to-black/80 border border-red-400/30 hover:border-red-300/60 text-xs sm:text-sm font-mono text-red-100 leading-relaxed cursor-pointer transition flex items-center justify-between gap-2 text-left"
+                      className={`glossy-accent-sheen flex-1 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r border text-[11px] sm:text-xs font-mono leading-snug sm:leading-relaxed cursor-pointer transition flex items-center justify-between gap-2 text-left ${
+                        isPinkTheme
+                          ? 'from-pink-950/60 via-[#150712]/88 to-black/85 border-pink-400/35 hover:border-pink-300/75 text-pink-100'
+                          : isGoldTheme
+                          ? 'from-amber-950/55 via-[#130e06]/88 to-black/85 border-amber-400/35 hover:border-amber-300/75 text-amber-100'
+                          : isCrimsonTheme
+                          ? 'from-red-950/55 via-[#0f060b]/88 to-black/85 border-red-400/35 hover:border-red-300/70 text-red-100'
+                          : 'from-sky-950/45 via-[#070d1a]/88 to-black/85 border-sky-400/30 hover:border-sky-300/65 text-sky-100'
+                      }`}
                     >
-                      <span className="flex-1">
+                      <span className="flex-1 line-clamp-2 sm:line-clamp-none">
                         {homeWhispers[whisperIndex]}
-                        <span className="inline-block w-1.5 h-3.5 ml-1 bg-red-400 animate-ping align-middle" />
+                        <span
+                          className={`inline-block w-1.5 h-3 ml-1 animate-ping align-middle ${
+                            isPinkTheme ? 'bg-pink-400' : isGoldTheme ? 'bg-amber-400' : isCrimsonTheme ? 'bg-red-400' : 'bg-sky-400'
+                          }`}
+                        />
                       </span>
-                      <span className="text-[10px] font-sans font-bold text-rose-300 whitespace-nowrap hidden sm:inline">Chat ↗</span>
+                      <span
+                        className={`text-[10px] font-sans font-bold whitespace-nowrap hidden sm:inline ${
+                          isPinkTheme ? 'text-pink-300' : isGoldTheme ? 'text-amber-300' : isCrimsonTheme ? 'text-rose-300' : 'text-sky-300'
+                        }`}
+                      >
+                        Chat ↗
+                      </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setWhisperIndex((prev) => (prev + 1) % 3)}
                       title="Next ikA Whisper"
-                      className="glossy-tile w-10 h-10 rounded-2xl border border-white/15 hover:border-red-400/50 text-sm text-slate-200 hover:text-white cursor-pointer transition active:scale-95 flex-shrink-0 flex items-center justify-center"
+                      className="glossy-tile w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl border border-white/15 hover:border-white/40 text-sm text-slate-200 hover:text-white cursor-pointer transition active:scale-95 flex-shrink-0 flex items-center justify-center"
                     >
                       ↻
                     </button>
                   </div>
 
-                  {/* LIVE CLASS PULSE + EXAM HORIZON PILLS */}
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                  {/* LIVE CLASS PULSE + EXAM HORIZON PILLS (CLEAN SINGLE-ROW ON MOBILE) */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[11px] text-slate-100 flex items-center gap-2 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[10px] sm:text-[11px] text-slate-100 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
                     >
-                      <span className={`w-2 h-2 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                      <span className="font-medium truncate max-w-[180px] sm:max-w-none">{currentClassInfo.text}</span>
+                      <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                      <span className="font-medium truncate max-w-[165px] sm:max-w-none">{currentClassInfo.text}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border border-sky-400/25 hover:border-sky-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-sky-400/25 hover:border-sky-300/60 text-[10px] sm:text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
                     >
                       <span className="text-sky-300 font-semibold">MT-2</span>
                       <span className="font-mono text-white font-bold">{countdowns.mt2}d</span>
@@ -7314,7 +7622,7 @@ export default function CampusAIChat() {
                     <button
                       type="button"
                       onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border border-purple-400/25 hover:border-purple-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                      className="hidden sm:flex glossy-tile px-3 py-1.5 rounded-xl border border-purple-400/25 hover:border-purple-300/60 text-[11px] text-slate-200 items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
                     >
                       <span className="text-purple-300 font-semibold">PUE</span>
                       <span className="font-mono text-white font-bold">{countdowns.pue}d</span>
@@ -7322,7 +7630,7 @@ export default function CampusAIChat() {
                     <button
                       type="button"
                       onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[11px] text-slate-200 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
+                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[10px] sm:text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
                     >
                       <span className="text-emerald-300 font-semibold">End Sem</span>
                       <span className="font-mono text-white font-bold">{countdowns.endSem}d</span>
@@ -7330,7 +7638,7 @@ export default function CampusAIChat() {
                   </div>
 
                   {/* INTERACTIVE QUICK ACTION & LIVE SONG PLAY CHIPS */}
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -7341,9 +7649,11 @@ export default function CampusAIChat() {
                           void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
                         }
                       }}
-                      className={`px-3 py-1.5 rounded-full border text-[11px] font-bold transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1.5 ${
+                      className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-[10px] sm:text-[11px] font-bold transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1.5 ${
                         playingTrack?.song.id === 'rom-1' && isTrackPlaying
                           ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                          : isPinkTheme
+                          ? 'bg-pink-500/25 hover:bg-pink-500/40 border-pink-400/50 text-pink-100'
                           : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/45 text-rose-100'
                       }`}
                     >
@@ -7354,10 +7664,20 @@ export default function CampusAIChat() {
                           : 'Play Ishq Di Bajiyaan'}
                       </span>
                     </button>
+                    {isAgrimaUser && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAgrimaPixelReveal(true)}
+                        className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-pink-500/25 hover:bg-pink-500/40 border border-pink-400/55 text-[10px] sm:text-[11px] font-bold text-pink-100 transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1"
+                      >
+                        <span>🌸</span>
+                        <span>Pixel Portrait</span>
+                      </button>
+                    )}
                     {[
-                      { label: '✨ Solve C++ MT-2', q: 'Solve full C++ MT2 paper' },
-                      { label: '😂 Campus Joke', q: 'Ek mast campus joke sunao 😂' },
-                      { label: '💬 Open AI Chat', q: null },
+                      { label: '✨ Solve C++ MT-2', q: 'Solve full C++ MT2 paper', mobileLabel: '✨ C++ MT-2' },
+                      { label: '😂 Campus Joke', q: 'Ek mast campus joke sunao 😂', mobileLabel: '😂 Joke' },
+                      { label: '💬 Open AI Chat', q: null, mobileLabel: '💬 AI Chat' },
                     ].map((chip) => (
                       <button
                         key={chip.label}
@@ -7366,31 +7686,44 @@ export default function CampusAIChat() {
                           if (chip.q) sendQuery(chip.q, true);
                           else setCurrentWindow('chat');
                         }}
-                        className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.15] border border-white/15 hover:border-white/35 text-[11px] font-medium text-slate-200 hover:text-white transition cursor-pointer hover:-translate-y-0.5 active:scale-95"
+                        className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-[10px] sm:text-[11px] font-medium transition cursor-pointer hover:-translate-y-0.5 active:scale-95 ${
+                          isPinkTheme
+                            ? 'bg-pink-500/10 hover:bg-pink-500/25 border-pink-400/30 text-pink-100'
+                            : 'bg-white/[0.06] hover:bg-white/[0.15] border-white/15 hover:border-white/35 text-slate-200 hover:text-white'
+                        }`}
                       >
-                        {chip.label}
+                        <span className="sm:hidden">{chip.mobileLabel}</span>
+                        <span className="hidden sm:inline">{chip.label}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* 2. INTERACTIVE COLOR-CODED 8-CARD BENTO GRID */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+                {/* 2. INTERACTIVE COLOR-COORDINATED 8-CARD BENTO GRID */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('timetable')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-amber-950/45 via-[#0b101d]/88 to-black/85 border border-amber-400/35 hover:border-amber-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-pink-950/60 via-[#190915]/88 to-black/85 border-pink-400/40 hover:border-pink-300/80'
+                        : 'from-amber-950/45 via-[#0b101d]/88 to-black/85 border-amber-400/35 hover:border-amber-300/75'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">⏰</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35">LIVE</span>
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-pink-500/20 border border-pink-400/40' : 'bg-amber-500/20 border border-amber-400/35'
+                      }`}>⏰</div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded border ${
+                        isPinkTheme ? 'bg-pink-500/25 text-pink-100 border-pink-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/35'
+                      }`}>LIVE</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors">Time Table</h3>
-                      <div className="h-[18px] overflow-hidden relative mt-0.5">
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-pink-200' : 'group-hover:text-amber-200'}`}>Time Table</h3>
+                      <div className="h-[16px] sm:h-[18px] overflow-hidden relative mt-0.5">
                         <div className="transition-transform duration-500 ease-in-out flex flex-col" style={{ transform: `translateY(-${tickerIndex * 18}px)` }}>
                           {tickerItems.map((item, idx) => (
-                            <p key={idx} className="text-[11px] text-slate-200 h-[18px] leading-[18px] block truncate">{item}</p>
+                            <p key={idx} className="text-[10px] sm:text-[11px] text-slate-200 h-[18px] leading-[18px] block truncate">{item}</p>
                           ))}
                         </div>
                       </div>
@@ -7400,45 +7733,65 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('papers')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-sky-950/50 via-[#0b101d]/88 to-black/85 border border-sky-400/35 hover:border-sky-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-fuchsia-950/55 via-[#180818]/88 to-black/85 border-fuchsia-400/40 hover:border-fuchsia-300/80'
+                        : 'from-sky-950/50 via-[#0b101d]/88 to-black/85 border-sky-400/35 hover:border-sky-300/75'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">📄</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">ALL 10</span>
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-fuchsia-500/20 border border-fuchsia-400/40' : 'bg-sky-500/20 border border-sky-400/35'
+                      }`}>📄</div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded border ${
+                        isPinkTheme ? 'bg-fuchsia-500/25 text-fuchsia-100 border-fuchsia-400/40' : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                      }`}>ALL 10</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-sky-200 transition-colors">Solved Papers</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">MT-1, MT-2 &amp; full solved keys</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-fuchsia-200' : 'group-hover:text-sky-200'}`}>Solved Papers</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">MT-1, MT-2 &amp; full keys</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-yellow-950/50 via-[#0e0c08]/88 to-black/85 border border-yellow-400/40 hover:border-yellow-300/80 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-rose-950/60 via-[#1a0710]/88 to-black/85 border-rose-400/45 hover:border-rose-300/80'
+                        : 'from-yellow-950/50 via-[#0e0c08]/88 to-black/85 border-yellow-400/40 hover:border-yellow-300/80'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-yellow-500/20 border border-yellow-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🛡️</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-yellow-500 text-black">75% RULE</span>
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-rose-500/20 border border-rose-400/40' : 'bg-yellow-500/20 border border-yellow-400/35'
+                      }`}>🛡️</div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded ${
+                        isPinkTheme ? 'bg-pink-500 text-white' : 'bg-yellow-500 text-black'
+                      }`}>75% RULE</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-yellow-200 transition-colors">Safe Bunk &amp; SGPA</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Attendance buffer &amp; grade calc</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-rose-200' : 'group-hover:text-yellow-200'}`}>Safe Bunk &amp; SGPA</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">Bunk buffer &amp; SGPA calc</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('faculty')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-pink-950/45 via-[#0f0b17]/88 to-black/85 border border-pink-400/35 hover:border-pink-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-purple-950/60 via-[#15081d]/88 to-black/85 border-pink-400/40 hover:border-pink-300/80'
+                        : 'from-pink-950/45 via-[#0f0b17]/88 to-black/85 border-pink-400/35 hover:border-pink-300/75'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-pink-500/20 border border-pink-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">👩‍🏫</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-pink-500/20 text-pink-200 border border-pink-400/35">BIOS</span>
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-pink-500/20 border border-pink-400/35 flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform">👩‍🏫</div>
+                      <span className="text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded bg-pink-500/20 text-pink-200 border border-pink-400/35">BIOS</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-pink-200 transition-colors">Faculty Dossiers</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Classroom vibes &amp; survival tips</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-pink-200 transition-colors">Faculty Dossiers</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">Vibes &amp; survival tips</p>
                     </div>
                   </button>
 
@@ -7447,10 +7800,14 @@ export default function CampusAIChat() {
                     tabIndex={0}
                     onClick={() => setCurrentWindow('playlists')}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setCurrentWindow('playlists'); }}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-rose-950/60 via-[#150a1e]/88 to-indigo-950/55 border border-rose-400/45 hover:border-rose-300/85 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-pink-900/60 via-[#1e0819]/88 to-fuchsia-950/55 border-pink-400/50 hover:border-pink-300'
+                        : 'from-rose-950/60 via-[#150a1e]/88 to-indigo-950/55 border-rose-400/45 hover:border-rose-300/85'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-rose-500/25 border border-rose-400/40 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🎵</div>
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-rose-500/25 border border-rose-400/40 flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform">🎵</div>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -7459,46 +7816,64 @@ export default function CampusAIChat() {
                           if (playingTrack?.song.id === anthem.id) toggleTrackPlayPause();
                           else void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
                         }}
-                        className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-white cursor-pointer flex items-center gap-1 transition"
-                        title="Play Ishq Di Bajiyaan directly"
+                        className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded text-white cursor-pointer flex items-center gap-1 transition ${
+                          isPinkTheme ? 'bg-pink-500 hover:bg-pink-400' : 'bg-rose-500 hover:bg-rose-400'
+                        }`}
+                        title="Play Ishq Di Bajiyaan Peak 2:11"
                       >
                         <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸' : '▶'}</span>
-                        <span>8 MOODS</span>
+                        <span>2:11 PEAK</span>
                       </button>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-rose-200 transition-colors">Mood Playlists</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Play on-site • Ishq Di Bajiyaan</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-rose-200 transition-colors">Mood Playlists</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">Peak drops &amp; full mixes</p>
                     </div>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => setCurrentWindow('canteen')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-emerald-950/50 via-[#081210]/88 to-black/85 border border-emerald-400/35 hover:border-emerald-300/75 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    onClick={() => setCurrentWindow('assignments')}
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-rose-950/55 via-[#180814]/88 to-pink-950/45 border-rose-400/40 hover:border-rose-300/80'
+                        : 'from-emerald-950/50 via-[#081210]/88 to-black/85 border-emerald-400/35 hover:border-emerald-300/75'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🍔</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/40">MENU</span>
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-rose-500/20 border border-rose-400/40' : 'bg-emerald-500/20 border border-emerald-400/35'
+                      }`}>📝</div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded border ${
+                        isPinkTheme ? 'bg-rose-500/25 text-rose-100 border-rose-400/40' : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40'
+                      }`}>TRACKER</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-emerald-200 transition-colors">Canteen Menus</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Tea Men&apos;s &amp; K.J Cafe rates</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-pink-200' : 'group-hover:text-emerald-200'}`}>Assignment Tracker</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">Solved labs &amp; deadlines</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('card_studio')}
-                    className="glossy-accent-sheen p-4 rounded-2xl bg-gradient-to-br from-red-950/55 via-[#16080f]/88 to-amber-950/45 border border-red-400/40 hover:border-red-300/80 text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98]"
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br border text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                      isPinkTheme
+                        ? 'from-pink-950/65 via-[#1c0714]/88 to-red-950/45 border-pink-400/45 hover:border-pink-300/85'
+                        : 'from-red-950/55 via-[#16080f]/88 to-amber-950/45 border-red-400/40 hover:border-red-300/80'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">🎴</div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-600 text-white">PRO 3D</span>
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-pink-500/25 border border-pink-400/40' : 'bg-red-500/20 border border-red-400/35'
+                      }`}>🎴</div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded text-white ${
+                        isPinkTheme ? 'bg-pink-600' : 'bg-red-600'
+                      }`}>PRO 3D</span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-red-200 transition-colors">Mera ikA Card</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">Claim personalized 3D soul card</p>
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-pink-200' : 'group-hover:text-red-200'}`}>Mera ikA Card</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">Personalized 3D soul card</p>
                     </div>
                   </button>
 
@@ -7512,66 +7887,59 @@ export default function CampusAIChat() {
                         setCurrentWindow('nuisance_cert');
                       }
                     }}
-                    className={`glossy-accent-sheen p-4 rounded-2xl text-left flex flex-col justify-between min-h-[124px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
+                    className={`glossy-accent-sheen p-3 sm:p-4 rounded-xl sm:rounded-2xl text-left flex flex-col justify-between min-h-[100px] sm:min-h-[118px] cursor-pointer group hover:-translate-y-1 active:scale-[0.98] ${
                       isNuisanceUnlocked
-                        ? 'bg-gradient-to-br from-amber-950/60 via-[#150e06]/88 to-red-950/45 border border-amber-400/55 hover:border-amber-300'
+                        ? isPinkTheme
+                          ? 'bg-gradient-to-br from-pink-950/65 via-[#1b0816]/88 to-amber-950/45 border border-pink-400/60 hover:border-pink-300'
+                          : 'bg-gradient-to-br from-amber-950/60 via-[#150e06]/88 to-red-950/45 border border-amber-400/55 hover:border-amber-300'
+                        : isPinkTheme
+                        ? 'bg-gradient-to-br from-fuchsia-950/55 via-[#150919]/88 to-black/85 border border-pink-400/30 hover:border-pink-300/65'
                         : 'bg-gradient-to-br from-zinc-900/80 via-[#0b0f18]/88 to-black/85 border border-white/25 hover:border-amber-400/45'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+                      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center text-base sm:text-lg group-hover:scale-110 transition-transform ${
+                        isPinkTheme ? 'bg-pink-500/20 border border-pink-400/40' : 'bg-amber-500/20 border border-amber-400/35'
+                      }`}>
                         {isNuisanceUnlocked ? '📜' : '🔒'}
                       </div>
                       <span
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                        className={`text-[9px] sm:text-[10px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded ${
                           isNuisanceUnlocked
-                            ? 'bg-amber-500 text-black'
-                            : 'bg-white/10 text-amber-200 border border-amber-400/30'
+                            ? isPinkTheme ? 'bg-pink-500 text-white' : 'bg-amber-500 text-black'
+                            : isPinkTheme ? 'bg-pink-500/15 text-pink-200 border border-pink-400/35' : 'bg-white/10 text-amber-200 border border-amber-400/30'
                         }`}
                       >
                         {isNuisanceUnlocked ? 'READY ✨' : 'LOCKED'}
                       </span>
                     </div>
-                    <div className="mt-3">
-                      <h3 className="text-sm font-bold text-white group-hover:text-amber-200 transition-colors">Nuisance Degree</h3>
-                      <p className="text-[11px] text-slate-200 mt-0.5 truncate">
-                        {isNuisanceUnlocked ? 'Customize & download degree' : 'Tap to unlock in AI Chat!'}
+                    <div className="mt-2 sm:mt-3">
+                      <h3 className={`text-xs sm:text-sm font-bold text-white transition-colors ${isPinkTheme ? 'group-hover:text-pink-200' : 'group-hover:text-amber-200'}`}>Nuisance Degree</h3>
+                      <p className="text-[10px] sm:text-[11px] text-slate-200 mt-0.5 truncate">
+                        {isNuisanceUnlocked ? 'Edit Roll/Adm & download' : 'Tap to unlock in AI Chat!'}
                       </p>
                     </div>
                   </button>
                 </div>
 
                 {/* 3. INTERACTIVE SECONDARY MODULES */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <button type="button" onClick={() => setCurrentWindow('assignments')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-amber-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
-                    <span className="flex items-center gap-2"><span>📝</span> Assignments</span>
-                    <span className="text-[10px] font-mono text-amber-300">PDFs ↗</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+                  <button type="button" onClick={() => setCurrentWindow('canteen')} className={`glossy-tile px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition ${isPinkTheme ? 'border-pink-400/25 hover:border-pink-400/60' : 'border-white/15 hover:border-amber-400/45'}`}>
+                    <span className="flex items-center gap-1.5 sm:gap-2 truncate"><span>🍔</span> Canteen</span>
+                    <span className={`text-[9px] sm:text-[10px] font-mono ${isPinkTheme ? 'text-pink-300' : 'text-amber-300'}`}>RATES ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('placement')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-sky-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
-                    <span className="flex items-center gap-2"><span>🎯</span> Placements</span>
-                    <span className="text-[10px] font-mono text-sky-300">STATS ↗</span>
+                  <button type="button" onClick={() => setCurrentWindow('placement')} className={`glossy-tile px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition ${isPinkTheme ? 'border-pink-400/25 hover:border-pink-400/60' : 'border-white/15 hover:border-sky-400/45'}`}>
+                    <span className="flex items-center gap-1.5 sm:gap-2 truncate"><span>🎯</span> Placements</span>
+                    <span className={`text-[9px] sm:text-[10px] font-mono ${isPinkTheme ? 'text-pink-300' : 'text-sky-300'}`}>STATS ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('marketplace')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-emerald-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
-                    <span className="flex items-center gap-2"><span>🛒</span> Marketplace</span>
-                    <span className="text-[10px] font-mono text-emerald-300">P2P ↗</span>
+                  <button type="button" onClick={() => setCurrentWindow('marketplace')} className={`glossy-tile px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition ${isPinkTheme ? 'border-pink-400/25 hover:border-pink-400/60' : 'border-white/15 hover:border-emerald-400/45'}`}>
+                    <span className="flex items-center gap-1.5 sm:gap-2 truncate"><span>🛒</span> Market</span>
+                    <span className={`text-[9px] sm:text-[10px] font-mono ${isPinkTheme ? 'text-pink-300' : 'text-emerald-300'}`}>P2P ↗</span>
                   </button>
-                  <button type="button" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3.5 py-2.5 rounded-xl border border-white/15 hover:border-purple-400/45 flex items-center justify-between text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition">
-                    <span className="flex items-center gap-2"><span>🧭</span> Cabins</span>
-                    <span className="text-[10px] font-mono text-purple-300">SOON ↗</span>
+                  <button type="button" onClick={() => setCurrentWindow('cabin')} className={`glossy-tile px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-200 hover:text-white cursor-pointer hover:-translate-y-0.5 active:scale-95 transition ${isPinkTheme ? 'border-pink-400/25 hover:border-pink-400/60' : 'border-white/15 hover:border-purple-400/45'}`}>
+                    <span className="flex items-center gap-1.5 sm:gap-2 truncate"><span>🧭</span> Cabins</span>
+                    <span className={`text-[9px] sm:text-[10px] font-mono ${isPinkTheme ? 'text-pink-300' : 'text-purple-300'}`}>MAP ↗</span>
                   </button>
-                </div>
-
-                {/* 4. SHARED DOCUMENTS & ASSIGNMENTS */}
-                <div className="w-full pt-1">
-                  <TileAttachments
-                    tileId="home"
-                    tileName="Recent Campus Documents"
-                    uploads={tileUploads}
-                    isBoss={isBoss}
-                    userSection={currentUser?.section}
-                    onDelete={handleDeleteUpload}
-                    onOpenUploadModal={handleOpenUploadModal}
-                  />
                 </div>
               </div>
             </div>
@@ -9469,6 +9837,9 @@ export default function CampusAIChat() {
               trackCurrentTime={trackCurrentTime}
               trackDuration={trackDuration}
               trackVolume={trackVolume}
+              playPeakMode={playPeakMode}
+              onTogglePeakMode={togglePlayPeakMode}
+              onJumpToPeak={jumpToTrackPeak}
               onPlaySongOnSite={playSongOnSite}
               onToggleTrackPlayPause={toggleTrackPlayPause}
               onNextTrack={playNextTrack}
@@ -9562,6 +9933,7 @@ export default function CampusAIChat() {
           {/* VIEW: NUISANCE CERTIFICATE STUDIO */}
           {currentWindow === 'nuisance_cert' && (
             <NuisanceCertificate
+              key={currentUser?.admissionNo || 'guest'}
               currentUser={currentUser}
               messages={activeSession?.messages || []}
               sessions={sessions}
@@ -9651,9 +10023,14 @@ export default function CampusAIChat() {
                     <span className="text-xs font-bold text-white group-hover:text-rose-200 truncate">
                       {isTrackLoading && !playingTrack ? 'Loading track...' : playingTrack?.song.title || playingTrack?.trackName}
                     </span>
+                    {playingTrack && (playingTrack.durationSec || trackDuration) > 45 && (
+                      <span className="hidden sm:inline text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-400/35">
+                        {playPeakMode ? '🔥 PEAK 2:11' : '🎵 FULL'}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[10px] text-slate-300 truncate">
-                    {playingTrack?.song.artist || playingTrack?.artistName} • Playing on website
+                    {playingTrack?.song.artist || playingTrack?.artistName} • {Math.floor(trackCurrentTime / 60)}:{String(Math.floor(trackCurrentTime % 60)).padStart(2, '0')} / {Math.floor(trackDuration / 60)}:{String(Math.floor(trackDuration % 60)).padStart(2, '0')}
                   </p>
                 </div>
               </button>

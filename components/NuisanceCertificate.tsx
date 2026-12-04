@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import type { StudentUser } from '@/app/page';
 
 export interface NuisanceMessage {
@@ -610,11 +610,19 @@ export default function NuisanceCertificate({
 
   const [selectedArchetypeId, setSelectedArchetypeId] = useState<string | null>(null);
   const [selectedFont, setSelectedFont] = useState<CertificateFont>('royal');
-  const [selectedTheme, setSelectedTheme] = useState<CertificateTheme>('crimson_gold');
+  const [selectedTheme, setSelectedTheme] = useState<CertificateTheme>(
+    isFemale && !isBoss ? 'sakura_rose' : 'crimson_gold'
+  );
   const [isShuffling, setIsShuffling] = useState<boolean>(false);
   const [shuffleDisplayTitle, setShuffleDisplayTitle] = useState<string>('');
   const [shuffleDisplayEmoji, setShuffleDisplayEmoji] = useState<string>('🎰');
-  const [userPhoto, setUserPhoto] = useState<string | null>(null);
+  const [userPhoto, setUserPhoto] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
+      return localStorage.getItem(`ika_cert_photo_${adm}`);
+    }
+    return null;
+  });
   const [isGeneratingPng, setIsGeneratingPng] = useState<boolean>(false);
   const [copyMsg, setCopyMsg] = useState<string | null>(null);
 
@@ -641,17 +649,6 @@ export default function NuisanceCertificate({
       osc.stop(ctx.currentTime + duration);
     } catch {}
   }, []);
-
-  // Load saved custom photo from localStorage if present
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
-      const savedPhoto = localStorage.getItem(`ika_cert_photo_${adm}`);
-      if (savedPhoto) {
-        setUserPhoto(savedPhoto);
-      }
-    }
-  }, [currentUser]);
 
   // Initial detection from chat messages & queries
   const detectedProfile = useMemo<NuisanceProfile>(() => {
@@ -747,52 +744,103 @@ export default function NuisanceCertificate({
 
   const currentTheme = THEME_CONFIGS[selectedTheme];
 
-  // Editable Student Name (prefilled with user's name, saved to localStorage)
+  // Editable Student Name, Admission No, Section & Roll No (prefilled from user, persisted per admission)
+  const userStorageId = currentUser?.admissionNo || currentUser?.email || 'guest';
+
   const initialName = useMemo(() => {
     if (typeof window !== 'undefined') {
-      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
-      const saved = localStorage.getItem(`ika_cert_name_${adm}`);
+      const saved = localStorage.getItem(`ika_cert_name_${userStorageId}`);
       if (saved) return saved;
     }
     return currentUser?.name || 'CITIZEN OF ikA WORLD';
-  }, [currentUser]);
+  }, [currentUser, userStorageId]);
+
+  const initialAdmNo = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(`ika_cert_adm_${userStorageId}`);
+      if (saved) return saved;
+    }
+    return currentUser?.admissionNo || '2026B01010***';
+  }, [currentUser, userStorageId]);
+
+  const initialSection = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(`ika_cert_sec_${userStorageId}`);
+      if (saved) return saved;
+    }
+    return currentUser?.section || 'CSE-2';
+  }, [currentUser, userStorageId]);
+
+  const initialRollNo = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(`ika_cert_roll_${userStorageId}`);
+      if (saved) return saved;
+    }
+    return currentUser?.rollNo ? String(currentUser.rollNo) : '56';
+  }, [currentUser, userStorageId]);
 
   const [studentName, setStudentName] = useState<string>(initialName);
-
-  useEffect(() => {
-    if (currentUser?.name) {
-      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
-      const saved = localStorage.getItem(`ika_cert_name_${adm}`);
-      if (!saved) {
-        setStudentName(currentUser.name);
-      }
-    }
-  }, [currentUser]);
+  const [certAdmNo, setCertAdmNo] = useState<string>(initialAdmNo);
+  const [certSection, setCertSection] = useState<string>(initialSection);
+  const [certRollNo, setCertRollNo] = useState<string>(initialRollNo);
 
   const handleNameChange = (val: string) => {
     setStudentName(val);
     if (typeof window !== 'undefined') {
-      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
-      localStorage.setItem(`ika_cert_name_${adm}`, val);
+      localStorage.setItem(`ika_cert_name_${userStorageId}`, val);
     }
   };
 
-  const handleResetName = () => {
-    const orig = currentUser?.name || 'CITIZEN OF ikA WORLD';
-    setStudentName(orig);
+  const handleAdmNoChange = (val: string) => {
+    setCertAdmNo(val);
     if (typeof window !== 'undefined') {
-      const adm = currentUser?.admissionNo || currentUser?.email || 'guest';
-      localStorage.removeItem(`ika_cert_name_${adm}`);
+      localStorage.setItem(`ika_cert_adm_${userStorageId}`, val);
+    }
+  };
+
+  const handleSectionChange = (val: string) => {
+    setCertSection(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(`ika_cert_sec_${userStorageId}`, val);
+    }
+  };
+
+  const handleRollNoChange = (val: string) => {
+    setCertRollNo(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(`ika_cert_roll_${userStorageId}`, val);
+    }
+  };
+
+  const handleResetDetails = () => {
+    const origName = currentUser?.name || 'CITIZEN OF ikA WORLD';
+    const origAdm = currentUser?.admissionNo || '2026B01010***';
+    const origSec = currentUser?.section || 'CSE-2';
+    const origRoll = currentUser?.rollNo ? String(currentUser.rollNo) : '56';
+    setStudentName(origName);
+    setCertAdmNo(origAdm);
+    setCertSection(origSec);
+    setCertRollNo(origRoll);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(`ika_cert_name_${userStorageId}`);
+      localStorage.removeItem(`ika_cert_adm_${userStorageId}`);
+      localStorage.removeItem(`ika_cert_sec_${userStorageId}`);
+      localStorage.removeItem(`ika_cert_roll_${userStorageId}`);
     }
     playFx(650, 0.05);
-    setCopyMsg('Name reset to default student name.');
+    setCopyMsg('Degree credentials reset to profile defaults.');
     setTimeout(() => setCopyMsg(null), 2500);
   };
 
   const displayName = (studentName.trim() || currentUser?.name || 'CITIZEN OF ikA WORLD').toUpperCase();
-  const displayRoll = currentUser?.rollNo ? `ROLL #${currentUser.rollNo}` : 'CSE';
-  const displaySec = currentUser?.section || 'CSE-2';
-  const displayAdm = currentUser?.admissionNo || '2026B01010***';
+  const rawRoll = certRollNo.trim();
+  const displayRoll = rawRoll
+    ? rawRoll.toUpperCase().startsWith('ROLL')
+      ? rawRoll.toUpperCase()
+      : `ROLL #${rawRoll.toUpperCase()}`
+    : 'CSE';
+  const displaySec = (certSection.trim() || currentUser?.section || 'CSE-2').toUpperCase();
+  const displayAdm = (certAdmNo.trim() || currentUser?.admissionNo || '2026B01010***').toUpperCase();
 
   // ==========================================
   // SHUFFLER / REROLL DEGREE ACTION
@@ -1299,31 +1347,60 @@ export default function NuisanceCertificate({
             })}
           </div>
 
-          {/* Editable Name on Degree (Pre-filled with student name) */}
-          <div className="flex items-center gap-1.5 flex-wrap w-full md:w-auto">
+          {/* Editable Name, Admission No., Section & Roll No. on Degree */}
+          <div className="flex items-center gap-2 flex-wrap w-full pt-2 border-t border-white/10">
             <span className="text-[11px] font-mono text-amber-400 uppercase tracking-wider font-bold shrink-0">
-              ✏️ Degree Name:
+              ✏️ Edit Degree Details:
             </span>
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={studentName}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="Student name..."
-                title="Edit name printed on certificate"
-                className="bg-black/80 border border-amber-500/50 hover:border-amber-400 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-amber-300 font-bold outline-none max-w-[170px] sm:max-w-[210px] transition"
-              />
-              {studentName !== (currentUser?.name || '') && (
-                <button
-                  type="button"
-                  onClick={handleResetName}
-                  title="Reset to default name"
-                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 text-[10px] font-mono font-bold cursor-pointer transition"
-                >
-                  ↺ Reset
-                </button>
-              )}
-            </div>
+            <input
+              type="text"
+              aria-label="Degree Student Name"
+              value={studentName}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="Name..."
+              title="Edit name printed on certificate"
+              className="bg-black/80 border border-amber-500/50 hover:border-amber-400 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-amber-300 font-bold outline-none w-36 sm:w-44 transition"
+            />
+            <input
+              type="text"
+              aria-label="Degree Admission Number"
+              value={certAdmNo}
+              onChange={(e) => handleAdmNoChange(e.target.value)}
+              placeholder="Admission No..."
+              title="Edit Admission No. on certificate"
+              className="bg-black/80 border border-white/20 hover:border-amber-400 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-slate-100 font-mono font-semibold outline-none w-32 sm:w-36 transition"
+            />
+            <input
+              type="text"
+              aria-label="Degree Section"
+              value={certSection}
+              onChange={(e) => handleSectionChange(e.target.value)}
+              placeholder="Section (e.g. CSE-2)"
+              title="Edit Section on certificate"
+              className="bg-black/80 border border-white/20 hover:border-amber-400 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-slate-100 font-mono font-semibold outline-none w-24 sm:w-28 transition"
+            />
+            <input
+              type="text"
+              aria-label="Degree Roll Number"
+              value={certRollNo}
+              onChange={(e) => handleRollNoChange(e.target.value)}
+              placeholder="Roll No..."
+              title="Edit Roll No. on certificate"
+              className="bg-black/80 border border-white/20 hover:border-amber-400 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-slate-100 font-mono font-semibold outline-none w-20 sm:w-24 transition"
+            />
+            {(studentName !== (currentUser?.name || 'CITIZEN OF ikA WORLD') ||
+              certAdmNo !== (currentUser?.admissionNo || '2026B01010***') ||
+              certSection !== (currentUser?.section || 'CSE-2') ||
+              certRollNo !== (currentUser?.rollNo ? String(currentUser.rollNo) : '56')) && (
+              <button
+                type="button"
+                onClick={handleResetDetails}
+                title="Reset all details to profile defaults"
+                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 text-[10px] font-mono font-bold cursor-pointer transition"
+              >
+                ↺ Reset
+              </button>
+            )}
           </div>
         </div>
 
@@ -1428,19 +1505,17 @@ export default function NuisanceCertificate({
               </div>
 
               {/* Student Credentials (Directly Editable) */}
-              <div className="space-y-1 w-full px-1">
+              <div className="space-y-1.5 w-full px-1">
                 <div className="space-y-0.5">
                   <div className="flex items-center justify-between text-[8px] font-mono text-gray-400 px-1">
-                    <span className="text-amber-400 font-bold">✏️ TAP NAME TO EDIT:</span>
-                    {studentName !== (currentUser?.name || '') && (
-                      <button
-                        type="button"
-                        onClick={handleResetName}
-                        className="text-amber-400 hover:text-white underline cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
+                    <span className="text-amber-400 font-bold">✏️ TAP FIELDS TO EDIT:</span>
+                    <button
+                      type="button"
+                      onClick={handleResetDetails}
+                      className="text-amber-400 hover:text-white underline cursor-pointer"
+                    >
+                      Reset
+                    </button>
                   </div>
                   <input
                     type="text"
@@ -1457,11 +1532,34 @@ export default function NuisanceCertificate({
                     }`}
                   />
                 </div>
-                <p className="text-[11px] font-mono text-gray-300 font-bold">
-                  {displayRoll}
-                </p>
-                <p className="text-[10px] font-mono text-gray-400">
-                  SECTION {displaySec} • {displayAdm}
+                <div className="grid grid-cols-3 gap-1">
+                  <input
+                    type="text"
+                    value={certRollNo}
+                    onChange={(e) => handleRollNoChange(e.target.value)}
+                    placeholder="Roll"
+                    title="Edit Roll No."
+                    className="text-center bg-black/40 border border-white/15 hover:border-amber-400 focus:border-amber-400 rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-gray-200 font-bold outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={certSection}
+                    onChange={(e) => handleSectionChange(e.target.value)}
+                    placeholder="Section"
+                    title="Edit Section"
+                    className="text-center bg-black/40 border border-white/15 hover:border-amber-400 focus:border-amber-400 rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-gray-200 font-bold uppercase outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={certAdmNo}
+                    onChange={(e) => handleAdmNoChange(e.target.value)}
+                    placeholder="Adm No"
+                    title="Edit Admission No."
+                    className="text-center bg-black/40 border border-white/15 hover:border-amber-400 focus:border-amber-400 rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-gray-300 outline-none"
+                  />
+                </div>
+                <p className="text-[10px] font-mono text-gray-400 truncate">
+                  {displayRoll} • SECTION {displaySec} • {displayAdm}
                 </p>
               </div>
 

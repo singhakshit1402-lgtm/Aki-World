@@ -2,8 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 
+export type SkyThemeVariant = 'death_note' | 'sakura_pink' | 'l_sapphire' | 'kira_gold';
+
 export interface CelestialTimeInfo {
-  hours: number; // 0..24 fractional
+  hours: number;
   formattedTime: string;
   phaseLabel: string;
   phaseIcon: string;
@@ -13,12 +15,11 @@ export interface CelestialTimeInfo {
   isLive: boolean;
 }
 
-/** Known astronomical New Moon epoch: 2000-01-06 18:14 UTC */
 const KNOWN_NEW_MOON_UTC = Date.UTC(2000, 0, 6, 18, 14, 0);
 const SYNODIC_MONTH_MS = 29.53058867 * 86400 * 1000;
 
 export function getRealLunarPhase(date: Date = new Date()): {
-  phase: number; // 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter
+  phase: number;
   illuminationPct: number;
   name: string;
 } {
@@ -50,25 +51,25 @@ export function getCelestialTimeInfo(overrideHour: number | null, now: Date = ne
   const mm = Math.floor((hours - hh) * 60);
   const formattedTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 
-  let phaseLabel = 'Midnight Cosmos';
+  let phaseLabel = 'Shinigami Night';
   let phaseIcon = '🌕';
   if (hours >= 5.0 && hours < 6.75) {
-    phaseLabel = 'Golden Dawn';
+    phaseLabel = 'Crimson Dawn';
     phaseIcon = '🌅';
   } else if (hours >= 6.75 && hours < 11.0) {
-    phaseLabel = 'Morning Sun';
+    phaseLabel = 'Morning Drift';
     phaseIcon = '🌤️';
   } else if (hours >= 11.0 && hours < 16.25) {
-    phaseLabel = 'High Daylight';
+    phaseLabel = 'Daylight Horizon';
     phaseIcon = '☀️';
   } else if (hours >= 16.25 && hours < 18.6) {
-    phaseLabel = 'Crimson Sunset';
+    phaseLabel = 'Blood Dusk';
     phaseIcon = '🌇';
   } else if (hours >= 18.6 && hours < 20.0) {
-    phaseLabel = 'Cyber Twilight';
+    phaseLabel = 'Shinigami Twilight';
     phaseIcon = '🌆';
   } else {
-    phaseLabel = 'Starlit Night';
+    phaseLabel = 'Death Note Night';
     phaseIcon = '🌙';
   }
 
@@ -86,25 +87,30 @@ export function getCelestialTimeInfo(overrideHour: number | null, now: Date = ne
 }
 
 function computeCelestialVectors(hours: number, lunarPhase: number) {
-  // Solar progression across 24h cycle:
-  // 06:00 -> Dawn on East (+x), 12:00 -> Noon Overhead, 18:00 -> Sunset on West (-x)
   const solarAngle = ((hours - 6.0) / 24.0) * Math.PI * 2.0;
-  const sunRawX = Math.cos(solarAngle) * 0.68;
-  const sunRawY = Math.sin(solarAngle) * 0.40 + 0.02;
+  const sunRawX = Math.cos(solarAngle) * 0.56;
+  const sunRawY = Math.sin(solarAngle) * 0.36 + 0.04;
   const sunRawZ = 0.88;
   const sunLen = Math.hypot(sunRawX, sunRawY, sunRawZ) || 1.0;
   const sunDir: [number, number, number] = [sunRawX / sunLen, sunRawY / sunLen, sunRawZ / sunLen];
 
-  // Moon trajectory arcs cleanly in the open sky between top HUD banner and mountain peaks
-  const phaseDrift = (lunarPhase - 0.5) * 0.35 + 0.24;
+  // Center-right moon framing for corridor travel aesthetic
+  const phaseDrift = (lunarPhase - 0.5) * 0.25 + 0.16;
   const moonAngle = solarAngle + Math.PI + phaseDrift;
-  const moonRawX = Math.cos(moonAngle) * 0.62;
-  const moonRawY = Math.sin(moonAngle) * 0.34 + 0.05;
-  const moonRawZ = 0.88;
+  const moonRawX = Math.cos(moonAngle) * 0.35 + 0.12;
+  const moonRawY = Math.max(0.14, Math.abs(Math.sin(moonAngle)) * 0.24 + 0.14);
+  const moonRawZ = 0.90;
   const moonLen = Math.hypot(moonRawX, moonRawY, moonRawZ) || 1.0;
   const moonDir: [number, number, number] = [moonRawX / moonLen, moonRawY / moonLen, moonRawZ / moonLen];
 
   return { sunDir, moonDir };
+}
+
+function getThemeRgb(variant: SkyThemeVariant, isBoss: boolean): [number, number, number] {
+  if (isBoss || variant === 'death_note') return [0.92, 0.16, 0.24]; // Shinigami Crimson
+  if (variant === 'sakura_pink') return [0.96, 0.40, 0.68]; // Sakura Rose Pink + Death Note
+  if (variant === 'l_sapphire') return [0.22, 0.74, 0.98]; // L Cyan / Sapphire
+  return [0.96, 0.68, 0.22]; // Kira Amber Gold
 }
 
 const VERTEX_SHADER = `
@@ -129,8 +135,8 @@ uniform vec3 u_moonDir;
 uniform float u_moonPhase;
 uniform float u_isBoss;
 uniform float u_horizonShift;
+uniform vec3 u_accentCol;
 
-// Dave Hoskins precision-safe hash functions (zero mobile GPU trig artifacts)
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -178,11 +184,11 @@ float noise3D(vec3 p) {
   float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
   float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
   float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
-  float nx00 = mix(n000, n100, u.x);
-  float nx10 = mix(n010, n110, u.x);
-  float nx01 = mix(n001, n101, u.x);
-  float nx11 = mix(n011, n111, u.x);
-  return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+  return mix(
+    mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+    mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+    u.z
+  );
 }
 
 float fbmClouds(vec2 p) {
@@ -191,24 +197,10 @@ float fbmClouds(vec2 p) {
   mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
   for (int i = 0; i < 4; i++) {
     v += a * noise2D(p);
-    p = rot * p * 2.04 + vec2(17.1, 31.7);
+    p = rot * p * 2.02 + vec2(17.1, 31.7);
     a *= 0.5;
   }
   return v;
-}
-
-float ridgedMountain(float x, float seed) {
-  float sum = 0.0;
-  float amp = 0.55;
-  float freq = 1.0;
-  for (int i = 0; i < 4; i++) {
-    float n = noise2D(vec2(x * freq + seed, seed * 0.37));
-    float ridge = 1.0 - abs(n * 2.0 - 1.0);
-    sum += amp * ridge * ridge;
-    freq *= 2.12;
-    amp *= 0.46;
-  }
-  return sum;
 }
 
 float starLayer(vec3 dir, float scale, float density) {
@@ -216,355 +208,172 @@ float starLayer(vec3 dir, float scale, float density) {
   vec3 id = floor(p);
   vec3 f = fract(p) - 0.5;
   vec3 rnd = hash33(id);
-  vec3 offset = (rnd - 0.5) * 0.62;
+  vec3 offset = (rnd - 0.5) * 0.6;
   float d = length(f - offset);
-  float size = mix(0.02, 0.09, pow(rnd.x, 3.5));
+  float size = mix(0.018, 0.085, pow(rnd.x, 3.2));
   float star = smoothstep(size, 0.0, d);
-  float twinkle = 0.65 + 0.35 * sin(u_time * (1.8 + rnd.y * 4.5) + rnd.z * 6.2831);
+  float twinkle = 0.65 + 0.35 * sin(u_time * (2.0 + rnd.y * 4.2) + rnd.z * 6.2831);
   float mask = step(1.0 - density, rnd.z);
   return star * twinkle * mask;
 }
 
 vec3 getAtmosphereBase(vec3 rd, float dayW, float twilightW, float nightW) {
   float h = clamp(rd.y, 0.0, 1.0);
-  float horizonCurve = pow(1.0 - h, 3.2);
+  float horizonCurve = pow(1.0 - h, 3.0);
 
-  // Night sky colors (deep cosmos, subtle crimson hint in boss mode)
-  vec3 nightZenith = mix(vec3(0.008, 0.015, 0.042), vec3(0.025, 0.006, 0.014), u_isBoss);
-  vec3 nightHorizon = mix(vec3(0.032, 0.068, 0.135), vec3(0.095, 0.020, 0.032), u_isBoss);
+  // Death Note Nocturnal Sky infused softly with user theme accent
+  vec3 nightZenith = vec3(0.012, 0.008, 0.024) + u_accentCol * 0.025;
+  vec3 nightHorizon = vec3(0.045, 0.022, 0.052) + u_accentCol * 0.14;
   vec3 nightCol = mix(nightZenith, nightHorizon, horizonCurve);
 
-  // Dawn / Sunset palette (molten gold -> magenta -> deep violet)
-  vec3 twZenith = mix(vec3(0.055, 0.055, 0.16), vec3(0.09, 0.03, 0.08), u_isBoss);
-  vec3 twMid = mix(vec3(0.32, 0.14, 0.28), vec3(0.45, 0.11, 0.18), u_isBoss);
-  vec3 twHoriz = vec3(0.98, 0.40, 0.14);
-  vec3 twCol = mix(mix(twZenith, twMid, smoothstep(0.0, 0.55, 1.0 - h)), twHoriz, pow(1.0 - h, 4.0));
+  vec3 twZenith = vec3(0.04, 0.018, 0.08);
+  vec3 twHoriz = mix(vec3(0.75, 0.24, 0.16), u_accentCol * 0.92, 0.48);
+  vec3 twCol = mix(twZenith, twHoriz, pow(1.0 - h, 3.2));
 
-  // Daylight palette (cinematic rich stratosphere cobalt -> sunlit mist)
-  vec3 dayZenith = vec3(0.035, 0.125, 0.32);
-  vec3 dayHoriz = vec3(0.28, 0.49, 0.72);
-  vec3 dayCol = mix(dayZenith, dayHoriz, pow(1.0 - h, 2.5));
+  // Death Note moody overcast cobalt (keeps Moon & Shinigami eclipse visible even at midday)
+  vec3 dayZenith = vec3(0.018, 0.042, 0.115) + u_accentCol * 0.045;
+  vec3 dayHoriz = vec3(0.11, 0.19, 0.30) + u_accentCol * 0.16;
+  vec3 dayCol = mix(dayZenith, dayHoriz, pow(1.0 - h, 2.4));
 
   float weightSum = max(dayW + twilightW + nightW, 0.001);
   vec3 col = (dayCol * dayW + twCol * twilightW + nightCol * nightW) / weightSum;
 
-  // Forward Mie scattering near Sun (warm golden-amber bloom)
-  float sunDot = max(dot(rd, u_sunDir), 0.0);
-  float sunVis = smoothstep(-0.18, 0.12, u_sunDir.y);
-  vec3 sunScatterCol = mix(vec3(1.0, 0.36, 0.12), vec3(1.0, 0.85, 0.60), smoothstep(0.0, 0.35, u_sunDir.y));
-  col += sunScatterCol * pow(sunDot, 4.5) * 0.42 * sunVis;
-
-  // Forward Mie scattering near Moon (cool icy-silver or blood-moon aura)
   float moonDot = max(dot(rd, u_moonDir), 0.0);
-  float moonVis = smoothstep(-0.08, 0.12, u_moonDir.y) * nightW;
-  vec3 moonHaloCol = mix(vec3(0.26, 0.42, 0.68), vec3(0.68, 0.16, 0.22), u_isBoss);
-  col += moonHaloCol * pow(moonDot, 7.0) * 0.38 * moonVis;
-
+  col += u_accentCol * pow(moonDot, 6.0) * 0.38 * max(nightW, 0.65);
   return col;
 }
 
-vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, bool isReflection) {
+vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, float travelZ, bool isReflection) {
   vec3 col = getAtmosphereBase(rd, dayW, twilightW, nightW);
 
-  // 1. Stars + Milky Way + Aurora (visible at night and fading smoothly into twilight)
-  float starVis = clamp(nightW + twilightW * 0.35, 0.0, 1.0) * smoothstep(-0.02, 0.18, rd.y);
+  // Stars & Death Note Nebula Ribbon (tilting forward slightly over time)
+  float starVis = clamp(nightW + twilightW * 0.45, 0.0, 1.0) * smoothstep(-0.02, 0.18, rd.y);
   if (starVis > 0.01) {
-    // Rotate star sphere slightly over time
-    float ang = u_time * 0.004;
-    float cs = cos(ang);
-    float sn = sin(ang);
-    vec3 starRd = vec3(rd.x * cs + rd.z * sn, rd.y, -rd.x * sn + rd.z * cs);
+    float pitchTilt = u_time * 0.012;
+    float cs = cos(pitchTilt);
+    float sn = sin(pitchTilt);
+    vec3 starRd = vec3(rd.x, rd.y * cs - rd.z * sn, rd.y * sn + rd.z * cs);
+    float s1 = starLayer(starRd, 82.0, 0.11);
+    float s2 = starLayer(starRd + vec3(1.4, 2.7, 3.2), 140.0, 0.16);
+    vec3 sCol = mix(vec3(0.88, 0.93, 1.0), u_accentCol * 1.2 + vec3(0.3), 0.32);
+    col += (s1 * 1.35 * sCol + s2 * 0.62) * starVis;
 
-    // Galactic plane Milky Way dust ribbon
-    vec3 galNormal = normalize(vec3(0.45, 0.55, 0.70));
-    float band = exp(-pow(dot(starRd, galNormal) * 4.2, 2.0));
-    float dust = noise3D(starRd * 6.5) * 0.6 + noise3D(starRd * 14.0) * 0.4;
-    float rift = smoothstep(0.32, 0.72, dust);
-    vec3 milkyTint = mix(vec3(0.08, 0.13, 0.24), vec3(0.18, 0.06, 0.10), u_isBoss);
-    col += milkyTint * band * rift * starVis * 0.85;
-
-    // Multi-layered crisp stars with subtle color temperatures & cinema cross-flare sparkles
-    float s1 = starLayer(starRd, 85.0, 0.11);
-    float s2 = starLayer(starRd + vec3(1.7, 3.1, 2.4), 150.0, 0.16);
-    vec3 tempRand = hash33(floor(starRd * 85.0));
-    vec3 starTint = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.90, 0.76), tempRand.x);
-    col += (s1 * 1.42 * starTint + s2 * 0.68) * starVis;
-
-    // Distant Ringed Celestial Planet (Subtle Mythic Sci-Fi/Fantasy Skybox Accent)
-    if (!isReflection) {
-      vec3 pDir = normalize(vec3(0.58, 0.36, 0.73));
-      float pVis = clamp(nightW * 0.72 + twilightW * 0.28, 0.0, 1.0);
-      if (dot(rd, pDir) > 0.75 && pVis > 0.02) {
-        vec3 pRight = normalize(cross(vec3(0.0, 1.0, 0.0), pDir));
-        vec3 pUp = cross(pDir, pRight);
-        vec2 pLoc = vec2(dot(rd, pRight), dot(rd, pUp)) / 0.022;
-        float pLen = length(pLoc);
-        if (pLen < 1.0) {
-          float pz = sqrt(max(0.0, 1.0 - pLen * pLen));
-          vec3 pNorm = normalize(vec3(pLoc.x, pLoc.y, pz));
-          float pLight = smoothstep(-0.2, 0.65, dot(pNorm, normalize(vec3(-0.65, 0.45, 0.5))));
-          float bands = 0.85 + 0.15 * sin(pLoc.y * 18.0 + noise2D(pLoc * 4.0) * 2.0);
-          vec3 pBody = mix(vec3(0.18, 0.28, 0.48), vec3(0.62, 0.74, 0.95), pLight) * bands;
-          pBody = mix(pBody, vec3(0.85, 0.34, 0.32) * (0.28 + 0.72 * pLight), u_isBoss * 0.7);
-          float pEdge = smoothstep(1.0, 0.86, pLen);
-          col = mix(col, pBody * 0.85, pEdge * pVis);
-        }
-        // Tilted Icy Planetary Ring Plane
-        float ca = 0.92;
-        float sa = -0.39;
-        vec2 rTilt = vec2(pLoc.x * ca - pLoc.y * sa, (pLoc.x * sa + pLoc.y * ca) * 4.1);
-        float rDist = length(rTilt);
-        float ringMask = smoothstep(1.18, 1.32, rDist) * smoothstep(2.45, 2.22, rDist);
-        float ringGap = 1.0 - 0.55 * exp(-pow((rDist - 1.78) * 14.0, 2.0));
-        float frontHalf = rTilt.y > 0.0 ? 1.0 : step(1.0, pLen);
-        vec3 ringCol = mix(vec3(0.42, 0.66, 0.94), vec3(0.92, 0.36, 0.34), u_isBoss);
-        col += ringCol * ringMask * ringGap * frontHalf * 0.28 * pVis;
-      }
-    }
-
-    // Slow Gliding Celestial Comet with Ion & Dust Tail (clamp args to avoid IEEE-754 exp overflow/NaN)
-    if (!isReflection) {
-      float cometCycle = fract(u_time * 0.024);
-      vec2 cometStart = vec2(-0.72, 0.46);
-      vec2 cometEnd = vec2(0.82, 0.18);
-      vec2 cometPos = mix(cometStart, cometEnd, cometCycle);
-      vec2 cDiff = rd.xy - cometPos;
-      vec2 tailDir = normalize(cometStart - cometEnd);
-      float along = dot(cDiff, tailDir);
-      float safeAlong = max(along, 0.0);
-      float perp = abs(dot(cDiff, vec2(-tailDir.y, tailDir.x)));
-      float comaGlow = exp(-min(length(cDiff) * 95.0, 24.0));
-      float tailMask = smoothstep(-0.001, 0.014, along);
-      float tailCone = tailMask * exp(-min(safeAlong * 7.5, 24.0)) * exp(-min(perp / (0.0035 + safeAlong * 0.055), 24.0));
-      float cometFade = smoothstep(0.0, 0.12, cometCycle) * smoothstep(1.0, 0.82, cometCycle);
-      vec3 cometCol = mix(vec3(0.42, 0.92, 1.0), vec3(1.0, 0.42, 0.28), u_isBoss);
-      col += cometCol * (comaGlow * 1.45 + tailCone * 0.62) * cometFade * nightW;
-    }
-
-    // Periodic Shooting Stars / Meteors (only in main sky for clarity)
-    if (!isReflection) {
-      float mCycle = u_time * 0.22;
-      float mId = floor(mCycle);
-      float mFrac = fract(mCycle);
-      if (mFrac < 0.24) {
-        vec2 mr = hash22(vec2(mId, 7.31));
-        vec2 startUV = vec2((mr.x - 0.5) * 1.4, 0.22 + mr.y * 0.35);
-        vec2 vel = normalize(vec2(mr.x > 0.5 ? -1.0 : 1.0, -0.42)) * 0.55;
-        vec2 curHead = startUV + vel * (mFrac / 0.24);
-        vec2 proj = rd.xy;
-        vec2 pa = proj - (curHead - vel * 0.22);
-        vec2 ba = vel * 0.22;
-        float hProj = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
-        float dMeteor = length(pa - ba * hProj);
-        float trail = smoothstep(0.006, 0.0, dMeteor) * pow(hProj, 2.4) * smoothstep(0.0, 0.04, mFrac) * smoothstep(0.24, 0.16, mFrac);
-        col += vec3(0.92, 0.96, 1.0) * trail * 2.2 * nightW;
-      }
-    }
-
-    // Dynamic Shimmering Aurora Borealis Ribbons
-    float aurHeight = smoothstep(0.10, 0.38, rd.y) * smoothstep(0.78, 0.32, rd.y);
-    if (aurHeight > 0.01) {
-      vec2 aUV = vec2(rd.x * 2.4 + sin(rd.z * 3.0) * 0.4, rd.z * 1.8);
-      float wave1 = noise2D(aUV + vec2(u_time * 0.035, u_time * 0.015));
-      float wave2 = noise2D(aUV * 2.3 - vec2(u_time * 0.04, 0.0));
-      float curtain = smoothstep(0.46, 0.78, wave1 * 0.65 + wave2 * 0.35);
-      vec3 aurColA = mix(vec3(0.05, 0.58, 0.48), vec3(0.72, 0.08, 0.20), u_isBoss);
-      vec3 aurColB = mix(vec3(0.24, 0.22, 0.72), vec3(0.95, 0.42, 0.10), u_isBoss);
-      vec3 aurColor = mix(aurColA, aurColB, smoothstep(0.18, 0.52, rd.y));
-      col += aurColor * curtain * aurHeight * nightW * 0.48;
+    // Shinigami Aurora Mist sweeping overhead along Z
+    float aurH = smoothstep(0.08, 0.36, rd.y) * smoothstep(0.75, 0.30, rd.y);
+    if (aurH > 0.01) {
+      vec2 aUV = vec2(rd.x * 2.6, 1.0 / (rd.y + 0.12) + travelZ * 0.12);
+      float wv = noise2D(aUV) * 0.6 + noise2D(aUV * 2.1 - vec2(0.0, travelZ * 0.08)) * 0.4;
+      float curtain = smoothstep(0.48, 0.80, wv);
+      col += mix(u_accentCol * 0.85, vec3(0.78, 0.12, 0.24), 0.5) * curtain * aurH * 0.42 * nightW;
     }
   }
 
-  // 2. 3D Shaded Cratered Moon Sphere
+  // Death Note Blood/Accent Shaded Moon with Crater Detail & Shinigami Eclipse Ring
   vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), u_moonDir + vec3(0.0001, 0.0, 0.0)));
   vec3 mUp = cross(u_moonDir, mRight);
-  float moonAngularR = 0.052;
-  vec2 mLocal = vec2(dot(rd, mRight), dot(rd, mUp)) / moonAngularR;
-  float mDist = length(mLocal);
-  float moonAbove = smoothstep(-0.04, 0.04, u_moonDir.y);
-
-  // Subtle lunar corona always outside/around disk
+  float moonR = 0.062;
+  vec2 mLoc = vec2(dot(rd, mRight), dot(rd, mUp)) / moonR;
+  float mDist = length(mLoc);
   float mDot = max(dot(rd, u_moonDir), 0.0);
-  float coronaFade = mix(0.28, 1.0, nightW);
-  vec3 moonCoronaTint = mix(vec3(0.60, 0.74, 0.96), vec3(0.95, 0.32, 0.28), u_isBoss);
-  col += moonCoronaTint * pow(mDot, 90.0) * 0.65 * moonAbove * coronaFade;
 
-  if (mDist < 1.0 && dot(rd, u_moonDir) > 0.0 && moonAbove > 0.01) {
+    // Subtle Shinigami Ritual Halo ring around Moon
+  if (!isReflection) {
+    float ringDist = abs(mDist - 1.55);
+    float haloRing = smoothstep(0.045, 0.0, ringDist);
+    float runePulse = 0.55 + 0.45 * sin(atan(mLoc.y, mLoc.x) * 12.0 + u_time * 1.2);
+    col += u_accentCol * haloRing * (0.34 + 0.34 * runePulse) * max(nightW, 0.65);
+  }
+
+  col += u_accentCol * pow(mDot, 75.0) * 0.62 * max(nightW, 0.62);
+
+  if (mDist < 1.0 && dot(rd, u_moonDir) > 0.0) {
     float z = sqrt(max(0.0, 1.0 - mDist * mDist));
-    vec3 mNorm = normalize(vec3(mLocal.x, mLocal.y, z));
-
-    // Procedural Lunar Maria (seas) & Cratering
-    vec3 surfCoord = mNorm * 2.8;
-    float mariaNoise = noise3D(surfCoord) * 0.65 + noise3D(surfCoord * 2.1) * 0.35;
-    float craters = noise3D(surfCoord * 6.5) * 0.55 + noise3D(surfCoord * 13.0) * 0.45;
-    float craterShadowDelta = noise3D(surfCoord * 6.5 + vec3(0.08, 0.04, 0.0)) - craters;
-
-    vec3 highlandCol = vec3(0.92, 0.93, 0.96);
-    vec3 mariaCol = vec3(0.36, 0.40, 0.46);
-    vec3 lunarAlbedo = mix(mariaCol, highlandCol, smoothstep(0.36, 0.68, mariaNoise));
-    lunarAlbedo *= mix(0.80, 1.15, craters);
-
-    // Perturb sphere normal by crater bump height near terminator
-    vec3 bumpedNorm = normalize(mNorm + vec3(craterShadowDelta * 1.6, craterShadowDelta * 1.1, 0.0));
-
-    // Realistic Lunar Phase Light Vector (synodic phase angle 0..1)
-    float phaseAngle = u_moonPhase * 6.2831853;
-    // Ensure near-full phase gleams richly; directional light matches real lunar phase
-    vec3 lightDir = normalize(vec3(-sin(phaseAngle), 0.14, -cos(phaseAngle)));
-    float nDotL = dot(bumpedNorm, lightDir);
-    float litFactor = smoothstep(-0.06, 0.18, nDotL);
-    float diffuse = mix(0.055, 1.25, litFactor) * (0.72 + 0.28 * max(nDotL, 0.0));
-
-    // Warm atmospheric harvest tint when Moon is close to horizon
-    vec3 horizonMoonTint = mix(vec3(1.0, 0.72, 0.46), vec3(1.0, 0.98, 0.96), smoothstep(0.0, 0.24, u_moonDir.y));
-    vec3 bossMoonTint = mix(vec3(1.0), vec3(1.08, 0.62, 0.58), u_isBoss * 0.65);
-
-    vec3 moonPixel = lunarAlbedo * diffuse * horizonMoonTint * bossMoonTint * 1.65;
-    float rimAA = smoothstep(1.0, 0.955, mDist);
-
-    // Physical blending: at night occludes stars cleanly; in daytime bright portions shine subtly through blue sky
-    float daytimeContrast = mix(1.0, 0.42, dayW);
-    col = mix(col, max(col * (1.0 - litFactor * 0.4) * dayW, moonPixel * daytimeContrast + col * dayW * 0.65), rimAA * moonAbove);
+    vec3 mNorm = normalize(vec3(mLoc.x, mLoc.y, z));
+    vec3 surf = mNorm * 2.8;
+    float maria = noise3D(surf) * 0.65 + noise3D(surf * 2.2) * 0.35;
+    float craters = noise3D(surf * 6.5);
+    vec3 albedo = mix(vec3(0.45, 0.38, 0.44), vec3(0.96, 0.90, 0.92), smoothstep(0.35, 0.68, maria));
+    albedo *= mix(0.82, 1.15, craters);
+    float phaseA = u_moonPhase * 6.2831853;
+    vec3 lDir = normalize(vec3(-sin(phaseA), 0.18, -cos(phaseA)));
+    float diff = mix(0.18, 1.22, smoothstep(-0.08, 0.25, dot(mNorm, lDir)));
+    vec3 tint = mix(vec3(1.0, 0.85, 0.85), vec3(0.55) + u_accentCol * 0.85, 0.48);
+    vec3 moonCol = albedo * diff * tint * 1.45;
+    float aa = smoothstep(1.0, 0.955, mDist);
+    col = mix(col, moonCol, aa);
   }
 
-  // 3. Blazing HDR 3D Sun + Corona + Cinema Anamorphic Lens Flare
-  float sDot = max(dot(rd, u_sunDir), 0.0);
-  float sunAbove = smoothstep(-0.06, 0.05, u_sunDir.y);
-  if (sunAbove > 0.01) {
-    float sunAngle = acos(clamp(sDot, -1.0, 1.0));
-    float sunRadius = 0.042;
-    float sunDisk = smoothstep(sunRadius * 1.15, sunRadius * 0.85, sunAngle);
-    vec3 sunCoreCol = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.96, 0.86), smoothstep(0.0, 0.25, u_sunDir.y));
-
-    // Intense HDR Sun Core & Corona
-    col += sunCoreCol * sunDisk * 3.8 * sunAbove;
-    col += sunCoreCol * pow(sDot, 160.0) * 1.9 * sunAbove;
-    col += vec3(1.0, 0.58, 0.22) * pow(sDot, 32.0) * 0.55 * sunAbove;
-
-    // Horizontal Anamorphic Cinema Streak (skip inside blurred water reflection)
-    if (!isReflection) {
-      vec3 sRight = normalize(cross(vec3(0.0, 1.0, 0.0), u_sunDir + vec3(0.0001, 0.0, 0.0)));
-      vec3 sUp = cross(u_sunDir, sRight);
-      vec2 sLocal = vec2(dot(rd, sRight), dot(rd, sUp));
-      float anamorphicStreak = exp(-abs(sLocal.y) * 95.0) * exp(-abs(sLocal.x) * 3.8);
-      vec3 flareTint = mix(vec3(1.0, 0.55, 0.22), vec3(0.75, 0.88, 1.0), smoothstep(0.1, 0.35, u_sunDir.y));
-      col += flareTint * anamorphicStreak * 0.45 * sunAbove;
-    }
-  }
-
-  // 4. 3D Volumetric-Shaded Drifting Cloudscape (rd.y > 0.01)
+  // Forward-Travelling Perspective Cloudscape (gliding toward camera!)
   if (rd.y > 0.008) {
-    float cDist = 1.0 / (rd.y + 0.075);
-    vec2 cloudUV = rd.xz * cDist * 0.58 + vec2(u_time * 0.014, u_time * 0.006);
+    float cDist = 1.0 / (rd.y + 0.07);
+    vec2 cloudUV = vec2(rd.x * cDist * 0.55, cDist * 0.65 + travelZ * 0.26);
     float dBase = fbmClouds(cloudUV);
-    float coverage = 0.48;
-    float cloudDensity = smoothstep(coverage, 0.86, dBase);
-
+    float cloudDensity = smoothstep(0.46, 0.85, dBase);
     if (cloudDensity > 0.005) {
-      vec3 activeLightDir = u_sunDir.y > -0.02 ? u_sunDir : u_moonDir;
-      float shadowStep = fbmClouds(cloudUV + normalize(activeLightDir.xz + vec2(0.001)) * 0.14);
-      float lightDiff = clamp((dBase - shadowStep) * 3.8 + 0.52, 0.0, 1.0);
-
-      // Cloud Shadow & Lit Rim Palette across 24h cycle
-      vec3 cloudDarkNight = mix(vec3(0.015, 0.024, 0.048), vec3(0.04, 0.012, 0.018), u_isBoss);
-      vec3 cloudLitNight = mix(vec3(0.14, 0.22, 0.36), vec3(0.32, 0.10, 0.14), u_isBoss);
-
-      vec3 cloudDarkTw = vec3(0.14, 0.08, 0.16);
-      vec3 cloudLitTw = vec3(1.0, 0.48, 0.22);
-
-      vec3 cloudDarkDay = vec3(0.24, 0.33, 0.45);
-      vec3 cloudLitDay = vec3(0.95, 0.96, 0.99);
-
-      float wSum = max(dayW + twilightW + nightW, 0.001);
-      vec3 cDark = (cloudDarkDay * dayW + cloudDarkTw * twilightW + cloudDarkNight * nightW) / wSum;
-      vec3 cLit = (cloudLitDay * dayW + cloudLitTw * twilightW + cloudLitNight * nightW) / wSum;
-
-      // Silver-lining forward scatter when cloud sits near Sun or Moon
-      float activeDot = max(dot(rd, activeLightDir), 0.0);
-      float silverLining = pow(activeDot, 12.0) * (1.0 - cloudDensity * 0.65) * 0.85;
-      vec3 silverCol = u_sunDir.y > -0.02 ? vec3(1.0, 0.72, 0.42) : mix(vec3(0.45, 0.62, 0.92), vec3(0.92, 0.25, 0.28), u_isBoss);
-
-      vec3 cloudCol = mix(cDark, cLit, lightDiff) + silverCol * silverLining;
-      float horizonFade = smoothstep(0.008, 0.14, rd.y);
-      col = mix(col, cloudCol, cloudDensity * 0.82 * horizonFade);
+      float shadowStep = fbmClouds(cloudUV + vec2(0.04, 0.12));
+      float lightDiff = clamp((dBase - shadowStep) * 3.5 + 0.5, 0.0, 1.0);
+      vec3 cDark = vec3(0.02, 0.015, 0.035) + u_accentCol * 0.03;
+      vec3 cLit = mix(vec3(0.22, 0.16, 0.26), u_accentCol * 0.78 + vec3(0.22), 0.55);
+      if (dayW > 0.3) {
+        cDark = mix(cDark, vec3(0.22, 0.28, 0.40), dayW * 0.65);
+        cLit = mix(cLit, vec3(0.88, 0.90, 0.96), dayW * 0.65);
+      }
+      vec3 cloudCol = mix(cDark, cLit, lightDiff);
+      float horizFade = smoothstep(0.008, 0.14, rd.y);
+      col = mix(col, cloudCol, cloudDensity * 0.78 * horizFade);
     }
   }
 
   return col;
 }
 
-// Evaluate layered 3D Mountain Silhouettes + Aerial Haze + Distant Valley City Lights
-vec3 applyMountains(vec3 skyCol, vec3 rd, float dayW, float twilightW, float nightW, bool isReflection) {
-  float angX = atan(rd.x, max(rd.z, 0.001));
-  vec3 finalCol = skyCol;
+// Forward-Gliding 3D Flanking Monoliths / Torii-style Death Note Corridor Walls
+// Advances toward viewer along -Z at real forward speed!
+vec3 applyForwardCorridorWalls(vec3 baseCol, vec3 rd, float travelZ, bool isReflection) {
+  vec3 col = baseCol;
+  // Side canyon ridges flanking left (rd.x < 0) and right (rd.x > 0), moving steadily in Z
+  if (abs(rd.x) > 0.045) {
+    float wallT = 2.6 / abs(rd.x);
+    float worldZ = rd.z * wallT + travelZ * 4.5;
+    float wallY = rd.y * wallT;
 
-  // 4 Depth Mountain Ridges (back to front)
-  for (int layer = 0; layer < 4; layer++) {
-    float fl = float(layer);
-    float scale = mix(2.2, 5.2, fl / 3.0);
-    float seed = 11.4 + fl * 23.7;
-    float baseH = mix(0.16, 0.055, fl / 3.0);
-    float ridgeH = baseH * ridgedMountain(angX * scale, seed) + 0.015 * (3.0 - fl);
-    // Keep foreground clear center dip for Moon/Sun reflection showcase
-    float valleyDip = 1.0 - 0.35 * exp(-angX * angX * 4.5);
-    ridgeH = ridgeH * valleyDip;
+    // Canyon silhouette + Death Note obsidian spires/monoliths passing every 6.5 units
+    float ridgeNoise = noise2D(vec2(worldZ * 0.18, sign(rd.x) * 4.7));
+    float ridgeH = -0.05 + ridgeNoise * 0.42;
 
-    if (rd.y < ridgeH && rd.y >= -0.002) {
-      float depthRatio = fl / 3.0; // 0 = farthest hazy peak, 3 = closest dark ridge
+    float cellZ = mod(worldZ, 6.5);
+    float pillarMask = smoothstep(0.65, 0.35, abs(cellZ - 3.25));
+    float pillarH = mix(ridgeH, 0.78 + 0.25 * hash12(vec2(floor(worldZ / 6.5), sign(rd.x))), pillarMask);
 
-      // Mountain base rock silhouette color
-      vec3 farFogCol = mix(
-        mix(vec3(0.022, 0.042, 0.085), vec3(0.06, 0.015, 0.025), u_isBoss),
-        mix(vec3(0.32, 0.18, 0.26), vec3(0.16, 0.28, 0.45), dayW),
-        clamp(dayW + twilightW * 0.8, 0.0, 1.0)
-      );
-      vec3 nearRockCol = mix(vec3(0.008, 0.012, 0.022), vec3(0.018, 0.005, 0.009), u_isBoss);
+    if (wallY < pillarH && wallY >= -1.0) {
+      float depthFog = exp(-wallT * 0.075);
+      vec3 obsidianWall = mix(vec3(0.015, 0.012, 0.025), vec3(0.006, 0.005, 0.010), pillarMask);
 
-      vec3 ridgeCol = mix(farFogCol, nearRockCol, 0.38 + 0.62 * depthRatio);
-
-      // Rim lighting on ridge edge facing Sun or Moon
-      float edge = smoothstep(ridgeH, ridgeH - 0.012, rd.y);
-      float rimLight = (1.0 - edge);
-      vec3 activeDir = u_sunDir.y > -0.02 ? u_sunDir : u_moonDir;
-      float activeAlign = max(dot(normalize(vec3(rd.x, 0.0, rd.z)), normalize(vec3(activeDir.x, 0.0, activeDir.z))), 0.0);
-      vec3 rimCol = u_sunDir.y > -0.02
-        ? vec3(1.0, 0.55, 0.22) * (0.45 + 0.55 * activeAlign)
-        : mix(vec3(0.35, 0.52, 0.82), vec3(0.85, 0.22, 0.25), u_isBoss) * activeAlign;
-      ridgeCol += rimCol * rimLight * (1.0 - depthRatio * 0.45) * 0.55;
-
-      // Subtle golden shoreline lights & glowing cyberpunk lakeside beacons on closest foothills at night
-      if (!isReflection && layer == 3 && nightW > 0.25 && rd.y < 0.018) {
-        vec2 cityCell = floor(vec2(angX * 190.0, rd.y * 420.0));
-        vec2 rndCity = hash22(cityCell);
-        if (rndCity.x > 0.90 && rndCity.y > 0.42) {
-          float pulse = 0.65 + 0.35 * sin(u_time * 2.5 + rndCity.x * 40.0);
-          vec3 urbanWarm = mix(vec3(1.0, 0.74, 0.32), vec3(0.28, 0.88, 1.0), step(0.84, rndCity.y));
-          vec3 lightTint = mix(urbanWarm, vec3(1.0, 0.28, 0.24), u_isBoss * 0.82);
-          ridgeCol += lightTint * 0.95 * nightW * pulse;
-        }
-        // Subtle bioluminescent / neon horizon water-edge shimmer
-        float shoreEdgeGlow = smoothstep(0.008, 0.0, abs(rd.y)) * (0.4 + 0.6 * sin(angX * 16.0 - u_time * 0.8));
-        vec3 shoreBeaconCol = mix(vec3(0.10, 0.58, 0.88), vec3(0.88, 0.16, 0.22), u_isBoss);
-        ridgeCol += shoreBeaconCol * shoreEdgeGlow * 0.22 * nightW;
+      // Glowing Death Note / Rose Shinigami vertical rune strip on passing monoliths
+      if (!isReflection && pillarMask > 0.45 && wallY > 0.02 && wallY < 0.68) {
+        float stripe = smoothstep(0.14, 0.0, abs(cellZ - 3.25));
+        float pulse = 0.6 + 0.4 * sin(worldZ * 0.6 - u_time * 3.0);
+        obsidianWall += u_accentCol * stripe * pulse * 0.85 * depthFog;
       }
 
-      // Vertical valley mist near shoreline
-      float valleyMist = exp(-max(rd.y, 0.0) * 45.0) * (1.0 - depthRatio * 0.6);
-      ridgeCol = mix(ridgeCol, farFogCol * 1.15, valleyMist * 0.45);
+      // Rim glow facing central moon corridor
+      float rim = smoothstep(pillarH, pillarH - 0.08, wallY);
+      obsidianWall += u_accentCol * (1.0 - rim) * 0.38 * depthFog;
 
-      finalCol = ridgeCol;
+      vec3 fogCol = vec3(0.04, 0.025, 0.055) + u_accentCol * 0.12;
+      col = mix(fogCol, obsidianWall, clamp(depthFog, 0.0, 1.0));
     }
   }
-
-  return finalCol;
+  return col;
 }
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / u_res.y;
+  float travelZ = u_time * 1.45;
 
-  // Camera Rig with subtle mouse parallax & cinematic breathing sway
-  float yaw = u_mouse.x * 0.24 + sin(u_time * 0.075) * 0.032;
-  float pitch = u_horizonShift - u_mouse.y * 0.11 + cos(u_time * 0.06) * 0.012;
+  // Dynamic forward-glide camera rig (gentle stride + mouse look)
+  float yaw = u_mouse.x * 0.22 + sin(u_time * 0.35) * 0.022;
+  float pitch = u_horizonShift - u_mouse.y * 0.10 + sin(u_time * 1.55) * 0.004;
 
   vec3 camFwd = normalize(vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)));
   vec3 camRight = normalize(cross(vec3(0.0, 1.0, 0.0), camFwd));
@@ -572,105 +381,73 @@ void main() {
   vec3 rd = normalize(camFwd + uv.x * camRight * 1.05 + uv.y * camUp * 1.05);
 
   float dayW = smoothstep(-0.04, 0.24, u_sunDir.y);
-  float twilightW = exp(-pow((u_sunDir.y - 0.035) / 0.125, 2.0)) * 1.15;
+  float twilightW = exp(-pow((u_sunDir.y - 0.035) / 0.125, 2.0)) * 1.1;
   float nightW = smoothstep(0.08, -0.14, u_sunDir.y);
 
   vec3 col = vec3(0.0);
 
   if (rd.y >= 0.0) {
-    // Upper Hemisphere: Sky, Sun/Moon, Clouds, Stars, Aurora, Mountains
-    col = renderSkyAndCelestial(rd, dayW, twilightW, nightW, false);
-    col = applyMountains(col, rd, dayW, twilightW, nightW, false);
-
-    // Crepuscular Volumetric God-Ray Shafts radiating from Sun when visible
-    float sunVis = smoothstep(-0.05, 0.12, u_sunDir.y);
-    if (sunVis > 0.01 && dot(rd, u_sunDir) > 0.35) {
-      float rayAngle = atan(rd.y - u_sunDir.y, rd.x - u_sunDir.x);
-      float shafts = sin(rayAngle * 14.0 + u_time * 0.15) * 0.5 + 0.5;
-      shafts *= sin(rayAngle * 23.0 - u_time * 0.1) * 0.5 + 0.5;
-      float rayFalloff = pow(max(dot(rd, u_sunDir), 0.0), 6.0);
-      vec3 rayCol = mix(vec3(1.0, 0.45, 0.18), vec3(1.0, 0.85, 0.62), dayW);
-      col += rayCol * shafts * rayFalloff * 0.28 * sunVis;
-    }
+    col = renderSkyAndCelestial(rd, dayW, twilightW, nightW, travelZ, false);
+    col = applyForwardCorridorWalls(col, rd, travelZ, false);
   } else {
-    // Lower Hemisphere: Reflective 3D Animated Water Lake
-    float tWater = -1.0 / min(rd.y, -0.0008);
-    vec2 wPos = rd.xz * tWater;
-    float distFade = 1.0 / (1.0 + tWater * 0.075);
+    // Forward-Gliding Reflective Death Note Mirror Path & Scrolling Perspective Grid Rails
+    float camH = 1.0 + sin(u_time * 1.55) * 0.035;
+    float tGround = -camH / min(rd.y, -0.0012);
+    vec2 gPos = rd.xz * tGround + vec2(0.0, travelZ * 4.5);
+    float distFade = exp(-tGround * 0.055);
 
-    // Multi-layered procedural wave ripples for normal perturbation
-    vec2 w1 = wPos * vec2(1.4, 3.8) + vec2(u_time * 0.35, u_time * 0.65);
-    vec2 w2 = wPos * vec2(3.1, 7.5) + vec2(-u_time * 0.28, u_time * 0.95);
-    float eps = 0.08;
-    float h0 = noise2D(w1) * 0.65 + noise2D(w2) * 0.35;
-    float hx = noise2D(w1 + vec2(eps, 0.0)) * 0.65 + noise2D(w2 + vec2(eps, 0.0)) * 0.35;
-    float hz = noise2D(w1 + vec2(0.0, eps)) * 0.65 + noise2D(w2 + vec2(0.0, eps)) * 0.35;
-    vec2 grad = (vec2(hx - h0, hz - h0) / eps) * 0.045 * distFade;
+    // Animated forward water ripples
+    vec2 w1 = gPos * vec2(1.1, 1.6);
+    vec2 w2 = gPos * vec2(2.4, 3.2) + vec2(u_time * 0.2, -travelZ * 0.6);
+    float eps = 0.09;
+    float h0 = noise2D(w1) * 0.6 + noise2D(w2) * 0.4;
+    float hx = noise2D(w1 + vec2(eps, 0.0)) * 0.6 + noise2D(w2 + vec2(eps, 0.0)) * 0.4;
+    float hz = noise2D(w1 + vec2(0.0, eps)) * 0.6 + noise2D(w2 + vec2(0.0, eps)) * 0.4;
+    vec2 grad = (vec2(hx - h0, hz - h0) / eps) * 0.042 * clamp(distFade * 1.5, 0.0, 1.0);
     vec3 wNorm = normalize(vec3(-grad.x, 1.0, -grad.y));
 
     vec3 reflDir = reflect(rd, wNorm);
     reflDir.y = abs(reflDir.y);
 
-    vec3 reflCol = renderSkyAndCelestial(reflDir, dayW, twilightW, nightW, true);
-    reflCol = applyMountains(reflCol, reflDir, dayW, twilightW, nightW, true);
+    vec3 reflCol = renderSkyAndCelestial(reflDir, dayW, twilightW, nightW, travelZ, true);
+    reflCol = applyForwardCorridorWalls(reflCol, reflDir, travelZ, true);
 
-    // Dual Sparkling GGX Specular Sun & Moon Water Glitter Paths (smooth twilight cross-fade)
-    float sWaterVis = smoothstep(-0.04, 0.08, u_sunDir.y);
-    float mWaterVis = smoothstep(-0.02, 0.09, u_moonDir.y) * max(nightW, 0.25);
-
-    vec3 sunHalf = normalize(u_sunDir - rd);
-    float sTight = pow(max(dot(wNorm, sunHalf), 0.0), 190.0);
-    float sWide = pow(max(dot(wNorm, sunHalf), 0.0), 28.0);
-    vec3 sGlitterCol = mix(vec3(1.0, 0.45, 0.14), vec3(1.0, 0.90, 0.65), dayW);
-
+    // Specular Moon & Theme Corridor Reflection Path
     vec3 moonHalf = normalize(u_moonDir - rd);
-    float mTight = pow(max(dot(wNorm, moonHalf), 0.0), 210.0);
-    float mWide = pow(max(dot(wNorm, moonHalf), 0.0), 32.0);
-    vec3 mGlitterCol = mix(vec3(0.68, 0.82, 1.0), vec3(0.95, 0.32, 0.30), u_isBoss);
+    float mTight = pow(max(dot(wNorm, moonHalf), 0.0), 140.0);
+    float mWide = pow(max(dot(wNorm, moonHalf), 0.0), 22.0);
+    vec3 glitter = (u_accentCol * 1.2 + vec3(0.35)) * (mTight * 2.2 + mWide * 0.42);
 
-    vec3 totalGlitter =
-      sGlitterCol * (sTight * 2.6 + sWide * 0.36) * sWaterVis +
-      mGlitterCol * (mTight * 2.8 + mWide * 0.42) * mWaterVis;
+    // Forward-scrolling Obsidian Shrine Floor Ribs & Side Guide Lights (creates unmistakable forward speed!)
+    float onPath = smoothstep(2.55, 2.25, abs(gPos.x));
+    float ribZ = abs(fract(gPos.y * 0.35) - 0.5);
+    float laneRib = smoothstep(0.032, 0.0, ribZ) * onPath * distFade;
+    float railGlow = (smoothstep(0.14, 0.0, abs(abs(gPos.x) - 2.35)) + smoothstep(0.10, 0.0, abs(abs(gPos.x) - 0.92)) * 0.45) * distFade;
 
-    float fresnel = pow(1.0 - max(dot(-rd, wNorm), 0.0), 4.0);
-    fresnel = clamp(0.18 + 0.82 * fresnel, 0.0, 1.0);
+    float fresnel = clamp(0.22 + 0.78 * pow(1.0 - max(dot(-rd, wNorm), 0.0), 3.6), 0.0, 1.0);
+    vec3 darkWater = vec3(0.008, 0.006, 0.014) + u_accentCol * 0.015;
+    col = mix(darkWater, reflCol * 0.85, fresnel) + glitter;
+    col += u_accentCol * (laneRib * 0.52 + railGlow * 0.92);
 
-    vec3 deepWaterCol = mix(
-      mix(vec3(0.005, 0.012, 0.024), vec3(0.018, 0.004, 0.008), u_isBoss),
-      vec3(0.015, 0.045, 0.085),
-      dayW * 0.65
-    );
-
-    col = mix(deepWaterCol, reflCol * 0.88, fresnel) + totalGlitter;
-
-    // Distant water horizon shoreline mist
-    float shoreMist = exp(rd.y * 55.0);
-    vec3 horizTint = getAtmosphereBase(vec3(rd.x, 0.01, rd.z), dayW, twilightW, nightW);
-    col = mix(col, horizTint * 0.82, shoreMist * 0.55);
+    // Horizon mist blend
+    float shoreMist = exp(rd.y * 42.0);
+    vec3 horizCol = vec3(0.04, 0.025, 0.055) + u_accentCol * 0.14;
+    col = mix(col, horizCol, shoreMist * 0.65);
   }
 
-  // Subtle dark HUD contrast scrim in daytime & vignette framing for razor-sharp UI readability
-  float vignette = 1.0 - dot(uv, uv) * 0.22;
-  col *= clamp(vignette, 0.55, 1.05);
-  col *= mix(1.0, 0.72, dayW);
-
-  // ACES Filmic Tone Mapping + Gamma Correction
+  // Subtle vignette + ACES tone map
+  float vignette = 1.0 - dot(uv, uv) * 0.20;
+  col *= clamp(vignette, 0.58, 1.02);
   vec3 a = col * (col + 0.0245786) - 0.000090537;
   vec3 b = col * (0.983729 * col + 0.4329510) + 0.238081;
   col = clamp(a / b, 0.0, 1.0);
   col = pow(col, vec3(1.0 / 2.2));
-
-  // Ordered anti-banding dither (eliminates 8-bit dark sky banding)
   col += (hash12(gl_FragCoord.xy + fract(u_time)) - 0.5) * (1.0 / 255.0);
 
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-/**
- * Detects whether the user is on a Laptop / Desktop PC screen (>= 1024px & non-mobile OS).
- * Mobile phones & tablets stay static with zero WebGL/rAF animations for instant speed & battery life.
- */
 export function useIsDesktopSkyScreen(): boolean {
   const [isDesktop, setIsDesktop] = useState<boolean>(false);
 
@@ -702,16 +479,19 @@ export default function CinematicSkyBackground({
   overrideHour = null,
   isBoss = false,
   cinemaMode = false,
+  themeVariant = 'death_note',
 }: {
   overrideHour?: number | null;
   isBoss?: boolean;
   cinemaMode?: boolean;
+  themeVariant?: SkyThemeVariant;
 }) {
   const isDesktop = useIsDesktopSkyScreen();
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overrideHourRef = useRef<number | null>(overrideHour);
   const isBossRef = useRef<boolean>(isBoss);
+  const themeVariantRef = useRef<SkyThemeVariant>(themeVariant);
   const [useFallback2D, setUseFallback2D] = useState<boolean>(false);
 
   useEffect(() => {
@@ -722,7 +502,10 @@ export default function CinematicSkyBackground({
     isBossRef.current = isBoss;
   }, [isBoss]);
 
-  // Smooth Mouse / Gyroscope Parallax State (Desktop Only)
+  useEffect(() => {
+    themeVariantRef.current = themeVariant;
+  }, [themeVariant]);
+
   const mouseTargetRef = useRef({ x: 0, y: 0 });
   const mouseCurrentRef = useRef({ x: 0, y: 0 });
 
@@ -738,9 +521,7 @@ export default function CinematicSkyBackground({
     return () => window.removeEventListener('pointermove', onPointerMove);
   }, [isDesktop]);
 
-  // ========================================================================
-  // 1. HARDWARE-ACCELERATED WEBGL 3D SHADER ENGINE (LAPTOP & PC ONLY)
-  // ========================================================================
+  // 1. HARDWARE-ACCELERATED WEBGL 3D FORWARD-TRAVELLING DEATH NOTE ENGINE (LAPTOP & DESKTOP)
   useEffect(() => {
     if (!isDesktop || useFallback2D) return;
     const canvas = glCanvasRef.current;
@@ -755,8 +536,8 @@ export default function CinematicSkyBackground({
     });
 
     if (!gl) {
-      setUseFallback2D(true);
-      return;
+      const t = window.setTimeout(() => setUseFallback2D(true), 0);
+      return () => window.clearTimeout(t);
     }
 
     const compileShader = (type: number, src: string): WebGLShader | null => {
@@ -774,21 +555,21 @@ export default function CinematicSkyBackground({
     const vs = compileShader(gl.VERTEX_SHADER, VERTEX_SHADER);
     const fs = compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
     if (!vs || !fs) {
-      setUseFallback2D(true);
-      return;
+      const t = window.setTimeout(() => setUseFallback2D(true), 0);
+      return () => window.clearTimeout(t);
     }
 
     const prog = gl.createProgram();
     if (!prog) {
-      setUseFallback2D(true);
-      return;
+      const t = window.setTimeout(() => setUseFallback2D(true), 0);
+      return () => window.clearTimeout(t);
     }
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      setUseFallback2D(true);
-      return;
+      const t = window.setTimeout(() => setUseFallback2D(true), 0);
+      return () => window.clearTimeout(t);
     }
 
     gl.useProgram(prog);
@@ -808,9 +589,9 @@ export default function CinematicSkyBackground({
     const uMoonPhase = gl.getUniformLocation(prog, 'u_moonPhase');
     const uIsBoss = gl.getUniformLocation(prog, 'u_isBoss');
     const uHorizonShift = gl.getUniformLocation(prog, 'u_horizonShift');
+    const uAccentCol = gl.getUniformLocation(prog, 'u_accentCol');
 
     const updateSize = () => {
-      // Cap DPR to 1.35 so mobile GPUs & 4K monitors render locked at 60 FPS effortlessly
       const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
       const w = Math.max(1, Math.floor(window.innerWidth * dpr));
       const h = Math.max(1, Math.floor(window.innerHeight * dpr));
@@ -838,7 +619,6 @@ export default function CinematicSkyBackground({
         updateSize();
         const elapsedSec = (performance.now() - startMs) * 0.001;
 
-        // Smooth camera damping
         mouseCurrentRef.current.x += (mouseTargetRef.current.x - mouseCurrentRef.current.x) * 0.045;
         mouseCurrentRef.current.y += (mouseTargetRef.current.y - mouseCurrentRef.current.y) * 0.045;
 
@@ -846,6 +626,7 @@ export default function CinematicSkyBackground({
         const info = getCelestialTimeInfo(overrideHourRef.current, now);
         const lunar = getRealLunarPhase(now);
         const { sunDir, moonDir } = computeCelestialVectors(info.hours, lunar.phase);
+        const [ar, ag, ab] = getThemeRgb(themeVariantRef.current, isBossRef.current);
 
         gl.uniform2f(uRes, canvas.width, canvas.height);
         gl.uniform1f(uTime, elapsedSec);
@@ -854,7 +635,8 @@ export default function CinematicSkyBackground({
         gl.uniform3f(uMoonDir, moonDir[0], moonDir[1], moonDir[2]);
         gl.uniform1f(uMoonPhase, lunar.phase);
         gl.uniform1f(uIsBoss, isBossRef.current ? 1.0 : 0.0);
-        gl.uniform1f(uHorizonShift, 0.11);
+        gl.uniform1f(uHorizonShift, 0.09);
+        gl.uniform3f(uAccentCol, ar, ag, ab);
 
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
@@ -870,44 +652,21 @@ export default function CinematicSkyBackground({
     };
   }, [isDesktop, useFallback2D]);
 
-  // ========================================================================
-  // 2. COMPANION 2D CANVAS: 3D DEPTH FIREFLIES / BIRDS / SKY LANTERNS (LAPTOP & PC ONLY)
-  // ========================================================================
+  // 2. 3D Z-DEPTH FORWARD-WARP DEATH NOTE EMBERS, CORRIDOR RIBS (MOBILE / 2D FALLBACK)
   useEffect(() => {
-    if (!isDesktop) return;
     const fxCanvas = fxCanvasRef.current;
     if (!fxCanvas) return;
     const ctx = fxCanvas.getContext('2d');
     if (!ctx) return;
 
-    interface Particle3D {
-      x: number;
-      y: number;
-      z: number; // depth 0.2 (far) .. 1.0 (near)
-      vx: number;
-      vy: number;
-      size: number;
-      phase: number;
-      hue: number;
-    }
-
-    const particles: Particle3D[] = Array.from({ length: 52 }).map((_, idx) => ({
-      x: Math.random(),
-      y: Math.random(),
-      z: 0.2 + Math.random() * 0.8,
-      vx: (Math.random() - 0.5) * 0.00018,
-      vy: -0.00012 - Math.random() * 0.00025,
-      size: 1.2 + Math.random() * 2.5,
-      phase: idx * 0.73,
+    const particleCount = isDesktop ? 76 : 32;
+    const stars = Array.from({ length: particleCount }).map(() => ({
+      x: (Math.random() - 0.5) * 2.4,
+      y: (Math.random() - 0.5) * 1.9,
+      z: Math.random() * 0.95 + 0.05,
+      speed: 0.22 + Math.random() * 0.34,
+      size: 1.0 + Math.random() * 2.2,
       hue: Math.random(),
-    }));
-
-    const birds = Array.from({ length: 6 }).map((_, idx) => ({
-      offset: idx * 0.14,
-      yBase: 0.24 + (idx % 3) * 0.045,
-      speed: 0.018 + (idx % 2) * 0.004,
-      wingFreq: 4.5 + (idx % 3) * 0.8,
-      scale: 0.65 + (idx % 3) * 0.22,
     }));
 
     const resizeFx = () => {
@@ -922,140 +681,125 @@ export default function CinematicSkyBackground({
     window.addEventListener('resize', resizeFx);
 
     let rafId = 0;
-    const startMs = performance.now();
+    let lastMs = performance.now();
 
-    const drawFx = () => {
+    const drawFx = (nowMs: number) => {
+      const dt = Math.min(0.05, (nowMs - lastMs) * 0.001);
+      lastMs = nowMs;
+
       if (!document.hidden) {
         resizeFx();
         const w = fxCanvas.width;
         const h = fxCanvas.height;
-        const t = (performance.now() - startMs) * 0.001;
-        const info = getCelestialTimeInfo(overrideHourRef.current, new Date());
+        const cx = w * 0.5 + mouseCurrentRef.current.x * (isDesktop ? -32 : 0);
+        const cy = h * 0.44 + mouseCurrentRef.current.y * (isDesktop ? -20 : 0);
+
+        const variant = themeVariantRef.current;
+        const isPink = variant === 'sakura_pink' && !isBossRef.current;
+        const isCyan = variant === 'l_sapphire' && !isBossRef.current;
+        const isGold = variant === 'kira_gold' && !isBossRef.current;
+
+        const accentRgb = isPink
+          ? '244, 114, 182'
+          : isCyan
+          ? '56, 189, 248'
+          : isGold
+          ? '251, 191, 36'
+          : '239, 68, 68';
 
         ctx.clearRect(0, 0, w, h);
 
-        // Fallback Sky Renderer only if WebGL is unavailable
-        if (useFallback2D) {
-          const now = new Date();
-          const lunar = getRealLunarPhase(now);
-          const { sunDir, moonDir } = computeCelestialVectors(info.hours, lunar.phase);
-          const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
-          if (info.isDay) {
-            skyGrad.addColorStop(0, '#091d44');
-            skyGrad.addColorStop(1, '#315d8a');
-          } else if (info.hours >= 16.5 && info.hours < 19.5) {
-            skyGrad.addColorStop(0, '#180d2d');
-            skyGrad.addColorStop(0.55, '#682442');
-            skyGrad.addColorStop(1, '#e06024');
-          } else {
-            skyGrad.addColorStop(0, isBossRef.current ? '#0c0206' : '#030714');
-            skyGrad.addColorStop(1, isBossRef.current ? '#28060e' : '#0d1c34');
-          }
-          ctx.fillStyle = skyGrad;
+        // Mobile or WebGL-Fallback: Draw lightweight 2D Forward-Travelling Death Note Horizon & Pillars
+        if (!isDesktop || useFallback2D) {
+          const t = nowMs * 0.001;
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+          bgGrad.addColorStop(0, isPink ? '#180512' : '#080208');
+          bgGrad.addColorStop(0.45, isPink ? '#2d0b22' : '#16060c');
+          bgGrad.addColorStop(1, '#040207');
+          ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, w, h);
 
-          // Draw Fallback Sun or Moon matching 3D vectors
-          if (sunDir[1] > -0.05) {
-            const sx = w * (0.5 + sunDir[0] * 0.45);
-            const sy = h * (0.68 - sunDir[1] * 0.72);
-            const sGlow = ctx.createRadialGradient(sx, sy, 6, sx, sy, Math.min(w, h) * 0.25);
-            sGlow.addColorStop(0, 'rgba(255, 250, 220, 0.95)');
-            sGlow.addColorStop(0.2, 'rgba(255, 190, 100, 0.55)');
-            sGlow.addColorStop(1, 'rgba(255, 120, 40, 0)');
-            ctx.fillStyle = sGlow;
-            ctx.beginPath();
-            ctx.arc(sx, sy, Math.min(w, h) * 0.25, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (moonDir[1] > -0.04) {
-            const mx = w * (0.5 + moonDir[0] * 0.45);
-            const my = h * (0.68 - moonDir[1] * 0.72);
-            const mR = Math.min(w, h) * 0.035;
-            const mGlow = ctx.createRadialGradient(mx, my, mR * 0.5, mx, my, mR * 4.5);
-            mGlow.addColorStop(0, isBossRef.current ? 'rgba(255, 160, 140, 0.85)' : 'rgba(225, 240, 255, 0.9)');
-            mGlow.addColorStop(0.3, isBossRef.current ? 'rgba(180, 40, 50, 0.28)' : 'rgba(110, 150, 220, 0.25)');
-            mGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = mGlow;
-            ctx.beginPath();
-            ctx.arc(mx, my, mR * 4.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#e8edf5';
-            ctx.beginPath();
-            ctx.arc(mx, my, mR, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Fallback Jagged Mountains
-          ctx.fillStyle = isBossRef.current ? '#120408' : '#080e1a';
+          // Glowing Death Note Moon
+          const moonR = Math.min(w, h) * 0.08;
+          const mx = w * 0.58;
+          const my = h * 0.25;
+          const glow = ctx.createRadialGradient(mx, my, moonR * 0.3, mx, my, moonR * 3.8);
+          glow.addColorStop(0, `rgba(${accentRgb}, 0.55)`);
+          glow.addColorStop(0.4, `rgba(${accentRgb}, 0.16)`);
+          glow.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.moveTo(0, h * 0.72);
-          for (let px = 0; px <= w; px += w / 24) {
-            const ridge = Math.sin(px * 0.008) * h * 0.05 + Math.cos(px * 0.021) * h * 0.03;
-            ctx.lineTo(px, h * 0.68 - Math.abs(ridge));
-          }
-          ctx.lineTo(w, h * 0.72);
-          ctx.closePath();
+          ctx.arc(mx, my, moonR * 3.8, 0, Math.PI * 2);
           ctx.fill();
 
-          // Water lower band
-          const waterGrad = ctx.createLinearGradient(0, h * 0.72, 0, h);
-          waterGrad.addColorStop(0, '#0c1628');
-          waterGrad.addColorStop(1, '#020409');
-          ctx.fillStyle = waterGrad;
-          ctx.fillRect(0, h * 0.72, w, h * 0.28);
+          ctx.fillStyle = isPink ? '#fce7f3' : '#fee2e2';
+          ctx.beginPath();
+          ctx.arc(mx, my, moonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Perspective Forward Road/Corridor Ribs rushing toward bottom of screen!
+          const horizY = h * 0.48;
+          const numRibs = 12;
+          ctx.strokeStyle = `rgba(${accentRgb}, 0.32)`;
+          ctx.lineWidth = 1.25;
+          for (let i = 0; i < numRibs; i++) {
+            const zNorm = ((i / numRibs) + (t * 0.42)) % 1.0;
+            const perspY = horizY + Math.pow(zNorm, 2.35) * (h - horizY);
+            const spread = 20 + Math.pow(zNorm, 1.8) * (w * 0.62);
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5 - spread, perspY);
+            ctx.lineTo(w * 0.5 + spread, perspY);
+            ctx.stroke();
+
+            // Passing Left/Right Death Note Torii Pillars rushing outward & forward!
+            if (i % 2 === 0) {
+              const pHeight = 28 + Math.pow(zNorm, 1.65) * (h * 0.36);
+              const pAlpha = Math.sin(zNorm * Math.PI) * 0.55;
+              ctx.fillStyle = `rgba(10, 4, 12, ${Math.max(0.2, pAlpha)})`;
+              ctx.fillRect(w * 0.5 - spread - 6, perspY - pHeight, 6, pHeight);
+              ctx.fillRect(w * 0.5 + spread, perspY - pHeight, 6, pHeight);
+            }
+          }
+
+          // Vanishing perspective guide rails
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5 - 16, horizY);
+          ctx.lineTo(-w * 0.1, h);
+          ctx.moveTo(w * 0.5 + 16, horizY);
+          ctx.lineTo(w * 1.1, h);
+          ctx.stroke();
         }
 
-        // Subtle Foreground 3D Atmospheric Dust Motes / Fireflies
-        const isNight = !info.isDay;
-        particles.forEach((p) => {
-          p.x += p.vx * (0.5 + p.z);
-          p.y += p.vy * (0.5 + p.z);
-          if (p.y < -0.05) p.y = 1.05;
-          if (p.x < -0.05) p.x = 1.05;
-          if (p.x > 1.05) p.x = -0.05;
-
-          const px = (p.x - mouseCurrentRef.current.x * 0.04 * p.z) * w;
-          const py = (p.y - mouseCurrentRef.current.y * 0.03 * p.z) * h;
-          const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1 + p.phase));
-          const alpha = pulse * (isNight ? 0.55 : 0.32) * p.z;
-          const radius = p.size * p.z;
-
-          let colorStr = `rgba(255, 224, 150, ${alpha})`; // warm golden sun mote / firefly
-          if (isBossRef.current) {
-            colorStr = p.hue > 0.35 ? `rgba(255, 90, 75, ${alpha})` : `rgba(255, 195, 110, ${alpha})`;
-          } else if (isNight) {
-            colorStr = p.hue > 0.45 ? `rgba(140, 225, 255, ${alpha})` : `rgba(255, 215, 130, ${alpha})`;
+        // True Z-Warp Streaks Flying Past Camera (on BOTH Desktop over WebGL and Mobile!)
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const prevZ = s.z;
+          s.z -= s.speed * dt;
+          if (s.z <= 0.04) {
+            s.x = (Math.random() - 0.5) * 2.4;
+            s.y = (Math.random() - 0.5) * 1.9;
+            s.z = 1.0;
+            continue;
           }
 
-          ctx.beginPath();
-          ctx.arc(px, py, radius * 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = colorStr.replace(/[\d.]+\)$/, `${alpha * 0.22})`);
-          ctx.fill();
+          const px = cx + (s.x / s.z) * (w * 0.36);
+          const py = cy + (s.y / s.z) * (h * 0.36);
+          const ox = cx + (s.x / prevZ) * (w * 0.36);
+          const oy = cy + (s.y / prevZ) * (h * 0.36);
 
-          ctx.beginPath();
-          ctx.arc(px, py, radius, 0, Math.PI * 2);
-          ctx.fillStyle = colorStr;
-          ctx.fill();
-        });
+          if (px < -40 || px > w + 40 || py < -40 || py > h + 40) continue;
 
-        // Distant Soaring Bird Silhouettes during Daylight & Golden Hour
-        if (info.isDay || (info.hours >= 5.5 && info.hours <= 18.8)) {
-          ctx.strokeStyle = isBossRef.current
-            ? 'rgba(60, 12, 16, 0.55)'
-            : 'rgba(12, 18, 32, 0.52)';
-          ctx.lineWidth = 1.5;
+          const depthAlpha = Math.min(0.85, (1.0 - s.z) * 0.95);
+          const colorStr =
+            s.hue > 0.38 ? `rgba(${accentRgb}, ${depthAlpha})` : `rgba(255, 235, 240, ${depthAlpha * 0.85})`;
+
+          ctx.strokeStyle = colorStr;
+          ctx.lineWidth = Math.max(1.0, (1.0 - s.z) * s.size * 1.4);
           ctx.lineCap = 'round';
-          birds.forEach((b, idx) => {
-            const bx = ((t * b.speed + b.offset) % 1.25 - 0.12) * w;
-            const by = (b.yBase + Math.sin(t * 0.7 + idx) * 0.022) * h;
-            const wing = Math.sin(t * b.wingFreq + idx * 1.4) * 5.5 * b.scale;
-            const span = 11 * b.scale;
-            ctx.beginPath();
-            ctx.moveTo(bx - span, by - wing);
-            ctx.quadraticCurveTo(bx - span * 0.45, by - wing * 1.2 - 3, bx, by);
-            ctx.quadraticCurveTo(bx + span * 0.45, by - wing * 1.2 - 3, bx + span, by - wing);
-            ctx.stroke();
-          });
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(px, py);
+          ctx.stroke();
         }
       }
       rafId = window.requestAnimationFrame(drawFx);
@@ -1069,26 +813,12 @@ export default function CinematicSkyBackground({
     };
   }, [isDesktop, useFallback2D]);
 
-  // Mobile phones & narrow viewports get a fast, zero-animation static obsidian sky
-  if (!isDesktop) {
-    return (
-      <div
-        className={`fixed inset-0 z-0 pointer-events-none select-none ${
-          isBoss
-            ? 'bg-[radial-gradient(ellipse_at_top,_#26070f_0%,_#0b0408_55%,_#040205_100%)]'
-            : 'bg-[radial-gradient(ellipse_at_top,_#141e33_0%,_#090b10_55%,_#04050a_100%)]'
-        }`}
-        aria-hidden="true"
-      />
-    );
-  }
-
   return (
     <div
-      className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#04060d]"
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#040208]"
       aria-hidden="true"
     >
-      {!useFallback2D && (
+      {isDesktop && !useFallback2D && (
         <canvas
           ref={glCanvasRef}
           className="absolute inset-0 w-full h-full block"
@@ -1098,12 +828,14 @@ export default function CinematicSkyBackground({
         ref={fxCanvasRef}
         className="absolute inset-0 w-full h-full block"
       />
-      {/* Calm obsidian readability scrim during normal browsing; lifts cleanly in Pure 3D Cinema Mode */}
+      {/* Balanced Death Note contrast scrim for crisp legibility over forward-moving 3D world */}
       <div
         className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
           cinemaMode
             ? 'opacity-0'
-            : 'bg-gradient-to-b from-[#060912]/48 via-[#070a14]/34 to-[#05070e]/58 opacity-100'
+            : themeVariant === 'sakura_pink' && !isBoss
+            ? 'bg-gradient-to-b from-[#11050d]/52 via-[#09030b]/36 to-[#050207]/60 opacity-100'
+            : 'bg-gradient-to-b from-[#070309]/50 via-[#05040c]/36 to-[#040208]/60 opacity-100'
         }`}
       />
     </div>

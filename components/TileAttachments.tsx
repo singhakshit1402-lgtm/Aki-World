@@ -26,11 +26,7 @@ export default function TileAttachments({
   const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8'>('all');
 
   const tileItems = uploads.filter((u) => {
-    // If tileId is 'home' (Overview), show uploads for 'home', 'all', 'timetable', 'papers', 'assignments' so multiple files always display on screen
-    const matchesTile =
-      tileId === 'home'
-        ? u.tile === 'home' || u.tile === 'all' || u.tile === 'timetable' || u.tile === 'papers' || u.tile === 'assignments'
-        : u.tile === tileId || u.tile === 'all';
+    const matchesTile = u.tile === tileId || u.tile === 'all';
 
     if (!matchesTile) return false;
 

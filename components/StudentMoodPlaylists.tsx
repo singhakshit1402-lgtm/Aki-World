@@ -32,6 +32,10 @@ export interface PlayingTrackInfo {
   trackName: string;
   artistName: string;
   collectionName?: string;
+  durationSec?: number;
+  peakStartSec?: number;
+  clipDurationSec?: number;
+  sourceProvider?: 'jiosaavn' | 'itunes';
 }
 
 export interface MoodPlaylist {
@@ -887,8 +891,11 @@ export default function StudentMoodPlaylists({
   isTrackLoading,
   trackError,
   trackCurrentTime = 0,
-  trackDuration = 30,
+  trackDuration = 131,
   trackVolume = 0.85,
+  playPeakMode = true,
+  onTogglePeakMode,
+  onJumpToPeak,
   onPlaySongOnSite,
   onToggleTrackPlayPause,
   onNextTrack,
@@ -905,6 +912,9 @@ export default function StudentMoodPlaylists({
   trackCurrentTime?: number;
   trackDuration?: number;
   trackVolume?: number;
+  playPeakMode?: boolean;
+  onTogglePeakMode?: () => void;
+  onJumpToPeak?: () => void;
   onPlaySongOnSite?: (song: PlaylistSong & { moodName?: string; moodIcon?: string }, queue?: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>) => void;
   onToggleTrackPlayPause?: () => void;
   onNextTrack?: () => void;
@@ -1069,10 +1079,27 @@ export default function StudentMoodPlaylists({
                       <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 uppercase flex-shrink-0">
                         {isTrackLoading ? 'Buffering' : isTrackPlaying ? 'Playing Live' : 'Paused'}
                       </span>
+                      {playingTrack && (playingTrack.durationSec || trackDuration) > 45 && (
+                        <button
+                          type="button"
+                          onClick={() => onTogglePeakMode?.()}
+                          className={`text-[9px] font-mono px-1.5 py-0.5 rounded border uppercase flex-shrink-0 cursor-pointer transition ${
+                            playPeakMode
+                              ? 'bg-rose-500/25 text-rose-200 border-rose-400/45 hover:bg-rose-500/35'
+                              : 'bg-sky-500/20 text-sky-200 border-sky-400/35 hover:bg-sky-500/30'
+                          }`}
+                          title="Switch between Peak Drop 2:11 showcase and Full Song"
+                        >
+                          {playPeakMode ? '🔥 Peak 2:11' : '🎵 Full Track'}
+                        </button>
+                      )}
                     </div>
                     <p className="text-xs text-slate-300 truncate">
                       {playingTrack?.song.artist || playingTrack?.artistName}
                       {playingTrack?.collectionName ? ` • ${playingTrack.collectionName}` : ''}
+                      {playPeakMode && (playingTrack?.peakStartSec || 0) > 0
+                        ? ` • Chorus Drop @ ${formatClockTime(playingTrack?.peakStartSec || 0)}`
+                        : ''}
                     </p>
                   </div>
                 </div>
@@ -1103,6 +1130,16 @@ export default function StudentMoodPlaylists({
                   >
                     ⏭
                   </button>
+                  {playingTrack && (playingTrack.peakStartSec || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onJumpToPeak?.()}
+                      className="px-2.5 h-8 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-200 hover:text-black border border-amber-400/35 text-[11px] font-bold transition cursor-pointer"
+                      title="Jump straight to peak chorus part"
+                    >
+                      🔥 Peak
+                    </button>
+                  )}
                   {playingTrack && (
                     <>
                       <button
@@ -1163,9 +1200,9 @@ export default function StudentMoodPlaylists({
                   🎵
                 </div>
                 <div>
-                  <h4 className="text-xs sm:text-sm font-bold text-white">On-Site Audio Player Ready</h4>
+                  <h4 className="text-xs sm:text-sm font-bold text-white">On-Site Audio Player Ready (~2:11 Peak Drops)</h4>
                   <p className="text-[11px] text-slate-300">
-                    Click <strong className="text-white">▶ Play</strong> on any song below to listen directly on the website — or launch{' '}
+                    Click <strong className="text-white">▶ Play</strong> on any song below to cue the chorus drop &amp; listen directly on the website — or launch{' '}
                     <span className="text-rose-300 font-semibold">Ishq Di Bajiyaan</span> right now!
                   </p>
                 </div>
