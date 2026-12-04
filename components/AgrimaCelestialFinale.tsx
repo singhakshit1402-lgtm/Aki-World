@@ -1,0 +1,514 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+interface StarParticle {
+  // 3D sphere coords
+  sx: number;
+  sy: number;
+  sz: number;
+  // Target 2D typography coords
+  tx: number;
+  ty: number;
+  // Motion & palette
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  delay: number;
+  phase: number;
+}
+
+interface RippleWave {
+  x: number;
+  y: number;
+  born: number;
+}
+
+interface Petal {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  rot: number;
+  vRot: number;
+  tone: string;
+}
+
+function playCrystalChime() {
+  try {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const t0 = ctx.currentTime + idx * 0.085;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.055, t0 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.85);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.9);
+    });
+  } catch {}
+}
+
+export default function AgrimaCelestialFinale({
+  userName = 'Agrima',
+  onComplete,
+}: {
+  userName?: string;
+  onComplete: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerRef = useRef({ x: 0, y: 0, active: false });
+  const ripplesRef = useRef<RippleWave[]>([]);
+  const [stage, setStage] = useState<'sphere' | 'forming' | 'crowned'>('sphere');
+  const [replayNonce, setReplayNonce] = useState<number>(0);
+
+  const firstName = (userName.split(' ')[0] || 'AGRIMA').toUpperCase();
+
+  const triggerBurst = useCallback((clientX: number, clientY: number) => {
+    ripplesRef.current.push({ x: clientX, y: clientY, born: performance.now() });
+    if (ripplesRef.current.length > 6) ripplesRef.current.shift();
+    playCrystalChime();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let disposed = false;
+    let particles: StarParticle[] = [];
+    let sparkles: Array<{ x: number; y: number; vx: number; vy: number; life: number; color: string }> = [];
+
+    const petals: Petal[] = Array.from({ length: 28 }).map((_, i) => ({
+      x: Math.random() * 1400,
+      y: Math.random() * 900,
+      vx: -0.35 + Math.random() * 0.85,
+      vy: 0.45 + Math.random() * 0.85,
+      size: 4 + Math.random() * 6,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.03,
+      tone: i % 3 === 0 ? 'rgba(251, 207, 232, 0.72)' : 'rgba(244, 114, 182, 0.68)',
+    }));
+
+    const palette = [
+      '255, 255, 255',
+      '249, 168, 212',
+      '244, 114, 182',
+      '251, 191, 36',
+      '244, 63, 94',
+    ];
+
+    const sampleNameConstellation = (viewW: number, viewH: number) => {
+      const off = document.createElement('canvas');
+      const ow = Math.min(820, Math.max(320, viewW * 0.88));
+      const oh = viewW < 640 ? 220 : 280;
+      off.width = Math.floor(ow);
+      off.height = Math.floor(oh);
+      const octx = off.getContext('2d');
+      if (!octx) return;
+
+      octx.clearRect(0, 0, off.width, off.height);
+      const fontSize = viewW < 640 ? Math.floor(off.width / Math.max(4.8, firstName.length * 0.75)) : Math.min(138, Math.floor(off.width / Math.max(5.2, firstName.length * 0.72)));
+      octx.textAlign = 'center';
+      octx.textBaseline = 'middle';
+      octx.fillStyle = '#ffffff';
+      octx.font = `900 ${fontSize}px Georgia, "Times New Roman", serif`;
+      octx.fillText(firstName, off.width * 0.5, off.height * 0.58);
+
+      // Draw a minimal crown emblem centered cleanly above her name (pure geometry, zero images)
+      const cy = off.height * 0.24;
+      const cx = off.width * 0.5;
+      octx.beginPath();
+      octx.moveTo(cx - 28, cy + 12);
+      octx.lineTo(cx - 32, cy - 8);
+      octx.lineTo(cx - 12, cy + 2);
+      octx.lineTo(cx, cy - 16);
+      octx.lineTo(cx + 12, cy + 2);
+      octx.lineTo(cx + 32, cy - 8);
+      octx.lineTo(cx + 28, cy + 12);
+      octx.closePath();
+      octx.lineWidth = 4;
+      octx.strokeStyle = '#ffffff';
+      octx.stroke();
+      octx.fill();
+
+      const imgData = octx.getImageData(0, 0, off.width, off.height).data;
+      const step = viewW < 640 ? 4 : 5;
+      const coords: Array<{ x: number; y: number }> = [];
+
+      for (let py = 0; py < off.height; py += step) {
+        for (let px = 0; px < off.width; px += step) {
+          const alpha = imgData[(py * off.width + px) * 4 + 3];
+          if (alpha > 110) {
+            coords.push({
+              x: px - off.width * 0.5,
+              y: py - off.height * 0.52,
+            });
+          }
+        }
+      }
+
+      const maxPts = viewW < 640 ? 1100 : 1650;
+      const stride = Math.max(1, Math.ceil(coords.length / maxPts));
+      const picked = coords.filter((_, idx) => idx % stride === 0);
+
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      const cxScreen = viewW * 0.5;
+      const cyScreen = viewH * 0.44;
+
+      particles = picked.map((pt, idx) => {
+        const k = idx + 0.5;
+        const ySph = 1 - (k / picked.length) * 2;
+        const rad = Math.sqrt(Math.max(0, 1 - ySph * ySph));
+        const th = golden * k;
+        return {
+          sx: Math.cos(th) * rad,
+          sy: ySph,
+          sz: Math.sin(th) * rad,
+          tx: pt.x,
+          ty: pt.y,
+          x: cxScreen,
+          y: cyScreen,
+          vx: 0,
+          vy: 0,
+          color: palette[idx % palette.length],
+          size: idx % 9 === 0 ? 2.8 : 1.7 + (idx % 3) * 0.4,
+          delay: Math.min(0.65, Math.abs(pt.x) / (off.width * 0.72) + (idx % 11) * 0.015),
+          phase: (idx * 0.37) % (Math.PI * 2),
+        };
+      });
+    };
+
+    const handleResize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sampleNameConstellation(w, h);
+    };
+
+    handleResize();
+    window.addEventListener('resize', handleResize);
+
+    const startMs = performance.now();
+    let prevStage: 'sphere' | 'forming' | 'crowned' = 'sphere';
+    const SPHERE_PHASE = 1.9;
+    const MORPH_PHASE = 2.7;
+
+    const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+    const renderFrame = (nowMs: number) => {
+      if (disposed) return;
+      const t = (nowMs - startMs) * 0.001;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w * 0.5;
+      const cy = h * 0.44;
+
+      const curStage: 'sphere' | 'forming' | 'crowned' =
+        t < SPHERE_PHASE ? 'sphere' : t < SPHERE_PHASE + MORPH_PHASE ? 'forming' : 'crowned';
+      if (curStage !== prevStage) {
+        prevStage = curStage;
+        setStage(curStage);
+      }
+
+      // Death Note Sakura & Crimson Starlight backdrop
+      const grad = ctx.createRadialGradient(cx, cy, 15, cx, cy, Math.max(w, h) * 0.75);
+      grad.addColorStop(0, 'rgba(190, 24, 93, 0.24)');
+      grad.addColorStop(0.42, 'rgba(55, 6, 23, 0.46)');
+      grad.addColorStop(1, 'rgba(4, 1, 6, 0.98)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Pure Procedural Sacred Sakura / Rose Mandala behind center (smooth breathing parametric curve!)
+      const mandalaRadius = Math.min(w, h) * 0.30;
+      const mandalaFade = Math.min(1, t / 1.5);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.09);
+      ctx.strokeStyle = `rgba(244, 114, 182, ${0.14 * mandalaFade})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let a = 0; a <= Math.PI * 2 + 0.02; a += 0.02) {
+        const rCurve = mandalaRadius * (0.62 + 0.38 * Math.cos(6 * a + Math.sin(t * 0.8) * 0.4));
+        const mx = Math.cos(a) * rCurve;
+        const my = Math.sin(a) * rCurve;
+        if (a === 0) ctx.moveTo(mx, my);
+        else ctx.lineTo(mx, my);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.09 * mandalaFade})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, mandalaRadius * 1.06, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Update & draw 3D Sakura Petals
+      for (let i = 0; i < petals.length; i++) {
+        const pt = petals[i];
+        pt.x += pt.vx + Math.sin(t + i) * 0.35;
+        pt.y += pt.vy;
+        pt.rot += pt.vRot;
+        if (pt.y > h + 20) { pt.y = -20; pt.x = Math.random() * w; }
+        if (pt.x > w + 20) pt.x = -20;
+        if (pt.x < -20) pt.x = w + 20;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot);
+        ctx.fillStyle = pt.tone;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pt.size, pt.size * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw morphing Sphere -> Procedural Constellation Typography
+      const sphereR = Math.min(w, h) * 0.22;
+      const morphT = Math.max(0, Math.min(1, (t - SPHERE_PHASE) / MORPH_PHASE));
+      const spin = t * (morphT < 0.8 ? 1.15 - morphT * 0.8 : 0.25);
+      const cosY = Math.cos(spin);
+      const sinY = Math.sin(spin);
+      const cosX = Math.cos(Math.sin(t * 0.6) * 0.22);
+      const sinX = Math.sin(Math.sin(t * 0.6) * 0.22);
+      const focal = 520;
+
+      // Spawn pointer sparkle trails subtly
+      if (pointerRef.current.active && Math.random() > 0.35) {
+        const mx = (pointerRef.current.x * 0.5 + 0.5) * w;
+        const my = (pointerRef.current.y * 0.5 + 0.5) * h;
+        sparkles.push({
+          x: mx + (Math.random() - 0.5) * 14,
+          y: my + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: -0.6 - Math.random() * 1.1,
+          life: 1,
+          color: palette[Math.floor(Math.random() * palette.length)],
+        });
+      }
+      sparkles = sparkles.filter((s) => s.life > 0.04);
+      for (let i = 0; i < sparkles.length; i++) {
+        const sp = sparkles[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.life *= 0.94;
+        ctx.fillStyle = `rgba(${sp.color}, ${sp.life * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 1.8 * sp.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Active tap ripples
+      ripplesRef.current = ripplesRef.current.filter((rp) => nowMs - rp.born < 1200);
+      for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
+        const rp = ripplesRef.current[rIdx];
+        const age = (nowMs - rp.born) / 1200;
+        const rr = age * 190;
+        ctx.strokeStyle = `rgba(244, 114, 182, ${(1 - age) * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const pointerScreenX = (pointerRef.current.x * 0.5 + 0.5) * w;
+      const pointerScreenY = (pointerRef.current.y * 0.5 + 0.5) * h;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+
+        const x1 = p.sx * cosY - p.sz * sinY;
+        const z1 = p.sx * sinY + p.sz * cosY;
+        const y2 = p.sy * cosX - z1 * sinX;
+        const z2 = p.sy * sinX + z1 * cosX;
+
+        const persp = focal / (focal - z2 * sphereR * 0.72);
+        const sphX = cx + x1 * sphereR * persp;
+        const sphY = cy + y2 * sphereR * persp;
+
+        const localProg = Math.max(0, Math.min(1, (morphT * 1.65 - p.delay) / 0.82));
+        const eased = easeInOutCubic(localProg);
+
+        // Spiral ribbon swoop while transforming from 3D sphere -> name
+        const swirlAmp = Math.sin(eased * Math.PI) * 52;
+        const swirlX = Math.cos(p.phase + t * 3.8) * swirlAmp;
+        const swirlY = Math.sin(p.phase + t * 3.8) * swirlAmp;
+
+        let targetX = sphX + (cx + p.tx - sphX) * eased + swirlX;
+        let targetY = sphY + (cy + p.ty - sphY) * eased + swirlY;
+
+        // Interactive breathing shimmer once formed
+        if (eased > 0.9) {
+          targetY += Math.sin(t * 2.2 + p.phase) * 1.4;
+        }
+
+        // Pointer repel / scatter
+        if (pointerRef.current.active && eased > 0.85) {
+          const dx = targetX - pointerScreenX;
+          const dy = targetY - pointerScreenY;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 78 && dist > 1) {
+            const push = ((78 - dist) / 78) * 18;
+            targetX += (dx / dist) * push;
+            targetY += (dy / dist) * push;
+          }
+        }
+
+        // Tap ripple shockwave push
+        for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
+          const rp = ripplesRef.current[rIdx];
+          const age = (nowMs - rp.born) / 1200;
+          const waveR = age * 190;
+          const dx = targetX - rp.x;
+          const dy = targetY - rp.y;
+          const d = Math.hypot(dx, dy);
+          if (Math.abs(d - waveR) < 28 && d > 1) {
+            const impulse = (1 - age) * 14;
+            targetX += (dx / d) * impulse;
+            targetY += (dy / d) * impulse;
+          }
+        }
+
+        p.x = targetX;
+        p.y = targetY;
+
+        const twinkle = 0.7 + 0.3 * Math.sin(t * 4.2 + p.phase);
+        const depthAlpha = Math.max(0.32, Math.min(1, 0.56 + z2 * 0.44));
+        const alpha = (depthAlpha + (twinkle - depthAlpha) * eased);
+
+        ctx.fillStyle = `rgba(${p.color}, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (morphT < 1 ? 0.85 + 0.3 * eased : 1), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Delicate constellation starlines subtly glinting inside formed letters
+      if (morphT > 0.82) {
+        const lineAlpha = (morphT - 0.82) * 0.65;
+        ctx.strokeStyle = `rgba(249, 168, 212, ${lineAlpha * 0.16})`;
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < particles.length - 1; i += 4) {
+          const a = particles[i];
+          const b = particles[i + 1];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 22) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(renderFrame);
+    };
+
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [firstName, replayNonce]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[950] bg-[#040106] flex flex-col items-center justify-between overflow-hidden select-none cursor-crosshair"
+      onPointerMove={(e) => {
+        pointerRef.current = {
+          x: (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1,
+          y: (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1,
+          active: true,
+        };
+      }}
+      onPointerLeave={() => {
+        pointerRef.current.active = false;
+      }}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        triggerBurst(e.clientX, e.clientY);
+      }}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+
+      {/* TOP PROTOCOL HEADER */}
+      <div className="relative z-10 w-full max-w-2xl px-5 pt-5 flex items-center justify-between text-[11px] font-mono">
+        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-950/65 border border-pink-400/45 text-pink-200 uppercase tracking-widest">
+          <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
+          {stage === 'sphere'
+            ? 'Celestial Sphere Orbit'
+            : stage === 'forming'
+            ? 'Stardust Constellation'
+            : `Queen ${userName.split(' ')[0]} • Crowned`}
+        </span>
+        <button
+          type="button"
+          onClick={onComplete}
+          className="px-3 py-1 rounded-full bg-white/10 hover:bg-pink-500/25 border border-white/15 hover:border-pink-400/50 text-slate-200 hover:text-white cursor-pointer transition"
+        >
+          Skip →
+        </button>
+      </div>
+
+      {/* BOTTOM INTERACTIVE CONTROLS */}
+      <div className="relative z-10 w-full max-w-lg px-5 pb-7 text-center space-y-3">
+        <div className="space-y-1">
+          <h2 className="text-xl sm:text-2xl font-black font-serif tracking-wide bg-gradient-to-r from-pink-300 via-white to-amber-200 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(244,114,182,0.5)]">
+            {stage === 'crowned'
+              ? `Written in Stardust for ${userName.split(' ')[0]} 🌸👑`
+              : `Illuminating ${userName.split(' ')[0]}'s Constellation...`}
+          </h2>
+          <p className="text-xs text-pink-100/80">
+            {stage === 'crowned'
+              ? 'Tap anywhere for crystal stardust ripples, or step into your Sakura Death Note world!'
+              : 'Forging pure procedural particles & sacred sakura geometry without any image...'}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              playCrystalChime();
+              setStage('sphere');
+              setReplayNonce((n) => n + 1);
+            }}
+            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white cursor-pointer transition active:scale-95"
+          >
+            ↻ Replay Constellation
+          </button>
+          <button
+            type="button"
+            onClick={onComplete}
+            className="px-5 py-2 rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-red-500 hover:from-pink-400 hover:to-red-400 text-white text-xs font-bold shadow-[0_0_24px_rgba(236,72,153,0.55)] cursor-pointer transition active:scale-95"
+          >
+            ✨ Enter Overview →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

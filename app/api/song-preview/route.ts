@@ -116,47 +116,64 @@ function decryptJioSaavnUrl(encryptedB64: string): string {
   return decoded.replace('_96.mp4', '_160.mp4').replace('http://', 'https://').trim();
 }
 
-const TARGET_CLIP_SEC = 131; // ~2:11 minutes peak showcase window
+const TARGET_CLIP_SEC = 131; // 2:11 minutes best-part playback window
 
-// Curated chorus / drop peak timestamps (seconds) for iconic campus playlist anthems
+// Curated best chorus / beat-drop start offsets (in seconds) across popular playlist tracks
 const CURATED_PEAK_START_SEC: Array<[string, number]> = [
-  ['ishq di baaj', 46],
-  ['ishq di baaz', 46],
-  ['tum se hi', 52],
+  ['ishq di baaj', 48],
+  ['ishq di baaz', 48],
+  ['tum se hi', 54],
+  ['apna bana le', 44],
   ['kesariya', 48],
-  ['apna bana le', 42],
-  ['ve kamleya', 45],
-  ['zaalima', 48],
-  ['raataan lambiyan', 40],
   ['tera ban jaunga', 44],
+  ['raataan lambiyan', 40],
+  ['husn', 42],
+  ['ishq', 40],
+  ['heeriye', 38],
+  ['maan meri jaan', 40],
+  ['until i found you', 38],
+  ['perfect', 56],
+  ['dandelions', 44],
+  ['golden hour', 50],
+  ['ve kamleya', 46],
+  ['zaalima', 48],
   ['shayad', 46],
-  ['kun faya kun', 62],
-  ['channa mereya', 46],
-  ['agar tum saath ho', 54],
-  ['apna time aayega', 36],
-  ['kar har maidaan', 48],
-  ['zinda', 44],
-  ['lakshya', 52],
-  ['aarambh', 40],
-  ['blinding lights', 32],
-  ['die with a smile', 44],
-  ['starboy', 38],
-  ['believer', 34],
-  ['levitating', 35],
+  ['kun faya kun', 64],
+  ['safarnama', 46],
+  ['ilahi', 42],
+  ['alag aasmaan', 44],
+  ['channa mereya', 48],
+  ['agar tum saath ho', 56],
+  ['glimpse of us', 44],
+  ['kar har maidaan', 50],
+  ['apna time aayega', 38],
+  ['zinda', 46],
+  ['lakshya', 54],
+  ['aarambh', 42],
+  ['blinding lights', 34],
+  ['die with a smile', 46],
+  ['starboy', 40],
+  ['believer', 36],
+  ['levitating', 36],
   ['lover', 38],
   ['sweater weather', 46],
   ['sunflower', 36],
   ['tauba tauba', 34],
   ['pasoori', 46],
-  ['iktara', 44],
-  ['gulabi', 32],
+  ['iktara', 46],
+  ['gulabi', 34],
   ['chaleya', 42],
-  ['heeriye', 38],
   ['tu aake dekhle', 34],
+  ['kala chashma', 42],
+  ['badtameez dil', 40],
+  ['shape of you', 38],
+  ['night changes', 42],
+  ['senorita', 44],
+  ['skyfall', 58],
 ];
 
 function computePeakStart(titleStr: string, durationSec: number): number {
-  if (!Number.isFinite(durationSec) || durationSec <= 40) return 0;
+  if (!Number.isFinite(durationSec) || durationSec <= 45) return 0;
   const maxStart = Math.max(0, durationSec - TARGET_CLIP_SEC);
   const lower = titleStr.toLowerCase();
   for (const [needle, sec] of CURATED_PEAK_START_SEC) {
@@ -164,9 +181,15 @@ function computePeakStart(titleStr: string, durationSec: number): number {
       return Math.min(sec, maxStart);
     }
   }
-  // Smart structural chorus heuristic (~24% into track), clamped to leave 2:11 (131s)
-  const heuristic = Math.round(durationSec * 0.24);
-  return Math.max(12, Math.min(heuristic, maxStart));
+  const heuristic = Math.round(durationSec * 0.25);
+  return Math.max(14, Math.min(heuristic, maxStart));
+}
+
+function sanitizeQueryWords(raw: string): string {
+  return raw
+    .replace(/\b(official|lyrical|lyrics|audio|video|full song|full|hd|4k)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function decodeHtmlEntities(s: string): string {
@@ -179,7 +202,8 @@ function decodeHtmlEntities(s: string): string {
 }
 
 interface ResolvedTrackPayload {
-  previewUrl: string;
+  previewUrl?: string;
+  youtubeVideoId?: string;
   artworkUrl: string;
   trackName: string;
   artistName: string;
@@ -188,37 +212,46 @@ interface ResolvedTrackPayload {
   durationSec: number;
   peakStartSec: number;
   clipDurationSec: number;
-  sourceProvider: 'jiosaavn' | 'itunes';
+  sourceProvider: 'jiosaavn' | 'youtube' | 'itunes';
 }
 
 const previewCache = new Map<string, ResolvedTrackPayload>();
+
+const BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'en-IN,en;q=0.9',
+};
 
 function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desiredTitle: string, desiredArtist: string): number {
   const t = rawTitle.toLowerCase();
   const a = rawSub.toLowerCase();
   const col = rawAlbum.toLowerCase();
-  const wantT = desiredTitle.toLowerCase();
-  const wantA = desiredArtist.toLowerCase();
+  const wantT = desiredTitle.toLowerCase().trim();
+  const wantA = desiredArtist.toLowerCase().trim();
 
   let score = 0;
-  if (wantT && t === wantT) score += 65;
-  else if (wantT && t.includes(wantT)) score += 40;
-  else if (wantT) {
-    const words = wantT.split(/\s+/).filter((w) => w.length > 2);
-    const matched = words.filter((w) => t.includes(w)).length;
-    score += matched * 12;
+  if (wantT) {
+    if (t === wantT) score += 75;
+    else if (t.startsWith(wantT) || t.includes(wantT)) score += 48;
+    else {
+      const words = wantT.split(/\s+/).filter((w) => w.length > 2);
+      const matched = words.filter((w) => t.includes(w)).length;
+      if (words.length > 0 && matched === 0) score -= 45;
+      else score += matched * 14;
+    }
   }
 
   if (wantA) {
     const artistTokens = wantA.split(/[\s,&ft.]+/).filter((w) => w.length > 2);
-    const matchedArtist = artistTokens.filter((w) => a.includes(w)).length;
-    score += matchedArtist * 14;
+    const matchedArtist = artistTokens.filter((w) => a.includes(w) || t.includes(w)).length;
+    score += matchedArtist * 16;
   }
 
   const penalizedVariants = ['remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental', 'cover', '8d', 'mashup', 'unplugged'];
   for (const bad of penalizedVariants) {
     if ((t.includes(bad) || col.includes(bad)) && !wantT.includes(bad)) {
-      score -= 30;
+      score -= 35;
     }
   }
   return score;
@@ -237,10 +270,14 @@ interface JioSaavnSongRaw {
   };
 }
 
-async function searchJioSaavn(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
+async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
+  if (!term) return null;
   try {
     const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=6`;
-    const res = await fetch(url, { next: { revalidate: 86400 } });
+    const res = await fetch(url, {
+      headers: { ...BROWSER_HEADERS, Referer: 'https://www.jiosaavn.com/' },
+      cache: 'no-store',
+    });
     if (!res.ok) return null;
     const data = (await res.json()) as { results?: JioSaavnSongRaw[] };
     const candidates = Array.isArray(data?.results) ? data.results : [];
@@ -255,14 +292,15 @@ async function searchJioSaavn(term: string, desiredTitle: string, desiredArtist:
         const aName = decodeHtmlEntities(primaryArtists || item.subtitle || desiredArtist || 'Unknown Artist');
         const colName = decodeHtmlEntities(item.more_info?.album || '');
         const durationSec = Number(item.more_info?.duration || 0) || 180;
-        const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 120 ? 15 : 0);
+        if (durationSec < 60) return null;
+        const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 131 ? 15 : 0);
         return { item, streamUrl, tName, aName, colName, durationSec, score };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
       .sort((a, b) => b.score - a.score);
 
     const best = scored[0];
-    if (!best) return null;
+    if (!best || best.score < 12) return null;
 
     const artworkRaw = best.item.image || '';
     const artworkUrl = artworkRaw
@@ -270,7 +308,7 @@ async function searchJioSaavn(term: string, desiredTitle: string, desiredArtist:
       : '';
 
     const peakStartSec = computePeakStart(best.tName || desiredTitle, best.durationSec);
-    const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(30, best.durationSec - peakStartSec));
+    const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(45, best.durationSec - peakStartSec));
 
     return {
       previewUrl: best.streamUrl,
@@ -284,6 +322,42 @@ async function searchJioSaavn(term: string, desiredTitle: string, desiredArtist:
       clipDurationSec,
       sourceProvider: 'jiosaavn',
     };
+  } catch {
+    return null;
+  }
+}
+
+async function searchYouTubeAudioTrack(term: string, title: string, artist: string): Promise<ResolvedTrackPayload | null> {
+  try {
+    const cleanQ = sanitizeQueryWords(`${title} ${artist}`.trim() || term);
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanQ} official audio`)}`;
+    const res = await fetch(searchUrl, { headers: BROWSER_HEADERS, cache: 'no-store' });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const ids = [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]))].slice(0, 5);
+
+    for (const vid of ids) {
+      const oe = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${vid}&format=json`);
+      if (!oe.ok) continue;
+      const oj = (await oe.json()) as { title?: string; thumbnail_url?: string; author_name?: string };
+      const vidTitle = (oj.title || '').toLowerCase();
+      if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('slowed')) continue;
+
+      const peakStartSec = computePeakStart(title || cleanQ, 220);
+      return {
+        youtubeVideoId: vid,
+        artworkUrl: oj.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+        trackName: title || oj.title || cleanQ,
+        artistName: artist || oj.author_name || 'Verified Audio',
+        collectionName: 'YouTube Full Audio',
+        itunesUrl: `https://www.youtube.com/watch?v=${vid}`,
+        durationSec: 220,
+        peakStartSec,
+        clipDurationSec: TARGET_CLIP_SEC,
+        sourceProvider: 'youtube',
+      };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -328,16 +402,30 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // 1. Primary: Full-Length JioSaavn Audio Stream (plays ~2:11 peak drop & full tracks!)
-    let payload = await searchJioSaavn(searchTerm, title, artist);
+    // 1. Primary: Full-Length JioSaavn Audio Stream (clean title+artist first, then cleaned q, then title)
+    const cleanTitleArtist = sanitizeQueryWords(`${title} ${artist}`);
+    const cleanQ = sanitizeQueryWords(searchTerm);
+
+    let payload: ResolvedTrackPayload | null = null;
+    if (cleanTitleArtist) {
+      payload = await queryJioSaavnOnce(cleanTitleArtist, title, artist);
+    }
+    if (!payload && cleanQ && cleanQ !== cleanTitleArtist) {
+      payload = await queryJioSaavnOnce(cleanQ, title, artist);
+    }
     if (!payload && title) {
-      payload = await searchJioSaavn(`${title} ${artist}`.trim(), title, artist);
+      payload = await queryJioSaavnOnce(title, title, artist);
     }
 
-    // 2. Fallback: iTunes 30s Preview (only if JioSaavn yields nothing)
+    // 2. Secondary Global Full-Length Engine: Verified Embeddable YouTube Track (plays full 2:11 peak drop globally, even if JioSaavn geo-blocks!)
     if (!payload) {
-      let candidates = await queryITunes(searchTerm, 'IN');
-      if (candidates.length === 0) candidates = await queryITunes(searchTerm, 'US');
+      payload = await searchYouTubeAudioTrack(searchTerm, title, artist);
+    }
+
+    // 3. Last-resort iTunes Fallback (only if both full-length sources are unreachable)
+    if (!payload) {
+      let candidates = await queryITunes(cleanTitleArtist || cleanQ, 'IN');
+      if (candidates.length === 0) candidates = await queryITunes(cleanTitleArtist || cleanQ, 'US');
       if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
 
       const playable = candidates

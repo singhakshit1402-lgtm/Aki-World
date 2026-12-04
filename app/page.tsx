@@ -28,7 +28,7 @@ import StudentMoodPlaylists, {
   type PlaylistSong,
   type PlayingTrackInfo,
 } from '@/components/StudentMoodPlaylists';
-import PixelSpherePortrait from '@/components/PixelSpherePortrait';
+import AgrimaCelestialFinale from '@/components/AgrimaCelestialFinale';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   trySolveMathQuerySafe,
@@ -2955,6 +2955,12 @@ export default function CampusAIChat() {
   const [selectedTerm, setSelectedTerm] = useState<'both' | 'mt1' | 'mt2'>('both');
   const [paperSearch, setPaperSearch] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [sidebarDropdowns, setSidebarDropdowns] = useState<{
+    academics: boolean;
+    vibes: boolean;
+    studios: boolean;
+    chats: boolean;
+  }>({ academics: false, vibes: false, studios: false, chats: false });
 
   // CANTEEN MENU SEARCH & FILTER STATES
   const [canteenTab, setCanteenTab] = useState<'all' | 'teamen' | 'hostel'>('all');
@@ -3123,6 +3129,18 @@ export default function CampusAIChat() {
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
   const songAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ytContainerRef = useRef<HTMLDivElement | null>(null);
+  const ytPlayerRef = useRef<{
+    loadVideoById?: (opts: { videoId: string; startSeconds?: number; endSeconds?: number }) => void;
+    playVideo?: () => void;
+    pauseVideo?: () => void;
+    seekTo?: (sec: number, allowSeekAhead?: boolean) => void;
+    getCurrentTime?: () => number;
+    getDuration?: () => number;
+    setVolume?: (v: number) => void;
+    destroy?: () => void;
+  } | null>(null);
+  const activeEngineRef = useRef<'html5' | 'youtube'>('html5');
   const songQueueRef = useRef<Array<PlaylistSong & { moodName?: string; moodIcon?: string }>>(
     STUDENT_MOOD_PLAYLISTS[0].songs
   );
@@ -3914,7 +3932,7 @@ export default function CampusAIChat() {
     return () => clearInterval(interval);
   }, [syncWithServer]);
 
-  // Trigger Dissolve-to-Ash Animation on secondary tiles; Overview ('home') NEVER evaporates!
+  // Trigger Dissolve-to-Ash Animation on ALL tiles after going inside; Overview ('home') stays clean!
   useEffect(() => {
     if (!myEvaporateCurse || isBoss) {
       setEvaporationStage('none');
@@ -3922,7 +3940,10 @@ export default function CampusAIChat() {
       return;
     }
     try { localStorage.setItem('shinigami_my_evaporate', 'true'); } catch {}
-    if (currentWindow === 'home') return;
+    if (currentWindow === 'home') {
+      setEvaporationStage('none');
+      return;
+    }
     if (evaporationStage === 'void') return;
     setEvaporationStage('dissolving');
     playHorrorAudioStinger('bell');
@@ -4400,6 +4421,107 @@ export default function CampusAIChat() {
     else startMusic();
   }, [isMusicPlaying, pauseMusic, startMusic]);
 
+  const startYouTubeAudioTrack = useCallback(
+    async (videoId: string, startSec: number, endSec?: number): Promise<void> => {
+      if (typeof window === 'undefined') return;
+      const win = window as unknown as {
+        YT?: {
+          Player?: new (
+            el: HTMLElement,
+            opts: Record<string, unknown>
+          ) => NonNullable<typeof ytPlayerRef.current>;
+          PlayerState?: { PLAYING: number; PAUSED: number; ENDED: number };
+        };
+        onYouTubeIframeAPIReady?: () => void;
+      };
+
+      const ensureYtApi = () =>
+        new Promise<void>((resolve, reject) => {
+          if (win.YT?.Player) {
+            resolve();
+            return;
+          }
+          const existing = document.getElementById('yt-iframe-api-script');
+          if (!existing) {
+            const tag = document.createElement('script');
+            tag.id = 'yt-iframe-api-script';
+            tag.src = 'https://www.youtube.com/iframe_api';
+            tag.onerror = () => reject(new Error('YouTube API failed to load'));
+            document.head.appendChild(tag);
+          }
+          const prevCb = win.onYouTubeIframeAPIReady;
+          win.onYouTubeIframeAPIReady = () => {
+            prevCb?.();
+            resolve();
+          };
+          const poll = window.setInterval(() => {
+            if (win.YT?.Player) {
+              window.clearInterval(poll);
+              resolve();
+            }
+          }, 120);
+          window.setTimeout(() => {
+            window.clearInterval(poll);
+            if (!win.YT?.Player) reject(new Error('YouTube API timeout'));
+          }, 6000);
+        });
+
+      await ensureYtApi();
+      const PlayerCtor = win.YT?.Player;
+      const host = ytContainerRef.current;
+      if (!PlayerCtor || !host) throw new Error('Player host missing');
+
+      if (ytPlayerRef.current?.loadVideoById) {
+        ytPlayerRef.current.setVolume?.(Math.round(trackVolume * 100));
+        ytPlayerRef.current.loadVideoById({ videoId, startSeconds: startSec, endSeconds: endSec });
+        ytPlayerRef.current.playVideo?.();
+        return;
+      }
+
+      await new Promise<void>((resolve) => {
+        host.innerHTML = '';
+        const mountNode = document.createElement('div');
+        host.appendChild(mountNode);
+        ytPlayerRef.current = new PlayerCtor(mountNode, {
+          height: '1',
+          width: '1',
+          videoId,
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            rel: 0,
+            playsinline: 1,
+            start: startSec,
+          },
+          events: {
+            onReady: (ev: { target?: NonNullable<typeof ytPlayerRef.current> }) => {
+              ev.target?.setVolume?.(Math.round(trackVolume * 100));
+              ev.target?.playVideo?.();
+              const dur = ev.target?.getDuration?.();
+              if (dur && dur > 30) setTrackDuration(dur);
+              resolve();
+            },
+            onStateChange: (ev: { data?: number; target?: NonNullable<typeof ytPlayerRef.current> }) => {
+              const states = win.YT?.PlayerState;
+              if (!states) return;
+              if (ev.data === states.PLAYING) {
+                setIsTrackPlaying(true);
+                const dur = ev.target?.getDuration?.();
+                if (dur && dur > 30) setTrackDuration(dur);
+              } else if (ev.data === states.PAUSED) {
+                setIsTrackPlaying(false);
+              } else if (ev.data === states.ENDED && activeEngineRef.current === 'youtube') {
+                setIsTrackPlaying(false);
+                playNextRef.current();
+              }
+            },
+          },
+        });
+      });
+    },
+    [trackVolume]
+  );
+
   const playSongOnSite = useCallback(
     async (
       song: PlaylistSong & { moodName?: string; moodIcon?: string },
@@ -4439,6 +4561,7 @@ export default function CampusAIChat() {
           const data = (await res.json()) as {
             ok?: boolean;
             previewUrl?: string;
+            youtubeVideoId?: string;
             artworkUrl?: string;
             trackName?: string;
             artistName?: string;
@@ -4446,19 +4569,20 @@ export default function CampusAIChat() {
             durationSec?: number;
             peakStartSec?: number;
             clipDurationSec?: number;
-            sourceProvider?: 'jiosaavn' | 'itunes';
+            sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
           };
-          if (!res.ok || !data.ok || !data.previewUrl) {
-            throw new Error('Preview stream not found for this song');
+          if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
+            throw new Error('Audio stream not found for this song');
           }
           info = {
             song,
             previewUrl: data.previewUrl,
+            youtubeVideoId: data.youtubeVideoId,
             artworkUrl: data.artworkUrl,
             trackName: data.trackName || song.title,
             artistName: data.artistName || song.artist,
             collectionName: data.collectionName || song.sourceInfo,
-            durationSec: data.durationSec || 180,
+            durationSec: data.durationSec || 200,
             peakStartSec: data.peakStartSec ?? 0,
             clipDurationSec: data.clipDurationSec ?? 131,
             sourceProvider: data.sourceProvider || 'jiosaavn',
@@ -4477,8 +4601,17 @@ export default function CampusAIChat() {
             ? startOffset + clipLen
             : null;
         peakAutoAdvancedRef.current = false;
+        setTrackDuration(info.durationSec || 200);
+        setTrackCurrentTime(startOffset);
 
-        if (audioEl) {
+        if (info.youtubeVideoId && (info.sourceProvider === 'youtube' || !info.previewUrl)) {
+          activeEngineRef.current = 'youtube';
+          if (audioEl && !audioEl.paused) audioEl.pause();
+          await startYouTubeAudioTrack(info.youtubeVideoId, startOffset, peakWindowEndRef.current ?? undefined);
+          setIsTrackPlaying(true);
+        } else if (audioEl && info.previewUrl) {
+          activeEngineRef.current = 'html5';
+          ytPlayerRef.current?.pauseVideo?.();
           const isSameSrc = audioEl.src === info.previewUrl;
           pendingSeekSecRef.current = startOffset;
           if (!isSameSrc) {
@@ -4502,18 +4635,33 @@ export default function CampusAIChat() {
         if (errName === 'NotAllowedError') {
           setTrackError('Tap ▶ Play again to allow audio playback in your browser.');
         } else {
-          setTrackError('In-site audio preview unavailable — use Spotify / YouTube buttons to play the full track.');
+          setTrackError('In-site audio stream unavailable — use Spotify / YouTube buttons to play the full track.');
         }
       } finally {
         setIsTrackLoading(false);
       }
     },
-    [trackVolume]
+    [trackVolume, startYouTubeAudioTrack]
   );
 
   const toggleTrackPlayPause = useCallback(() => {
+    if (!playingTrack) return;
+    if (activeEngineRef.current === 'youtube' && ytPlayerRef.current) {
+      if (isTrackPlaying) {
+        ytPlayerRef.current.pauseVideo?.();
+        setIsTrackPlaying(false);
+      } else {
+        if (audioRef.current && !audioRef.current.paused) {
+          audioRef.current.pause();
+          setIsMusicPlaying(false);
+        }
+        ytPlayerRef.current.playVideo?.();
+        setIsTrackPlaying(true);
+      }
+      return;
+    }
     const audioEl = songAudioRef.current;
-    if (!audioEl || !playingTrack) return;
+    if (!audioEl) return;
     if (audioEl.paused) {
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
@@ -4524,7 +4672,7 @@ export default function CampusAIChat() {
       audioEl.pause();
       setIsTrackPlaying(false);
     }
-  }, [playingTrack]);
+  }, [playingTrack, isTrackPlaying]);
 
   const playNextTrack = useCallback(() => {
     const list = songQueueRef.current;
@@ -4610,6 +4758,7 @@ export default function CampusAIChat() {
         .then((data: {
           ok?: boolean;
           previewUrl?: string;
+          youtubeVideoId?: string;
           artworkUrl?: string;
           trackName?: string;
           artistName?: string;
@@ -4617,17 +4766,18 @@ export default function CampusAIChat() {
           durationSec?: number;
           peakStartSec?: number;
           clipDurationSec?: number;
-          sourceProvider?: 'jiosaavn' | 'itunes';
+          sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
         }) => {
-          if (data?.ok && data.previewUrl) {
+          if (data?.ok && (data.previewUrl || data.youtubeVideoId)) {
             songFetchCacheRef.current[featuredSong.id] = {
               song: featuredSong,
               previewUrl: data.previewUrl,
+              youtubeVideoId: data.youtubeVideoId,
               artworkUrl: data.artworkUrl,
               trackName: data.trackName || featuredSong.title,
               artistName: data.artistName || featuredSong.artist,
               collectionName: data.collectionName || featuredSong.sourceInfo,
-              durationSec: data.durationSec || 180,
+              durationSec: data.durationSec || 200,
               peakStartSec: data.peakStartSec ?? 0,
               clipDurationSec: data.clipDurationSec ?? 131,
               sourceProvider: data.sourceProvider || 'jiosaavn',
@@ -4648,7 +4798,32 @@ export default function CampusAIChat() {
     };
   }, []);
 
+  // Poll YouTube IFrame Audio Bridge timeupdate + Peak 2:11 auto-advance when YouTube mode is active
+  useEffect(() => {
+    if (!isTrackPlaying) return;
+    const iv = window.setInterval(() => {
+      if (activeEngineRef.current !== 'youtube' || !ytPlayerRef.current?.getCurrentTime) return;
+      const cur = ytPlayerRef.current.getCurrentTime() || 0;
+      setTrackCurrentTime(cur);
+      if (
+        playPeakModeRef.current &&
+        peakWindowEndRef.current !== null &&
+        !peakAutoAdvancedRef.current &&
+        cur >= peakWindowEndRef.current
+      ) {
+        peakAutoAdvancedRef.current = true;
+        playNextRef.current();
+      }
+    }, 350);
+    return () => window.clearInterval(iv);
+  }, [isTrackPlaying]);
+
   const seekTrack = useCallback((sec: number) => {
+    if (activeEngineRef.current === 'youtube' && ytPlayerRef.current?.seekTo) {
+      ytPlayerRef.current.seekTo(sec, true);
+      setTrackCurrentTime(sec);
+      return;
+    }
     if (songAudioRef.current) {
       songAudioRef.current.currentTime = sec;
       setTrackCurrentTime(sec);
@@ -4658,6 +4833,9 @@ export default function CampusAIChat() {
   const handleTrackVolumeChange = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     setTrackVolume(clamped);
+    if (ytPlayerRef.current?.setVolume) {
+      ytPlayerRef.current.setVolume(Math.round(clamped * 100));
+    }
     if (songAudioRef.current) {
       songAudioRef.current.volume = clamped;
     }
@@ -4673,9 +4851,14 @@ export default function CampusAIChat() {
         const clipLen = playingTrack.clipDurationSec || 131;
         peakWindowEndRef.current = next ? peakStart + clipLen : null;
         peakAutoAdvancedRef.current = false;
-        if (next && el && el.readyState >= 1 && peakStart > 0) {
-          el.currentTime = peakStart;
-          setTrackCurrentTime(peakStart);
+        if (next && peakStart > 0) {
+          if (activeEngineRef.current === 'youtube' && ytPlayerRef.current?.seekTo) {
+            ytPlayerRef.current.seekTo(peakStart, true);
+            setTrackCurrentTime(peakStart);
+          } else if (el && el.readyState >= 1) {
+            el.currentTime = peakStart;
+            setTrackCurrentTime(peakStart);
+          }
         }
       }
       return next;
@@ -4683,14 +4866,22 @@ export default function CampusAIChat() {
   }, [playingTrack]);
 
   const jumpToTrackPeak = useCallback(() => {
-    const el = songAudioRef.current;
-    if (!el || !playingTrack) return;
+    if (!playingTrack) return;
     const peakStart = playingTrack.peakStartSec || 0;
     const clipLen = playingTrack.clipDurationSec || 131;
     playPeakModeRef.current = true;
     setPlayPeakMode(true);
     peakWindowEndRef.current = peakStart + clipLen;
     peakAutoAdvancedRef.current = false;
+    if (activeEngineRef.current === 'youtube' && ytPlayerRef.current) {
+      ytPlayerRef.current.seekTo?.(peakStart, true);
+      ytPlayerRef.current.playVideo?.();
+      setTrackCurrentTime(peakStart);
+      setIsTrackPlaying(true);
+      return;
+    }
+    const el = songAudioRef.current;
+    if (!el) return;
     if (el.readyState >= 1) {
       el.currentTime = peakStart;
       setTrackCurrentTime(peakStart);
@@ -6098,9 +6289,8 @@ export default function CampusAIChat() {
       />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
       {currentUser && showAgrimaPixelReveal && isAgrimaUser && (
-        <PixelSpherePortrait
+        <AgrimaCelestialFinale
           userName={currentUser.name}
-          imageSrc="/agrima-portrait.jpg"
           onComplete={() => setShowAgrimaPixelReveal(false)}
         />
       )}
@@ -7175,73 +7365,129 @@ export default function CampusAIChat() {
               <span>＋</span> New AI Chat
             </button>
 
-            {/* GROUP 1: CORE ACADEMICS */}
+            {/* GROUP 1: CORE ACADEMICS DROPDOWN */}
             <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
-              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Academics</p>
-              <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'home' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🏠</span> Home Overview</button>
-              <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>⏰</span> Timetable &amp; Datesheet</button>
-              <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📄</span> Solved Sample Papers</button>
-              <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
-              <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'faculty' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>👩‍🏫</span> Faculty Dossiers</button>
-              <button onClick={() => {setCurrentWindow('assignments'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'assignments' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📝</span> Assignments &amp; Notes</button>
-            </div>
-
-            {/* GROUP 2: CAMPUS & VIBES */}
-            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
-              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Campus &amp; Vibes</p>
-              <button onClick={() => {setCurrentWindow('playlists'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'playlists' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}>
-                <span className="flex items-center gap-2.5"><span>🎵</span> Mood Song Playlists</span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 font-mono">8</span>
-              </button>
-              <button onClick={() => {setCurrentWindow('canteen'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'canteen' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🍔</span> Canteen Menus</button>
-              <button onClick={() => {setCurrentWindow('placement'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'placement' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎯</span> Placements &amp; Packages</button>
-              <button onClick={() => {setCurrentWindow('marketplace'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'marketplace' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛒</span> P2P Marketplace</button>
-              <button onClick={() => {setCurrentWindow('cabin'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'cabin' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🧭</span> Cabin Navigator</button>
-            </div>
-
-            {/* GROUP 3: STUDIOS & EXTRAS */}
-            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
-              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Studios</p>
-              <button onClick={() => {setCurrentWindow('card_studio'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'card_studio' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎴</span> ikA World Card</button>
               <button
-                onClick={() => {
-                  setIsSidebarOpen(false);
-                  if (!isNuisanceUnlocked) {
-                    setCurrentWindow('chat');
-                    sendQuery('Ye website kya hai? 🤔', false);
-                  } else {
-                    setCurrentWindow('nuisance_cert');
-                  }
-                }}
-                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'nuisance_cert' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
+                type="button"
+                aria-expanded={sidebarDropdowns.academics}
+                onClick={() => setSidebarDropdowns((p) => ({ ...p, academics: !p.academics }))}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-white/[0.06] hover:text-white cursor-pointer transition"
               >
-                <span className="flex items-center gap-2.5"><span>{isNuisanceUnlocked ? '📜' : '🔒'}</span> Nuisance Degree</span>
+                <span className="flex items-center gap-1.5"><span>📚</span> Academics</span>
+                <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                  <span>6</span>
+                  <span>{sidebarDropdowns.academics ? '▾' : '▸'}</span>
+                </span>
               </button>
-              {isBoss && (
-                <button onClick={() => {setCurrentWindow('shinigami'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between cursor-pointer ${currentWindow === 'shinigami' ? 'bg-red-600/80 text-white' : 'text-red-300 hover:bg-red-500/15'}`}>
-                  <span className="flex items-center gap-2.5"><span>👁️</span> Shinigami Matrix</span>
-                  <span className="text-[9px] font-mono opacity-80">1402</span>
-                </button>
+              {sidebarDropdowns.academics && (
+                <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
+                  <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'home' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🏠</span> Home Overview</button>
+                  <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>⏰</span> Timetable &amp; Datesheet</button>
+                  <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📄</span> Solved Sample Papers</button>
+                  <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
+                  <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'faculty' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>👩‍🏫</span> Faculty Dossiers</button>
+                  <button onClick={() => {setCurrentWindow('assignments'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'assignments' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>📝</span> Assignments &amp; Notes</button>
+                </div>
               )}
             </div>
 
+            {/* GROUP 2: CAMPUS & VIBES DROPDOWN */}
+            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
+              <button
+                type="button"
+                aria-expanded={sidebarDropdowns.vibes}
+                onClick={() => setSidebarDropdowns((p) => ({ ...p, vibes: !p.vibes }))}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-white/[0.06] hover:text-white cursor-pointer transition"
+              >
+                <span className="flex items-center gap-1.5"><span>⚡</span> Campus &amp; Vibes</span>
+                <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                  <span>5</span>
+                  <span>{sidebarDropdowns.vibes ? '▾' : '▸'}</span>
+                </span>
+              </button>
+              {sidebarDropdowns.vibes && (
+                <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
+                  <button onClick={() => {setCurrentWindow('playlists'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'playlists' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}>
+                    <span className="flex items-center gap-2.5"><span>🎵</span> Mood Song Playlists</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 font-mono">8</span>
+                  </button>
+                  <button onClick={() => {setCurrentWindow('canteen'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'canteen' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🍔</span> Canteen Menus</button>
+                  <button onClick={() => {setCurrentWindow('placement'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'placement' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎯</span> Placements &amp; Packages</button>
+                  <button onClick={() => {setCurrentWindow('marketplace'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'marketplace' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🛒</span> P2P Marketplace</button>
+                  <button onClick={() => {setCurrentWindow('cabin'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'cabin' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🧭</span> Cabin Navigator</button>
+                </div>
+              )}
+            </div>
+
+            {/* GROUP 3: STUDIOS DROPDOWN */}
+            <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
+              <button
+                type="button"
+                aria-expanded={sidebarDropdowns.studios}
+                onClick={() => setSidebarDropdowns((p) => ({ ...p, studios: !p.studios }))}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-white/[0.06] hover:text-white cursor-pointer transition"
+              >
+                <span className="flex items-center gap-1.5"><span>✨</span> Studios</span>
+                <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                  <span>{isBoss ? 3 : 2}</span>
+                  <span>{sidebarDropdowns.studios ? '▾' : '▸'}</span>
+                </span>
+              </button>
+              {sidebarDropdowns.studios && (
+                <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
+                  <button onClick={() => {setCurrentWindow('card_studio'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'card_studio' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><span>🎴</span> ikA World Card</button>
+                  <button
+                    onClick={() => {
+                      setIsSidebarOpen(false);
+                      if (!isNuisanceUnlocked) {
+                        setCurrentWindow('chat');
+                        sendQuery('Ye website kya hai? 🤔', false);
+                      } else {
+                        setCurrentWindow('nuisance_cert');
+                      }
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${currentWindow === 'nuisance_cert' ? 'bg-white/[0.12] text-white border border-white/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
+                  >
+                    <span className="flex items-center gap-2.5"><span>{isNuisanceUnlocked ? '📜' : '🔒'}</span> Nuisance Degree</span>
+                  </button>
+                  {isBoss && (
+                    <button onClick={() => {setCurrentWindow('shinigami'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between cursor-pointer ${currentWindow === 'shinigami' ? 'bg-red-600/80 text-white' : 'text-red-300 hover:bg-red-500/15'}`}>
+                      <span className="flex items-center gap-2.5"><span>👁️</span> Shinigami Matrix</span>
+                      <span className="text-[9px] font-mono opacity-80">1402</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* GROUP 4: RECENT CHATS DROPDOWN */}
             <div className="space-y-1 pt-2 border-t border-white/[0.07]">
-              <div className="flex items-center justify-between px-2.5 mb-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent Chats</span>
-                <span className="text-[10px] text-slate-500">{sessions.length}</span>
-              </div>
-              <div className="max-h-28 overflow-y-auto space-y-0.5 pr-1">
-                {sessions.map((sess) => (
-                  <div key={sess.id} className="flex items-center gap-1 group">
-                    <button onClick={() => { setActiveSessionId(sess.id); setCurrentWindow('chat'); setIsSidebarOpen(false); }} className={`flex-1 text-left px-3 py-1.5 rounded-xl text-xs transition flex items-center justify-between truncate cursor-pointer ${activeSessionId === sess.id && currentWindow === 'chat' ? 'bg-white/[0.12] text-white font-medium' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'}`}>
-                      <span className="truncate flex items-center gap-2"><span>💬</span><span className="truncate">{sess.title}</span></span>
-                    </button>
-                    <button onClick={(e) => { e.stopPropagation(); handleDeleteSession(sess.id); }} className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition text-[11px] flex-shrink-0 cursor-pointer" title="Delete chat">
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <button
+                type="button"
+                aria-expanded={sidebarDropdowns.chats}
+                onClick={() => setSidebarDropdowns((p) => ({ ...p, chats: !p.chats }))}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-white/[0.06] hover:text-white cursor-pointer transition"
+              >
+                <span className="flex items-center gap-1.5"><span>💬</span> Recent Chats</span>
+                <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                  <span>{sessions.length}</span>
+                  <span>{sidebarDropdowns.chats ? '▾' : '▸'}</span>
+                </span>
+              </button>
+              {sidebarDropdowns.chats && (
+                <div className="max-h-28 overflow-y-auto space-y-0.5 pr-1 pl-1 animate-in fade-in duration-150">
+                  {sessions.map((sess) => (
+                    <div key={sess.id} className="flex items-center gap-1 group">
+                      <button onClick={() => { setActiveSessionId(sess.id); setCurrentWindow('chat'); setIsSidebarOpen(false); }} className={`flex-1 text-left px-3 py-1.5 rounded-xl text-xs transition flex items-center justify-between truncate cursor-pointer ${activeSessionId === sess.id && currentWindow === 'chat' ? 'bg-white/[0.12] text-white font-medium' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'}`}>
+                        <span className="truncate flex items-center gap-2"><span>💬</span><span className="truncate">{sess.title}</span></span>
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); handleDeleteSession(sess.id); }} className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition text-[11px] flex-shrink-0 cursor-pointer" title="Delete chat">
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -7510,37 +7756,12 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW 0: INTERACTIVE DEATH NOTE EDITORIAL BENTO HUB (ikA's WORLD) */}
+          {/* VIEW 0: ULTRA-CLEAN DEATH NOTE BENTO OVERVIEW (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5 flex justify-center">
-              <div className="w-full max-w-5xl space-y-3.5 sm:space-y-4 animate-in fade-in duration-200 pb-5 sm:pb-6">
-                {/* 1. COMPACT INTERACTIVE DEATH NOTE HERO + WHISPER CONSOLE */}
-                <div className="text-center space-y-2 sm:space-y-2.5 pt-0.5">
-                  <div
-                    className={`glossy-tile inline-flex items-center gap-2 px-3 py-0.5 sm:px-3.5 sm:py-1 rounded-full border text-[10px] sm:text-[11px] font-semibold tracking-wide ${
-                      isPinkTheme
-                        ? 'border-pink-400/45 text-pink-200'
-                        : isGoldTheme
-                        ? 'border-amber-400/45 text-amber-200'
-                        : isCrimsonTheme
-                        ? 'border-red-400/45 text-red-200'
-                        : 'border-sky-400/45 text-sky-200'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full animate-ping ${
-                        isPinkTheme ? 'bg-pink-400' : isGoldTheme ? 'bg-amber-400' : isCrimsonTheme ? 'bg-red-500' : 'bg-sky-400'
-                      }`}
-                    />
-                    <span>
-                      {isBoss
-                        ? '👑 SUPREME SANCTUM OF BOSS ikA (1402) • DEATH NOTE'
-                        : isPinkTheme
-                        ? `🌸💀 Sakura Death Note • Section ${currentUser?.section || 'CSE-2'} 🍎`
-                        : `💀 Death Note Realm of ikA • Section ${currentUser?.section || 'CSE-2'} 🍎`}
-                    </span>
-                  </div>
-
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 flex justify-center">
+              <div className="w-full max-w-5xl space-y-4 sm:space-y-5 animate-in fade-in duration-200 pb-6">
+                {/* 1. CLEAN MINIMAL DEATH NOTE HERO & SINGLE WHISPER / PLAY STRIP */}
+                <div className="text-center space-y-2.5 pt-1">
                   <h1
                     className={`text-2xl sm:text-4xl lg:text-[42px] font-black font-serif tracking-wider uppercase leading-tight bg-gradient-to-r bg-clip-text text-transparent ${
                       isPinkTheme
@@ -7555,90 +7776,45 @@ export default function CampusAIChat() {
                     Welcome To ikA&apos;s World
                   </h1>
 
-                  <p className="text-xs sm:text-sm font-bold text-white tracking-wide">
+                  <p className="text-xs sm:text-sm font-medium text-slate-200 tracking-wide truncate px-2">
                     {isBoss
-                      ? '👑 Pranaam Supreme Boss ikA!'
-                      : `Hi ${currentUser?.name || 'Engineer'}! ${isPinkTheme ? '🌸✨' : '👋⚡'}`}
+                      ? '👑 Pranaam Supreme Boss ikA • Sovereign Sanctum (1402)'
+                      : `Hi ${currentUser?.name.split(' ')[0] || 'Engineer'} ${isPinkTheme ? '🌸' : '💀'} • ${currentUser?.section || 'CSE-2'} • ${currentClassInfo.text}`}
                   </p>
 
-                  {/* Interactive Boss Whisper Bar */}
-                  <div className="max-w-2xl mx-auto flex items-center gap-1.5 sm:gap-2">
+                  {/* Single Sleek Whisper + On-Site Anthem Strip */}
+                  <div className="max-w-2xl mx-auto flex items-center gap-1.5 sm:gap-2 pt-0.5">
                     <div
                       onClick={() => setCurrentWindow('chat')}
-                      className={`glossy-accent-sheen flex-1 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r border text-[11px] sm:text-xs font-mono leading-snug sm:leading-relaxed cursor-pointer transition flex items-center justify-between gap-2 text-left ${
+                      className={`glossy-accent-sheen flex-1 px-3.5 py-2 rounded-xl sm:rounded-2xl bg-gradient-to-r border text-[11px] sm:text-xs font-mono leading-snug cursor-pointer transition flex items-center justify-between gap-2 text-left ${
                         isPinkTheme
-                          ? 'from-pink-950/60 via-[#150712]/88 to-black/85 border-pink-400/35 hover:border-pink-300/75 text-pink-100'
+                          ? 'from-pink-950/50 via-[#150712]/78 to-black/75 border-pink-400/35 hover:border-pink-300/75 text-pink-100'
                           : isGoldTheme
-                          ? 'from-amber-950/55 via-[#130e06]/88 to-black/85 border-amber-400/35 hover:border-amber-300/75 text-amber-100'
+                          ? 'from-amber-950/45 via-[#130e06]/78 to-black/75 border-amber-400/35 hover:border-amber-300/75 text-amber-100'
                           : isCrimsonTheme
-                          ? 'from-red-950/55 via-[#0f060b]/88 to-black/85 border-red-400/35 hover:border-red-300/70 text-red-100'
-                          : 'from-sky-950/45 via-[#070d1a]/88 to-black/85 border-sky-400/30 hover:border-sky-300/65 text-sky-100'
+                          ? 'from-red-950/45 via-[#0f060b]/78 to-black/75 border-red-400/35 hover:border-red-300/70 text-red-100'
+                          : 'from-sky-950/40 via-[#070d1a]/78 to-black/75 border-sky-400/30 hover:border-sky-300/65 text-sky-100'
                       }`}
                     >
-                      <span className="flex-1 line-clamp-2 sm:line-clamp-none">
+                      <span className="flex-1 truncate">
                         {homeWhispers[whisperIndex]}
-                        <span
-                          className={`inline-block w-1.5 h-3 ml-1 animate-ping align-middle ${
-                            isPinkTheme ? 'bg-pink-400' : isGoldTheme ? 'bg-amber-400' : isCrimsonTheme ? 'bg-red-400' : 'bg-sky-400'
-                          }`}
-                        />
                       </span>
                       <span
-                        className={`text-[10px] font-sans font-bold whitespace-nowrap hidden sm:inline ${
+                        className={`text-[10px] font-sans font-bold whitespace-nowrap ${
                           isPinkTheme ? 'text-pink-300' : isGoldTheme ? 'text-amber-300' : isCrimsonTheme ? 'text-rose-300' : 'text-sky-300'
                         }`}
                       >
-                        Chat ↗
+                        AI Chat ↗
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setWhisperIndex((prev) => (prev + 1) % 3)}
                       title="Next ikA Whisper"
-                      className="glossy-tile w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl border border-white/15 hover:border-white/40 text-sm text-slate-200 hover:text-white cursor-pointer transition active:scale-95 flex-shrink-0 flex items-center justify-center"
+                      className="glossy-tile w-9 h-9 rounded-xl border border-white/15 hover:border-white/40 text-sm text-slate-200 hover:text-white cursor-pointer transition active:scale-95 flex-shrink-0 flex items-center justify-center"
                     >
                       ↻
                     </button>
-                  </div>
-
-                  {/* LIVE CLASS PULSE + EXAM HORIZON PILLS (CLEAN SINGLE-ROW ON MOBILE) */}
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[10px] sm:text-[11px] text-slate-100 flex items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
-                    >
-                      <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                      <span className="font-medium truncate max-w-[165px] sm:max-w-none">{currentClassInfo.text}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-sky-400/25 hover:border-sky-300/60 text-[10px] sm:text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
-                    >
-                      <span className="text-sky-300 font-semibold">MT-2</span>
-                      <span className="font-mono text-white font-bold">{countdowns.mt2}d</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="hidden sm:flex glossy-tile px-3 py-1.5 rounded-xl border border-purple-400/25 hover:border-purple-300/60 text-[11px] text-slate-200 items-center gap-1.5 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
-                    >
-                      <span className="text-purple-300 font-semibold">PUE</span>
-                      <span className="font-mono text-white font-bold">{countdowns.pue}d</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentWindow('timetable')}
-                      className="glossy-tile px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-emerald-400/25 hover:border-emerald-300/60 text-[10px] sm:text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer hover:-translate-y-0.5 active:scale-95 transition"
-                    >
-                      <span className="text-emerald-300 font-semibold">End Sem</span>
-                      <span className="font-mono text-white font-bold">{countdowns.endSem}d</span>
-                    </button>
-                  </div>
-
-                  {/* INTERACTIVE QUICK ACTION & LIVE SONG PLAY CHIPS */}
-                  <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -7649,53 +7825,31 @@ export default function CampusAIChat() {
                           void playSongOnSite(anthem, STUDENT_MOOD_PLAYLISTS[0].songs);
                         }
                       }}
-                      className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-[10px] sm:text-[11px] font-bold transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1.5 ${
+                      className={`h-9 px-3 rounded-xl border text-[11px] font-bold transition cursor-pointer active:scale-95 flex items-center gap-1.5 flex-shrink-0 ${
                         playingTrack?.song.id === 'rom-1' && isTrackPlaying
                           ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
                           : isPinkTheme
                           ? 'bg-pink-500/25 hover:bg-pink-500/40 border-pink-400/50 text-pink-100'
-                          : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/45 text-rose-100'
+                          : 'bg-rose-500/25 hover:bg-rose-500/40 border-rose-400/45 text-rose-100'
                       }`}
+                      title="Play Ishq Di Bajiyaan (2:11 Best Part)"
                     >
                       <span>{playingTrack?.song.id === 'rom-1' && isTrackPlaying ? '⏸' : '▶'}</span>
-                      <span>
-                        {playingTrack?.song.id === 'rom-1' && isTrackPlaying
-                          ? 'Playing: Ishq Di Bajiyaan'
-                          : 'Play Ishq Di Bajiyaan'}
+                      <span className="hidden sm:inline">
+                        {playingTrack?.song.id === 'rom-1' && isTrackPlaying ? 'Playing 2:11' : 'Play Anthem'}
                       </span>
                     </button>
                     {isAgrimaUser && (
                       <button
                         type="button"
                         onClick={() => setShowAgrimaPixelReveal(true)}
-                        className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-pink-500/25 hover:bg-pink-500/40 border border-pink-400/55 text-[10px] sm:text-[11px] font-bold text-pink-100 transition cursor-pointer hover:-translate-y-0.5 active:scale-95 flex items-center gap-1"
+                        title="Replay Agrima Constellation"
+                        className="h-9 px-2.5 rounded-xl bg-pink-500/25 hover:bg-pink-500/40 border border-pink-400/55 text-[11px] font-bold text-pink-100 transition cursor-pointer active:scale-95 flex-shrink-0 flex items-center gap-1"
                       >
                         <span>🌸</span>
-                        <span>Pixel Portrait</span>
+                        <span className="hidden sm:inline">Agrima</span>
                       </button>
                     )}
-                    {[
-                      { label: '✨ Solve C++ MT-2', q: 'Solve full C++ MT2 paper', mobileLabel: '✨ C++ MT-2' },
-                      { label: '😂 Campus Joke', q: 'Ek mast campus joke sunao 😂', mobileLabel: '😂 Joke' },
-                      { label: '💬 Open AI Chat', q: null, mobileLabel: '💬 AI Chat' },
-                    ].map((chip) => (
-                      <button
-                        key={chip.label}
-                        type="button"
-                        onClick={() => {
-                          if (chip.q) sendQuery(chip.q, true);
-                          else setCurrentWindow('chat');
-                        }}
-                        className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-[10px] sm:text-[11px] font-medium transition cursor-pointer hover:-translate-y-0.5 active:scale-95 ${
-                          isPinkTheme
-                            ? 'bg-pink-500/10 hover:bg-pink-500/25 border-pink-400/30 text-pink-100'
-                            : 'bg-white/[0.06] hover:bg-white/[0.15] border-white/15 hover:border-white/35 text-slate-200 hover:text-white'
-                        }`}
-                      >
-                        <span className="sm:hidden">{chip.mobileLabel}</span>
-                        <span className="hidden sm:inline">{chip.label}</span>
-                      </button>
-                    ))}
                   </div>
                 </div>
 
@@ -9990,13 +10144,28 @@ export default function CampusAIChat() {
         )}
       </main>
 
-        {/* PERSISTENT IN-WEBSITE MINI AUDIO BAR (SHOWN OUTSIDE PLAYLISTS VIEW) */}
-        {(playingTrack || isTrackLoading) && currentWindow !== 'playlists' && (
+        {/* PERSISTENT IN-WEBSITE MINI AUDIO BAR & YOUTUBE AUDIO BRIDGE */}
+        <div ref={ytContainerRef} className="fixed bottom-0 right-0 w-px h-px opacity-0 pointer-events-none overflow-hidden" aria-hidden="true" />
+        {(playingTrack || isTrackLoading) && currentWindow !== 'playlists' && (() => {
+          const isPeakActive = Boolean(
+            playPeakMode &&
+            playingTrack &&
+            (playingTrack.durationSec || trackDuration) > 45
+          );
+          const startSec = isPeakActive ? playingTrack?.peakStartSec || 0 : 0;
+          const targetDur = isPeakActive
+            ? playingTrack?.clipDurationSec || 131
+            : Math.max(1, trackDuration || playingTrack?.durationSec || 180);
+          const curDisplay = isPeakActive
+            ? Math.max(0, Math.min(targetDur, trackCurrentTime - startSec))
+            : Math.min(targetDur, trackCurrentTime);
+
+          return (
           <div className="flex-shrink-0 glossy-bar border-t border-white/[0.1] px-3 sm:px-6 py-1.5 z-30 relative">
             <div
               className="absolute top-0 left-0 h-[2px] bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-200"
               style={{
-                width: `${playingTrack ? Math.min(100, (trackCurrentTime / Math.max(1, trackDuration || 30)) * 100) : 20}%`,
+                width: `${playingTrack ? Math.min(100, (curDisplay / Math.max(1, targetDur)) * 100) : 20}%`,
               }}
             />
             <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
@@ -10030,7 +10199,7 @@ export default function CampusAIChat() {
                     )}
                   </div>
                   <p className="text-[10px] text-slate-300 truncate">
-                    {playingTrack?.song.artist || playingTrack?.artistName} • {Math.floor(trackCurrentTime / 60)}:{String(Math.floor(trackCurrentTime % 60)).padStart(2, '0')} / {Math.floor(trackDuration / 60)}:{String(Math.floor(trackDuration % 60)).padStart(2, '0')}
+                    {playingTrack?.song.artist || playingTrack?.artistName} • {Math.floor(curDisplay / 60)}:{String(Math.floor(curDisplay % 60)).padStart(2, '0')} / {Math.floor(targetDur / 60)}:{String(Math.floor(targetDur % 60)).padStart(2, '0')}
                   </p>
                 </div>
               </button>
@@ -10068,6 +10237,7 @@ export default function CampusAIChat() {
                       songAudioRef.current.pause();
                       songAudioRef.current.currentTime = 0;
                     }
+                    ytPlayerRef.current?.pauseVideo?.();
                     setIsTrackPlaying(false);
                     setPlayingTrack(null);
                   }}
@@ -10079,7 +10249,8 @@ export default function CampusAIChat() {
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* LOCKED BOTTOM CHAT BAR */}
         <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full`}>

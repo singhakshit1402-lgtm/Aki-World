@@ -27,7 +27,8 @@ export interface PlaylistSong {
 
 export interface PlayingTrackInfo {
   song: PlaylistSong & { moodName?: string; moodIcon?: string };
-  previewUrl: string;
+  previewUrl?: string;
+  youtubeVideoId?: string;
   artworkUrl?: string;
   trackName: string;
   artistName: string;
@@ -35,7 +36,7 @@ export interface PlayingTrackInfo {
   durationSec?: number;
   peakStartSec?: number;
   clipDurationSec?: number;
-  sourceProvider?: 'jiosaavn' | 'itunes';
+  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
 }
 
 export interface MoodPlaylist {
@@ -1161,33 +1162,50 @@ export default function StudentMoodPlaylists({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 text-[10px] font-mono text-slate-300">
-                <span className="w-8 text-right">{formatClockTime(trackCurrentTime)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, Math.floor(trackDuration || 30))}
-                  step={0.25}
-                  value={Math.min(trackDuration || 30, trackCurrentTime)}
-                  onChange={(e) => onSeekTrack?.(parseFloat(e.target.value))}
-                  aria-label="Seek song position"
-                  className="flex-1 accent-rose-400 cursor-pointer h-1.5"
-                />
-                <span className="w-8">{formatClockTime(trackDuration || 30)}</span>
-                <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-white/10">
-                  <span>🔊</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={trackVolume}
-                    onChange={(e) => onVolumeChange?.(parseFloat(e.target.value))}
-                    aria-label="Song volume"
-                    className="w-16 accent-emerald-400 cursor-pointer h-1"
-                  />
-                </div>
-              </div>
+              {(() => {
+                const isPeakActive = Boolean(
+                  playPeakMode &&
+                  playingTrack &&
+                  (playingTrack.durationSec || trackDuration) > 45
+                );
+                const startSec = isPeakActive ? playingTrack?.peakStartSec || 0 : 0;
+                const clipLen = isPeakActive
+                  ? playingTrack?.clipDurationSec || 131
+                  : Math.max(1, Math.floor(trackDuration || playingTrack?.durationSec || 180));
+                const elapsedDisplay = isPeakActive
+                  ? Math.max(0, Math.min(clipLen, trackCurrentTime - startSec))
+                  : Math.min(clipLen, trackCurrentTime);
+
+                return (
+                  <div className="flex items-center gap-3 text-[10px] font-mono text-slate-300">
+                    <span className="w-8 text-right">{formatClockTime(elapsedDisplay)}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, Math.floor(clipLen))}
+                      step={0.25}
+                      value={Math.min(clipLen, elapsedDisplay)}
+                      onChange={(e) => onSeekTrack?.(startSec + parseFloat(e.target.value))}
+                      aria-label="Seek song position"
+                      className="flex-1 accent-rose-400 cursor-pointer h-1.5"
+                    />
+                    <span className="w-9">{formatClockTime(clipLen)}</span>
+                    <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-white/10">
+                      <span>🔊</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={trackVolume}
+                        onChange={(e) => onVolumeChange?.(parseFloat(e.target.value))}
+                        aria-label="Song volume"
+                        className="w-16 accent-emerald-400 cursor-pointer h-1"
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {trackError && (
                 <p className="text-[11px] text-amber-300">{trackError}</p>
