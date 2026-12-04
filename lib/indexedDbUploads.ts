@@ -82,6 +82,52 @@ export async function putUploadToDb(item: TileUploadItem): Promise<void> {
   });
 }
 
+export async function replaceUploadsInDb(items: TileUploadItem[]): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.clear();
+      items.forEach((item) => {
+        if (item && item.id) {
+          store.put(item);
+        }
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function purgeTileUploadsFromDb(tilesToClear: string[]): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  const set = new Set(tilesToClear);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as TileUploadItem[]) : [];
+        rows.forEach((row) => {
+          if (row?.id && set.has(row.tile)) {
+            store.delete(row.id);
+          }
+        });
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export async function deleteUploadFromDb(id: string): Promise<void> {
   const db = await openDb();
   if (!db) return;

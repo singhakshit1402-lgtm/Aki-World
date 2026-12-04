@@ -21,10 +21,20 @@ export interface TileUploadItem {
   targetSection?: 'CSE-2' | 'CSE-8' | 'both';
 }
 
-// In-Memory Global Matrix for serverless fallback
-const g = globalThis as unknown as { __SHINIGAMI_UPLOADS__?: TileUploadItem[] };
+// In-Memory Global Matrix + Cross-Device Revision Counter for serverless fallback
+const g = globalThis as unknown as {
+  __SHINIGAMI_UPLOADS__?: TileUploadItem[];
+  __SHINIGAMI_UPLOAD_REV__?: number;
+  __SHINIGAMI_DELETED_UPLOAD_IDS__?: string[];
+};
 if (!g.__SHINIGAMI_UPLOADS__) {
   g.__SHINIGAMI_UPLOADS__ = [];
+}
+if (!g.__SHINIGAMI_UPLOAD_REV__) {
+  g.__SHINIGAMI_UPLOAD_REV__ = 1;
+}
+if (!g.__SHINIGAMI_DELETED_UPLOAD_IDS__) {
+  g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = [];
 }
 
 // Vercel serverless environment uses /tmp as the only writable path
@@ -39,9 +49,64 @@ const SEED_DATA_FILE = path.join(process.cwd(), 'data', 'uploads.json');
 const DATA_FILE = isVercel
   ? path.join('/tmp', 'uploads.json')
   : path.join(process.cwd(), 'data', 'uploads.json');
+const TOMBSTONE_FILE = isVercel
+  ? path.join('/tmp', 'uploads_deleted.json')
+  : path.join(process.cwd(), 'data', 'uploads_deleted.json');
 const UPLOADS_DIR = isVercel
   ? path.join('/tmp', 'uploads')
   : path.join(process.cwd(), 'public', 'uploads');
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
+  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  return url && token ? { url, token } : null;
+}
+
+interface RemoteUploadSnapshot {
+  revision: number;
+  deletedIds: string[];
+  uploads: TileUploadItem[];
+}
+
+const KV_KEY = 'ika_shinigami_uploads_v2';
+// Automatically ignore any stale pre-existing first-screen ('home' / 'all') files cached prior to this release
+const HOME_CLEAR_CUTOFF_MS = 1796366716195;
+
+function isStaleClearedHomeItem(item: TileUploadItem): boolean {
+  return (item.tile === 'home' || item.tile === 'all') && (item.uploadedAtMs || 0) < HOME_CLEAR_CUTOFF_MS;
+}
+
+async function readFromKv(): Promise<RemoteUploadSnapshot | null> {
+  const kv = getKvConfig();
+  if (!kv) return null;
+  try {
+    const res = await fetch(`${kv.url}/get/${encodeURIComponent(KV_KEY)}`, {
+      headers: { Authorization: `Bearer ${kv.token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { result?: string | RemoteUploadSnapshot | null };
+    if (!body?.result) return null;
+    const parsed = typeof body.result === 'string' ? JSON.parse(body.result) : body.result;
+    if (parsed && Array.isArray(parsed.uploads)) return parsed as RemoteUploadSnapshot;
+  } catch {}
+  return null;
+}
+
+async function writeToKv(snapshot: RemoteUploadSnapshot): Promise<void> {
+  const kv = getKvConfig();
+  if (!kv) return;
+  try {
+    await fetch(`${kv.url}/set/${encodeURIComponent(KV_KEY)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(snapshot),
+    });
+  } catch {}
+}
 
 function ensureDirectories() {
   try {
@@ -58,52 +123,104 @@ function ensureDirectories() {
   } catch {}
 }
 
-function getStoredUploads(): TileUploadItem[] {
+function loadDeletedIds(): Set<string> {
+  const deleted = new Set<string>(g.__SHINIGAMI_DELETED_UPLOAD_IDS__ || []);
+  try {
+    if (fs.existsSync(TOMBSTONE_FILE)) {
+      const raw = fs.readFileSync(TOMBSTONE_FILE, 'utf8');
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        arr.forEach((id) => typeof id === 'string' && deleted.add(id));
+      }
+    }
+  } catch {}
+  return deleted;
+}
+
+async function getStoredUploadsAsync(): Promise<{ uploads: TileUploadItem[]; revision: number }> {
   ensureDirectories();
+  const kvSnap = await readFromKv();
+  const deleted = loadDeletedIds();
+  if (kvSnap?.deletedIds) {
+    kvSnap.deletedIds.forEach((id) => deleted.add(id));
+  }
+
   const mergedMap = new Map<string, TileUploadItem>();
 
-  // 1. Read seed file from repository if present (guarantees multiple campus documents are always available)
+  // 1. Seed file (only non-deleted items)
   try {
     if (fs.existsSync(SEED_DATA_FILE)) {
       const seedRaw = fs.readFileSync(SEED_DATA_FILE, 'utf8');
       const seedParsed = JSON.parse(seedRaw);
       if (Array.isArray(seedParsed)) {
-        seedParsed.forEach((item: TileUploadItem) => mergedMap.set(item.id, item));
+        seedParsed.forEach((item: TileUploadItem) => {
+          if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+        });
       }
     }
   } catch {}
 
-  // 2. Read runtime data file (/tmp/uploads.json on Vercel)
+  // 2. Runtime disk file (/tmp/uploads.json on Vercel)
   try {
     if (fs.existsSync(DATA_FILE) && DATA_FILE !== SEED_DATA_FILE) {
       const raw = fs.readFileSync(DATA_FILE, 'utf8');
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        parsed.forEach((item: TileUploadItem) => mergedMap.set(item.id, item));
+        parsed.forEach((item: TileUploadItem) => {
+          if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+        });
       }
     }
   } catch {}
 
   // 3. In-memory global uploads
   if (Array.isArray(g.__SHINIGAMI_UPLOADS__)) {
-    g.__SHINIGAMI_UPLOADS__.forEach((item: TileUploadItem) => mergedMap.set(item.id, item));
+    g.__SHINIGAMI_UPLOADS__.forEach((item: TileUploadItem) => {
+      if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+    });
   }
 
-  const result = Array.from(mergedMap.values()).sort(
-    (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
-  );
+  // 4. Shared KV snapshot if present (authoritative across containers)
+  if (kvSnap?.uploads) {
+    kvSnap.uploads.forEach((item: TileUploadItem) => {
+      if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+    });
+  }
+
+  const result = Array.from(mergedMap.values())
+    .filter((item) => !isStaleClearedHomeItem(item))
+    .sort((a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0));
+  const revision = Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, kvSnap?.revision || 1);
   g.__SHINIGAMI_UPLOADS__ = result;
-  return result;
+  g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
+  g.__SHINIGAMI_UPLOAD_REV__ = revision;
+  return { uploads: result, revision };
 }
 
-function saveStoredUploads(items: TileUploadItem[]) {
-  g.__SHINIGAMI_UPLOADS__ = items;
+async function saveStoredUploadsAsync(items: TileUploadItem[], newlyDeletedIds: string[] = []): Promise<number> {
+  const deleted = loadDeletedIds();
+  newlyDeletedIds.forEach((id) => deleted.add(id));
+  const cleanItems = items.filter((item) => item?.id && !deleted.has(item.id));
+
+  const nextRev = Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, 1) + 1;
+  g.__SHINIGAMI_UPLOADS__ = cleanItems;
+  g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
+  g.__SHINIGAMI_UPLOAD_REV__ = nextRev;
+
   ensureDirectories();
   try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(items, null, 2), 'utf8');
-  } catch {
-    // Non-fatal if filesystem is read-only
-  }
+    fs.writeFileSync(DATA_FILE, JSON.stringify(cleanItems, null, 2), 'utf8');
+  } catch {}
+  try {
+    fs.writeFileSync(TOMBSTONE_FILE, JSON.stringify(Array.from(deleted), null, 2), 'utf8');
+  } catch {}
+
+  await writeToKv({
+    revision: nextRev,
+    deletedIds: Array.from(deleted),
+    uploads: cleanItems,
+  });
+  return nextRev;
 }
 
 function detectFileType(fileName: string, mime: string): TileUploadItem['fileType'] {
@@ -126,15 +243,16 @@ function detectFileType(fileName: string, mime: string): TileUploadItem['fileTyp
   return 'other';
 }
 
-// GET /api/upload -> returns all uploads, or filters by ?tile=..., or streams binary by ?fileId=...
+// GET /api/upload -> returns all uploads, or ?meta=1 revision ping, or ?tile=..., or streams binary by ?fileId=...
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const fileId = searchParams.get('fileId');
+    const isMetaOnly = searchParams.get('meta') === '1';
 
     // Handle binary file streaming
     if (fileId) {
-      const all = getStoredUploads();
+      const { uploads: all } = await getStoredUploadsAsync();
       const item = all.find((u) => u.id === fileId);
       if (!item) {
         return new NextResponse('File not found', { status: 404 });
@@ -174,14 +292,18 @@ export async function GET(req: NextRequest) {
     }
 
     const tileFilter = searchParams.get('tile');
-    const all = getStoredUploads();
+    const { uploads: all, revision } = await getStoredUploadsAsync();
+
+    if (isMetaOnly) {
+      return NextResponse.json({ success: true, revision, count: all.length });
+    }
 
     if (tileFilter && tileFilter !== 'all') {
       const filtered = all.filter((item) => item.tile === tileFilter || item.tile === 'all');
-      return NextResponse.json({ success: true, uploads: filtered });
+      return NextResponse.json({ success: true, revision, uploads: filtered });
     }
 
-    return NextResponse.json({ success: true, uploads: all });
+    return NextResponse.json({ success: true, revision, uploads: all });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
     return NextResponse.json({ success: false, error: msg }, { status: 500 });
@@ -212,7 +334,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Koi file select nahi ki gayi!' }, { status: 400 });
     }
 
-    const currentList = getStoredUploads();
+    const { uploads: currentList } = await getStoredUploadsAsync();
     const newItems: TileUploadItem[] = [];
 
     for (let i = 0; i < allFiles.length; i++) {
@@ -282,10 +404,11 @@ export async function POST(req: NextRequest) {
     }
 
     const updatedList = [...newItems, ...currentList];
-    saveStoredUploads(updatedList);
+    const revision = await saveStoredUploadsAsync(updatedList);
 
     return NextResponse.json({
       success: true,
+      revision,
       message: `${newItems.length} file(s) successfully uploaded to tile "${tile}"!`,
       item: newItems[0],
       items: newItems,
@@ -297,21 +420,51 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// DELETE /api/upload?id=... -> deletes an uploaded file (Boss only)
+// DELETE /api/upload?id=... OR ?tile=home -> deletes a specific file or clears a tile across devices
 export async function DELETE(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
+    const clearTile = searchParams.get('tile');
 
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'Missing file ID' }, { status: 400 });
+    if (!id && !clearTile) {
+      return NextResponse.json({ success: false, error: 'Missing file ID or tile parameter' }, { status: 400 });
     }
 
-    const currentList = getStoredUploads();
+    const { uploads: currentList } = await getStoredUploadsAsync();
+
+    if (clearTile) {
+      const targetsToRemove =
+        clearTile === 'home'
+          ? currentList.filter((i) => i.tile === 'home' || i.tile === 'all')
+          : currentList.filter((i) => i.tile === clearTile);
+      const removeIds = targetsToRemove.map((t) => t.id);
+
+      for (const target of targetsToRemove) {
+        try {
+          const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
+          for (const name of candidates) {
+            const filePath = path.join(UPLOADS_DIR, name);
+            if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+          }
+        } catch {}
+      }
+
+      const removeSet = new Set(removeIds);
+      const updatedList = currentList.filter((i) => !removeSet.has(i.id));
+      const revision = await saveStoredUploadsAsync(updatedList, removeIds);
+      return NextResponse.json({
+        success: true,
+        revision,
+        clearedCount: removeIds.length,
+        message: `Cleared ${removeIds.length} file(s) from "${clearTile}"!`,
+        uploads: updatedList,
+      });
+    }
+
     const target = currentList.find((i) => i.id === id);
 
     if (target) {
-      // Try delete file from disk if it exists
       try {
         const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
         for (const name of candidates) {
@@ -324,10 +477,11 @@ export async function DELETE(req: NextRequest) {
     }
 
     const updatedList = currentList.filter((i) => i.id !== id);
-    saveStoredUploads(updatedList);
+    const revision = await saveStoredUploadsAsync(updatedList, id ? [id] : []);
 
     return NextResponse.json({
       success: true,
+      revision,
       message: 'File deleted successfully!',
       uploads: updatedList,
     });

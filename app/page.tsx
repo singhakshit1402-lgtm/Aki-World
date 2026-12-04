@@ -14,6 +14,8 @@ import NuisanceCertificate, {
 import {
   getAllUploadsFromDb,
   saveUploadsToDb,
+  replaceUploadsInDb,
+  purgeTileUploadsFromDb,
   deleteUploadFromDb,
 } from '@/lib/indexedDbUploads';
 import ShinigamiUploadModal from '@/components/ShinigamiUploadModal';
@@ -3407,68 +3409,134 @@ export default function CampusAIChat() {
   const [tileUploads, setTileUploads] = useState<TileUploadItem[]>([]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
+  const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
+  const tileUploadRevRef = useRef<number>(0);
+
+  const persistCompactUploadsToStorage = useCallback((items: TileUploadItem[]) => {
+    try {
+      const compact = items.map((u) =>
+        u.dataUrl && u.dataUrl.length > 150000
+          ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` }
+          : u
+      );
+      localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
+    } catch {}
+  }, []);
+
+  const syncUploadsFromServer = useCallback(
+    async (forceFull = false) => {
+      try {
+        if (!forceFull && tileUploadRevRef.current > 0) {
+          const metaRes = await fetch('/api/upload?meta=1', { cache: 'no-store' });
+          if (metaRes.ok) {
+            const meta = (await metaRes.json()) as { revision?: number };
+            if (typeof meta.revision === 'number' && meta.revision === tileUploadRevRef.current) {
+              return;
+            }
+          }
+        }
+        const res = await fetch('/api/upload', { cache: 'no-store' });
+        const data = (await res.json()) as { uploads?: TileUploadItem[]; revision?: number };
+        if (res.ok && Array.isArray(data.uploads)) {
+          if (typeof data.revision === 'number') {
+            tileUploadRevRef.current = data.revision;
+          }
+          const sorted = [...data.uploads].sort(
+            (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
+          );
+          setTileUploads(sorted);
+          await replaceUploadsInDb(sorted);
+          persistCompactUploadsToStorage(sorted);
+        }
+      } catch {}
+    },
+    [persistCompactUploadsToStorage]
+  );
 
   useEffect(() => {
-    const loadTileUploads = async () => {
+    const bootUploads = async () => {
       try {
-        let dbCached: TileUploadItem[] = [];
-        try {
-          dbCached = await getAllUploadsFromDb();
-          if (Array.isArray(dbCached) && dbCached.length > 0) {
-            setTileUploads(dbCached);
-          }
-        } catch {}
-
-        if (dbCached.length === 0) {
-          const cached = localStorage.getItem('shinigami_tile_uploads');
-          if (cached) {
-            try {
-              const localCached = JSON.parse(cached);
-              if (Array.isArray(localCached) && localCached.length > 0) {
-                setTileUploads(localCached);
-                dbCached = localCached;
+        // Clear any stale first-screen ('home' / 'all') files cached earlier on laptop or mobile browsers
+        if (!localStorage.getItem('ika_clear_first_screen_epoch_v3')) {
+          localStorage.setItem('ika_clear_first_screen_epoch_v3', '1');
+          await purgeTileUploadsFromDb(['home', 'all']);
+          try {
+            const raw = localStorage.getItem('shinigami_tile_uploads');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) {
+                const kept = parsed.filter((u: TileUploadItem) => u.tile !== 'home' && u.tile !== 'all');
+                localStorage.setItem('shinigami_tile_uploads', JSON.stringify(kept));
               }
+            }
+          } catch {}
+        }
+
+        let cached = await getAllUploadsFromDb();
+        if (cached.length === 0) {
+          const raw = localStorage.getItem('shinigami_tile_uploads');
+          if (raw) {
+            try {
+              const localCached = JSON.parse(raw);
+              if (Array.isArray(localCached) && localCached.length > 0) cached = localCached;
             } catch {}
           }
         }
-
-        const res = await fetch('/api/upload');
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.uploads)) {
-          const mergedMap = new Map<string, TileUploadItem>();
-          data.uploads.forEach((item: TileUploadItem) => mergedMap.set(item.id, item));
-          dbCached.forEach((item: TileUploadItem) => mergedMap.set(item.id, item));
-          const combined = Array.from(mergedMap.values()).sort(
-            (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
-          );
-          setTileUploads(combined);
-          await saveUploadsToDb(combined);
-          try {
-            const compact = combined.map((u) =>
-              u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
-            );
-            localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
-          } catch {}
+        if (cached.length > 0) {
+          setTileUploads(cached);
         }
       } catch {}
+
+      await syncUploadsFromServer(true);
     };
-    loadTileUploads();
-  }, []);
+
+    void bootUploads();
+    const pollId = window.setInterval(() => {
+      if (!document.hidden) void syncUploadsFromServer(false);
+    }, 4000);
+    const onVisible = () => {
+      if (!document.hidden) void syncUploadsFromServer(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(pollId);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [syncUploadsFromServer]);
 
   const handleDeleteUpload = async (id: string) => {
     try {
       setTileUploads((prev) => {
         const remaining = prev.filter((u) => u.id !== id);
-        try {
-          const compact = remaining.map((u) =>
-            u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
-          );
-          localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
-        } catch {}
+        persistCompactUploadsToStorage(remaining);
         return remaining;
       });
       await deleteUploadFromDb(id);
-      await fetch(`/api/upload?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/upload?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = (await res.json()) as { revision?: number; uploads?: TileUploadItem[] };
+      if (res.ok && Array.isArray(data.uploads)) {
+        if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
+        setTileUploads(data.uploads);
+        await replaceUploadsInDb(data.uploads);
+        persistCompactUploadsToStorage(data.uploads);
+      }
+    } catch {}
+  };
+
+  const handleClearHomeUploads = async () => {
+    try {
+      setShowHomeFilesDropdown(false);
+      await purgeTileUploadsFromDb(['home', 'all']);
+      const res = await fetch('/api/upload?tile=home', { method: 'DELETE' });
+      const data = (await res.json()) as { revision?: number; uploads?: TileUploadItem[] };
+      if (res.ok && Array.isArray(data.uploads)) {
+        if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
+        setTileUploads(data.uploads);
+        await replaceUploadsInDb(data.uploads);
+        persistCompactUploadsToStorage(data.uploads);
+      }
     } catch {}
   };
 
@@ -3482,12 +3550,8 @@ export default function CampusAIChat() {
     );
     setTileUploads(combined);
     await saveUploadsToDb(combined);
-    try {
-      const compact = combined.map((u) =>
-        u.dataUrl && u.dataUrl.length > 150000 ? { ...u, dataUrl: undefined, fileUrl: `/api/upload?fileId=${encodeURIComponent(u.id)}` } : u
-      );
-      localStorage.setItem('shinigami_tile_uploads', JSON.stringify(compact));
-    } catch {}
+    persistCompactUploadsToStorage(combined);
+    void syncUploadsFromServer(true);
   };
 
   const handleOpenUploadModal = (tileId: string) => {
@@ -4742,7 +4806,7 @@ export default function CampusAIChat() {
   const playNextTrack = useCallback(() => {
     const list = songQueueRef.current;
     if (!list || list.length === 0) {
-      const fresh = buildAnthemShuffleQueue(playingTrack?.song.id);
+      const fresh = buildAnthemShuffleQueue();
       if (fresh.length > 0) void playSongOnSite(fresh[0], fresh);
       return;
     }
@@ -4752,10 +4816,10 @@ export default function CampusAIChat() {
     }
     const idx = list.findIndex((s) => s.id === playingTrack.song.id);
     if (idx < 0 || idx + 1 >= list.length) {
-      // Auto-shuffle across all tracks continuously when reaching end of queue
+      // Auto-shuffle across all tracks after queue finishes
       const reshuffled =
         list.length > 15
-          ? buildAnthemShuffleQueue(playingTrack.song.id)
+          ? buildAnthemShuffleQueue()
           : shuffleTracks(list);
       if (reshuffled.length > 0) {
         void playSongOnSite(reshuffled[0], reshuffled);
@@ -4773,7 +4837,7 @@ export default function CampusAIChat() {
         toggleTrackPlayPause();
         return;
       }
-      const queue = buildAnthemShuffleQueue(playingTrack?.song.id);
+      const queue = buildAnthemShuffleQueue();
       if (queue.length > 0) {
         await playSongOnSite(queue[0], queue);
       }
@@ -6421,7 +6485,7 @@ export default function CampusAIChat() {
                 Want to listen to this website?
               </h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Start full-length hooky anthems shuffled from every playlist (top 10 hooky hits first, then auto-shuffle). Death Note BGM pauses automatically whenever a song plays.
+                Starts with 10 fixed smooth, soothing &amp; hooky hits across genres (beginning with a Love track), then auto-shuffles all playlists. Death Note BGM pauses automatically whenever a song plays.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 pt-1">
@@ -8059,7 +8123,7 @@ export default function CampusAIChat() {
                             ? 'bg-pink-500/20 hover:bg-pink-500/35 border-pink-400/45 text-pink-100'
                             : 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400/40 text-rose-100'
                         }`}
-                        title="Play random hooky hits from all playlists (top 10 hooky first, then auto-shuffle)"
+                        title="Play curated 10 smooth soothing hits (#1 Love genre) then auto-shuffle all playlists"
                       >
                         <span>{isTrackPlaying ? '⏸' : '▶'}</span>
                         <span className="max-w-[110px] truncate">
@@ -8073,11 +8137,11 @@ export default function CampusAIChat() {
                       {playingTrack && (
                         <button
                           type="button"
-                          onClick={() => void playAnthemMix(true)}
-                          title="Shuffle another hooky anthem from all playlists"
+                          onClick={playNextTrack}
+                          title="Next song in playlist (10 smooth hits then auto-shuffle)"
                           className="h-7 w-7 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-[11px] text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition active:scale-95"
                         >
-                          🔀
+                          ⏭
                         </button>
                       )}
                       {isAgrimaUser && (
@@ -8322,25 +8386,44 @@ export default function CampusAIChat() {
                   </div>
                 )}
 
-                {/* 5. HOME / OVERVIEW TARGETED UPLOADS (SHOWN ONLY IF FILES EXIST FOR HOME/ALL OR BOSS EXPANDED DRAWER) */}
-                {(tileUploads.some(
-                  (u) =>
-                    (u.tile === 'home' || u.tile === 'all') &&
-                    (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
-                ) ||
-                  (isBoss && showAllHubModules)) && (
-                  <div className="w-full max-w-4xl text-left pt-1">
-                    <TileAttachments
-                      tileId="home"
-                      tileName="Home Notices & Shared Files"
-                      uploads={tileUploads}
-                      isBoss={isBoss}
-                      userSection={currentUser?.section}
-                      onDelete={handleDeleteUpload}
-                      onOpenUploadModal={handleOpenUploadModal}
-                    />
-                  </div>
-                )}
+                {/* 5. FIRST-SCREEN FILES DROPDOWN (COLLAPSED BY DEFAULT, CLEAN EMPTY STATE UNTIL UPLOADED) */}
+                {(() => {
+                  const homeDropdownFiles = tileUploads.filter(
+                    (u) =>
+                      (u.tile === 'home' || u.tile === 'all') &&
+                      (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
+                  );
+                  if (homeDropdownFiles.length === 0 && !(isBoss && showAllHubModules)) {
+                    return null;
+                  }
+                  return (
+                    <div className="w-full max-w-4xl flex flex-col items-center pt-1 space-y-2.5">
+                      <button
+                        type="button"
+                        aria-expanded={showHomeFilesDropdown}
+                        onClick={() => setShowHomeFilesDropdown((p) => !p)}
+                        className="px-4 py-1.5 rounded-full bg-black/50 hover:bg-white/[0.12] backdrop-blur-md border border-white/15 hover:border-white/35 text-xs font-medium text-slate-200 hover:text-white transition cursor-pointer flex items-center gap-2"
+                      >
+                        <span>📁</span>
+                        <span>Shared Files ({homeDropdownFiles.length})</span>
+                        <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
+                      </button>
+                      {showHomeFilesDropdown && (
+                        <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                          <TileAttachments
+                            tileId="home"
+                            tileName="Home Notices & Shared Files"
+                            uploads={tileUploads}
+                            isBoss={isBoss}
+                            userSection={currentUser?.section}
+                            onDelete={handleDeleteUpload}
+                            onOpenUploadModal={handleOpenUploadModal}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -8866,13 +8949,23 @@ export default function CampusAIChat() {
                           <p className="text-[11px] text-red-300">Upload images, pdfs, docs or any file to any tile for all students</p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenUploadModal('home')}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white text-xs font-black shadow cursor-pointer transition flex items-center gap-1.5"
-                      >
-                        <span>⚡</span> Upload Image / Doc / Any File
-                      </button>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={handleClearHomeUploads}
+                          className="px-3 py-2 rounded-xl bg-white/10 hover:bg-red-600/40 border border-white/15 hover:border-red-400/50 text-slate-200 hover:text-white text-xs font-bold cursor-pointer transition flex items-center gap-1.5"
+                          title="Clear all files from Home / Overview first screen across devices"
+                        >
+                          <span>🧹</span> Clear Home Files
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenUploadModal('home')}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white text-xs font-black shadow cursor-pointer transition flex items-center gap-1.5"
+                        >
+                          <span>⚡</span> Upload Image / Doc / Any File
+                        </button>
+                      </div>
                     </div>
 
                     {/* Summary Tile Badges */}
