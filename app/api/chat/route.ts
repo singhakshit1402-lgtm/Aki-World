@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import {
   getPushSubscriberCount,
   sendAnnouncementPushToAllDevices,
@@ -573,6 +573,7 @@ export async function POST(req: NextRequest) {
         myCursedSpoof: !isBoss && currentAdm ? MATRIX.cursedSpoofs[currentAdm] || null : null,
         pendingIntercepts: isBoss ? Object.values(MATRIX.pendingIntercepts).filter((p) => !p.resolved) : [],
         puppetTargets: MATRIX.puppetTargets,
+        myPuppetActive: !isBoss && currentAdm ? !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[currentAdm]) : false,
         ikaRequests: MATRIX.ikaRequests,
         requestBoxSecretCode: MATRIX.requestBoxSecretCode,
         pushSubscriberCount: isBoss ? getPushSubscriberCount() : 0,
@@ -1137,7 +1138,10 @@ export async function POST(req: NextRequest) {
     // ========================================================================
     // 4. FULL WEBSITE KNOWLEDGE + SELF-LEARNING MEMORY + UPLOAD SEARCH + GEMINI
     // ========================================================================
-    const { uploads: serverUploads } = await getStoredUploadsAsync();
+    const [{ uploads: serverUploads }, { entries: initialLearnedEntries }] = await Promise.all([
+      getStoredUploadsAsync(),
+      getLearnedKnowledgeAsync(),
+    ]);
     const clientUploads: TileUploadItem[] = Array.isArray(body.uploadedContext)
       ? (body.uploadedContext as TileUploadItem[])
       : [];
@@ -1149,41 +1153,12 @@ export async function POST(req: NextRequest) {
       (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
     );
 
-    let { entries: learnedEntries } = await getLearnedKnowledgeAsync();
-
-    // Auto-extract & learn from 1 un-learned upload on the fly when Gemini API is active
-    if (geminiActive && allKnownUploads.length > 0) {
-      const covered = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
-      const backlog = allKnownUploads.find((u) => !covered.has(u.id));
-      if (backlog) {
-        try {
-          const b64 = backlog.dataUrl?.includes('base64,') ? backlog.dataUrl.split('base64,')[1] : undefined;
-          const analyzed = await analyzeUploadedFileWithGemini({
-            fileName: backlog.fileName,
-            mimeType: backlog.mimeType,
-            base64Data: b64,
-            extractedText: backlog.extractedText,
-            title: backlog.title,
-            description: backlog.description,
-            userKeywords: backlog.keywords,
-            tile: backlog.tile,
-          });
-          if (analyzed.learnedFacts.length > 0) {
-            const saved = await saveLearnedFactsAsync(
-              analyzed.learnedFacts.map((f) => ({
-                sourceType: 'upload' as const,
-                sourceId: backlog.id,
-                title: f.title || backlog.title,
-                fact: f.fact,
-                category: f.category || backlog.tile,
-                keywords: analyzed.keywords,
-              }))
-            );
-            learnedEntries = saved.entries;
-          }
-        } catch {}
-      }
-    }
+    const learnedEntries = initialLearnedEntries;
+    const coveredUploadIds = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
+    const uploadBacklogItem =
+      geminiActive && allKnownUploads.length > 0
+        ? allKnownUploads.find((u) => !coveredUploadIds.has(u.id))
+        : undefined;
 
     const matchedFiles = matchUploadedFiles(
       rawQuery,
@@ -1212,7 +1187,7 @@ export async function POST(req: NextRequest) {
         userName: first,
         section: user?.section || 'CSE-2',
         isBoss,
-        websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2', isBoss),
+        websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2', isBoss, rawQuery),
         liveSiteSnapshot: body.liveSiteSnapshot as LiveSiteSnapshot | undefined,
         learnedFacts: matchedLearned,
         allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
@@ -1220,36 +1195,65 @@ export async function POST(req: NextRequest) {
       });
 
       if (geminiResult.reply) {
-        let learnedSaved = 0;
-        let nextVisibleLearned = visibleLearnedTotal;
-        try {
-          const distilled = await extractAndLearnFromChatWithGemini({
-            userQuery: rawQuery,
-            assistantReply: geminiResult.reply,
-            userName: first,
-            section: user?.section || 'CSE-2',
-            isBoss,
-          });
-          if (distilled.length > 0) {
-            const saved = await saveLearnedFactsAsync(
-              distilled.map((d) => ({
-                sourceType: 'chat' as const,
-                title: d.title,
-                fact: d.fact,
-                category: d.category,
-                privateBossOnly: d.privateBossOnly,
-              }))
-            );
-            learnedSaved = saved.addedCount;
-            learnedEntries = saved.entries;
-            nextVisibleLearned = filterLearnedKnowledgeForRole(learnedEntries, isBoss).length;
-          }
-        } catch {}
-
+        const assistantReply = geminiResult.reply;
         const safeReply = redactPrivateStudentForNonBoss(
-          `${geminiResult.reply}${cppPdfBlock}${fileTagsBlock}`,
+          `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
           isBoss
         );
+
+        // Background post-response learning (upload backlog + chat fact extraction) — zero user latency!
+        after(async () => {
+          try {
+            if (uploadBacklogItem) {
+              const b64 = uploadBacklogItem.dataUrl?.includes('base64,')
+                ? uploadBacklogItem.dataUrl.split('base64,')[1]
+                : undefined;
+              const analyzed = await analyzeUploadedFileWithGemini({
+                fileName: uploadBacklogItem.fileName,
+                mimeType: uploadBacklogItem.mimeType,
+                base64Data: b64,
+                extractedText: uploadBacklogItem.extractedText,
+                title: uploadBacklogItem.title,
+                description: uploadBacklogItem.description,
+                userKeywords: uploadBacklogItem.keywords,
+                tile: uploadBacklogItem.tile,
+              });
+              if (analyzed.learnedFacts.length > 0) {
+                await saveLearnedFactsAsync(
+                  analyzed.learnedFacts.map((f) => ({
+                    sourceType: 'upload' as const,
+                    sourceId: uploadBacklogItem.id,
+                    title: f.title || uploadBacklogItem.title,
+                    fact: f.fact,
+                    category: f.category || uploadBacklogItem.tile,
+                    keywords: analyzed.keywords,
+                  }))
+                );
+              }
+            }
+          } catch {}
+
+          try {
+            const distilled = await extractAndLearnFromChatWithGemini({
+              userQuery: rawQuery,
+              assistantReply,
+              userName: first,
+              section: user?.section || 'CSE-2',
+              isBoss,
+            });
+            if (distilled.length > 0) {
+              await saveLearnedFactsAsync(
+                distilled.map((d) => ({
+                  sourceType: 'chat' as const,
+                  title: d.title,
+                  fact: d.fact,
+                  category: d.category,
+                  privateBossOnly: d.privateBossOnly,
+                }))
+              );
+            }
+          } catch {}
+        });
 
         return NextResponse.json({
           reply: `${safeReply}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
@@ -1257,21 +1261,23 @@ export async function POST(req: NextRequest) {
           geminiActive: true,
           geminiConfigured: true,
           modelUsed: geminiResult.modelUsed,
-          learnedCount: nextVisibleLearned,
-          learnedSaved,
+          learnedCount: visibleLearnedTotal,
+          learnedSaved: 0,
         });
       }
       geminiError = geminiResult.errorDetail;
     }
 
     // Smart Non-Gemini Fallback if explicit remember command used offline
-    const rememberFacts = await extractAndLearnFromChatWithGemini({
-      userQuery: rawQuery,
-      assistantReply: '',
-      userName: first,
-      section: user?.section || 'CSE-2',
-      isBoss,
-    });
+    const rememberFacts = !geminiError
+      ? await extractAndLearnFromChatWithGemini({
+          userQuery: rawQuery,
+          assistantReply: '',
+          userName: first,
+          section: user?.section || 'CSE-2',
+          isBoss,
+        })
+      : [];
     if (rememberFacts.length > 0) {
       const saved = await saveLearnedFactsAsync(
         rememberFacts.map((d) => ({

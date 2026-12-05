@@ -4,7 +4,11 @@
  * cabin info, marketplace item, and portal feature on ikA's World (ABES Engineering College).
  */
 
-import { getStudentRosterDigest, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+import {
+  getCompactRosterSummary,
+  getStudentRosterDigest,
+  redactPrivateStudentForNonBoss,
+} from '@/lib/studentRosters';
 
 export interface KnowledgeSection {
   id: string;
@@ -174,15 +178,27 @@ Campus Rooms & Labs Map:
   },
 ];
 
-/** Builds a complete structured digest of ALL website modules, rosters, & data for Gemini's system prompt. */
-export function getFullWebsiteKnowledgeDigest(userSection = 'CSE-2', isBoss = false): string {
+/** Builds a structured digest of website modules & rosters (loads full student rows on roster queries for speed). */
+export function getFullWebsiteKnowledgeDigest(
+  userSection = 'CSE-2',
+  isBoss = false,
+  userQuery = ''
+): string {
   const sectionsText = WEBSITE_KNOWLEDGE_SECTIONS.map((s) => {
     const cleanContent = redactPrivateStudentForNonBoss(s.content, isBoss);
     return `### [${s.title}]\n${cleanContent}`;
   }).join('\n\n');
 
-  const rosterDigest = getStudentRosterDigest(isBoss);
-  return `${sectionsText}\n\n### [Complete Verified Student Rosters & Gender/Residency Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
+  const needsFullRoster =
+    !userQuery ||
+    /\b(student|students|roster|girl|girls|boy|boys|female|male|hosteller|day scholar|roll|admission|name|list|how many|kitne|kaun|cse-?2|cse-?8|agrima|batch|group|g1|g2)\b/i.test(
+      userQuery
+    );
+
+  const rosterDigest = needsFullRoster
+    ? getStudentRosterDigest(isBoss)
+    : getCompactRosterSummary(isBoss);
+  return `${sectionsText}\n\n### [Verified Student Rosters & Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
 }
 
 /** Fast offline keyword retriever across all static website knowledge chunks + student roster. */

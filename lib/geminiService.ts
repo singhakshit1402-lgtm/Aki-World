@@ -35,21 +35,20 @@ export interface LiveSiteSnapshot {
   totalUploadsCount?: number;
 }
 
-// Active free-tier & latest Gemini models verified against generativelanguage.googleapis.com
+// Active free-tier Gemini models verified live against generativelanguage.googleapis.com
 const CHAT_GEMINI_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
-  'gemini-flash-lite-latest',
   'gemini-3-flash-preview',
   'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
 ];
 
 const FAST_EXTRACT_MODELS = [
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.5-flash',
-  'gemini-flash-latest',
 ];
 
 export function getGeminiApiKey(): string {
@@ -94,7 +93,7 @@ async function callGeminiGenerateContent(
   opts?: {
     systemInstruction?: string;
     timeoutMs?: number;
-    thinkingBudget?: number;
+    thinkingLevel?: 'minimal' | 'low' | 'medium';
     fast?: boolean;
   }
 ): Promise<{ text: string | null; modelUsed?: string; errorDetail?: string }> {
@@ -104,7 +103,7 @@ async function callGeminiGenerateContent(
   }
 
   const models = opts?.fast ? FAST_EXTRACT_MODELS : CHAT_GEMINI_MODELS;
-  const timeoutMs = opts?.timeoutMs ?? 15000;
+  const timeoutMs = opts?.timeoutMs ?? 12000;
   let lastError = '';
 
   for (const model of models) {
@@ -113,11 +112,12 @@ async function callGeminiGenerateContent(
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig: Record<string, unknown> = {
-        temperature: opts?.fast ? 0.25 : 0.5,
-        maxOutputTokens: opts?.fast ? 900 : 2048,
+        temperature: opts?.fast ? 0.25 : 0.45,
+        maxOutputTokens: opts?.fast ? 800 : 1600,
       };
-      if (typeof opts?.thinkingBudget === 'number') {
-        generationConfig.thinkingConfig = { thinkingBudget: opts.thinkingBudget };
+      // Only Gemini 3 / 3.1 models accept thinkingLevel; 3.5-lite / flash-lite-latest reject thinkingConfig with 400
+      if (opts?.thinkingLevel && (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))) {
+        generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
       }
 
       const payload: Record<string, unknown> = {
@@ -253,7 +253,7 @@ Extract up to 5 crisp, high-value facts.`,
 
     const { text: raw } = await callGeminiGenerateContent([{ role: 'user', parts }], {
       timeoutMs: 9500,
-      thinkingBudget: 0,
+      thinkingLevel: 'minimal',
       fast: true,
     });
     if (raw) {
@@ -316,7 +316,6 @@ export async function extractAndLearnFromChatWithGemini(params: {
   isBoss: boolean;
 }): Promise<Array<{ title: string; fact: string; category: string; privateBossOnly?: boolean }>> {
   const trimmed = params.userQuery.trim();
-  const qLower = trimmed.toLowerCase();
 
   // Skip tiny noise greetings only
   const isTinyGreeting =
@@ -358,8 +357,8 @@ Respond STRICTLY in JSON (no markdown fences):
 {"shouldLearn":true|false,"facts":[{"title":"Short 2-5 word label","fact":"Clear self-contained learned fact or topic insight","category":"Schedule|Study|Student Interest|Campus|Admin"}]}`;
 
     const { text } = await callGeminiGenerateContent([{ role: 'user', parts: [{ text: prompt }] }], {
-      timeoutMs: 5000,
-      thinkingBudget: 0,
+      timeoutMs: 6500,
+      thinkingLevel: 'minimal',
       fast: true,
     });
     if (!text) return [];
@@ -515,12 +514,19 @@ ${matchedDetailsBlock}`;
     }
   }
 
+  const needsDeepThinking =
+    params.userQuery.length > 75 ||
+    params.matchedFiles.length > 0 ||
+    /\b(why|how|explain|solve|compare|calculate|code|program|derive|derivation|difference|viva|summarize|summary|analyze|write|step by step|strategy|plan|reason|think|kaise|kyu|samjhao|list|how many|kitne)\b/i.test(
+      params.userQuery
+    );
+
   const contents = [...trimmedHistory, { role: 'user', parts: userParts }];
   const res = await callGeminiGenerateContent(contents, {
     systemInstruction,
-    timeoutMs: 18000,
-    thinkingBudget: 1024,
-    fast: false,
+    timeoutMs: 12000,
+    thinkingLevel: needsDeepThinking ? 'low' : 'minimal',
+    fast: !needsDeepThinking,
   });
   return {
     reply: res.text ? redactPrivateStudentForNonBoss(res.text, params.isBoss) : null,

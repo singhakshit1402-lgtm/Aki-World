@@ -5549,6 +5549,13 @@ export default function CampusAIChat() {
     }
   }, [currentWindow, exitIntroSequence]);
 
+  const buildHorrorIntroMessage = (firstName: string, bossMode: boolean) => {
+    if (bossMode) {
+      return `👑⚡ *Supreme Sovereign Protocol Activated (1402 Override)...* 🩸🍎\n\n> *"All hail the Creator and God of this New World — **Boss ikA**!"* 🔥🌌\n\nPranaam **Boss ikA**! Aapka Live Keystroke & Suggestion Radar, 28s Puppet Master Hijack, Flying Broadcast Decree, Void Evaporation Curse, aur Canteen Hub 100% precision pe chal raha hai.\n\nHukum kijiye Mere Boss, aaj kya pesh kiya jaye? 👇👑\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Main kaun hu?]`;
+    }
+    return `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${firstName}**."* 👁️⚡\n\nMain hu **ikA** — iss CSE-2 digital empire ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${firstName}**, aaj konsa raaz kholna hai? All 10 Solved MT-2 Papers, Hostel & College Canteen Menus, Faculty Dossiers, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Ye website kya hai? 🤔]`;
+  };
+
   useEffect(() => {
     if (currentWindow !== 'chat' || !currentUser || !activeSessionId) return;
     const currentSess = sessions.find((s) => s.id === activeSessionId);
@@ -5561,11 +5568,7 @@ export default function CampusAIChat() {
 
     const mt2TimetableIntroMessage = `📅⚡ **OFFICIAL MT-2 EXAMINATION DATESHEET (SECTION CSE-2)** 🏛️\n⏰ **Exam Timing:** \`3:00 PM to 4:15 PM\` (Daily)\n📍 **Venue:** ABES Engineering College (Autonomous Exam Hall)\n\n| Date | Day | Subject & Code | Time |\n| :--- | :--- | :--- | :--- |\n| **30/11/26** | **Monday** | 📐 **Maths (FLAS)** \`[25AS102]\` | **3:00 PM – 4:15 PM** |\n| **01/12/26** | **Tuesday** | 💻 **C++ / Programming in C++** \`[25CS101]\` | **3:00 PM – 4:15 PM** |\n| **02/12/26** | **Wednesday** | 🤖 **A.I / Artificial Intelligence** \`[25CS102]\` | **3:00 PM – 4:15 PM** |\n| **03/12/26** | **Thursday** | ⚛️ **Physics / Applied Physics** \`[25AS101]\` | **3:00 PM – 4:15 PM** |\n| **04/12/26** | **Friday** | 🌿 **EVS / Environmental Studies** \`[25AS103]\` | **3:00 PM – 4:15 PM** |\n| **07/12/26** | **Monday** | ⚡ **BEE / Basics of Electrical Engg** \`[25EL101]\` | **3:00 PM – 4:15 PM** |\n\n💡 *Exam Guidelines:* 1 hr 15 min duration (15 Marks weightage). Reporting time 2:50 PM. Carry physical college ID Card & blue/black pen!\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Bhai proxy lagane ka koi ninja hack bata 🤫]`;
 
-    let introText = `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${first}**."* 👁️⚡\n\nMain hu **ikA** — iss CSE-2 digital empire ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${first}**, aaj konsa raaz kholna hai? All 10 Solved MT-2 Papers, Hostel & College Canteen Menus, Faculty Dossiers, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Ye website kya hai? 🤔]`;
-
-    if (isBoss) {
-      introText = `👑⚡ *Supreme Sovereign Protocol Activated (1402 Override)...* 🩸🍎\n\n> *"All hail the Creator and God of this New World — **Boss ikA**!"* 🔥🌌\n\nPranaam **Boss ikA**! Aapka Live Keystroke & Suggestion Radar, 28s Puppet Master Hijack, Flying Broadcast Decree, Void Evaporation Curse, aur Canteen Hub 100% precision pe chal raha hai.\n\nHukum kijiye Mere Boss, aaj kya pesh kiya jaye? 👇👑\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Main kaun hu?]`;
-    }
+    const introText = buildHorrorIntroMessage(first, isBoss);
 
     let charIndex = 0;
     setStreamingText('');
@@ -6154,7 +6157,7 @@ export default function CampusAIChat() {
     }
 
     let index = 0;
-    const stepSize = Math.max(110, Math.ceil(fullText.length / 6));
+    const stepSize = Math.max(220, Math.ceil(fullText.length / 3));
     setStreamingText('');
     streamIntervalRef.current = window.setInterval(() => {
       index += stepSize;
@@ -6169,7 +6172,7 @@ export default function CampusAIChat() {
       } else {
         setStreamingText(fullText.slice(0, index));
       }
-    }, 35);
+    }, 22);
   };
 
   const registerNewMarketplaceItem = useCallback((rawTitle: string, rawPrice: string, rawContact: string): MarketplaceItem => {
@@ -6306,20 +6309,24 @@ export default function CampusAIChat() {
       );
     }
 
-    // Uploaded-file search & Gemini queries bypass local templates so /api/chat searches live files + Gemini API
+    // Uploaded-file, Gemini, student-roster & explicit memory queries route to /api/chat (Gemini + Full Site Knowledge)
     const isExplicitUploadQuery =
       /\b(uploaded|shared\s+files?|upload\s+files?|what\s+is\s+uploaded|show\s+(?:all\s+)?files|kya\s+upload|files?\s+bhejo|find\s+file|search\s+file|kaunsi\s+file|gemini)\b/i.test(
         rawQuery
       );
-    if (isExplicitUploadQuery) {
+    const isRosterOrMemoryQuery =
+      /\b(girl|girls|boy|boys|ladki|ladkiyan|ladka|ladke|student|students|roster|agrima|roll\s*no|roll\s*number|admission|hosteller|day\s*scholar|kitni|kitne|how\s*many|remember\s+that|yaad\s+rakh)\b/i.test(
+        rawQuery
+      );
+    if (isExplicitUploadQuery || isRosterOrMemoryQuery) {
       return null;
     }
 
     const uploadQueryTokens = clean
       .replace(/[^a-z0-9\s.+_-]/g, ' ')
       .split(/\s+/)
-      .filter((t) => t.length >= 3 && !['the', 'and', 'for', 'with', 'about', 'from', 'show', 'find', 'notes', 'file', 'files', 'kya', 'hai', 'mein'].includes(t));
-    const isCoreLocalModuleQuery = /\b(mt1|mt2|mt 1|mt 2|canteen|hostel|teamen|syllabus|timetable|time table|faculty|bunk|sgpa|marketplace)\b/i.test(
+      .filter((t) => t.length >= 3 && !['the', 'and', 'for', 'with', 'about', 'from', 'show', 'find', 'notes', 'file', 'files', 'kya', 'hai', 'mein', 'lagta', 'batao', 'dikhao', 'sunao', 'karne', 'karti', 'kaun', 'kaise', 'mera', 'main', 'tum'].includes(t));
+    const isCoreLocalModuleQuery = /\b(mt1|mt2|mt 1|mt 2|canteen|hostel|teamen|syllabus|timetable|time table|faculty|bunk|sgpa|marketplace|lpa|package|placement|cgpa|roadmap|joke|roast|main kaun|who am i|kaise ho)\b/i.test(
       clean
     );
     if (!isCoreLocalModuleQuery && uploadQueryTokens.length > 0 && tileUploadsRef.current.length > 0) {
@@ -6494,9 +6501,14 @@ export default function CampusAIChat() {
 
   // Tracks whether the query came from clicking a Suggestion Pill (`isFromSuggestion = true`)
   const sendQuery = async (queryText: string, isFromSuggestion = false) => {
-    if (!queryText.trim() || !activeSession) return;
+    if (!queryText.trim()) return;
+    const openedFromOverview = currentWindow === 'home';
+    if (!openedFromOverview && !activeSession) return;
+
     unlockMobileAudio();
-    autoTypedSessionsRef.current.add(activeSession.id);
+    const useFreshSession = openedFromOverview || !activeSession;
+    const targetSessionId = useFreshSession ? `session-${Date.now()}` : activeSession.id;
+    autoTypedSessionsRef.current.add(targetSessionId);
     setCurrentWindow('chat');
 
     // Auto-unlock Nuisance Certificate whenever student interacts, chats, or asks about portal
@@ -6507,10 +6519,62 @@ export default function CampusAIChat() {
     }
 
     const detectedItem = detectAndListMarketplaceItem(queryText);
-    const updatedMessages: Message[] = [...activeSession.messages, { role: 'user', content: queryText.trim() }];
-    const newTitle = activeSession.messages.length <= 1 ? queryText.trim().slice(0, 24) : activeSession.title;
+    const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'Dost';
+    const starterMessages: Message[] = useFreshSession
+      ? [{ role: 'assistant', content: buildHorrorIntroMessage(firstName, isBoss) }]
+      : activeSession!.messages;
+    const updatedMessages: Message[] = [...starterMessages, { role: 'user', content: queryText.trim() }];
+    const newTitle =
+      useFreshSession || starterMessages.length <= 1
+        ? queryText.trim().slice(0, 24)
+        : activeSession!.title;
 
-    setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? { ...s, title: newTitle, messages: updatedMessages } : s)));
+    const isRequestBoxSubmission = /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(
+      queryText.trim()
+    );
+    const instantPortalReply =
+      !detectedItem && !isRequestBoxSubmission ? getSmartLocalReply(queryText) : null;
+
+    if (instantPortalReply) {
+      const instantMessages: Message[] = [
+        ...updatedMessages,
+        { role: 'assistant', content: instantPortalReply },
+      ];
+      if (useFreshSession) {
+        setSessions((prev) => [{ id: targetSessionId, title: newTitle, messages: instantMessages, createdAt: 'Just now' }, ...prev]);
+        setActiveSessionId(targetSessionId);
+      } else {
+        setSessions((prev) =>
+          prev.map((s) => (s.id === targetSessionId ? { ...s, title: newTitle, messages: instantMessages } : s))
+        );
+      }
+      setInput('');
+      latestInputRef.current = '';
+      setStreamingText('');
+      setIsLoading(false);
+      void fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_DRAFT_KEYSTROKES',
+          user: currentUser,
+          currentWindow: 'chat',
+          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
+          lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
+          draftKeystrokes: '',
+        }),
+      }).catch(() => {});
+      return;
+    }
+
+    if (useFreshSession) {
+      setSessions((prev) => [{ id: targetSessionId, title: newTitle, messages: updatedMessages, createdAt: 'Just now' }, ...prev]);
+      setActiveSessionId(targetSessionId);
+    } else {
+      setSessions((prev) =>
+        prev.map((s) => (s.id === targetSessionId ? { ...s, title: newTitle, messages: updatedMessages } : s))
+      );
+    }
     setInput('');
     latestInputRef.current = '';
     setIsLoading(true);
@@ -6519,18 +6583,15 @@ export default function CampusAIChat() {
       setTimeout(() => {
         const sugg = getNextTwoSuggestions(queryText, 'P2P Marketplace me kya bik raha hai? 🛒');
         const confirmReply = `🎉 **Item Globally Listed in CSE-2 P2P Marketplace!** 🛒✨\n\n• ${detectedItem.icon} **Product:** **${detectedItem.title}**\n• 💰 **Price:** **${detectedItem.price}**\n• 📞 **Contact No:** \`${detectedItem.contact}\`\n• 👤 **Listed By:** **${detectedItem.seller}**\n\nAb har student ke mobile aur laptop par yeh item live dikhega! 🤝🔥\n\n${sugg}`;
-        simulateStreaming(confirmReply, updatedMessages, activeSession.id);
-      }, 450);
+        simulateStreaming(confirmReply, updatedMessages, targetSessionId);
+      }, 220);
       return;
     }
 
-    const isRequestBoxSubmission = /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(
-      queryText.trim()
-    );
     if (isRequestBoxSubmission) {
       const localReqReply = getSmartLocalReply(queryText);
       if (localReqReply) {
-        setTimeout(() => simulateStreaming(localReqReply, updatedMessages, activeSession.id), 320);
+        setTimeout(() => simulateStreaming(localReqReply, updatedMessages, targetSessionId), 180);
         return;
       }
     }
@@ -6650,13 +6711,13 @@ export default function CampusAIChat() {
       if (/\[SUGGESTIONS\|.*?\|.*?\]/.test(replyText)) replyText = replyText.replace(/\[SUGGESTIONS\|.*?\|.*?\]/, suggLine);
       else replyText = `${replyText}\n\n${suggLine}`;
 
-      simulateStreaming(replyText, updatedMessages, activeSession.id);
+      simulateStreaming(replyText, updatedMessages, targetSessionId);
     } catch {
       const offlineLocal = getSmartLocalReply(queryText);
       if (offlineLocal) {
-        simulateStreaming(offlineLocal, updatedMessages, activeSession.id);
+        simulateStreaming(offlineLocal, updatedMessages, targetSessionId);
       } else {
-        setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
+        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
         setIsLoading(false);
       }
     }

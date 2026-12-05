@@ -233,6 +233,17 @@ ${summarizeSectionRoster('CSE-2', CSE2_ROSTER, isBoss)}
 ${summarizeSectionRoster('CSE-8', CSE8_ROSTER, isBoss)}`;
 }
 
+/** Lightweight counts-only roster summary (~350 bytes) for fast Gemini calls on non-roster questions. */
+export function getCompactRosterSummary(isBoss: boolean): string {
+  const c2 = Object.entries(CSE2_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
+  const c8 = Object.entries(CSE8_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
+  const b2 = c2.filter(([, e]) => e.gender === 'M').length;
+  const g2 = c2.length - b2;
+  const b8 = c8.filter(([, e]) => e.gender === 'M').length;
+  const g8 = c8.length - b8;
+  return `Student Totals: Grand Total=${c2.length + c8.length} | CSE-2=${c2.length} (Boys=${b2}, Girls=${g2}) | CSE-8=${c8.length} (Boys=${b8}, Girls=${g8}).`;
+}
+
 /** Scrubs private Agrima Gupta mentions from any output sent to non-Boss users. */
 export function redactPrivateStudentForNonBoss(text: string, isBoss: boolean): string {
   if (isBoss || !text) return text;
