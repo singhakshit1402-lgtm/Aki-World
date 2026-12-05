@@ -104,7 +104,7 @@ export default function TileAttachments({
     window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
   };
 
-  if (tileItems.length === 0 && !isBoss && !onOpenUploadModal) {
+  if (tileItems.length === 0 && !isBoss) {
     return null;
   }
 
@@ -162,7 +162,7 @@ export default function TileAttachments({
             </div>
           )}
 
-          {onOpenUploadModal && (
+          {isBoss && onOpenUploadModal && (
             <button
               type="button"
               onClick={() => onOpenUploadModal(tileId)}
@@ -180,7 +180,7 @@ export default function TileAttachments({
           <p className="text-xs text-slate-300">
             Iss tile me abhi koi image ya document upload nahi hai.
           </p>
-          {onOpenUploadModal && (
+          {isBoss && onOpenUploadModal && (
             <button
               type="button"
               onClick={() => onOpenUploadModal(tileId)}
@@ -273,10 +273,11 @@ export default function TileAttachments({
                   {item.title}
                 </h5>
 
-                {/* Description */}
-                {item.description && (
-                  <p className="text-[11px] text-gray-400 mt-1 line-clamp-2 leading-relaxed">
-                    {item.description}
+                {/* Summary / Description in Easy Hinglish */}
+                {(item.aiSummary || item.description) && (
+                  <p className="text-[11px] text-slate-200 mt-1 line-clamp-3 leading-relaxed bg-black/30 rounded-lg px-2 py-1 border border-white/[0.06]">
+                    <span className="text-amber-300 font-semibold">💡 Summary: </span>
+                    {item.aiSummary || item.description}
                   </p>
                 )}
 

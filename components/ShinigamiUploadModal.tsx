@@ -7,6 +7,7 @@ interface ShinigamiUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialTileId?: string;
+  userEmail?: string;
   onUploadSuccess: (
     item: TileUploadItem,
     allUploads: TileUploadItem[],
@@ -105,6 +106,7 @@ export default function ShinigamiUploadModal({
   isOpen,
   onClose,
   initialTileId = 'home',
+  userEmail,
   onUploadSuccess,
 }: ShinigamiUploadModalProps) {
   const [selectedTile, setSelectedTile] = useState<string>(() => normalizeTileId(initialTileId));
@@ -223,6 +225,7 @@ export default function ShinigamiUploadModal({
         formData.append('keywords', keywords.trim());
         formData.append('badge', badge.trim());
         formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
+        if (userEmail) formData.append('uploaderEmail', userEmail);
 
         const res = await fetch('/api/upload', {
           method: 'POST',

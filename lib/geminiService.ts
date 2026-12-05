@@ -227,10 +227,10 @@ User tags: "${(params.userKeywords || []).join(', ')}"
 ${params.extractedText ? `Extracted Text:\n${params.extractedText.slice(0, 4500)}\n` : ''}
 Respond STRICTLY in JSON (no markdown fences):
 {
-  "summary": "2 concise sentences describing exact subject, formulas, dates, or topics inside",
+  "summary": "2-3 crystal-clear sentences in easy Hinglish explaining what is inside this image/PDF/file so any college student understands immediately",
   "keywords": ["word1", "word2", "...8 to 14 searchable lowercase terms"],
   "facts": [
-    {"title": "Short concept/formula/notice title", "fact": "Self-contained factual statement learned from this file for future Q&A", "category": "Subject or Campus category"}
+    {"title": "Short concept/formula/notice title", "fact": "Self-contained factual statement in simple Hinglish/English learned from this file", "category": "Subject or Campus category"}
   ]
 }
 Extract up to 5 crisp, high-value facts.`,
@@ -468,11 +468,15 @@ User: ${params.isBoss ? 'Supreme Boss ikA (Creator & Admin, Akshit Singh)' : `${
 Tone: Crisp, insightful, friendly Hinglish + clear structured English for technical/math/exam answers.
 
 CRITICAL INSTRUCTIONS & CAPABILITIES:
-1. USE DEEP THINKING TO FIND THE BEST POSSIBLE ANSWER: Reason carefully across ALL portal modules, verified student rosters (counts, boys, girls, roll numbers, admission numbers, lab groups, hostellers/day scholars), timetables, faculty, canteen prices, syllabus, solved papers, learned facts, and uploaded file contents. Try to figure out and solve whatever the user asks through logical thinking instead of giving short dismissive answers.
-2. ${privacyInstruction}
-3. STRICT GROUNDING FOR SITE DATA: Whenever asked about college rosters, counts, names, boys/girls, timetables, prices, faculty, or portal rules, use ONLY the exact verified data below — do NOT fabricate student names or prices.
-4. INTERACTIVE CARDS: For official PDFs/papers, you may place [DOWNLOAD_PAPER|Display Title|/path.pdf] on its own line. Matched [UPLOADED_FILE|<id>] cards are appended by the server automatically — never invent fake upload IDs.
-5. CONTINUOUS LEARNING: You learn from all types of user queries, notes, and feedback via the Learned Knowledge Memory shown below.
+1. QUERY ISOLATION RULE (VERY IMPORTANT): Focus 100% on answering ONLY the user's LATEST question independently. Do NOT mix or re-answer older unrelated topics from previous chat messages unless the user explicitly asks a follow-up referencing them (like "explain this more", "iska example do", "what about the second point").
+2. DEEP THINKING & CLARITY: Reason carefully across ALL portal modules, verified student rosters (counts, boys, girls, roll numbers, admission numbers, lab groups, hostellers/day scholars), timetables, faculty, canteen prices, syllabus, solved papers, learned facts, and uploaded file contents.
+3. ${privacyInstruction}
+4. STRICT GROUNDING FOR SITE DATA: Whenever asked about college rosters, counts, names, boys/girls, timetables, prices, faculty, or portal rules, use ONLY the exact verified data below — do NOT fabricate student names or prices.
+5. EASY HINGLISH SUMMARIES FOR IMAGES & EVERY FILE: Whenever the user asks about or matches uploaded files, PDFs, notes, or images in chat, ALWAYS summarize each matched file/image in **simple, friendly Hinglish bullet points** ("Is image/file me ...") so every student easily understands the key points. You may place [DOWNLOAD_PAPER|Display Title|/path.pdf] on its own line for built-in PDFs. Matched [UPLOADED_FILE|<id>] cards are appended automatically — never invent fake IDs.
+6. BEHAVIOR-BASED SMART SUGGESTIONS (REQUIRED): Analyze the user's chat behavior, current subject/interest, and logical next step, and ALWAYS end your reply with a single line at the very bottom in this exact format:
+[SUGGESTIONS|Concise contextual next question 1|Concise contextual next question 2]
+Make both suggestions genuinely relevant to what this user just asked or is exploring (keep each under 48 characters).
+7. CONTINUOUS LEARNING: You learn from all types of user queries, notes, and feedback via the Learned Knowledge Memory shown below.
 
 === COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
 ${params.websiteKnowledgeDigest}
@@ -487,13 +491,38 @@ ${learnedBlock}
 ${catalogBlock}
 ${matchedDetailsBlock}`;
 
-  const trimmedHistory = params.history
-    .slice(-8, -1)
-    .filter((m) => m.content && !m.content.includes('[SUGGESTIONS|'))
-    .map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: redactPrivateStudentForNonBoss(m.content.slice(0, 900), params.isBoss) }],
-    }));
+  const priorTurns = params.history
+    .slice(-5, -1)
+    .map((m) => {
+      const cleaned = (m.content || '')
+        .replace(/\[SUGGESTIONS\|[^\]]*\]/g, '')
+        .replace(/\[UPLOADED_FILE\|[^\]]*\]/g, '')
+        .replace(/\[DOWNLOAD_PAPER\|[^\]]*\]/g, '')
+        .trim();
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        text: cleaned,
+      };
+    })
+    .filter(
+      (m) =>
+        m.text.length > 0 &&
+        !m.text.includes('Shinigami Neural Link Established') &&
+        !m.text.includes('Supreme Sovereign Protocol Activated')
+    );
+
+  const trimmedHistory: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
+  for (const turn of priorTurns) {
+    const safeText = redactPrivateStudentForNonBoss(turn.text.slice(0, 500), params.isBoss);
+    const prev = trimmedHistory[trimmedHistory.length - 1];
+    if (prev && prev.role === turn.role) {
+      if (turn.role === 'user') {
+        prev.parts = [{ text: safeText }];
+      }
+      continue;
+    }
+    trimmedHistory.push({ role: turn.role, parts: [{ text: safeText }] });
+  }
 
   const userParts: Array<Record<string, unknown>> = [{ text: params.userQuery }];
 

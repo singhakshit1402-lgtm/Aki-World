@@ -19,6 +19,7 @@ import {
   deleteUploadFromDb,
 } from '@/lib/indexedDbUploads';
 import ShinigamiUploadModal from '@/components/ShinigamiUploadModal';
+import WhatsAppMessagesStudio from '@/components/WhatsAppMessagesStudio';
 import CinematicSkyBackground, {
   getCelestialTimeInfo,
   useIsDesktopSkyScreen,
@@ -187,7 +188,8 @@ type WindowView =
   | 'cabin'
   | 'assignments'
   | 'card_studio'
-  | 'nuisance_cert';
+  | 'nuisance_cert'
+  | 'whatsapp';
 
 const ALL_PAPERS = [
   { id: 'maths', name: 'Fundamentals of Linear Algebra & Statistics', code: '25AS102', short: 'Maths / FLAS', icon: '📐', mt1: '/papers/sem1/maths_mt1.jpg', mt2: '/papers/sem1/maths_mt2.jpg' },
@@ -2961,15 +2963,18 @@ function UploadedFileChatCard({
         </div>
       </div>
 
-      {item?.fileType === 'image' && item?.dataUrl && isSafeHrefOrSrc(item.dataUrl) && (
-        <div className="rounded-xl overflow-hidden border border-white/15 bg-black/50 max-w-[260px]">
-          <img src={item.dataUrl} alt={item.title || item.fileName} className="w-full h-auto max-h-44 object-cover" />
-        </div>
-      )}
+      {item?.fileType === 'image' && (() => {
+        const imgSrc = item.dataUrl || item.fileUrl || fallbackEndpoint;
+        return isSafeHrefOrSrc(imgSrc) ? (
+          <div className="rounded-xl overflow-hidden border border-white/15 bg-black/50 max-w-[280px]">
+            <img src={imgSrc} alt={item.title || item.fileName} className="w-full h-auto max-h-48 object-cover" />
+          </div>
+        ) : null;
+      })()}
 
       {(item?.aiSummary || item?.description) && (
         <p className="text-[11px] text-slate-200 bg-black/40 border border-white/10 rounded-xl px-3 py-2 leading-relaxed">
-          <span className="text-amber-300 font-semibold">✨ Context: </span>
+          <span className="text-amber-300 font-semibold">💡 Easy Hinglish Summary: </span>
           {item.aiSummary || item.description}
         </p>
       )}
@@ -3774,6 +3779,7 @@ export default function CampusAIChat() {
   }, [getLocalDeletedUploadIds, syncUploadsFromServer]);
 
   const handleDeleteUpload = async (id: string) => {
+    if (!isBoss) return;
     try {
       addLocalDeletedUploadIds([id]);
       setTileUploads((prev) => {
@@ -3782,7 +3788,10 @@ export default function CampusAIChat() {
         return remaining;
       });
       await deleteUploadFromDb(id);
-      const res = await fetch(`/api/upload?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const res = await fetch(
+        `/api/upload?id=${encodeURIComponent(id)}&bossEmail=${encodeURIComponent(currentUser?.email || '')}`,
+        { method: 'DELETE' }
+      );
       const data = (await res.json()) as {
         revision?: number;
         persistentStorage?: boolean;
@@ -3801,6 +3810,7 @@ export default function CampusAIChat() {
   };
 
   const handleClearHomeUploads = async () => {
+    if (!isBoss) return;
     try {
       setShowHomeFilesDropdown(false);
       const homeIds = tileUploadsRef.current
@@ -3813,7 +3823,10 @@ export default function CampusAIChat() {
         persistCompactUploadsToStorage(remaining);
         return remaining;
       });
-      const res = await fetch('/api/upload?tile=home', { method: 'DELETE' });
+      const res = await fetch(
+        `/api/upload?tile=home&bossEmail=${encodeURIComponent(currentUser?.email || '')}`,
+        { method: 'DELETE' }
+      );
       const data = (await res.json()) as {
         revision?: number;
         persistentStorage?: boolean;
@@ -3858,6 +3871,7 @@ export default function CampusAIChat() {
   };
 
   const handleOpenUploadModal = (tileId: string) => {
+    if (!isBoss) return;
     setActiveUploadTileId(tileId);
     setIsUploadModalOpen(true);
   };
@@ -6707,9 +6721,13 @@ export default function CampusAIChat() {
         replyText = localFallback || data.reply || data.error || 'System anomaly detected.';
       }
 
-      const suggLine = getNextTwoSuggestions(queryText);
-      if (/\[SUGGESTIONS\|.*?\|.*?\]/.test(replyText)) replyText = replyText.replace(/\[SUGGESTIONS\|.*?\|.*?\]/, suggLine);
-      else replyText = `${replyText}\n\n${suggLine}`;
+      const hasGeminiOwnSuggestions =
+        Boolean(data.geminiActive) && /\[SUGGESTIONS\|[^|\]]+\|[^\]]+\]/.test(replyText);
+      if (!hasGeminiOwnSuggestions) {
+        const suggLine = getNextTwoSuggestions(queryText);
+        if (/\[SUGGESTIONS\|.*?\|.*?\]/.test(replyText)) replyText = replyText.replace(/\[SUGGESTIONS\|.*?\|.*?\]/, suggLine);
+        else replyText = `${replyText}\n\n${suggLine}`;
+      }
 
       simulateStreaming(replyText, updatedMessages, targetSessionId);
     } catch {
@@ -7008,12 +7026,13 @@ export default function CampusAIChat() {
         </div>
       )}
 
-      {isUploadModalOpen && (
+      {isBoss && isUploadModalOpen && (
         <ShinigamiUploadModal
           key={activeUploadTileId}
           isOpen={isUploadModalOpen}
           onClose={() => setIsUploadModalOpen(false)}
           initialTileId={activeUploadTileId}
+          userEmail={currentUser?.email}
           onUploadSuccess={handleUploadSuccess}
         />
       )}
@@ -8081,6 +8100,21 @@ export default function CampusAIChat() {
               <span>＋</span> New AI Chat
             </button>
 
+            <button
+              onClick={() => {
+                setCurrentWindow('whatsapp');
+                setIsSidebarOpen(false);
+              }}
+              className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-between cursor-pointer border ${
+                currentWindow === 'whatsapp'
+                  ? 'bg-emerald-600/25 text-white border-emerald-400/50 shadow'
+                  : 'bg-emerald-500/[0.07] hover:bg-emerald-500/[0.15] text-emerald-200 hover:text-white border-emerald-400/25'
+              }`}
+            >
+              <span className="flex items-center gap-2.5"><span>💬</span> WhatsApp Messages</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-mono">COPY</span>
+            </button>
+
             {/* GROUP 1: CORE ACADEMICS DROPDOWN */}
             <div className="space-y-0.5 pt-2 border-t border-white/[0.07]">
               <button
@@ -8918,8 +8952,8 @@ export default function CampusAIChat() {
                             uploads={tileUploads}
                             isBoss={isBoss}
                             userSection={currentUser?.section}
-                            onDelete={handleDeleteUpload}
-                            onOpenUploadModal={handleOpenUploadModal}
+                            onDelete={isBoss ? handleDeleteUpload : undefined}
+                            onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
                           />
                         </div>
                       )}
@@ -11201,6 +11235,15 @@ export default function CampusAIChat() {
               sessions={sessions}
               onBack={() => setCurrentWindow('home')}
               isBoss={isBoss}
+            />
+          )}
+
+          {/* VIEW: WHATSAPP COPYABLE MESSAGES STUDIO */}
+          {currentWindow === 'whatsapp' && (
+            <WhatsAppMessagesStudio
+              currentUser={currentUser}
+              onBackToOverview={() => setCurrentWindow('home')}
+              onAskGeminiForCustomTemplate={(prompt) => void sendQuery(prompt, false)}
             />
           )}
 

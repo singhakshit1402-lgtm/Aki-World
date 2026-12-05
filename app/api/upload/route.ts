@@ -17,6 +17,19 @@ import {
 
 export type { TileUploadItem };
 
+function isBossUploadAuthorized(req: NextRequest, formEmail?: string | null): boolean {
+  const { searchParams } = new URL(req.url);
+  const candidates = [
+    formEmail || '',
+    req.headers.get('x-ika-boss-email') || '',
+    searchParams.get('bossEmail') || '',
+  ];
+  return candidates.some((raw) => {
+    const email = raw.toLowerCase().trim();
+    return email.startsWith('1402akshit') || email.includes('1402akshit.26b01010274@abes.ac.in');
+  });
+}
+
 function detectFileType(fileName: string, mime: string): TileUploadItem['fileType'] {
   const ext = path.extname(fileName).toLowerCase();
   if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'].includes(ext)) {
@@ -120,11 +133,19 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/upload -> uploads files, analyzes content/images for AI search, & updates cloud storage
+// POST /api/upload -> God/Boss-only upload: analyzes content/images for AI search & updates cloud storage
 export async function POST(req: NextRequest) {
   try {
     ensureUploadDirectories();
     const formData = await req.formData();
+
+    const uploaderEmail = formData.get('uploaderEmail') as string | null;
+    if (!isBossUploadAuthorized(req, uploaderEmail)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: File upload sirf God / Supreme Boss ikA ke liye allowed hai!' },
+        { status: 403 }
+      );
+    }
 
     const rawFiles = formData.getAll('files') as File[];
     const singleFile = formData.get('file') as File | null;
@@ -267,9 +288,15 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// DELETE /api/upload?id=... OR ?tile=home -> deletes file(s) & updates cloud storage
+// DELETE /api/upload?id=... OR ?tile=home -> God/Boss-only delete
 export async function DELETE(req: NextRequest) {
   try {
+    if (!isBossUploadAuthorized(req)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: File delete sirf God / Supreme Boss ikA ke liye allowed hai!' },
+        { status: 403 }
+      );
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     const clearTile = searchParams.get('tile');

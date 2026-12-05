@@ -1255,8 +1255,11 @@ export async function POST(req: NextRequest) {
           } catch {}
         });
 
+        const hasGeminiSuggestions = /\[SUGGESTIONS\|[^|\]]+\|[^\]]+\]/.test(safeReply);
         return NextResponse.json({
-          reply: `${safeReply}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
+          reply: hasGeminiSuggestions
+            ? safeReply
+            : `${safeReply}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
           matchedUploads: matchedFiles,
           geminiActive: true,
           geminiConfigured: true,
@@ -1306,7 +1309,7 @@ export async function POST(req: NextRequest) {
       const summaryLines = matchedFiles
         .map((f, idx) => {
           const about = f.aiSummary || f.description || (f.extractedText ? f.extractedText.slice(0, 140) : `${f.fileType.toUpperCase()} uploaded in "${f.tile}"`);
-          return `${idx + 1}. **${f.title}** *(Tile: \`${f.tile}\` • ${f.fileName})*\n   ↳ ${about}`;
+          return `${idx + 1}. **${f.title}** *(Tile: \`${f.tile}\` • ${f.fileName})*\n   ↳ **Easy Hinglish Summary:** ${about}`;
         })
         .join('\n\n');
 
