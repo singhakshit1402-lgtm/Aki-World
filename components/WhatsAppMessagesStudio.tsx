@@ -23,154 +23,154 @@ const WHATSAPP_TEMPLATES: WhatsAppTemplateItem[] = [
   {
     id: 'erp-attendance-mismatch',
     category: 'Mentor & ERP',
-    title: 'ERP Attendance Sahi Nahi Dikh Rahi (Discrepancy)',
+    title: 'ERP Attendance Not Showing Correctly (Discrepancy)',
     badge: 'Most Used',
-    useCase: 'Jab aap class/biometric me present the par ERP par absent show ho raha ho',
-    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, Section {{SECTION}}, Group {{GROUP}}). Sir/Ma'am, mera {{SUBJECT}} / overall attendance ERP portal par sahi update nahi dikhai de raha hai jabki main {{DATE}} ko sabhi classes me present tha/thi.\n\nKripya ek baar ERP record verify karke attendance rectify karne ki kripa karein. Main attendance proofs/screenshot bhi share kar sakta/sakti hu.\n\nThank you,\n{{NAME}}\n{{ADM}} ({{SECTION}})`,
+    useCase: 'When you attended classes or punched biometric but ERP marks you absent',
+    body: `Respected {{MENTOR}} Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, Section {{SECTION}}, Group {{GROUP}}). My attendance for {{SUBJECT}} / overall record is not showing accurately on the ERP portal, even though I attended all scheduled classes on {{DATE}}.\n\nKindly verify the attendance register/records and rectify it on the ERP at your earliest convenience. I can share screenshots or proof if needed.\n\nThank you,\n{{NAME}}\n{{ADM}} ({{SECTION}})`,
   },
   {
     id: 'biometric-absent-fix',
     category: 'Mentor & ERP',
-    title: 'Biometric / Class Lagayi Par Absent Mark Hua',
+    title: 'Marked Absent Despite Biometric / Class Presence',
     badge: 'Urgent',
-    useCase: 'Biometric punch/present hone ke baad bhi ERP red mark dikhe',
-    body: `Good Morning Sir/Ma'am,\n\nThis is {{NAME}} ({{ADM}}, Roll No: {{ROLL}}, {{SECTION}}). Sir/Ma'am, {{DATE}} ko maine {{SUBJECT}} ki class attend ki thi aur biometric bhi punch kiya tha, lekin ERP par aaj absent show ho raha hai.\n\nPlease sir/ma'am agar possible ho toh aaj ke register se cross-check karke update karwa dijiye.\n\nRegards,\n{{NAME}}`,
+    useCase: 'When you punched biometric or answered roll call but still appear absent',
+    body: `Good Morning Sir/Ma'am,\n\nThis is {{NAME}} ({{ADM}}, Roll No: {{ROLL}}, {{SECTION}}). I attended the {{SUBJECT}} lecture and marked my presence on {{DATE}}, yet the ERP portal reflects an absence for that session.\n\nCould you please cross-check the attendance sheet for {{DATE}} and update it accordingly?\n\nRegards,\n{{NAME}}`,
   },
   {
     id: 'mentor-medical-duty-leave',
     category: 'Mentor & ERP',
-    title: 'Medical Leave / Doctor Slip Attendance Consideration',
+    title: 'Medical Leave & Prescription Attendance Consideration',
     badge: 'Medical',
-    useCase: 'Tabiyat kharab hone par mentor ko prescription bhejte waqt',
-    body: `Respected {{MENTOR}} Sir/Ma'am,\n\nI am your mentee {{NAME}} (Adm No: {{ADM}}, Roll No: {{ROLL}}, Section {{SECTION}}). Meri tabiyat kharab hone ke kaaran main {{DATE}} ko college attend nahi kar paya/payi.\n\nMain is message ke saath apni medical prescription / report attach kar raha/rahi hu. Kindly consider my medical leave for attendance eligibility.\n\nThank you for your support,\n{{NAME}} ({{ADM}})`,
+    useCase: 'Sending doctor prescription/medical slip to your mentor for attendance relief',
+    body: `Respected {{MENTOR}} Sir/Ma'am,\n\nI am your mentee {{NAME}} (Adm No: {{ADM}}, Roll No: {{ROLL}}, Section {{SECTION}}). Due to sudden illness/medical reasons, I was unable to attend college on {{DATE}}.\n\nI am attaching my medical prescription and fitness documents for your reference. Kindly consider my medical leave for attendance eligibility.\n\nThank you for your understanding and support,\n{{NAME}} ({{ADM}})`,
   },
   {
     id: 'event-hackathon-duty-leave',
     category: 'Mentor & ERP',
-    title: 'Hackathon / College Event Duty Leave Approval',
+    title: 'Hackathon / College Event Official Duty (OD) Leave',
     badge: 'OD Request',
-    useCase: 'Event, club duty ya hackathon participation ke liye OD attendance',
-    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, {{SECTION}}). Main {{DATE}} ko college/technical event ({{CUSTOM}}) me participate kar raha/rahi hu.\n\nKripya mujhe Official Duty (OD) leave / attendance relaxation grant karne ki kripa karein. Approval slip/registration proof attached hai.\n\nWarm regards,\n{{NAME}}`,
+    useCase: 'Requesting Official Duty attendance for technical events, clubs, or hackathons',
+    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, {{SECTION}}). I will be representing/participating in {{CUSTOM}} on {{DATE}}.\n\nKindly grant me Official Duty (OD) leave for the missed lectures on that date. My event registration/approval slip is attached below.\n\nWarm regards,\n{{NAME}}`,
   },
   {
     id: 'low-attendance-warning-reply',
     category: 'Mentor & ERP',
     title: 'Low Attendance Warning Reply (< 75% Assurance)',
     badge: 'Polite',
-    useCase: 'Mentor ne 75% se kam attendance par notice/message bheja ho',
-    body: `Respected {{MENTOR}} Sir/Ma'am,\n\nThank you for informing me regarding my current attendance status. I am {{NAME}} ({{ADM}}, {{SECTION}}). Kuch genuine reasons ki wajah se pichle kuch din classes miss hui, par ab se main 100% regular classes attend karunga/karungi aur 75% criteria poora karunga/karungi.\n\nKindly consider my assurance.\n\nSincerely,\n{{NAME}} (Roll No: {{ROLL}})`,
+    useCase: 'Responding professionally to a mentor warning regarding low attendance',
+    body: `Respected {{MENTOR}} Sir/Ma'am,\n\nThank you for bringing my attendance status to my attention. I am {{NAME}} ({{ADM}}, {{SECTION}}). Due to unavoidable personal/health reasons, I missed a few recent lectures, but I assure you that I will attend classes regularly moving forward and bring my attendance above the 75% requirement.\n\nThank you for your guidance.\n\nSincerely,\n{{NAME}} (Roll No: {{ROLL}})`,
   },
   {
     id: 'mentor-meeting-slot',
     category: 'Mentor & ERP',
     title: 'Mentor-Mentee Meeting & ERP Form Verification',
     badge: 'Routine',
-    useCase: 'Mentor interaction slot confirm ya form verification poochne ke liye',
-    body: `Good Afternoon {{MENTOR}} Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, {{ADM}}, {{SECTION}}). Sir/Ma'am, mera mentor-mentee ERP form update ho gaya hai. Aaj/kal aap kab free honge signature aur verification ke liye?\n\nPlease time bata dijiye, main cabin me aa jaunga/jaungi.\n\nRegards,\n{{NAME}}`,
+    useCase: 'Asking your mentor for a cabin slot to verify or sign mentoring records',
+    body: `Good Afternoon {{MENTOR}} Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, {{ADM}}, {{SECTION}}). I have updated my mentor-mentee form details on the ERP portal. Could you please let me know a convenient time today or tomorrow when I can visit your cabin for verification and signature?\n\nRegards,\n{{NAME}}`,
   },
   {
     id: 'faculty-mt-marks-check',
     category: 'Faculty & Labs',
-    title: 'MT-1 / MT-2 Answer Sheet & Marks Re-check',
+    title: 'MT-1 / MT-2 Answer Sheet & Marks Re-check Request',
     badge: 'Exams',
-    useCase: 'Mid-Term marks totaling mistake ya step marking poochne ke liye',
-    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, {{SECTION}}). Sir/Ma'am, maine apni {{SUBJECT}} MT answer sheet dekhi aur mujhe ek question ke marks totaling/checking me confusion lag raha hai.\n\nKya main aaj free lecture ya break me aapke cabin aakar 2 minute re-verify kara sakta/sakti hu?\n\nThank you,\n{{NAME}}`,
+    useCase: 'Politely requesting answer script review or totaling correction',
+    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, {{SECTION}}). After reviewing my {{SUBJECT}} Mid-Term answer sheet, I noticed a minor discrepancy in the mark totaling / evaluation of one question.\n\nMay I visit your cabin during the break or a free lecture today for a quick 2-minute review?\n\nThank you,\n{{NAME}}`,
   },
   {
     id: 'faculty-assignment-extension',
     category: 'Faculty & Labs',
-    title: 'Assignment / Lab File Late Submission Permission',
+    title: 'Assignment / Lab File Deadline Extension Request',
     badge: 'Polite',
-    useCase: 'Practical file ya assignment me 1 din ka extension maangne ke liye',
-    body: `Respected Sir/Ma'am,\n\nThis is {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}, Group {{GROUP}}). Sir/Ma'am, {{SUBJECT}} ki assignment/lab file nearly complete hai, par technical/genuine issue ki wajah se final formatting bachi hai.\n\nKripya mujhe kal subah tak submit karne ki permission de dijiye. Main time par upload/submit kar dunga/dungi.\n\nRegards,\n{{NAME}} ({{ADM}})`,
+    useCase: 'Requesting a short 1-day extension on an assignment or practical file',
+    body: `Respected Sir/Ma'am,\n\nThis is {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}, Group {{GROUP}}). My {{SUBJECT}} assignment/lab record is nearly finished, but due to a genuine technical issue I need a brief extension to finalize formatting.\n\nKindly allow me to submit it by tomorrow morning. I appreciate your consideration.\n\nRegards,\n{{NAME}} ({{ADM}})`,
   },
   {
     id: 'faculty-doubt-cabin',
     category: 'Faculty & Labs',
-    title: 'Subject Doubt Clear Karne Ka Cabin Time Request',
+    title: 'Subject Doubt Clearing — Cabin Appointment Request',
     badge: 'Study',
-    useCase: 'Kisi numerical, derivation ya code logic pe faculty se time lena',
-    body: `Good Afternoon Sir/Ma'am,\n\nI am {{NAME}} from {{SECTION}} (Roll No: {{ROLL}}). Sir/Ma'am, mujhe {{SUBJECT}} ke topic ({{CUSTOM}}) me ek doubt aa raha hai.\n\nAaj aap apne cabin me kis time available honge jab main 5 minute doubts pooch saku?\n\nThank you,\n{{NAME}}`,
+    useCase: 'Asking faculty for 5 minutes in their cabin to clear a concept or numerical',
+    body: `Good Afternoon Sir/Ma'am,\n\nI am {{NAME}} from {{SECTION}} (Roll No: {{ROLL}}). I have a conceptual doubt regarding {{CUSTOM}} in {{SUBJECT}}.\n\nCould you please let me know when you will be free in your cabin today so I can get it clarified?\n\nThank you,\n{{NAME}}`,
   },
   {
     id: 'faculty-late-entry-apology',
     category: 'Faculty & Labs',
-    title: '8:50 AM / Traffic Late Entry Polite Message',
+    title: '8:50 AM / Transit Delay Late Entry Notice',
     badge: 'Quick',
-    useCase: 'Subah bus/traffic delay hone par class ke pehle inform karna',
-    body: `Good Morning Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}). Traffic/transport delay ke kaaran aaj {{SUBJECT}} lecture me 5-10 minute late ho gaya/gayi hu. Sir/Ma'am please allow entry after I reach.\n\nSorry for the inconvenience.\n{{NAME}}`,
+    useCase: 'Informing faculty politely before arriving a few minutes late due to transit',
+    body: `Good Morning Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}). Due to heavy traffic/transit delay this morning, I am running about 5–10 minutes late for the {{SUBJECT}} lecture. I kindly request permission to join the class once I arrive.\n\nApologies for the inconvenience.\n{{NAME}}`,
   },
   {
     id: 'faculty-viva-prep-syllabus',
     category: 'Faculty & Labs',
     title: 'Practical / Internal Assessment Syllabus Confirmation',
     badge: 'Practical',
-    useCase: 'Lab viva experiments aur file index confirm karne ke liye',
-    body: `Respected Sir/Ma'am,\n\nThis is {{NAME}} ({{SECTION}}, Group {{GROUP}}, Roll No: {{ROLL}}). Sir/Ma'am, upcoming {{SUBJECT}} lab viva / practical ke liye kaun-kaun se experiments aur units final prepare karne hain? Kripya confirm kar dijiye taaki poora group sahi format me ready kar sake.\n\nRegards,\n{{NAME}}`,
+    useCase: 'Confirming final lab experiments, viva syllabus, and index format',
+    body: `Respected Sir/Ma'am,\n\nThis is {{NAME}} ({{SECTION}}, Group {{GROUP}}, Roll No: {{ROLL}}). Could you kindly confirm the final list of experiments and units to prepare for the upcoming {{SUBJECT}} lab viva and internal assessment so our group prepares accurately?\n\nThank you,\n{{NAME}}`,
   },
   {
     id: 'hod-bonafide-noc',
     category: 'HOD & Office',
     title: 'Bonafide Certificate / Internship NOC Request',
     badge: 'Official',
-    useCase: 'Bank loan, scholarship, passport ya internship NOC ke liye',
-    body: `Respected Sir/Ma'am,\n\nI am {{NAME}}, a student of B.Tech 1st Year, Section {{SECTION}} (Admission No: {{ADM}}, Roll No: {{ROLL}}). Mujhe {{CUSTOM}} ke purpose ke liye College Bonafide Certificate / NOC ki aavashyakta hai.\n\nKripya application process aur required documents guide kar dijiye.\n\nThanking you,\n{{NAME}} ({{ADM}})`,
+    useCase: 'Requesting procedure/approval for Bonafide Certificate or Internship NOC',
+    body: `Respected Sir/Ma'am,\n\nI am {{NAME}}, a B.Tech 1st Year student in Section {{SECTION}} (Admission No: {{ADM}}, Roll No: {{ROLL}}). I require a College Bonafide Certificate / NOC for {{CUSTOM}}.\n\nKindly guide me on the application procedure and any supporting documents required.\n\nThanking you,\n{{NAME}} ({{ADM}})`,
   },
   {
     id: 'section-timetable-issue',
     category: 'HOD & Office',
-    title: 'ERP Batch / Lab Group (G1/G2) Mismatch Fix',
+    title: 'ERP Batch / Lab Group (G1/G2) Mismatch Correction',
     badge: 'ERP Fix',
-    useCase: 'Jab ERP par galat lab group ya section show ho raha ho',
-    body: `Respected Sir/Ma'am,\n\nMy name is {{NAME}} (Adm No: {{ADM}}, Section {{SECTION}}). Sir/Ma'am, mera official lab group **{{GROUP}}** hai, lekin ERP/timetable portal par galat group reflect ho raha hai jisse attendance conflict ho rahi hai.\n\nPlease ERP database me mera group update karwane ki kripa karein.\n\nRegards,\n{{NAME}}`,
+    useCase: 'When your assigned lab group or section displays incorrectly on ERP',
+    body: `Respected Sir/Ma'am,\n\nMy name is {{NAME}} (Adm No: {{ADM}}, Section {{SECTION}}). My official lab group is {{GROUP}}, however an incorrect batch/group is currently mapped on the ERP portal, causing attendance conflicts.\n\nKindly assist in updating my correct group on the ERP system.\n\nRegards,\n{{NAME}}`,
   },
   {
     id: 'urgent-home-leave',
     category: 'HOD & Office',
     title: 'Urgent Family / Emergency Leave Intimation',
     badge: 'Leave',
-    useCase: 'Ghar par zaroori kaam ya emergency hone par leave inform karna',
-    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, Roll No: {{ROLL}}, {{SECTION}}). Ghar par ek urgent family requirement ke kaaran mujhe {{DATE}} ko leave leni pad rahi hai. Main wapas aate hi saare missed notes aur assignments complete kar lunga/lungi.\n\nKindly approve my leave.\n\nSincerely,\n{{NAME}}`,
+    useCase: 'Notifying department/mentor when an unavoidable family emergency arises',
+    body: `Respected Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, Roll No: {{ROLL}}, {{SECTION}}). Due to an urgent family commitment, I will need to take leave on {{DATE}}. I will catch up on all missed lectures, notes, and assignments immediately upon my return.\n\nKindly approve my leave request.\n\nSincerely,\n{{NAME}}`,
   },
   {
     id: 'hostel-room-repair',
     category: 'Hostel & Outpass',
-    title: 'Hostel Room Maintenance (Wi-Fi / Fan / AC / Water)',
+    title: 'Hostel Room Maintenance Request (Wi-Fi / Electrical / Water)',
     badge: 'Warden',
-    useCase: 'Hostel warden ya supervisor ko room repair complaint bhejna',
-    body: `Respected Warden Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, Room/Block: {{CUSTOM}}). Mere hostel room me {{DATE}} se Wi-Fi / Electrical / Plumbing issue ({{CUSTOM}}) aa raha hai jisse padhai me dikkat ho rahi hai.\n\nPlease electrician/maintenance staff ko bhej kar aaj fix karwa dijiye.\n\nThank you,\n{{NAME}}`,
+    useCase: 'Reporting Wi-Fi, electrical, or plumbing repair to the hostel warden/supervisor',
+    body: `Respected Warden Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, Room/Block: {{CUSTOM}}). Since {{DATE}}, we have been facing an electrical/Wi-Fi/maintenance issue in our hostel room, which is affecting our study schedule.\n\nKindly arrange for the maintenance staff to inspect and resolve it today.\n\nThank you,\n{{NAME}}`,
   },
   {
     id: 'hostel-outpass-permission',
     category: 'Hostel & Outpass',
-    title: 'Weekend Home / Day Outpass Approval Message',
+    title: 'Weekend Home / Day Outpass Approval Request',
     badge: 'Outpass',
-    useCase: 'Weekend ghar jaane ya market outpass approve karwane ke liye',
-    body: `Respected Warden Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, {{SECTION}}). Maine ERP par {{DATE}} ke liye home/day outpass apply kiya hai. Parents se confirmation call ho chuka hai.\n\nKripya mera outpass portal par approve kar dijiye.\n\nRegards,\n{{NAME}}`,
+    useCase: 'Requesting quick approval of an applied hostel outpass',
+    body: `Respected Warden Sir/Ma'am,\n\nI am {{NAME}} (Adm No: {{ADM}}, {{SECTION}}). I have submitted a day/home outpass request on the ERP portal for {{DATE}}, and parent confirmation has been completed.\n\nKindly approve my outpass request on the portal.\n\nRegards,\n{{NAME}}`,
   },
   {
     id: 'notes-pyq-classmate',
     category: 'Classmates & CR',
-    title: 'Notes / Solved Assignment PDF Maangne Ka Message',
-    badge: 'Hinglish',
-    useCase: 'Dost ya CR se aaj ke class notes aur PDF maangna',
-    body: `Bhai/Yaar, aaj {{SUBJECT}} lecture me jo board/PPT pe padhaya uske clear notes aur PDF photos bhej de please 🙏. Mera thoda part miss ho gaya tha ({{DATE}}). Kal class me milte hain! — {{NAME}}`,
+    title: 'Request Class Notes / Solved PDFs From a Classmate',
+    badge: 'Friendly',
+    useCase: 'Asking a friend or classmate for today’s board notes or PPT slides',
+    body: `Hey, could you please share clear photos or the PDF notes from today's {{SUBJECT}} lecture ({{DATE}})? I missed a small portion of the class and want to catch up before tomorrow's session. Thanks in advance! — {{NAME}}`,
   },
   {
     id: 'cr-erp-bulk-issue',
     category: 'Classmates & CR',
-    title: 'CR Ko Section-Wide ERP / Class Timing Inform Karna',
+    title: 'Inform CR About Section-Wide ERP / Room Update',
     badge: 'CR Ping',
-    useCase: 'Class Representative ko ERP issue ya room change confirm karna',
-    body: `Hey CR, main {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}, {{GROUP}}). {{DATE}} ki {{SUBJECT}} class ka attendance abhi tak ERP par reflect nahi hua hai / room change ka confirm update group me daal do please taaki sabka record sahi rahe 👍.`,
+    useCase: 'Flagging missing section attendance or timetable updates to your Class Representative',
+    body: `Hi CR, this is {{NAME}} (Roll No: {{ROLL}}, {{SECTION}}, {{GROUP}}). The attendance for our {{SUBJECT}} lecture on {{DATE}} hasn't updated on ERP yet (or there appears to be a room/schedule mismatch). Could you please confirm with faculty and drop an update in our section group? Thanks!`,
   },
   {
     id: 'hackathon-team-pitch',
     category: 'Classmates & CR',
-    title: 'SIH / Hackathon Team Join Pitch Message',
+    title: 'Hackathon / SIH Team Collaboration Pitch',
     badge: 'Tech',
-    useCase: 'Seniors ya batchmates ko hackathon team join karne ke liye message',
-    body: `Hi! Main {{NAME}} ({{SECTION}}, Roll No: {{ROLL}}). Main C++ / Web Dev / UI-UX par kaam kar raha/rahi hu aur upcoming hackathon ({{CUSTOM}}) ke liye ek serious team dhundh raha/rahi hu. Agar slot khali hai toh let's team up and build something crazy! 🚀`,
+    useCase: 'Reaching out to seniors or peers to join or form a hackathon team',
+    body: `Hi! I'm {{NAME}} from {{SECTION}} (Roll No: {{ROLL}}). I'm working on C++, Web Development, and UI/UX, and I'm looking to team up for the upcoming {{CUSTOM}} hackathon. If your team has an open slot or you'd like to collaborate, let's connect and build something impactful!`,
   },
 ];
 
@@ -190,16 +190,17 @@ export default function WhatsAppMessagesStudio({
   const [autoFillDetails, setAutoFillDetails] = useState(true);
   const [subjectField, setSubjectField] = useState('Applied Physics / C++');
   const [mentorField, setMentorField] = useState('Mentor');
-  const [dateField, setDateField] = useState('aaj / 05 Dec');
-  const [customField, setCustomField] = useState('Tech Event / Room Detail');
+  const [dateField, setDateField] = useState('today (05 Dec)');
+  const [customField, setCustomField] = useState('Tech Event / Room 214');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const renderTemplateText = useMemo(() => {
     const uName = autoFillDetails ? currentUser?.name || '[Your Name]' : '[Your Name]';
     const uAdm = autoFillDetails ? currentUser?.admissionNo || '[Admission No]' : '[Admission No]';
-    const uRoll = autoFillDetails && currentUser?.rollNo !== undefined && currentUser?.rollNo !== ''
-      ? String(currentUser.rollNo)
-      : '[Roll No]';
+    const uRoll =
+      autoFillDetails && currentUser?.rollNo !== undefined && currentUser?.rollNo !== ''
+        ? String(currentUser.rollNo)
+        : '[Roll No]';
     const uSec = autoFillDetails ? currentUser?.section || 'CSE-2' : '[Section]';
     const uGrp = autoFillDetails ? currentUser?.group || 'G1/G2' : '[Group]';
 
@@ -266,7 +267,7 @@ export default function WhatsAppMessagesStudio({
                 <span>💬</span> WhatsApp Copyable Messages Vault
               </h2>
               <p className="text-xs text-slate-300">
-                1-Click Copy Templates for Mentor, ERP Attendance Fix, Faculty, HOD, Hostel &amp; CR ({WHATSAPP_TEMPLATES.length} ready templates)
+                1-Click English Templates for Mentor, ERP Attendance Fix, Faculty, HOD, Hostel &amp; CR ({WHATSAPP_TEMPLATES.length} ready templates)
               </p>
             </div>
           </div>
@@ -313,7 +314,7 @@ export default function WhatsAppMessagesStudio({
                 type="text"
                 value={dateField}
                 onChange={(e) => setDateField(e.target.value)}
-                placeholder="e.g. 05 Dec / aaj"
+                placeholder="e.g. 05 Dec / today"
                 className="w-full px-3 py-1.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-emerald-400/60"
               />
             </div>
@@ -416,7 +417,7 @@ export default function WhatsAppMessagesStudio({
                       type="button"
                       onClick={() =>
                         onAskGeminiForCustomTemplate(
-                          `Rewrite this WhatsApp message politely in clear Hinglish/English for my situation (${tpl.title}):\n${finalBody}`
+                          `Rewrite this WhatsApp message politely in clear professional English for my situation (${tpl.title}):\n${finalBody}`
                         )
                       }
                       className="py-2 px-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/35 text-xs font-semibold text-indigo-200 transition cursor-pointer"
@@ -433,18 +434,18 @@ export default function WhatsAppMessagesStudio({
 
         {filteredTemplates.length === 0 && (
           <div className="glossy-tile p-8 rounded-2xl border border-white/15 text-center space-y-2">
-            <p className="text-sm text-slate-300">Koi matching template nahi mila — search clear karein ya Gemini AI se custom message banwayein!</p>
+            <p className="text-sm text-slate-300">No matching template found — clear your search or let Gemini AI write a custom English WhatsApp message!</p>
             {onAskGeminiForCustomTemplate && searchQuery.trim() && (
               <button
                 type="button"
                 onClick={() =>
                   onAskGeminiForCustomTemplate(
-                    `Write a ready-to-copy WhatsApp message for a college student about: ${searchQuery.trim()}`
+                    `Write a polite, ready-to-copy English WhatsApp message for a college student about: ${searchQuery.trim()}`
                   )
                 }
                 className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
               >
-                🤖 Generate WhatsApp Message via Gemini
+                🤖 Generate English WhatsApp Message via Gemini
               </button>
             )}
           </div>
