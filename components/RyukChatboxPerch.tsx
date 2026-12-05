@@ -17,31 +17,31 @@ export default function RyukChatboxPerch({
       ? '56, 189, 248'
       : themeVariant === 'kira_gold'
       ? '251, 191, 36'
-      : '239, 68, 68';
+      : '249, 115, 22';
 
-  const auraAlpha = isNightHorror ? 0.85 : 0.62;
+  const auraAlpha = isNightHorror ? 0.86 : 0.65;
 
   return (
     <div
-      className="pointer-events-none select-none absolute -top-[62px] sm:-top-[82px] right-3 sm:right-7 z-20 w-[132px] h-[76px] sm:w-[174px] sm:h-[100px]"
+      className="pointer-events-none select-none absolute -top-[88px] sm:-top-[118px] right-1 sm:right-3 md:-right-2 z-20 w-[132px] h-[108px] sm:w-[176px] sm:h-[144px]"
       aria-hidden="true"
       style={{
-        animation: 'ryukDescendPerch 1.35s cubic-bezier(0.22, 1, 0.36, 1) both',
+        animation: 'ryukDescendPerch 1.25s cubic-bezier(0.22, 1, 0.36, 1) both',
         willChange: 'transform, opacity',
       }}
     >
       <svg
-        viewBox="0 0 240 140"
+        viewBox="0 0 240 200"
         className="w-full h-full overflow-visible"
         style={{
-          filter: `drop-shadow(0 0 12px rgba(${rimRgb}, ${auraAlpha})) drop-shadow(0 6px 14px rgba(0,0,0,0.9))`,
-          animation: 'ryukBodyFloat 4.2s ease-in-out infinite',
+          filter: `drop-shadow(0 0 11px rgba(${rimRgb}, ${auraAlpha})) drop-shadow(0 8px 16px rgba(0,0,0,0.92))`,
+          animation: 'ryukBodyFloat 4.4s ease-in-out infinite',
         }}
       >
         <defs>
-          <radialGradient id="ryukShadowAura" cx="52%" cy="46%" r="52%">
-            <stop offset="0%" stopColor={`rgba(${rimRgb}, ${isNightHorror ? 0.44 : 0.28})`} />
-            <stop offset="55%" stopColor="rgba(88, 28, 135, 0.16)" />
+          <radialGradient id="ryukShadowAura" cx="54%" cy="56%" r="50%">
+            <stop offset="0%" stopColor={`rgba(${rimRgb}, ${isNightHorror ? 0.42 : 0.28})`} />
+            <stop offset="65%" stopColor="rgba(127, 29, 29, 0.14)" />
             <stop offset="100%" stopColor="rgba(0, 0, 0, 0)" />
           </radialGradient>
           <radialGradient id="ryukAppleGlow" cx="38%" cy="32%" r="65%">
@@ -52,122 +52,148 @@ export default function RyukChatboxPerch({
           </radialGradient>
         </defs>
 
-        {/* Eerie Supernatural Shadow Halo Behind Perched Ryuk */}
-        <ellipse cx="122" cy="70" rx="88" ry="54" fill="url(#ryukShadowAura)" />
+        {/* Eerie Backlit Halo Behind Perched Side-Pose Ryuk */}
+        <ellipse cx="132" cy="112" rx="88" ry="62" fill="url(#ryukShadowAura)" />
 
-        {/* Left Shinigami Feathered Wing */}
-        <g style={{ animation: 'ryukWingFlutter 3.8s ease-in-out infinite', transformOrigin: '112px 72px' }}>
+        {/* HUGE TOWERING SWEPT-UP SHINIGAMI FEATHERED WINGS (Reference Pose #2) */}
+        <g style={{ animation: 'ryukWingFlutterRight 4.0s ease-in-out infinite', transformOrigin: '144px 110px' }}>
+          {/* Primary tall swept wing sweeping up-right */}
           <path
-            d="M114 70 C88 46, 54 22, 14 26 C30 37, 37 44, 21 48 C40 53, 47 59, 31 66 C52 69, 64 73, 46 82 C68 83, 88 84, 108 88 Z"
-            fill="#060408"
-            stroke={`rgba(${rimRgb}, 0.58)`}
-            strokeWidth="1.2"
-          />
-          <path d="M98 67 L44 37 M95 74 L48 56 M98 80 L58 75" stroke={`rgba(${rimRgb}, 0.28)`} strokeWidth="0.9" />
-        </g>
-
-        {/* Right Shinigami Feathered Wing */}
-        <g style={{ animation: 'ryukWingFlutterRight 3.8s ease-in-out infinite', transformOrigin: '138px 72px' }}>
-          <path
-            d="M136 70 C162 42, 192 22, 226 30 C210 40, 204 47, 219 52 C201 56, 195 62, 210 69 C189 72, 178 76, 196 84 C174 84, 155 86, 138 90 Z"
-            fill="#060408"
-            stroke={`rgba(${rimRgb}, 0.58)`}
-            strokeWidth="1.2"
-          />
-          <path d="M148 67 L199 40 M151 74 L196 58 M147 81 L184 76" stroke={`rgba(${rimRgb}, 0.28)`} strokeWidth="0.9" />
-        </g>
-
-        {/* Shadowy Wisps & Cloak Tails Resting Across Top Rim of Chatbox */}
-        <path
-          d="M90 124 C74 128, 60 132, 46 131 C64 134, 80 135, 95 131 Z"
-          fill="#050307"
-          stroke={`rgba(${rimRgb}, 0.4)`}
-          strokeWidth="0.8"
-        />
-        <path
-          d="M148 123 C166 127, 182 132, 196 130 C178 135, 162 135, 144 130 Z"
-          fill="#050307"
-          stroke={`rgba(${rimRgb}, 0.4)`}
-          strokeWidth="0.8"
-        />
-
-        {/* Perched Crouching Shinigami Legs & Boots Resting on Chatbox Border */}
-        <path
-          d="M104 98 C91 101, 86 113, 94 126 C99 130, 108 130, 113 126 L112 111 L123 108 L131 127 C138 131, 148 130, 153 125 C154 114, 145 101, 134 97 Z"
-          fill="#060409"
-          stroke={`rgba(${rimRgb}, 0.65)`}
-          strokeWidth="1.2"
-        />
-
-        {/* Hunched Torso, High Collar & Feather Boa Shoulders */}
-        <path
-          d="M104 68 C97 79, 98 96, 106 105 L136 105 C144 95, 147 78, 138 66 C133 61, 111 61, 104 68 Z"
-          fill="#050308"
-          stroke={`rgba(${rimRgb}, 0.68)`}
-          strokeWidth="1.25"
-        />
-        {/* Jagged Shoulder Feathers */}
-        <path
-          d="M98 67 L89 60 L99 58 L95 50 L108 55 L114 48 L124 54 L132 47 L138 56 L150 51 L145 61 L153 66 C141 71, 108 71, 98 67 Z"
-          fill="#07050a"
-          stroke={`rgba(${rimRgb}, 0.5)`}
-          strokeWidth="1"
-        />
-
-        {/* Ryuk Spiky Hair & Head Silhouette */}
-        <g>
-          <path
-            d="M111 49 C104 42, 102 32, 107 24 L102 15 L112 20 L114 7 L121 17 L128 6 L130 18 L140 12 L136 24 L145 25 C142 35, 137 45, 129 51 C124 55, 115 54, 111 49 Z"
-            fill="#040207"
-            stroke={`rgba(${rimRgb}, 0.78)`}
+            d="M142 114 C148 76, 166 36, 198 6 C192 26, 189 40, 208 26 C198 46, 196 58, 214 48 C202 68, 196 80, 215 76 C199 91, 191 102, 209 102 C192 112, 184 120, 198 126 C178 131, 162 132, 146 130 Z"
+            fill="#07080e"
+            stroke={`rgba(${rimRgb}, 0.62)`}
             strokeWidth="1.25"
           />
-          {/* Glowing Menacing Shinigami Eyes */}
-          <g style={{ animation: 'ryukEyeGlow 4.5s ease-in-out infinite', transformOrigin: '122px 35px' }}>
-            <path d="M113 34 L120 36 L114 37 Z" fill="#fde047" />
-            <circle cx="116.5" cy="35.5" r="1.1" fill="#ef4444" />
-            <path d="M132 34 L125 36 L131 37 Z" fill="#fde047" />
-            <circle cx="128.5" cy="35.5" r="1.1" fill="#ef4444" />
-          </g>
-          {/* Wide Sinister Grin */}
+          {/* Inner feather texture streaks */}
           <path
-            d="M112 43 Q122 48 133 43 Q122 45 112 43 Z"
-            fill="#e2e8f0"
-            opacity="0.82"
+            d="M150 112 L192 28 M153 116 L202 52 M154 121 L204 82 M153 126 L196 108"
+            stroke="#1e293b"
+            strokeWidth="1.3"
+          />
+          {/* Secondary fanned upper wing layer */}
+          <path
+            d="M136 106 C138 78, 152 46, 178 22 C173 42, 174 56, 188 46 C179 66, 175 82, 186 88 C168 100, 154 110, 136 106 Z"
+            fill="#0c0e17"
+            stroke={`rgba(${rimRgb}, 0.42)`}
+            strokeWidth="1"
           />
         </g>
 
-        {/* Long Clawed Arm Lifting & Eating the Glowing Crimson Apple */}
-        <g style={{ animation: 'ryukAppleArmMunch 3.6s ease-in-out infinite', transformOrigin: '134px 74px' }}>
-          {/* Bent Arm Silhouette */}
+        {/* Belt Buckle, Skull Charm & Dangling Side Chain (Reference Pose #1 & #2) */}
+        <path
+          d="M126 142 Q150 156 168 172"
+          stroke="#cbd5e1"
+          strokeWidth="1.6"
+          strokeDasharray="3 3"
+          fill="none"
+          opacity="0.72"
+        />
+        <ellipse cx="144" cy="143" rx="6" ry="4" fill="#94a3b8" stroke="#0f172a" strokeWidth="1" />
+
+        {/* HUNCHED CROUCHED SIDE TORSO & PULLED-UP KNEES SITTING ON CHATBOX LEDGE */}
+        {/* Rear leg bent on ledge */}
+        <path
+          d="M132 146 C116 146, 102 156, 106 167 L138 171 C146 171, 154 168, 158 162 C161 151, 148 145, 132 146 Z"
+          fill="#06070c"
+          stroke="#1e293b"
+          strokeWidth="1.2"
+        />
+        {/* Front crouching raised knee + shin + pointed black leather boot resting firmly on chatbox edge */}
+        <path
+          d="M134 114 C112 114, 92 122, 92 138 C92 152, 114 166, 128 172 L156 172 C164 172, 168 167, 162 162 L144 156 C135 148, 126 136, 116 134 C122 126, 134 128, 145 124 Z"
+          fill="#05060b"
+          stroke={`rgba(${rimRgb}, 0.58)`}
+          strokeWidth="1.3"
+        />
+        {/* Leather boot fold highlights */}
+        <path d="M116 167 L154 171 L148 164 L124 162 Z" fill="#0f172a" />
+
+        {/* Hunched Black Torso */}
+        <path
+          d="M120 90 C134 90, 155 104, 158 128 C160 142, 152 154, 136 154 C124 154, 118 136, 114 112 C112 100, 114 91, 120 90 Z"
+          fill="#05060b"
+          stroke={`rgba(${rimRgb}, 0.62)`}
+          strokeWidth="1.25"
+        />
+
+        {/* JAGGED FEATHERY SHOULDER RUFF / COLLAR (Reference Pose #1 & #2) */}
+        <path
+          d="M104 98 L93 92 L106 89 L99 80 L114 84 L117 75 L127 83 L138 74 L142 86 L156 80 L150 93 L164 95 L151 102 L159 109 L142 106 L133 114 L126 104 L114 108 L113 99 Z"
+          fill="#07080f"
+          stroke={`rgba(${rimRgb}, 0.62)`}
+          strokeWidth="1.15"
+        />
+        {/* Pale grey fur collar fringe around neck */}
+        <path
+          d="M108 88 Q121 96 135 88 L131 94 L123 91 L117 95 L112 91 Z"
+          fill="#cbd5e1"
+          opacity="0.72"
+        />
+
+        {/* RYUK SIDE-PROFILE PALE FACE, SPIKY SWEPT HAIR, EARRING & GLOWING EYES (Pose #2) */}
+        <g>
+          {/* Swept spiky dark-blue/black hair */}
           <path
-            d="M136 69 C150 74, 152 84, 139 87 C128 89, 120 79, 114 67 L119 63 C124 72, 131 78, 139 78 C142 78, 141 74, 133 73 Z"
-            fill="#060409"
-            stroke={`rgba(${rimRgb}, 0.65)`}
+            d="M112 66 C110 56, 118 47, 127 49 L136 37 L135 50 L147 41 L142 54 L154 50 L145 61 L153 64 C149 74, 141 80, 130 82 Z"
+            fill="#070a14"
+            stroke={`rgba(${rimRgb}, 0.72)`}
+            strokeWidth="1.2"
+          />
+          <path d="M126 52 L139 44 M133 56 L146 53" stroke="#1e3a5f" strokeWidth="1.2" opacity="0.75" />
+
+          {/* Pale angular Shinigami face facing left + upturned mischievous chin */}
+          <path
+            d="M106 72 L101 67 L107 64 C109 58, 117 55, 125 57 C132 59, 136 67, 133 76 C129 84, 117 87, 108 82 L103 78 Z"
+            fill="#dbe2ea"
+            stroke="#0f172a"
+            strokeWidth="1.2"
+          />
+          {/* Deep dark eye socket & fiery glowing golden-orange eye */}
+          <ellipse cx="113.5" cy="65.5" rx="4.6" ry="3.2" fill="#090b10" />
+          <g style={{ animation: 'ryukEyeGlow 4.2s ease-in-out infinite', transformOrigin: '113.5px 65.5px' }}>
+            <circle cx="113.2" cy="65.5" r="2.3" fill="#facc15" />
+            <circle cx="113.0" cy="65.5" r="1.0" fill="#dc2626" />
+          </g>
+          {/* Sinister toothy sideways grin */}
+          <path
+            d="M104 75 Q113 78 122 73 Q115 80 105 78 Z"
+            fill="#090b10"
+          />
+          <path d="M107 75 L109 77 L111 75 L113 77 L115 74.5 L117 76.5 L119 74" stroke="#f8fafc" strokeWidth="0.9" fill="none" />
+          {/* Silver heart earring */}
+          <path d="M126 68 Q128 73 126 76 Q124 73 126 68 Z" fill="#e2e8f0" />
+        </g>
+
+        {/* LONG GAUNT CLAWED ARMS HANGING OVER CHATBOX EDGE + GLOWING RED APPLE (Pose #1 & #2) */}
+        <g style={{ animation: 'ryukAppleArmMunch 4.2s ease-in-out infinite', transformOrigin: '118px 104px' }}>
+          {/* Forearm draped down past knee over the chatbox side border */}
+          <path
+            d="M122 101 C111 116, 100 138, 94 162 L101 164 C109 144, 120 124, 130 108 Z"
+            fill="#05060c"
+            stroke={`rgba(${rimRgb}, 0.58)`}
             strokeWidth="1.1"
           />
-          {/* Glowing Red Apple in Clawed Hand (with Bite Mark Notch!) */}
-          <g transform="translate(107, 50)">
-            <circle cx="7" cy="7" r="9.5" fill="rgba(239,68,68,0.28)" />
+          {/* Wrist skull cuff */}
+          <ellipse cx="97.5" cy="160" rx="4.5" ry="2.5" fill="#94a3b8" stroke="#0f172a" strokeWidth="0.9" />
+          {/* Long tapered clawed hand dangling past edge holding glowing crimson apple */}
+          <path
+            d="M93 162 L85 174 L89 175 L92 167 L91 180 L94 180 L96 168 L97 181 L100 180 L101 165 Z"
+            fill="#05060b"
+            stroke={`rgba(${rimRgb}, 0.45)`}
+            strokeWidth="0.8"
+          />
+          {/* Glowing Shinigami Red Apple cradled near fingertips */}
+          <g transform="translate(88, 165)">
+            <circle cx="6.5" cy="6.5" r="9" fill="rgba(239,68,68,0.28)" />
             <path
-              d="M7 2.2 C4.2 1.4, 1 3.6, 1 7.2 C1 11.1, 4.2 13.5, 7 12.6 C8.7 13.3, 10.6 12.4, 11.7 10.6 C9.6 9.8, 9.5 6.8, 11.6 5.6 C10.7 3.2, 8.8 1.6, 7 2.2 Z"
+              d="M6.5 2.0 C3.8 1.2, 1 3.5, 1 6.8 C1 10.6, 3.8 12.8, 6.5 11.9 C9.2 12.8, 12 10.6, 12 6.8 C12 3.5, 9.2 1.2, 6.5 2.0 Z"
               fill="url(#ryukAppleGlow)"
               stroke="#fecaca"
               strokeWidth="0.6"
             />
-            {/* Apple Stem & Leaf */}
-            <path d="M7 2.3 Q7.5 -0.8 9.2 -1.2" stroke="#78350f" strokeWidth="1.2" fill="none" />
-            <ellipse cx="9.6" cy="0.3" rx="2.3" ry="1.1" transform="rotate(-22 9.6 0.3)" fill="#22c55e" />
-            {/* Specular Shine */}
-            <ellipse cx="4.2" cy="5.5" rx="1.1" ry="2.2" transform="rotate(-15 4.2 5.5)" fill="#ffffff" opacity="0.55" />
+            <path d="M6.5 2.1 Q7 -0.6 8.5 -1" stroke="#78350f" strokeWidth="1.1" fill="none" />
+            <ellipse cx="4" cy="5.2" rx="1.0" ry="1.9" transform="rotate(-15 4 5.2)" fill="#ffffff" opacity="0.55" />
           </g>
-        </g>
-
-        {/* Floating Apple Bite Sparks when Ryuk Munches */}
-        <g style={{ animation: 'ryukBiteSpark 3.6s ease-in-out infinite' }}>
-          <circle cx="110" cy="48" r="1.4" fill="#fca5a5" />
-          <circle cx="116" cy="44" r="1.1" fill="#fde047" />
-          <circle cx="105" cy="53" r="1" fill="#ef4444" />
         </g>
       </svg>
     </div>

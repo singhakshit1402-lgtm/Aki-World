@@ -301,18 +301,18 @@ vec3 getAtmosphereBase(vec3 rd, float dayW, float twilightW, float nightW) {
 vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, float travelZ, bool isReflection) {
   vec3 col = getAtmosphereBase(rd, dayW, twilightW, nightW);
 
-  // 1. Stars + Blood Crimson Shinigami Mist (at night / twilight)
-  float starVis = clamp(nightW + twilightW * 0.35, 0.0, 1.0) * smoothstep(-0.02, 0.18, rd.y);
+  // 1. Crisp Twinkling Night Stars in Sky Openings
+  float starVis = clamp(nightW + twilightW * 0.40, 0.0, 1.0) * smoothstep(-0.02, 0.16, rd.y);
   if (starVis > 0.01) {
     float pitchTilt = u_time * 0.008;
     float cs = cos(pitchTilt);
     float sn = sin(pitchTilt);
     vec3 starRd = vec3(rd.x, rd.y * cs - rd.z * sn, rd.y * sn + rd.z * cs);
-    float s1 = starLayer(starRd, 84.0, 0.095);
-    float s2 = starLayer(starRd + vec3(1.5, 2.8, 3.1), 145.0, 0.13);
-    vec3 sCol = mix(vec3(0.95, 0.88, 0.92), vec3(1.0, 0.45, 0.45), 0.32);
-    // Clouds later occlude dimmed stars cleanly for horror atmosphere
-    col += (s1 * 1.15 * sCol + s2 * 0.48) * starVis;
+    float s1 = starLayer(starRd, 80.0, 0.125);
+    float s2 = starLayer(starRd + vec3(1.5, 2.8, 3.1), 145.0, 0.16);
+    vec3 sCol = mix(vec3(1.0, 0.96, 0.98), vec3(1.0, 0.65, 0.68), 0.25);
+    // Clouds later occlude dimmed stars cleanly while openings reveal crisp sky stars
+    col += (s1 * 1.65 * sCol + s2 * 0.72) * starVis;
   }
 
   // 2. 3D Cratered Blood / Death Note Moon (with Shinigami Halo Ring)
@@ -399,16 +399,24 @@ vec3 renderSkyAndCelestial(vec3 rd, float dayW, float twilightW, float nightW, f
       float rawDiff = clamp((dBase - shadowStep) * 4.2 + 0.38, 0.0, 1.0);
       float lightDiff = mix(rawDiff, pow(rawDiff, 2.2), nightW);
 
-      // Night Horror Cloud Palette: dark storm cumulonimbus bellies carved by bright moonlight + theme crimson/silver rims
-      vec3 cloudDarkNight = mix(vec3(0.012, 0.004, 0.010), u_accentCol * 0.04, 0.25);
-      vec3 cloudLitNight = mix(vec3(0.72, 0.14, 0.22), vec3(0.88, 0.74, 0.84), 0.34) + u_accentCol * 0.28;
+      // Night Horror Cloud Palette: dark cumulonimbus storm bellies carved by bright moonlight & electric cloud-gap lightning
+      vec3 cloudDarkNight = mix(vec3(0.012, 0.005, 0.014), u_accentCol * 0.04, 0.22);
+      vec3 cloudLitNight = mix(vec3(0.74, 0.16, 0.24), vec3(0.90, 0.78, 0.88), 0.36) + u_accentCol * 0.28;
 
-      // Branching lightning fissures & eerie moonlight highlights inside night horror storm clouds
-      float lPhase = fract(u_time * 0.22);
-      float lStrike = smoothstep(0.036, 0.012, abs(lPhase - 0.22)) + 0.78 * smoothstep(0.028, 0.008, abs(lPhase - 0.265));
-      float lPatch = smoothstep(0.50, 0.82, noise2D(cloudUV * 0.42 + vec2(floor(u_time * 0.22) * 3.7, 1.2)));
-      float lVeins = pow(max(0.0, 1.0 - abs(noise2D(cloudUV * 3.8 + warpField * 2.4) - 0.5) * 8.2), 2.8);
-      cloudLitNight += mix(vec3(1.0, 0.34, 0.40), vec3(0.92, 0.88, 1.0), 0.35) * (lStrike * lPatch * 1.35 + lVeins * (0.38 + lStrike * 1.65)) * nightW;
+      // Intense jagged electric lightning veins & cloud-gap sheet illumination between storm clouds
+      float lPhase = fract(u_time * 0.28);
+      float lStrike =
+        smoothstep(0.045, 0.012, abs(lPhase - 0.18)) +
+        0.85 * smoothstep(0.032, 0.008, abs(lPhase - 0.23)) +
+        0.65 * smoothstep(0.030, 0.008, abs(lPhase - 0.68));
+      float lPatch = smoothstep(0.42, 0.78, noise2D(cloudUV * 0.45 + vec2(floor(u_time * 0.28) * 3.7, 1.2)));
+      float lVeins = pow(max(0.0, 1.0 - abs(noise2D(cloudUV * 4.2 + warpField * 2.6) - 0.5) * 9.0), 2.5);
+      vec3 lightningTint = mix(vec3(0.88, 0.94, 1.0), vec3(1.0, 0.38, 0.46), 0.32);
+      cloudLitNight += lightningTint * (lStrike * lPatch * 1.9 + lVeins * (0.45 + lStrike * 2.4)) * nightW;
+
+      // Bright electric flash glow illuminating sky rifts BETWEEN clouds
+      float gapMask = (1.0 - smoothstep(0.25, 0.72, cloudDensity)) * smoothstep(0.05, 0.35, cloudDensity);
+      col += lightningTint * gapMask * lStrike * lPatch * 1.25 * nightW * smoothstep(0.02, 0.18, rd.y);
 
       vec3 cloudDarkTw = vec3(0.14, 0.04, 0.11);
       vec3 cloudLitTw = mix(vec3(1.0, 0.45, 0.20), u_accentCol * 1.1, 0.22);
@@ -815,27 +823,13 @@ export default function CinematicSkyBackground({
       hue: Math.random(),
     }));
 
-    // Glowing procedural constellations + horror wisps for Laptop Night sky
-    const constellations = [
-      {
-        pts: [
-          [0.14, 0.14], [0.19, 0.19], [0.24, 0.15], [0.22, 0.26], [0.16, 0.29], [0.14, 0.14],
-        ],
-        links: [[0, 1], [1, 2], [1, 3], [3, 4], [4, 0]],
-      },
-      {
-        pts: [
-          [0.72, 0.10], [0.78, 0.14], [0.85, 0.12], [0.89, 0.20], [0.81, 0.23], [0.74, 0.21],
-        ],
-        links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 1]],
-      },
-      {
-        pts: [
-          [0.44, 0.09], [0.49, 0.06], [0.54, 0.10], [0.51, 0.17], [0.46, 0.16],
-        ],
-        links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [1, 3]],
-      },
-    ];
+    // Scattered crisp twinkling sky stars + horror wisps + storm cloud lightning (zero geometric constellations)
+    const skyStars = Array.from({ length: 42 }).map((_, i) => ({
+      x: ((i * 0.6180339) % 1),
+      y: 0.03 + (((i * 0.381966) % 1) * 0.36),
+      r: 0.9 + (i % 3) * 0.55,
+      phase: i * 1.37,
+    }));
     const horrorWisps = Array.from({ length: 14 }).map((_, i) => ({
       x: (i / 14) + Math.random() * 0.05,
       y: 0.18 + Math.random() * 0.34,
@@ -935,33 +929,51 @@ export default function CinematicSkyBackground({
               ctx.fill();
             }
 
-            // Glowing Star Constellations & Ethereal Connecting Beams
-            for (let cIdx = 0; cIdx < constellations.length; cIdx++) {
-              const con = constellations[cIdx];
-              ctx.strokeStyle = `rgba(${accentRgb}, 0.34)`;
-              ctx.lineWidth = 1.05;
-              for (const [aIdx, bIdx] of con.links) {
-                const p1 = con.pts[aIdx];
-                const p2 = con.pts[bIdx];
-                ctx.beginPath();
-                ctx.moveTo(p1[0] * w + parallaxX, p1[1] * h + parallaxY);
-                ctx.lineTo(p2[0] * w + parallaxX, p2[1] * h + parallaxY);
-                ctx.stroke();
+            // Bright scattered twinkling night stars in sky gaps (no geometric constellations)
+            for (let sIdx = 0; sIdx < skyStars.length; sIdx++) {
+              const st = skyStars[sIdx];
+              const sx = st.x * w + parallaxX * 0.6;
+              const sy = st.y * h + parallaxY * 0.6;
+              const pulse = 0.55 + 0.45 * Math.sin(t * 2.4 + st.phase);
+              ctx.fillStyle = `rgba(255, 248, 250, ${0.88 * pulse})`;
+              ctx.beginPath();
+              ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Realistic forked lightning bolts flashing BETWEEN upper sky storm clouds
+            const boltPhase = (t * 0.36) % 1;
+            const boltAlpha =
+              boltPhase < 0.06
+                ? Math.sin((boltPhase / 0.06) * Math.PI)
+                : boltPhase > 0.54 && boltPhase < 0.59
+                ? Math.sin(((boltPhase - 0.54) / 0.05) * Math.PI) * 0.85
+                : 0;
+            if (boltAlpha > 0.04) {
+              const boltSeed = Math.floor(t * 0.36) + (boltPhase > 0.5 ? 7 : 0);
+              const bx0 = w * (0.18 + ((boltSeed * 0.37) % 0.64));
+              const by0 = h * 0.07;
+              ctx.save();
+              ctx.strokeStyle = `rgba(224, 242, 254, ${0.92 * boltAlpha})`;
+              ctx.shadowColor = `rgba(${accentRgb}, 0.95)`;
+              ctx.shadowBlur = 14;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              let bx = bx0;
+              let by = by0;
+              ctx.moveTo(bx, by);
+              for (let seg = 1; seg <= 6; seg++) {
+                bx += Math.sin(boltSeed * 9.3 + seg * 4.1) * 26;
+                by += h * 0.044;
+                ctx.lineTo(bx, by);
+                if (seg === 3) {
+                  ctx.moveTo(bx, by);
+                  ctx.lineTo(bx + (seg % 2 === 0 ? 28 : -28), by + h * 0.04);
+                  ctx.moveTo(bx, by);
+                }
               }
-              for (let sIdx = 0; sIdx < con.pts.length; sIdx++) {
-                const pt = con.pts[sIdx];
-                const sx = pt[0] * w + parallaxX;
-                const sy = pt[1] * h + parallaxY;
-                const pulse = 0.7 + 0.3 * Math.sin(t * 2.6 + cIdx * 1.7 + sIdx);
-                const starGlow = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 10);
-                starGlow.addColorStop(0, `rgba(255, 250, 252, ${0.98 * pulse})`);
-                starGlow.addColorStop(0.45, `rgba(${accentRgb}, ${0.52 * pulse})`);
-                starGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = starGlow;
-                ctx.beginPath();
-                ctx.arc(sx, sy, 10, 0, Math.PI * 2);
-                ctx.fill();
-              }
+              ctx.stroke();
+              ctx.restore();
             }
 
             // Cinema-horror gothic gnarled tree silhouettes tucked softly at outer lower corners
@@ -988,247 +1000,173 @@ export default function CinematicSkyBackground({
           const t = nowMs * 0.001;
           const isNight = !info.isDay;
           const isMorning = info.hours >= 5.0 && info.hours < 12.25;
-          const isTwilight = info.hours >= 16.25 && info.hours <= 19.8;
 
+          // BRAND-NEW MOBILE ORANGE ATMOSPHERIC BACKGROUND (inspired by fiery amber anime sky!)
           const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
           if (isMorning && !isDesktop) {
-            // MOBILE MORNING: Bright warm radiant Orange / Tangerine sunrise theme!
-            bgGrad.addColorStop(0, '#c2410c');
-            bgGrad.addColorStop(0.45, '#f97316');
+            bgGrad.addColorStop(0, '#9a3412');
+            bgGrad.addColorStop(0.38, '#ea580c');
+            bgGrad.addColorStop(0.75, '#fb923c');
             bgGrad.addColorStop(1, '#fed7aa');
           } else if (info.isDay) {
-            bgGrad.addColorStop(0, '#0c2d64');
-            bgGrad.addColorStop(0.55, '#1d4ed8');
-            bgGrad.addColorStop(1, '#60a5fa');
-          } else if (isTwilight) {
-            bgGrad.addColorStop(0, '#31081c');
-            bgGrad.addColorStop(0.50, '#991b1b');
-            bgGrad.addColorStop(1, '#f97316');
+            bgGrad.addColorStop(0, '#7c2d12');
+            bgGrad.addColorStop(0.45, '#d97706');
+            bgGrad.addColorStop(1, '#fdba74');
           } else if (!isDesktop) {
-            // MOBILE NIGHT: High Red-to-Black ratio + brighter glowing crimson atmosphere!
-            bgGrad.addColorStop(0, '#1e0209');
-            bgGrad.addColorStop(0.44, '#780b1f');
-            bgGrad.addColorStop(1, '#dc2626');
+            // Mobile Night: Rich glowing burnt-orange & crimson ember sky (vibrant orange aesthetic, zero dullness)
+            bgGrad.addColorStop(0, '#1f0603');
+            bgGrad.addColorStop(0.36, '#7c1d07');
+            bgGrad.addColorStop(0.74, '#c2410c');
+            bgGrad.addColorStop(1, '#f97316');
           } else {
-            bgGrad.addColorStop(0, '#070104');
+            bgGrad.addColorStop(0, '#090204');
             bgGrad.addColorStop(0.60, '#2a040d');
             bgGrad.addColorStop(1, '#6b0a1c');
           }
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, w, h);
 
-          // Theme ambient sky crown wash so mobile & fallback users always feel the selected theme
-          const themeCrown = ctx.createRadialGradient(w * 0.5, h * 0.16, 10, w * 0.5, h * 0.16, w * 0.75);
-          themeCrown.addColorStop(0, `rgba(${accentRgb}, ${isNight ? 0.24 : 0.16})`);
-          themeCrown.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = themeCrown;
-          ctx.fillRect(0, 0, w, h * 0.55);
+          // Glowing Solar/Amber Horizon Bloom
+          const horizonBloom = ctx.createRadialGradient(w * 0.5, h * 0.44, 12, w * 0.5, h * 0.44, w * 0.85);
+          horizonBloom.addColorStop(0, isNight ? 'rgba(251, 146, 60, 0.46)' : 'rgba(255, 237, 213, 0.52)');
+          horizonBloom.addColorStop(0.55, `rgba(${accentRgb}, 0.16)`);
+          horizonBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = horizonBloom;
+          ctx.fillRect(0, 0, w, h * 0.65);
 
-          // Mobile Morning Radiant Orange Sunburst Beams & Rising Golden Light Motes
-          if (isMorning && !isDesktop) {
-            ctx.save();
-            ctx.translate(w * 0.5, h * 0.24);
-            ctx.rotate(t * 0.12);
-            for (let r = 0; r < 8; r++) {
-              ctx.rotate((Math.PI * 2) / 8);
-              const rayG = ctx.createLinearGradient(0, 0, 0, h * 0.50);
-              rayG.addColorStop(0, 'rgba(255, 248, 220, 0.30)');
-              rayG.addColorStop(1, 'rgba(251, 146, 60, 0)');
-              ctx.fillStyle = rayG;
-              ctx.beginPath();
-              ctx.moveTo(-16, 0);
-              ctx.lineTo(16, 0);
-              ctx.lineTo(52, h * 0.50);
-              ctx.lineTo(-52, h * 0.50);
-              ctx.closePath();
-              ctx.fill();
-            }
-            ctx.restore();
-
-            for (let dm = 0; dm < 8; dm++) {
-              const mx = ((0.12 + dm * 0.11 + Math.sin(t * 0.4 + dm) * 0.04) % 1) * w;
-              const my = ((0.52 - ((t * 0.045 + dm * 0.13) % 0.48))) * h;
-              ctx.fillStyle = `rgba(255, 247, 224, ${0.42 + 0.25 * Math.sin(t * 2 + dm)})`;
-              ctx.beginPath();
-              ctx.arc(mx, my, 2.2 + (dm % 2), 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-
-          // Compact Mobile Constellation + Crisp Twinkling Stars at Night
+          // Crisp twinkling stars in upper sky openings at night (zero constellations)
           if (isNight) {
-            const mConPts: Array<[number, number]> = [
-              [0.14, 0.13], [0.25, 0.09], [0.34, 0.15], [0.21, 0.20], [0.14, 0.13],
-            ];
-            ctx.strokeStyle = `rgba(${accentRgb}, 0.34)`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            for (let k = 0; k < mConPts.length; k++) {
-              const sx = mConPts[k][0] * w;
-              const sy = mConPts[k][1] * h;
-              if (k === 0) ctx.moveTo(sx, sy);
-              else ctx.lineTo(sx, sy);
-            }
-            ctx.stroke();
-
-            for (let k = 0; k < mConPts.length - 1; k++) {
-              const sx = mConPts[k][0] * w;
-              const sy = mConPts[k][1] * h;
-              const pulse = 0.72 + 0.28 * Math.sin(t * 2.4 + k);
-              const sg = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 7);
-              sg.addColorStop(0, `rgba(255, 248, 250, ${pulse})`);
-              sg.addColorStop(0.5, `rgba(${accentRgb}, ${0.45 * pulse})`);
-              sg.addColorStop(1, 'rgba(0,0,0,0)');
-              ctx.fillStyle = sg;
+            for (let sIdx = 0; sIdx < 24; sIdx++) {
+              const sx = ((sIdx * 0.6180339) % 1) * w;
+              const sy = (0.04 + ((sIdx * 0.381966) % 1) * 0.25) * h;
+              const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + sIdx * 1.3);
+              ctx.fillStyle = `rgba(255, 245, 235, ${0.82 * pulse})`;
               ctx.beginPath();
-              ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+              ctx.arc(sx, sy, 1.0 + (sIdx % 2) * 0.5, 0, Math.PI * 2);
               ctx.fill();
             }
           }
 
-          // Mobile Sun or Blood Moon shift
+          // Flowing Layered Orange Sunset Sky Wave Clouds (smooth 30fps, zero blocky shapes!)
+          for (let wave = 0; wave < 3; wave++) {
+            const baseY = h * (0.20 + wave * 0.085);
+            const wGrad = ctx.createLinearGradient(0, baseY - 24, 0, baseY + 34);
+            if (isNight) {
+              wGrad.addColorStop(0, `rgba(251, 146, 60, ${0.22 - wave * 0.04})`);
+              wGrad.addColorStop(1, 'rgba(124, 29, 7, 0.04)');
+            } else {
+              wGrad.addColorStop(0, `rgba(255, 237, 213, ${0.34 - wave * 0.06})`);
+              wGrad.addColorStop(1, 'rgba(249, 115, 22, 0.05)');
+            }
+            ctx.fillStyle = wGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, baseY + 36);
+            for (let x = 0; x <= w; x += 24) {
+              const y =
+                baseY +
+                Math.sin(x * 0.014 + t * (0.45 + wave * 0.14) + wave * 2.1) * 14 +
+                Math.cos(x * 0.008 - t * 0.32) * 7;
+              ctx.lineTo(x, y);
+            }
+            ctx.lineTo(w, baseY + 46);
+            ctx.lineTo(0, baseY + 46);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Mobile Night Forked Lightning between Orange Storm Clouds
+          if (isNight) {
+            const mBoltPhase = (t * 0.34) % 1;
+            const mBoltAlpha = mBoltPhase < 0.065 ? Math.sin((mBoltPhase / 0.065) * Math.PI) : 0;
+            if (mBoltAlpha > 0.05) {
+              const seed = Math.floor(t * 0.34);
+              let lx = w * (0.22 + ((seed * 0.41) % 0.56));
+              let ly = h * 0.09;
+              ctx.save();
+              ctx.strokeStyle = `rgba(255, 247, 224, ${0.9 * mBoltAlpha})`;
+              ctx.shadowColor = 'rgba(251, 146, 60, 0.95)';
+              ctx.shadowBlur = 12;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(lx, ly);
+              for (let seg = 1; seg <= 5; seg++) {
+                lx += Math.sin(seed * 7.1 + seg * 3.7) * 18;
+                ly += h * 0.036;
+                ctx.lineTo(lx, ly);
+              }
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // Luminous Sun / Glowing Moon Orb
           if (sunDir[1] > -0.04) {
-            const sx = w * (0.5 + sunDir[0] * 0.44);
-            const sy = h * (0.48 - sunDir[1] * 0.55);
-            const r = Math.min(w, h) * (isMorning && !isDesktop ? 0.08 : 0.058);
-            const sg = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 4.5);
-            sg.addColorStop(0, 'rgba(255, 252, 224, 0.98)');
-            sg.addColorStop(0.35, isMorning ? 'rgba(251, 146, 60, 0.72)' : 'rgba(255, 200, 120, 0.5)');
-            sg.addColorStop(1, 'rgba(255, 90, 20, 0)');
+            const sx = w * (0.5 + sunDir[0] * 0.40);
+            const sy = h * (0.45 - sunDir[1] * 0.50);
+            const r = Math.min(w, h) * 0.072;
+            const sg = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 4.2);
+            sg.addColorStop(0, 'rgba(255, 252, 232, 0.98)');
+            sg.addColorStop(0.38, 'rgba(251, 146, 60, 0.72)');
+            sg.addColorStop(1, 'rgba(234, 88, 12, 0)');
             ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(sx, sy, r * 4.5, 0, Math.PI * 2);
+            ctx.arc(sx, sy, r * 4.2, 0, Math.PI * 2);
             ctx.fill();
           }
           if (moonDir[1] > -0.04) {
-            const mx = w * (0.5 + moonDir[0] * 0.44);
-            const my = h * (0.48 - moonDir[1] * 0.55);
-            const mr = Math.min(w, h) * 0.068;
-            const mg = ctx.createRadialGradient(mx, my, mr * 0.3, mx, my, mr * 4.2);
-            mg.addColorStop(0, isNight ? `rgba(${accentRgb}, 0.85)` : `rgba(${accentRgb}, 0.48)`);
+            const mx = w * (0.5 + moonDir[0] * 0.40);
+            const my = h * (0.45 - moonDir[1] * 0.50);
+            const mr = Math.min(w, h) * 0.062;
+            const mg = ctx.createRadialGradient(mx, my, mr * 0.2, mx, my, mr * 4.0);
+            mg.addColorStop(0, 'rgba(251, 146, 60, 0.78)');
             mg.addColorStop(1, 'rgba(0, 0, 0, 0)');
             ctx.fillStyle = mg;
             ctx.beginPath();
-            ctx.arc(mx, my, mr * 4.2, 0, Math.PI * 2);
+            ctx.arc(mx, my, mr * 4.0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = isNight ? '#ffe4e6' : '#f1f5f9';
+            ctx.fillStyle = '#ffedd5';
             ctx.beginPath();
             ctx.arc(mx, my, mr, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Layered Realistic Shaded Storm / Sunlit Clouds + Occasional Horror Sheet Lightning
-          const mobileLightning = Math.max(0, Math.sin(t * 2.1) * Math.sin(t * 7.3) - 0.86) * 5.0;
-          for (let c = 0; c < 5; c++) {
-            const cyCloud = h * (0.10 + (c % 3) * 0.085);
-            const cxCloud = ((w * 0.30 * c + t * (12 + c * 3.2)) % (w + 260)) - 130;
-            if (isNight) {
-              ctx.fillStyle = `rgba(${Math.round(92 + mobileLightning * 90)}, 14, 26, 0.78)`;
-              ctx.strokeStyle = `rgba(${accentRgb}, ${0.28 + mobileLightning * 0.35})`;
-              ctx.lineWidth = 1.2;
-            } else if (isMorning && !isDesktop) {
-              ctx.fillStyle = 'rgba(255, 244, 230, 0.44)';
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-              ctx.lineWidth = 1;
-            } else {
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-              ctx.strokeStyle = `rgba(${accentRgb}, 0.22)`;
-              ctx.lineWidth = 1;
-            }
+          // Floating Warm Glowing Orange Embers Rising Smoothly Across Mobile Sky
+          for (let em = 0; em < 14; em++) {
+            const ex = ((0.06 + em * 0.072 + Math.sin(t * 0.55 + em) * 0.04) % 1) * w;
+            const ey = ((0.92 - ((t * (0.04 + (em % 3) * 0.015) + em * 0.17) % 0.85))) * h;
+            const ePulse = 0.45 + 0.55 * Math.sin(t * 2.8 + em);
+            ctx.fillStyle = `rgba(254, 215, 170, ${0.75 * ePulse})`;
             ctx.beginPath();
-            ctx.ellipse(cxCloud, cyCloud, 112, 26, 0, 0, Math.PI * 2);
-            ctx.ellipse(cxCloud + 42, cyCloud - 10, 68, 20, 0, 0, Math.PI * 2);
-            ctx.ellipse(cxCloud - 44, cyCloud + 6, 62, 18, 0, 0, Math.PI * 2);
+            ctx.arc(ex, ey, 1.6 + (em % 3) * 0.7, 0, Math.PI * 2);
             ctx.fill();
-            ctx.stroke();
           }
 
-          // Mobile Shooting Meteor Shower Streaks
-          for (let m = 0; m < 4; m++) {
-            const period = 3.4 + m * 1.1;
-            const phase = ((t * 0.95 + m * 1.8) % period) / period;
-            if (phase < 0.42) {
-              const pNorm = phase / 0.42;
-              const startX = w * (0.15 + ((m * 0.23) % 0.65));
-              const startY = h * (0.05 + (m % 2) * 0.08);
-              const mx = startX + pNorm * w * 0.34;
-              const my = startY + pNorm * h * 0.16;
-              const tx = mx - w * 0.12;
-              const ty = my - h * 0.055;
-              const alpha = Math.sin(pNorm * Math.PI) * (isNight ? 0.96 : 0.65);
-              const mg = ctx.createLinearGradient(tx, ty, mx, my);
-              mg.addColorStop(0, 'rgba(0,0,0,0)');
-              mg.addColorStop(
-                0.7,
-                isNight
-                  ? `rgba(${accentRgb}, ${alpha * 0.85})`
-                  : isMorning && !isDesktop
-                  ? `rgba(251, 146, 60, ${alpha * 0.80})`
-                  : `rgba(255, 225, 180, ${alpha * 0.62})`
-              );
-              mg.addColorStop(1, `rgba(255, 250, 245, ${alpha})`);
-              ctx.strokeStyle = mg;
-              ctx.lineWidth = 2.0;
-              ctx.beginPath();
-              ctx.moveTo(tx, ty);
-              ctx.lineTo(mx, my);
-              ctx.stroke();
-            }
+          // Calm Molten Orange Mirror Lake Horizon & Shimmering Wave Lines
+          const horizY = h * 0.50;
+          const lakeGrad = ctx.createLinearGradient(0, horizY, 0, h);
+          if (isNight) {
+            lakeGrad.addColorStop(0, '#7c2408');
+            lakeGrad.addColorStop(0.45, '#431105');
+            lakeGrad.addColorStop(1, '#1a0602');
+          } else {
+            lakeGrad.addColorStop(0, '#ea580c');
+            lakeGrad.addColorStop(0.55, '#9a3412');
+            lakeGrad.addColorStop(1, '#431407');
           }
-
-          // Horizon ground, drifting mist ribbon & corridor ribs
-          const horizY = h * 0.48;
-          ctx.fillStyle = isNight
-            ? '#2f040d'
-            : isMorning && !isDesktop
-            ? '#9a3412'
-            : '#0f2347';
+          ctx.fillStyle = lakeGrad;
           ctx.fillRect(0, horizY, w, h - horizY);
 
-          if (isNight) {
-            const mistRibbon = ctx.createLinearGradient(0, horizY - 18, 0, horizY + 26);
-            mistRibbon.addColorStop(0, 'rgba(0,0,0,0)');
-            mistRibbon.addColorStop(0.5, `rgba(${accentRgb}, 0.22)`);
-            mistRibbon.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = mistRibbon;
-            ctx.fillRect(0, horizY - 18, w, 44);
-          }
-
-          const numRibs = 12;
-          ctx.strokeStyle = isNight
-            ? `rgba(${accentRgb}, 0.56)`
-            : isMorning && !isDesktop
-            ? 'rgba(254, 215, 170, 0.58)'
-            : `rgba(${accentRgb}, 0.42)`;
-          ctx.lineWidth = 1.25;
-          for (let i = 0; i < numRibs; i++) {
-            const zNorm = ((i / numRibs) + (t * 0.42)) % 1.0;
-            const perspY = horizY + Math.pow(zNorm, 2.35) * (h - horizY);
-            const spread = 20 + Math.pow(zNorm, 1.8) * (w * 0.62);
+          for (let wr = 0; wr < 10; wr++) {
+            const pNorm = ((wr / 10) + t * 0.18) % 1.0;
+            const ry = horizY + Math.pow(pNorm, 1.8) * (h - horizY);
+            const halfW = w * (0.12 + pNorm * 0.36);
+            ctx.strokeStyle = `rgba(254, 215, 170, ${Math.sin(pNorm * Math.PI) * 0.42})`;
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.moveTo(w * 0.5 - spread, perspY);
-            ctx.lineTo(w * 0.5 + spread, perspY);
+            ctx.moveTo(w * 0.5 - halfW, ry);
+            ctx.lineTo(w * 0.5 + halfW, ry);
             ctx.stroke();
-
-            if (i % 2 === 0) {
-              const pHeight = 28 + Math.pow(zNorm, 1.65) * (h * 0.36);
-              const pAlpha = Math.sin(zNorm * Math.PI) * 0.52;
-              ctx.fillStyle = isNight
-                ? `rgba(58, 6, 16, ${Math.max(0.28, pAlpha)})`
-                : isMorning && !isDesktop
-                ? `rgba(154, 52, 18, ${Math.max(0.25, pAlpha)})`
-                : `rgba(12, 22, 46, ${Math.max(0.25, pAlpha)})`;
-              ctx.fillRect(w * 0.5 - spread - 6, perspY - pHeight, 6, pHeight);
-              ctx.fillRect(w * 0.5 + spread, perspY - pHeight, 6, pHeight);
-            }
           }
-
-          ctx.beginPath();
-          ctx.moveTo(w * 0.5 - 16, horizY);
-          ctx.lineTo(-w * 0.1, h);
-          ctx.moveTo(w * 0.5 + 16, horizY);
-          ctx.lineTo(w * 1.1, h);
-          ctx.stroke();
         }
 
         // True Z-Warp Streaks Flying Past Camera

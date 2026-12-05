@@ -6,60 +6,60 @@
   --theme-accent-rgb: 239, 68, 68;
   --theme-accent-hex: #ef4444;
   --theme-accent-soft: #fca5a5;
-  --theme-panel-bg: rgba(24, 7, 13, 0.72);
-  --theme-tile-bg: rgba(30, 9, 16, 0.68);
-  --theme-bar-bg: rgba(20, 6, 12, 0.76);
-  --theme-border: rgba(248, 113, 113, 0.30);
-  --theme-border-hover: rgba(252, 165, 165, 0.62);
-  --theme-glow: rgba(239, 68, 68, 0.36);
+  --theme-panel-bg: rgba(8, 7, 13, 0.94);
+  --theme-tile-bg: rgba(12, 9, 16, 0.88);
+  --theme-bar-bg: rgba(9, 7, 12, 0.92);
+  --theme-border: rgba(248, 113, 113, 0.42);
+  --theme-border-hover: rgba(252, 165, 165, 0.72);
+  --theme-glow: rgba(239, 68, 68, 0.40);
 }
 
 [data-portal-theme="death_note"] {
   --theme-accent-rgb: 239, 68, 68;
   --theme-accent-hex: #ef4444;
   --theme-accent-soft: #fca5a5;
-  --theme-panel-bg: rgba(28, 7, 13, 0.70);
-  --theme-tile-bg: rgba(36, 9, 17, 0.66);
-  --theme-bar-bg: rgba(22, 6, 11, 0.75);
-  --theme-border: rgba(248, 113, 113, 0.34);
-  --theme-border-hover: rgba(252, 165, 165, 0.66);
-  --theme-glow: rgba(239, 68, 68, 0.42);
+  --theme-panel-bg: rgba(9, 5, 10, 0.95);
+  --theme-tile-bg: rgba(14, 7, 13, 0.88);
+  --theme-bar-bg: rgba(9, 5, 9, 0.92);
+  --theme-border: rgba(248, 113, 113, 0.44);
+  --theme-border-hover: rgba(252, 165, 165, 0.74);
+  --theme-glow: rgba(239, 68, 68, 0.44);
 }
 
 [data-portal-theme="sakura_pink"] {
   --theme-accent-rgb: 244, 114, 182;
   --theme-accent-hex: #f472b6;
   --theme-accent-soft: #fbcfe8;
-  --theme-panel-bg: rgba(32, 9, 25, 0.70);
-  --theme-tile-bg: rgba(40, 12, 31, 0.66);
-  --theme-bar-bg: rgba(26, 7, 20, 0.75);
-  --theme-border: rgba(244, 114, 182, 0.36);
-  --theme-border-hover: rgba(251, 207, 232, 0.68);
-  --theme-glow: rgba(236, 72, 153, 0.42);
+  --theme-panel-bg: rgba(14, 6, 15, 0.95);
+  --theme-tile-bg: rgba(20, 8, 20, 0.88);
+  --theme-bar-bg: rgba(12, 5, 13, 0.92);
+  --theme-border: rgba(244, 114, 182, 0.45);
+  --theme-border-hover: rgba(251, 207, 232, 0.74);
+  --theme-glow: rgba(236, 72, 153, 0.44);
 }
 
 [data-portal-theme="l_sapphire"] {
   --theme-accent-rgb: 56, 189, 248;
   --theme-accent-hex: #38bdf8;
   --theme-accent-soft: #bae6fd;
-  --theme-panel-bg: rgba(9, 20, 42, 0.70);
-  --theme-tile-bg: rgba(13, 27, 54, 0.66);
-  --theme-bar-bg: rgba(7, 16, 35, 0.75);
-  --theme-border: rgba(56, 189, 248, 0.34);
-  --theme-border-hover: rgba(186, 230, 253, 0.66);
-  --theme-glow: rgba(56, 189, 248, 0.40);
+  --theme-panel-bg: rgba(6, 11, 22, 0.95);
+  --theme-tile-bg: rgba(8, 15, 30, 0.88);
+  --theme-bar-bg: rgba(5, 10, 20, 0.92);
+  --theme-border: rgba(56, 189, 248, 0.44);
+  --theme-border-hover: rgba(186, 230, 253, 0.74);
+  --theme-glow: rgba(56, 189, 248, 0.42);
 }
 
 [data-portal-theme="kira_gold"] {
   --theme-accent-rgb: 251, 191, 36;
   --theme-accent-hex: #fbbf24;
   --theme-accent-soft: #fde68a;
-  --theme-panel-bg: rgba(30, 21, 7, 0.70);
-  --theme-tile-bg: rgba(38, 27, 9, 0.66);
-  --theme-bar-bg: rgba(24, 17, 6, 0.75);
-  --theme-border: rgba(251, 191, 36, 0.34);
-  --theme-border-hover: rgba(253, 230, 138, 0.66);
-  --theme-glow: rgba(245, 158, 11, 0.40);
+  --theme-panel-bg: rgba(14, 11, 5, 0.95);
+  --theme-tile-bg: rgba(20, 15, 7, 0.88);
+  --theme-bar-bg: rgba(12, 9, 4, 0.92);
+  --theme-border: rgba(251, 191, 36, 0.44);
+  --theme-border-hover: rgba(253, 230, 138, 0.74);
+  --theme-glow: rgba(245, 158, 11, 0.42);
 }
 
 @theme inline {
@@ -134,13 +134,13 @@ body {
   .glossy-panel {
     position: relative;
     background:
-      linear-gradient(165deg, rgba(var(--theme-accent-rgb), 0.12) 0%, rgba(255, 255, 255, 0.04) 34%, var(--theme-panel-bg) 100%);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
+      linear-gradient(170deg, rgba(var(--theme-accent-rgb), 0.10) 0%, rgba(12, 13, 22, 0.92) 18%, var(--theme-panel-bg) 100%);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
     border-color: var(--theme-border);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
-      0 14px 36px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+      0 14px 36px -10px rgba(0, 0, 0, 0.85),
       0 0 24px -10px var(--theme-glow);
   }
 

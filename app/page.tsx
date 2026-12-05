@@ -3055,14 +3055,14 @@ const FormattedMessage = React.memo(function FormattedMessage({
           </a>
         );
       }
-      if (part.startsWith('**') && part.endsWith('**')) return <strong key={idx} className="text-white font-semibold">{part.slice(2, -2)}</strong>;
-      if (part.startsWith('*') && part.endsWith('*')) return <em key={idx} className="text-slate-200 italic">{part.slice(1, -1)}</em>;
+      if (part.startsWith('**') && part.endsWith('**')) return <strong key={idx} className="text-white font-bold">{part.slice(2, -2)}</strong>;
+      if (part.startsWith('*') && part.endsWith('*')) return <em key={idx} className="text-slate-100 font-medium italic">{part.slice(1, -1)}</em>;
       return part;
     });
   };
 
   return (
-    <div className="space-y-3 text-[14px] leading-relaxed text-slate-100">
+    <div className="space-y-3 text-[14px] sm:text-[15px] font-medium leading-[1.68] text-white antialiased">
       {lines.map((line, i) => {
         const imageMatches = Array.from(line.matchAll(/!\[(.*?)\]\((.*?)\)/g)).filter((m) => isSafeHrefOrSrc(m[2]));
         if (imageMatches.length > 0) {
@@ -8781,21 +8781,21 @@ export default function CampusAIChat() {
                   </p>
                 </div>
 
-                {/* 2. CHATGPT-ASTRA CENTRAL FLOATING COMPOSER CAPSULE + PERCHED RYUK SHADOW */}
-                <div className="relative w-full pt-8 sm:pt-10 overflow-visible">
+                {/* 2. CHATGPT-ASTRA CENTRAL FLOATING COMPOSER CAPSULE + SIDE-PERCHED RYUK */}
+                <div className="relative w-full pt-14 sm:pt-20 overflow-visible">
                   <RyukChatboxPerch
                     themeVariant={activePortalTheme}
                     isNightHorror={!liveSkyInfo.isDay}
                   />
                   <div
-                    className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.6)] transition-all duration-300 overflow-hidden ${
+                    className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden ${
                       isPinkTheme
-                        ? 'bg-[#21091a]/72 border-pink-400/50 shadow-[0_0_32px_-8px_rgba(244,114,182,0.45)] focus-within:border-pink-300/85 focus-within:shadow-[0_0_46px_rgba(236,72,153,0.42)]'
+                        ? 'bg-[#120710]/92 border-pink-400/55 shadow-[0_0_32px_-8px_rgba(244,114,182,0.45)] focus-within:border-pink-300/85 focus-within:shadow-[0_0_46px_rgba(236,72,153,0.42)]'
                         : isGoldTheme
-                        ? 'bg-[#201608]/72 border-amber-400/50 shadow-[0_0_32px_-8px_rgba(251,191,36,0.45)] focus-within:border-amber-300/85 focus-within:shadow-[0_0_46px_rgba(245,158,11,0.40)]'
+                        ? 'bg-[#120d06]/92 border-amber-400/55 shadow-[0_0_32px_-8px_rgba(251,191,36,0.45)] focus-within:border-amber-300/85 focus-within:shadow-[0_0_46px_rgba(245,158,11,0.40)]'
                         : isCrimsonTheme
-                        ? 'bg-[#1e060c]/74 border-red-400/50 shadow-[0_0_32px_-8px_rgba(239,68,68,0.48)] focus-within:border-red-300/85 focus-within:shadow-[0_0_46px_rgba(220,38,38,0.45)]'
-                        : 'bg-[#0a1428]/72 border-sky-400/45 shadow-[0_0_32px_-8px_rgba(56,189,248,0.42)] focus-within:border-sky-300/85 focus-within:shadow-[0_0_46px_rgba(56,189,248,0.40)]'
+                        ? 'bg-[#110508]/93 border-red-400/55 shadow-[0_0_32px_-8px_rgba(239,68,68,0.48)] focus-within:border-red-300/85 focus-within:shadow-[0_0_46px_rgba(220,38,38,0.45)]'
+                        : 'bg-[#070c18]/92 border-sky-400/50 shadow-[0_0_32px_-8px_rgba(56,189,248,0.42)] focus-within:border-sky-300/85 focus-within:shadow-[0_0_46px_rgba(56,189,248,0.40)]'
                     }`}
                   >
                     <form onSubmit={handleSubmit} className="flex items-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5">
@@ -10973,9 +10973,9 @@ export default function CampusAIChat() {
                 {activeSession?.messages.map((msg, index) => (
                   <div key={index} className={`flex gap-3.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                     {msg.role === 'assistant' && <div className={`w-7 h-7 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black mt-0.5`}>ikA</div>}
-                    <div className={`max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 ${msg.role === 'user' ? `${accentBg} text-white rounded-tr-sm shadow-[0_0_22px_-6px_var(--theme-glow)] border border-white/25` : 'glossy-panel border border-[var(--theme-border)] text-slate-100'}`}>
+                    <div className={`max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 ${msg.role === 'user' ? `${accentBg} text-white font-medium rounded-tr-sm shadow-[0_0_22px_-6px_var(--theme-glow)] border border-white/30` : 'glossy-panel !bg-[#080a12]/[0.95] border border-[var(--theme-border-hover)] shadow-[0_14px_38px_rgba(0,0,0,0.88)] text-white'}`}>
                       {msg.role === 'user' ? (
-                        <p className="text-sm">{msg.content}</p>
+                        <p className="text-sm font-medium">{msg.content}</p>
                       ) : (
                         <FormattedMessage
                           text={msg.content}
@@ -10992,7 +10992,7 @@ export default function CampusAIChat() {
                 {streamingText && (
                   <div className="flex gap-3.5 justify-start">
                     <div className={`w-7 h-7 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black mt-0.5`}>ikA</div>
-                    <div className="glossy-panel max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 border border-[var(--theme-border)] text-slate-100">
+                    <div className="glossy-panel !bg-[#080a12]/[0.95] max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 border border-[var(--theme-border-hover)] shadow-[0_14px_38px_rgba(0,0,0,0.88)] text-white">
                       <FormattedMessage
                         text={streamingText}
                         onSelectSuggestion={handleSelectSuggestionStable}
