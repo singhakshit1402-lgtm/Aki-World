@@ -21,17 +21,21 @@ export interface LearnedKnowledgeEntry {
 
 interface LearnedKnowledgeSnapshot {
   revision: number;
+  deletedIds?: string[];
   entries: LearnedKnowledgeEntry[];
 }
 
 const g = globalThis as unknown as {
   __SHINIGAMI_LEARNED_KNOWLEDGE__?: LearnedKnowledgeEntry[];
   __SHINIGAMI_LEARNED_REV__?: number;
+  __SHINIGAMI_DELETED_LEARNED_IDS__?: string[];
 };
 
 if (!g.__SHINIGAMI_LEARNED_KNOWLEDGE__) g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = [];
 if (!g.__SHINIGAMI_LEARNED_REV__) g.__SHINIGAMI_LEARNED_REV__ = 1;
+if (!g.__SHINIGAMI_DELETED_LEARNED_IDS__) g.__SHINIGAMI_DELETED_LEARNED_IDS__ = [];
 
+const SEED_LEARNED_FILE = path.join(process.cwd(), 'data', 'learned_knowledge.json');
 const LEARNED_FILE = isVercelEnv
   ? path.join('/tmp', 'learned_knowledge.json')
   : path.join(process.cwd(), 'data', 'learned_knowledge.json');
@@ -49,7 +53,7 @@ function ensureDir() {
   } catch {}
 }
 
-/** Loads all persistently learned facts across cloud storage, disk, and memory. */
+/** Loads all persistently learned facts across seed data, disk, memory, and cloud storage. */
 export async function getLearnedKnowledgeAsync(): Promise<{
   entries: LearnedKnowledgeEntry[];
   revision: number;
@@ -57,42 +61,51 @@ export async function getLearnedKnowledgeAsync(): Promise<{
 }> {
   ensureDir();
   const cloudSnap = await readCloudJson<LearnedKnowledgeSnapshot>(CLOUD_OPTS);
+  const deleted = new Set<string>(g.__SHINIGAMI_DELETED_LEARNED_IDS__ || []);
+  if (cloudSnap?.deletedIds) {
+    cloudSnap.deletedIds.forEach((id) => deleted.add(id));
+  }
+
   const map = new Map<string, LearnedKnowledgeEntry>();
 
-  try {
-    if (fs.existsSync(LEARNED_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(LEARNED_FILE, 'utf8'));
-      const arr = Array.isArray(parsed) ? parsed : parsed?.entries;
-      if (Array.isArray(arr)) {
-        arr.forEach((e: LearnedKnowledgeEntry) => {
-          if (e?.id && e?.fact) map.set(e.id, e);
-        });
+  const loadJsonArray = (filePath: string) => {
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (Array.isArray(parsed?.deletedIds)) {
+          parsed.deletedIds.forEach((id: string) => typeof id === 'string' && deleted.add(id));
+        }
+        const arr = Array.isArray(parsed) ? parsed : parsed?.entries;
+        if (Array.isArray(arr)) {
+          arr.forEach((e: LearnedKnowledgeEntry) => {
+            if (e?.id && e?.fact && !deleted.has(e.id)) map.set(e.id, e);
+          });
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  };
+
+  loadJsonArray(SEED_LEARNED_FILE);
+  if (LEARNED_FILE !== SEED_LEARNED_FILE) {
+    loadJsonArray(LEARNED_FILE);
+  }
 
   (g.__SHINIGAMI_LEARNED_KNOWLEDGE__ || []).forEach((e) => {
-    if (e?.id && e?.fact) map.set(e.id, e);
+    if (e?.id && e?.fact && !deleted.has(e.id)) map.set(e.id, e);
   });
 
   if (cloudSnap && Array.isArray(cloudSnap.entries)) {
-    // Cloud snapshot wins on multi-instance sync
-    const cloudMap = new Map<string, LearnedKnowledgeEntry>();
     cloudSnap.entries.forEach((e) => {
-      if (e?.id && e?.fact) cloudMap.set(e.id, e);
+      if (e?.id && e?.fact && !deleted.has(e.id)) map.set(e.id, e);
     });
-    const sorted = Array.from(cloudMap.values()).sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt)
-    );
-    g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = sorted;
-    g.__SHINIGAMI_LEARNED_REV__ = Math.max(g.__SHINIGAMI_LEARNED_REV__ || 1, cloudSnap.revision || 1);
-    return { entries: sorted, revision: g.__SHINIGAMI_LEARNED_REV__ };
   }
 
   const sorted = Array.from(map.values()).sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt)
   );
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = sorted;
+  g.__SHINIGAMI_DELETED_LEARNED_IDS__ = Array.from(deleted);
+  g.__SHINIGAMI_LEARNED_REV__ = Math.max(g.__SHINIGAMI_LEARNED_REV__ || 1, cloudSnap?.revision || 1);
   return { entries: sorted, revision: g.__SHINIGAMI_LEARNED_REV__ || 1 };
 }
 
@@ -174,7 +187,8 @@ export async function saveLearnedFactsAsync(
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = trimmed;
   g.__SHINIGAMI_LEARNED_REV__ = nextRev;
 
-  const snap: LearnedKnowledgeSnapshot = { revision: nextRev, entries: trimmed };
+  const deletedIds = g.__SHINIGAMI_DELETED_LEARNED_IDS__ || [];
+  const snap: LearnedKnowledgeSnapshot = { revision: nextRev, deletedIds, entries: trimmed };
   try {
     fs.writeFileSync(LEARNED_FILE, JSON.stringify(snap, null, 2));
   } catch {}
@@ -196,17 +210,29 @@ export async function deleteLearnedFactsAsync(opts: {
 }): Promise<LearnedKnowledgeEntry[]> {
   ensureDir();
   const { entries, revision } = await getLearnedKnowledgeAsync();
+  const deletedSet = new Set<string>(g.__SHINIGAMI_DELETED_LEARNED_IDS__ || []);
   const remaining = entries.filter((e) => {
-    if (opts.id && e.id === opts.id) return false;
-    if (opts.sourceId && e.sourceId === opts.sourceId) return false;
+    if (opts.id && e.id === opts.id) {
+      deletedSet.add(e.id);
+      return false;
+    }
+    if (opts.sourceId && e.sourceId === opts.sourceId) {
+      deletedSet.add(e.id);
+      return false;
+    }
     return true;
   });
   if (remaining.length === entries.length) return entries;
 
   const nextRev = Math.max(Date.now(), revision + 1);
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = remaining;
+  g.__SHINIGAMI_DELETED_LEARNED_IDS__ = Array.from(deletedSet);
   g.__SHINIGAMI_LEARNED_REV__ = nextRev;
-  const snap: LearnedKnowledgeSnapshot = { revision: nextRev, entries: remaining };
+  const snap: LearnedKnowledgeSnapshot = {
+    revision: nextRev,
+    deletedIds: g.__SHINIGAMI_DELETED_LEARNED_IDS__,
+    entries: remaining,
+  };
   try {
     fs.writeFileSync(LEARNED_FILE, JSON.stringify(snap, null, 2));
   } catch {}

@@ -13,7 +13,21 @@
     "uploadedAt": "24 Nov 2026, 01:30 am",
     "uploadedAtMs": 1795464001000,
     "uploadedBy": "Admin / Shinigami",
-    "targetSection": "both"
+    "targetSection": "both",
+    "keywords": [
+      "c++",
+      "cpp",
+      "25cs101",
+      "assignment 3",
+      "unit 3",
+      "loops",
+      "armstrong",
+      "prime",
+      "star pyramid",
+      "matrix diagonals"
+    ],
+    "aiSummary": "C++ Assignment 3 (25CS101 Unit 3): for/while/do-while syntax, break vs continue, Armstrong number flowchart & code, Prime numbers m to n, Star Pyramid, and Matrix primary/secondary diagonal sums.",
+    "extractedText": "Programming in C++ [25CS101] Assignment 3 Unit 3: Q1 Looping statements syntax (for, while, do-while). Q2 Differences between break vs continue, for vs while, while vs do-while. Q3 Armstrong number checker (e.g. 153) with flowchart. Q4 Prime numbers from m to n. Q5 Centered 5-row star pyramid pattern. Q6 Square matrix primary diagonal sum, secondary diagonal sum, max and min element."
   },
   {
     "id": "up-seed-cpp-assign-2",
@@ -29,7 +43,21 @@
     "uploadedAt": "24 Nov 2026, 01:30 am",
     "uploadedAtMs": 1795464000000,
     "uploadedBy": "Admin / Shinigami",
-    "targetSection": "both"
+    "targetSection": "both",
+    "keywords": [
+      "c++",
+      "cpp",
+      "25cs101",
+      "assignment 2",
+      "unit 2",
+      "operators",
+      "precedence",
+      "triangle",
+      "switch calculator",
+      "palindrome"
+    ],
+    "aiSummary": "C++ Assignment 2 (25CS101 Unit 2): 8 operator categories, precedence/associativity (10+20*3-8/4*2=66), Triangle type classification, Switch-case calculator, Palindrome number checker, formula evaluation switch.",
+    "extractedText": "Programming in C++ [25CS101] Assignment 2 Unit 2: Q1 C/C++ operators, precedence & associativity (10 + 20 * 3 - 8 / 4 * 2 = 66). Q2 Triangle classification (Equilateral, Isosceles, Scalene, Right-Angled). Q3 Switch-case menu calculator with break. Q4 Palindrome number checker using long long. Q5 Switch-case formula y evaluation with zero-division guard."
   },
   {
     "id": "up-seed-ee-sol",
@@ -45,7 +73,23 @@
     "uploadedAt": "24 Nov 2026, 12:00 am",
     "uploadedAtMs": 1795446000000,
     "uploadedBy": "Admin / Shinigami",
-    "targetSection": "both"
+    "targetSection": "both",
+    "keywords": [
+      "bee",
+      "electrical",
+      "25el101",
+      "unit 2",
+      "kcl",
+      "kvl",
+      "ac circuit",
+      "rlc",
+      "resonance",
+      "transformer",
+      "mt-2",
+      "solutions"
+    ],
+    "aiSummary": "Basics of Electrical Engineering (25EL101 Unit-2) Solved Assignment: numerical solutions covering KCL/KVL DC mesh/nodal analysis, AC RMS/average/form factor, RLC resonance, and single-phase transformer.",
+    "extractedText": "BEE Unit-2 Solved Assignment [25EL101]: Kirchhoff Current Law (KCL), Kirchhoff Voltage Law (KVL), Thevenin & Norton theorems, AC 230V 50Hz RMS = 0.707*Peak, Form Factor = 1.11, Series RLC Resonance f0 = 1/(2*pi*sqrt(LC)), Transformer EMF E = 4.44*f*N*Phi_m and efficiency."
   },
   {
     "id": "up-seed-ee-ques",
@@ -61,7 +105,19 @@
     "uploadedAt": "24 Nov 2026, 12:00 am",
     "uploadedAtMs": 1795445000000,
     "uploadedBy": "Admin / Shinigami",
-    "targetSection": "both"
+    "targetSection": "both",
+    "keywords": [
+      "bee",
+      "electrical",
+      "25el101",
+      "unit 2",
+      "question bank",
+      "dc circuits",
+      "ac analysis",
+      "theorems"
+    ],
+    "aiSummary": "Official Electrical Engineering Unit-2 Question Bank (25EL101) covering DC network theorems, AC steady-state phasors, resonance, and transformer questions for MT-2.",
+    "extractedText": "Electrical Engineering Unit-2 Question Bank [25EL101]: Practice problems on nodal & mesh analysis, superposition & Thevenin theorem, phasor diagrams for RL/RC/RLC circuits, power factor improvement, and transformer losses."
   },
   {
     "id": "up-1795368583686-hww1y",

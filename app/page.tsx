@@ -9468,45 +9468,99 @@ export default function CampusAIChat() {
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={isDeepLearning}
-                        onClick={async () => {
-                          setIsDeepLearning(true);
-                          setTeachFeedback('');
-                          try {
-                            const r = await fetch('/api/chat', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                action: 'DEEP_LEARN_UPLOADS',
-                                forceRelearn: true,
-                                user: currentUser,
-                              }),
-                            });
-                            const d = (await r.json()) as {
-                              success?: boolean;
-                              analyzedCount?: number;
-                              addedCount?: number;
-                              learnedEntries?: Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>;
-                              learnedKnowledgeCount?: number;
-                            };
-                            if (d.success) {
-                              if (Array.isArray(d.learnedEntries)) setLearnedEntries(d.learnedEntries);
-                              if (typeof d.learnedKnowledgeCount === 'number') {
-                                setGeminiStatus((p) => ({ ...p, learnedCount: d.learnedKnowledgeCount || p.learnedCount }));
-                              }
-                              setTeachFeedback(`Extracted ${d.analyzedCount || 0} upload(s) and stored ${d.addedCount || 0} new fact(s).`);
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setTeachFeedback('Testing Gemini API & Cloud Storage status...');
+                            try {
+                              const r = await fetch('/api/chat', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'TEST_GEMINI_CONNECTION', user: currentUser }),
+                              });
+                              const d = (await r.json()) as {
+                                geminiConfigured?: boolean;
+                                geminiLiveOk?: boolean;
+                                modelUsed?: string;
+                                errorDetail?: string;
+                                storageProvider?: string;
+                                persistentStorage?: boolean;
+                                learnedKnowledgeCount?: number;
+                              };
+                              setGeminiStatus((p) => ({
+                                ...p,
+                                configured: Boolean(d.geminiConfigured),
+                                model: d.modelUsed || p.model,
+                                learnedCount: typeof d.learnedKnowledgeCount === 'number' ? d.learnedKnowledgeCount : p.learnedCount,
+                                lastError: d.errorDetail,
+                              }));
+                              if (typeof d.storageProvider === 'string') setActiveStorageProvider(d.storageProvider);
+                              if (typeof d.persistentStorage === 'boolean') setIsServerUploadPersistent(d.persistentStorage);
+                              setTeachFeedback(
+                                `Gemini: ${d.geminiLiveOk ? `LIVE (${d.modelUsed})` : d.geminiConfigured ? `KEY ERROR (${d.errorDetail})` : 'MISSING GEMINI_API_KEY'} | Cloud: ${d.storageProvider} (${d.persistentStorage ? 'Persistent' : 'Ephemeral'})`
+                              );
+                            } catch {
+                              setTeachFeedback('Diagnostic check failed.');
                             }
-                          } catch {}
-                          setIsDeepLearning(false);
-                        }}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-black shadow cursor-pointer transition flex items-center gap-1.5"
-                      >
-                        <span>{isDeepLearning ? '⏳' : '⚡'}</span>
-                        <span>{isDeepLearning ? 'Learning Uploads...' : 'Extract & Deep Learn All Uploads'}</span>
-                      </button>
+                          }}
+                          className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-slate-100 text-xs font-bold cursor-pointer transition flex items-center gap-1"
+                        >
+                          <span>🧪</span>
+                          <span>Test Live Setup</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeepLearning}
+                          onClick={async () => {
+                            setIsDeepLearning(true);
+                            setTeachFeedback('');
+                            try {
+                              const r = await fetch('/api/chat', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  action: 'DEEP_LEARN_UPLOADS',
+                                  forceRelearn: true,
+                                  user: currentUser,
+                                }),
+                              });
+                              const d = (await r.json()) as {
+                                success?: boolean;
+                                analyzedCount?: number;
+                                addedCount?: number;
+                                learnedEntries?: Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>;
+                                learnedKnowledgeCount?: number;
+                              };
+                              if (d.success) {
+                                if (Array.isArray(d.learnedEntries)) setLearnedEntries(d.learnedEntries);
+                                if (typeof d.learnedKnowledgeCount === 'number') {
+                                  setGeminiStatus((p) => ({ ...p, learnedCount: d.learnedKnowledgeCount || p.learnedCount }));
+                                }
+                                setTeachFeedback(`Extracted ${d.analyzedCount || 0} upload(s) and stored ${d.addedCount || 0} new fact(s).`);
+                              }
+                            } catch {}
+                            setIsDeepLearning(false);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-black shadow cursor-pointer transition flex items-center gap-1.5"
+                        >
+                          <span>{isDeepLearning ? '⏳' : '⚡'}</span>
+                          <span>{isDeepLearning ? 'Learning Uploads...' : 'Extract & Deep Learn All Uploads'}</span>
+                        </button>
+                      </div>
                     </div>
+
+                    {(!geminiStatus.configured || !isServerUploadPersistent) && (
+                      <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-400/35 text-[11px] text-amber-100 space-y-1.5">
+                        <div className="font-bold text-amber-300">⚙️ Required One-Time Env Keys (Vercel → Settings → Environment Variables):</div>
+                        {!geminiStatus.configured && (
+                          <div>• <code>GEMINI_API_KEY</code> — Free key from <strong>aistudio.google.com/apikey</strong> (no credit card)</div>
+                        )}
+                        {!isServerUploadPersistent && (
+                          <div>• Any 1 free cloud store: <strong>Upstash Redis KV</strong> (<code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code>), <strong>Vercel Blob</strong> (<code>BLOB_READ_WRITE_TOKEN</code>), or <code>GITHUB_STORAGE_TOKEN</code></div>
+                        )}
+                      </div>
+                    )}
 
                     {teachFeedback && (
                       <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs text-emerald-200 font-mono">

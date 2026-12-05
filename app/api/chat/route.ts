@@ -7,6 +7,7 @@ import {
 } from '@/lib/pushService';
 import {
   type TileUploadItem,
+  detectActiveStorageProvider,
   getStoredUploadsAsync,
   matchUploadedFiles,
   saveStoredUploadsAsync,
@@ -606,6 +607,7 @@ export async function POST(req: NextRequest) {
       'DEEP_LEARN_UPLOADS',
       'TEACH_GEMINI_FACT',
       'DELETE_LEARNED_FACT',
+      'TEST_GEMINI_CONNECTION',
     ]);
 
     if (typeof body.action === 'string' && BOSS_ONLY_ACTIONS.has(body.action) && !isBoss) {
@@ -613,6 +615,44 @@ export async function POST(req: NextRequest) {
         { error: 'Forbidden: Supreme Boss ikA authorization required.' },
         { status: 403 }
       );
+    }
+
+    if (body.action === 'TEST_GEMINI_CONNECTION') {
+      const storage = detectActiveStorageProvider();
+      const { entries } = await getLearnedKnowledgeAsync();
+      const configured = isGeminiConfigured();
+      if (!configured) {
+        return NextResponse.json({
+          success: true,
+          geminiConfigured: false,
+          geminiLiveOk: false,
+          errorDetail: 'GEMINI_API_KEY env variable is missing.',
+          storageProvider: storage.provider,
+          persistentStorage: storage.persistent,
+          learnedKnowledgeCount: entries.length,
+        });
+      }
+      const ping = await generateGeminiChatReply({
+        userQuery: 'Reply strictly with: GEMINI_CONNECTED_OK',
+        history: [],
+        userName: 'Boss ikA',
+        section: 'CSE-2',
+        isBoss: true,
+        websiteKnowledgeDigest: 'Status ping check.',
+        learnedFacts: [],
+        allUploadsCatalog: [],
+        matchedFiles: [],
+      });
+      return NextResponse.json({
+        success: true,
+        geminiConfigured: true,
+        geminiLiveOk: Boolean(ping.reply),
+        modelUsed: ping.modelUsed,
+        errorDetail: ping.errorDetail,
+        storageProvider: storage.provider,
+        persistentStorage: storage.persistent,
+        learnedKnowledgeCount: entries.length,
+      });
     }
 
     if (body.action === 'TEACH_GEMINI_FACT' && body.fact) {

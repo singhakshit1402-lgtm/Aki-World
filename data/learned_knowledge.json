@@ -1,0 +1,46 @@
+[
+  {
+    "id": "up-seed-fact-cpp3",
+    "sourceType": "upload",
+    "sourceId": "up-seed-cpp-assign-3",
+    "title": "C++ Assignment 3 (25CS101 Unit 3)",
+    "fact": "Covers C++ looping statements (for, while, do-while), break vs continue differences, Armstrong number checker (e.g. 153), prime numbers from m to n, 5-row centered star pyramid, and square matrix primary/secondary diagonal sums (PDF: /cpp_assignment_3.pdf).",
+    "category": "Assignments",
+    "keywords": ["c++", "cpp", "assignment 3", "loops", "armstrong", "prime", "pyramid", "matrix", "25cs101"],
+    "createdAt": "2026-12-05T05:15:00.000Z",
+    "updatedAt": "2026-12-05T05:15:00.000Z"
+  },
+  {
+    "id": "up-seed-fact-cpp2",
+    "sourceType": "upload",
+    "sourceId": "up-seed-cpp-assign-2",
+    "title": "C++ Assignment 2 (25CS101 Unit 2)",
+    "fact": "Covers C++ operator precedence/associativity (10+20*3-8/4*2=66), triangle classification (equilateral/isosceles/scalene/right-angled), switch-case calculator, palindrome checker with long long, and formula evaluation switch (PDF: /cpp_assignment_2.pdf).",
+    "category": "Assignments",
+    "keywords": ["c++", "cpp", "assignment 2", "operators", "precedence", "triangle", "palindrome", "25cs101"],
+    "createdAt": "2026-12-05T05:15:00.000Z",
+    "updatedAt": "2026-12-05T05:15:00.000Z"
+  },
+  {
+    "id": "up-seed-fact-bee-sol",
+    "sourceType": "upload",
+    "sourceId": "up-seed-ee-sol",
+    "title": "BEE Unit-2 Solved Numericals (25EL101)",
+    "fact": "Contains solved electrical numericals on KCL/KVL, Thevenin/Norton equivalents, AC sinusoidal RMS (0.707*Peak) & Form Factor (1.11), series RLC resonance frequency f0 = 1/(2*pi*sqrt(LC)), and transformer EMF & maximum efficiency (PDF: /ee_assignment_2_solutions.pdf).",
+    "category": "Assignments",
+    "keywords": ["bee", "electrical", "25el101", "kcl", "kvl", "rlc", "resonance", "transformer"],
+    "createdAt": "2026-12-05T05:15:00.000Z",
+    "updatedAt": "2026-12-05T05:15:00.000Z"
+  },
+  {
+    "id": "up-seed-fact-bee-qbank",
+    "sourceType": "upload",
+    "sourceId": "up-seed-ee-ques",
+    "title": "BEE Unit-2 Official Question Bank",
+    "fact": "Covers DC mesh/nodal analysis, superposition & Thevenin theorems, RL/RC/RLC AC phasors, power factor correction, and transformer iron/copper losses (PDF: /Assignment_Unit-2_EE.pdf).",
+    "category": "Assignments",
+    "keywords": ["bee", "electrical", "question bank", "dc", "ac", "theorems", "phasor"],
+    "createdAt": "2026-12-05T05:15:00.000Z",
+    "updatedAt": "2026-12-05T05:15:00.000Z"
+  }
+]
