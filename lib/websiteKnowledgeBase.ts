@@ -4,6 +4,8 @@
  * cabin info, marketplace item, and portal feature on ikA's World (ABES Engineering College).
  */
 
+import { getStudentRosterDigest, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+
 export interface KnowledgeSection {
   id: string;
   title: string;
@@ -14,8 +16,8 @@ export interface KnowledgeSection {
 export const WEBSITE_KNOWLEDGE_SECTIONS: KnowledgeSection[] = [
   {
     id: 'portal-identity-rules',
-    title: "ikA's World Portal, Boss ikA, Agrima & Features",
-    tags: ['ika', 'boss', 'akshit', 'agrima', 'death note', 'theme', 'nuisance', 'request box', 'card', 'soul card', '1402', 'pink'],
+    title: "ikA's World Portal, Boss ikA & Features",
+    tags: ['ika', 'boss', 'akshit', 'death note', 'theme', 'nuisance', 'request box', 'card', 'soul card', '1402', 'pink'],
     content: `Website Name: ikA's World (ABES Engineering College, Ghaziabad — B.Tech CSE-2 & CSE-8).
 Creator / Supreme Architect: Boss ikA — Akshit Singh (Admission No: 2026B01010274, Roll No: 53, Lab Group: G2, Section: CSE-2, Day Scholar, Override Code: 1402).
 Special Guest: Agrima — receives the custom Pink Sakura aura theme and constellation finale reveal.
@@ -172,16 +174,22 @@ Campus Rooms & Labs Map:
   },
 ];
 
-/** Builds a compact structured digest of ALL website modules & data for Gemini's system prompt. */
-export function getFullWebsiteKnowledgeDigest(userSection = 'CSE-2'): string {
-  return WEBSITE_KNOWLEDGE_SECTIONS.map((s) => `### [${s.title}]\n${s.content}`).join('\n\n') +
-    `\n\nActive User Default Section Context: ${userSection}.`;
+/** Builds a complete structured digest of ALL website modules, rosters, & data for Gemini's system prompt. */
+export function getFullWebsiteKnowledgeDigest(userSection = 'CSE-2', isBoss = false): string {
+  const sectionsText = WEBSITE_KNOWLEDGE_SECTIONS.map((s) => {
+    const cleanContent = redactPrivateStudentForNonBoss(s.content, isBoss);
+    return `### [${s.title}]\n${cleanContent}`;
+  }).join('\n\n');
+
+  const rosterDigest = getStudentRosterDigest(isBoss);
+  return `${sectionsText}\n\n### [Complete Verified Student Rosters & Gender/Residency Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
 }
 
-/** Fast offline keyword retriever across all static website knowledge chunks when Gemini is offline. */
+/** Fast offline keyword retriever across all static website knowledge chunks + student roster. */
 export function searchWebsiteKnowledgeLocal(
   query: string,
-  limit = 3
+  limit = 3,
+  isBoss = false
 ): KnowledgeSection[] {
   const qLower = query.toLowerCase().trim();
   const tokens = qLower
@@ -190,18 +198,30 @@ export function searchWebsiteKnowledgeLocal(
     .filter((t) => t.length >= 2);
   if (!tokens.length) return [];
 
-  return WEBSITE_KNOWLEDGE_SECTIONS.map((sec) => {
-    const titleL = sec.title.toLowerCase();
-    const tagsL = sec.tags.join(' ').toLowerCase();
-    const contentL = sec.content.toLowerCase();
-    let score = 0;
-    for (const tok of tokens) {
-      if (titleL.includes(tok)) score += 10;
-      if (tagsL.includes(tok)) score += 8;
-      if (contentL.includes(tok)) score += 4;
-    }
-    return { sec, score };
-  })
+  const allSections: KnowledgeSection[] = [
+    ...WEBSITE_KNOWLEDGE_SECTIONS,
+    {
+      id: 'student-roster-all',
+      title: 'Student Roster (CSE-2 & CSE-8 Boys, Girls & Counts)',
+      tags: ['student', 'students', 'roster', 'girl', 'girls', 'boy', 'boys', 'how many', 'total', 'roll', 'admission', 'hosteller', 'cse-2', 'cse-8'],
+      content: getStudentRosterDigest(isBoss),
+    },
+  ];
+
+  return allSections
+    .map((sec) => {
+      const cleanContent = redactPrivateStudentForNonBoss(sec.content, isBoss);
+      const titleL = sec.title.toLowerCase();
+      const tagsL = sec.tags.join(' ').toLowerCase();
+      const contentL = cleanContent.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (titleL.includes(tok)) score += 10;
+        if (tagsL.includes(tok)) score += 8;
+        if (contentL.includes(tok)) score += 4;
+      }
+      return { sec: { ...sec, content: cleanContent }, score };
+    })
     .filter((item) => item.score >= 8)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)

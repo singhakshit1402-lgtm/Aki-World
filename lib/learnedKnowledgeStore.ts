@@ -15,6 +15,7 @@ export interface LearnedKnowledgeEntry {
   fact: string;
   category: string;
   keywords: string[];
+  privateBossOnly?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -118,6 +119,7 @@ export async function saveLearnedFactsAsync(
     fact: string;
     category?: string;
     keywords?: string[];
+    privateBossOnly?: boolean;
   }>
 ): Promise<{ entries: LearnedKnowledgeEntry[]; addedCount: number; revision: number }> {
   if (!newFacts || newFacts.length === 0) {
@@ -157,6 +159,11 @@ export async function saveLearnedFactsAsync(
       .filter(Boolean)
       .slice(0, 14);
 
+    const autoPrivate = Boolean(
+      raw.privateBossOnly ||
+      /agrima\s*gupta|2026b01010219/i.test(`${cleanTitle} ${cleanFact}`)
+    );
+
     if (existingIdx >= 0) {
       list[existingIdx] = {
         ...list[existingIdx],
@@ -164,6 +171,7 @@ export async function saveLearnedFactsAsync(
         fact: cleanFact,
         category: raw.category || list[existingIdx].category || 'General',
         keywords: kws,
+        privateBossOnly: autoPrivate || list[existingIdx].privateBossOnly,
         updatedAt: now,
       };
     } else {
@@ -175,6 +183,7 @@ export async function saveLearnedFactsAsync(
         fact: cleanFact,
         category: raw.category || 'Campus & Study',
         keywords: kws,
+        privateBossOnly: autoPrivate || undefined,
         createdAt: now,
         updatedAt: now,
       });
@@ -246,22 +255,37 @@ export async function deleteLearnedFactsAsync(opts: {
   return remaining;
 }
 
+/** Filters out Boss-private entries (e.g. Agrima Gupta) when serving non-Boss users. */
+export function filterLearnedKnowledgeForRole(
+  entries: LearnedKnowledgeEntry[],
+  isBoss = false
+): LearnedKnowledgeEntry[] {
+  if (isBoss) return entries;
+  return entries.filter(
+    (e) =>
+      !e.privateBossOnly &&
+      !/agrima\s*gupta|2026b01010219/i.test(`${e.title} ${e.fact} ${e.keywords.join(' ')}`)
+  );
+}
+
 /** Ranks learned knowledge entries matching a user query or returns recent context facts. */
 export function matchLearnedKnowledge(
   query: string,
   entries: LearnedKnowledgeEntry[],
-  limit = 12
+  limit = 12,
+  isBoss = false
 ): LearnedKnowledgeEntry[] {
-  if (!entries.length) return [];
+  const safeEntries = filterLearnedKnowledgeForRole(entries, isBoss);
+  if (!safeEntries.length) return [];
   const qLower = query.toLowerCase().trim();
   const tokens = qLower
     .replace(/[^a-z0-9\s.+_-]/g, ' ')
     .split(/\s+/)
     .filter((t) => t.length >= 2);
 
-  if (!tokens.length) return entries.slice(0, limit);
+  if (!tokens.length) return safeEntries.slice(0, limit);
 
-  const scored = entries.map((e) => {
+  const scored = safeEntries.map((e) => {
     const titleL = e.title.toLowerCase();
     const factL = e.fact.toLowerCase();
     const catL = e.category.toLowerCase();
@@ -283,5 +307,5 @@ export function matchLearnedKnowledge(
     .slice(0, limit)
     .map((s) => s.entry);
 
-  return hits.length > 0 ? hits : entries.slice(0, Math.min(6, limit));
+  return hits.length > 0 ? hits : safeEntries.slice(0, Math.min(6, limit));
 }

@@ -22,6 +22,7 @@ import {
 } from '@/lib/geminiService';
 import {
   deleteLearnedFactsAsync,
+  filterLearnedKnowledgeForRole,
   getLearnedKnowledgeAsync,
   matchLearnedKnowledge,
   saveLearnedFactsAsync,
@@ -30,6 +31,7 @@ import {
   getFullWebsiteKnowledgeDigest,
   searchWebsiteKnowledgeLocal,
 } from '@/lib/websiteKnowledgeBase';
+import { redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
 
 // ============================================================================
 // INTERFACES & TYPES
@@ -549,6 +551,7 @@ export async function POST(req: NextRequest) {
 
       const myCard = currentAdm && MATRIX.studentCards ? MATRIX.studentCards[currentAdm] || null : null;
       const learnedSnap = await getLearnedKnowledgeAsync();
+      const visibleLearnedCount = filterLearnedKnowledgeForRole(learnedSnap.entries, isBoss).length;
 
       return NextResponse.json({
         marketplace: MATRIX.marketplace,
@@ -576,7 +579,7 @@ export async function POST(req: NextRequest) {
         studentCards: isBoss ? MATRIX.studentCards : undefined,
         myCard,
         geminiConfigured: isGeminiConfigured(),
-        learnedKnowledgeCount: learnedSnap.entries.length,
+        learnedKnowledgeCount: visibleLearnedCount,
         learnedEntries: isBoss ? learnedSnap.entries.slice(0, 60) : undefined,
       });
     }
@@ -1188,7 +1191,8 @@ export async function POST(req: NextRequest) {
       user?.section,
       isBoss
     );
-    const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 14);
+    const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 16, isBoss);
+    const visibleLearnedTotal = filterLearnedKnowledgeForRole(learnedEntries, isBoss).length;
 
     const fileTagsBlock =
       matchedFiles.length > 0
@@ -1208,7 +1212,7 @@ export async function POST(req: NextRequest) {
         userName: first,
         section: user?.section || 'CSE-2',
         isBoss,
-        websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2'),
+        websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2', isBoss),
         liveSiteSnapshot: body.liveSiteSnapshot as LiveSiteSnapshot | undefined,
         learnedFacts: matchedLearned,
         allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
@@ -1217,11 +1221,13 @@ export async function POST(req: NextRequest) {
 
       if (geminiResult.reply) {
         let learnedSaved = 0;
+        let nextVisibleLearned = visibleLearnedTotal;
         try {
           const distilled = await extractAndLearnFromChatWithGemini({
             userQuery: rawQuery,
             assistantReply: geminiResult.reply,
             userName: first,
+            section: user?.section || 'CSE-2',
             isBoss,
           });
           if (distilled.length > 0) {
@@ -1231,20 +1237,27 @@ export async function POST(req: NextRequest) {
                 title: d.title,
                 fact: d.fact,
                 category: d.category,
+                privateBossOnly: d.privateBossOnly,
               }))
             );
             learnedSaved = saved.addedCount;
             learnedEntries = saved.entries;
+            nextVisibleLearned = filterLearnedKnowledgeForRole(learnedEntries, isBoss).length;
           }
         } catch {}
 
+        const safeReply = redactPrivateStudentForNonBoss(
+          `${geminiResult.reply}${cppPdfBlock}${fileTagsBlock}`,
+          isBoss
+        );
+
         return NextResponse.json({
-          reply: `${geminiResult.reply}${cppPdfBlock}${fileTagsBlock}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
+          reply: `${safeReply}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
           matchedUploads: matchedFiles,
           geminiActive: true,
           geminiConfigured: true,
           modelUsed: geminiResult.modelUsed,
-          learnedCount: learnedEntries.length,
+          learnedCount: nextVisibleLearned,
           learnedSaved,
         });
       }
@@ -1256,6 +1269,7 @@ export async function POST(req: NextRequest) {
       userQuery: rawQuery,
       assistantReply: '',
       userName: first,
+      section: user?.section || 'CSE-2',
       isBoss,
     });
     if (rememberFacts.length > 0) {
@@ -1265,17 +1279,18 @@ export async function POST(req: NextRequest) {
           title: d.title,
           fact: d.fact,
           category: d.category,
+          privateBossOnly: d.privateBossOnly,
         }))
       );
       return NextResponse.json({
         reply: formatRoleReply(
-          `🧠✅ **Learned & Stored in Persistent Memory!**\n\n• **${rememberFacts[0].title}:** ${rememberFacts[0].fact}\n\n*(Total Learned Facts: ${saved.entries.length})*`,
+          `🧠✅ **Learned & Stored in Persistent Memory!**\n\n• **${rememberFacts[0].title}:** ${rememberFacts[0].fact}\n\n*(Total Learned Facts: ${filterLearnedKnowledgeForRole(saved.entries, isBoss).length})*`,
           'Show all uploaded files 📂',
           'Main kaun hu?'
         ),
         geminiActive: false,
         geminiConfigured: geminiActive,
-        learnedCount: saved.entries.length,
+        learnedCount: filterLearnedKnowledgeForRole(saved.entries, isBoss).length,
         learnedSaved: saved.addedCount,
       });
     }
@@ -1299,24 +1314,27 @@ export async function POST(req: NextRequest) {
         geminiActive: false,
         geminiConfigured: geminiActive,
         geminiError,
-        learnedCount: learnedEntries.length,
+        learnedCount: visibleLearnedTotal,
       });
     }
 
     // Smart Non-Gemini Fallback against extracted Learned Knowledge or Full Website Knowledge Base
-    const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2);
+    const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2, isBoss);
     if (siteHits.length > 0) {
       const combinedSite = siteHits.map((s) => `### ${s.title}\n${s.content.slice(0, 750)}`).join('\n\n---\n\n');
       return NextResponse.json({
-        reply: formatRoleReply(
-          `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
-          'Show all faculty',
-          "Tea Men's Cafe ka menu dikhao ☕"
+        reply: redactPrivateStudentForNonBoss(
+          formatRoleReply(
+            `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
+            'Show all faculty',
+            "Tea Men's Cafe ka menu dikhao ☕"
+          ),
+          isBoss
         ),
         geminiActive: false,
         geminiConfigured: geminiActive,
         geminiError,
-        learnedCount: learnedEntries.length,
+        learnedCount: visibleLearnedTotal,
         useLocalFallback: true,
       });
     }

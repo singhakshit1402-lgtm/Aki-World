@@ -1,4 +1,5 @@
 import type { LearnedKnowledgeEntry } from '@/lib/learnedKnowledgeStore';
+import { redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
 
 export interface GeminiAnalyzedUpload {
   aiSummary: string;
@@ -34,7 +35,22 @@ export interface LiveSiteSnapshot {
   totalUploadsCount?: number;
 }
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+// Active free-tier & latest Gemini models verified against generativelanguage.googleapis.com
+const CHAT_GEMINI_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+];
+
+const FAST_EXTRACT_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+];
 
 export function getGeminiApiKey(): string {
   return (
@@ -75,30 +91,42 @@ export function extractKeywordsHeuristic(parts: Array<string | undefined>): stri
 
 async function callGeminiGenerateContent(
   contents: Array<{ role?: string; parts: Array<Record<string, unknown>> }>,
-  systemInstruction?: string,
-  timeoutMs = 14000
+  opts?: {
+    systemInstruction?: string;
+    timeoutMs?: number;
+    thinkingBudget?: number;
+    fast?: boolean;
+  }
 ): Promise<{ text: string | null; modelUsed?: string; errorDetail?: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return { text: null, errorDetail: 'GEMINI_API_KEY is not configured in environment.' };
   }
 
+  const models = opts?.fast ? FAST_EXTRACT_MODELS : CHAT_GEMINI_MODELS;
+  const timeoutMs = opts?.timeoutMs ?? 15000;
   let lastError = '';
-  for (const model of GEMINI_MODELS) {
+
+  for (const model of models) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const generationConfig: Record<string, unknown> = {
+        temperature: opts?.fast ? 0.25 : 0.5,
+        maxOutputTokens: opts?.fast ? 900 : 2048,
+      };
+      if (typeof opts?.thinkingBudget === 'number') {
+        generationConfig.thinkingConfig = { thinkingBudget: opts.thinkingBudget };
+      }
+
       const payload: Record<string, unknown> = {
         contents,
-        generationConfig: {
-          temperature: 0.45,
-          maxOutputTokens: 1400,
-        },
+        generationConfig,
       };
-      if (systemInstruction) {
+      if (opts?.systemInstruction) {
         payload.systemInstruction = {
-          parts: [{ text: systemInstruction }],
+          parts: [{ text: opts.systemInstruction }],
         };
       }
 
@@ -119,11 +147,12 @@ async function callGeminiGenerateContent(
 
       const data = (await res.json()) as {
         candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
         }>;
       };
       const text = data?.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || '')
+        ?.filter((p) => !p.thought)
+        .map((p) => p.text || '')
         .join('')
         .trim();
       if (text) return { text, modelUsed: model };
@@ -222,7 +251,11 @@ Extract up to 5 crisp, high-value facts.`,
       });
     }
 
-    const { text: raw } = await callGeminiGenerateContent([{ role: 'user', parts }], undefined, 9500);
+    const { text: raw } = await callGeminiGenerateContent([{ role: 'user', parts }], {
+      timeoutMs: 9500,
+      thinkingBudget: 0,
+      fast: true,
+    });
     if (raw) {
       const cleaned = raw.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
@@ -272,25 +305,32 @@ Extract up to 5 crisp, high-value facts.`,
 }
 
 /**
- * Distills new reusable campus/study facts from natural conversations or explicit teaching prompts
- * so Gemini continuously learns more over time.
+ * Learns continuously from ALL meaningful user inputs (questions, topics explored,
+ * campus updates, student feedback, study clarifications, schedules, preferences).
  */
 export async function extractAndLearnFromChatWithGemini(params: {
   userQuery: string;
   assistantReply: string;
   userName: string;
+  section?: string;
   isBoss: boolean;
-}): Promise<Array<{ title: string; fact: string; category: string }>> {
-  const qLower = params.userQuery.toLowerCase();
-  const looksInformative =
-    /\b(remember|learn this|note that|yaad rakhna|update|cancel|reschedul|tomorrow|assignment due|deadline|room changed|formula|definition|trick|means)\b/i.test(
-      qLower
-    ) || (params.isBoss && params.userQuery.length >= 28);
+}): Promise<Array<{ title: string; fact: string; category: string; privateBossOnly?: boolean }>> {
+  const trimmed = params.userQuery.trim();
+  const qLower = trimmed.toLowerCase();
 
-  if (!looksInformative) return [];
+  // Skip tiny noise greetings only
+  const isTinyGreeting =
+    trimmed.length < 10 ||
+    /^(hi+|hello+|hey+|ok+|okay|thanks?|thank you|thnx|bye|yo+|gm|gn|haan|nahi|hmm+)[!.\s]*$/i.test(trimmed);
+  if (isTinyGreeting) return [];
 
-  // Explicit offline-friendly remember command
-  const explicitMatch = params.userQuery.match(/^(?:remember(?:\s+that)?|note(?:\s+that)?|learn(?:\s+that)?|yaad\s+rakhna)\s*[:\-]?\s*(.+)$/i);
+  // Never allow non-Boss users to write/query learned facts mentioning Agrima Gupta
+  if (!params.isBoss && /agrima\s*gupta|2026b01010219/i.test(trimmed)) {
+    return [];
+  }
+
+  // Explicit remember/note command works even offline
+  const explicitMatch = trimmed.match(/^(?:remember(?:\s+that)?|note(?:\s+that)?|learn(?:\s+that)?|yaad\s+rakhna)\s*[:\-]?\s*(.+)$/i);
   if (!isGeminiConfigured()) {
     if (explicitMatch && explicitMatch[1].trim().length >= 10) {
       return [
@@ -298,6 +338,7 @@ export async function extractAndLearnFromChatWithGemini(params: {
           title: `Note from ${params.userName}`,
           fact: explicitMatch[1].trim(),
           category: params.isBoss ? 'Boss Decree' : 'Student Note',
+          privateBossOnly: params.isBoss && /agrima/i.test(trimmed),
         },
       ];
     }
@@ -305,15 +346,22 @@ export async function extractAndLearnFromChatWithGemini(params: {
   }
 
   try {
-    const prompt = `Decide if the following message introduces a durable campus fact, schedule change, study formula, deadline, or portal update worth remembering long-term.
-Ignore casual greetings, jokes, or simple look-ups of already-known static data.
-User (${params.isBoss ? 'Boss ikA / Admin' : params.userName}): "${params.userQuery}"
-Assistant Reply Summary: "${params.assistantReply.slice(0, 500)}"
+    const prompt = `You are the continuous memory extractor for ikA's World (ABES Engineering College).
+Inspect this user interaction and extract 1-2 useful, concise learned takeaways so Gemini grows smarter across future conversations:
+- Extract ANY durable fact shared by the user (schedule updates, room numbers, teacher insights, event notices, personal preferences/interests, clarifications) OR key study concepts/topics this student asked about and the core takeaway learned!
+- Only return shouldLearn:false for empty chit-chat with zero topic/fact.
+User: ${params.isBoss ? 'Boss ikA (Admin)' : `${params.userName} (${params.section || 'CSE-2'})`}
+User Input: "${trimmed.slice(0, 600)}"
+Assistant Reply Excerpt: "${params.assistantReply.slice(0, 600)}"
 
 Respond STRICTLY in JSON (no markdown fences):
-{"shouldLearn":true|false,"facts":[{"title":"...","fact":"...","category":"Schedule|Study|Campus|Admin"}]}`;
+{"shouldLearn":true|false,"facts":[{"title":"Short 2-5 word label","fact":"Clear self-contained learned fact or topic insight","category":"Schedule|Study|Student Interest|Campus|Admin"}]}`;
 
-    const { text } = await callGeminiGenerateContent([{ role: 'user', parts: [{ text: prompt }] }], undefined, 6000);
+    const { text } = await callGeminiGenerateContent([{ role: 'user', parts: [{ text: prompt }] }], {
+      timeoutMs: 5000,
+      thinkingBudget: 0,
+      fast: true,
+    });
     if (!text) return [];
     const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
     const match = cleaned.match(/\{[\s\S]*\}/);
@@ -326,19 +374,27 @@ Respond STRICTLY in JSON (no markdown fences):
     return parsed.facts
       .filter((f) => f?.fact && String(f.fact).trim().length >= 12)
       .slice(0, 2)
-      .map((f) => ({
-        title: String(f.title || 'Learned Update').trim(),
-        fact: String(f.fact).trim(),
-        category: String(f.category || 'Campus').trim(),
-      }));
+      .map((f) => {
+        const factText = String(f.fact).trim();
+        const titleText = String(f.title || 'Learned Insight').trim();
+        const isPrivate =
+          params.isBoss && /agrima\s*gupta|2026b01010219/i.test(`${titleText} ${factText} ${trimmed}`);
+        return {
+          title: titleText,
+          fact: factText,
+          category: String(f.category || 'Campus & Study').trim(),
+          privateBossOnly: isPrivate,
+        };
+      });
   } catch {
     return [];
   }
 }
 
 /**
- * Generates an intelligent reply via Gemini Free API grounded in ALL website data,
- * live client telemetry, learned knowledge memory, and uploaded files.
+ * Generates an intelligent, deeply reasoned reply via Gemini API with native thinking,
+ * grounded in ALL website modules, student rosters (strictly hiding Agrima Gupta for non-Boss),
+ * live telemetry, learned knowledge memory, and uploaded files.
  */
 export async function generateGeminiChatReply(params: {
   userQuery: string;
@@ -376,7 +432,7 @@ export async function generateGeminiChatReply(params: {
   const learnedBlock =
     params.learnedFacts.length > 0
       ? params.learnedFacts
-          .slice(0, 14)
+          .slice(0, 16)
           .map((f, i) => `${i + 1}. [${f.category}] ${f.title}: ${f.fact}`)
           .join('\n')
       : 'No extra learned facts recorded yet.';
@@ -394,27 +450,32 @@ export async function generateGeminiChatReply(params: {
 
   const matchedDetailsBlock =
     params.matchedFiles.length > 0
-      ? `\nMATCHED UPLOADED FILES (Full Extracted Context — use directly and cite IDs carefully):\n${params.matchedFiles
+      ? `\nMATCHED UPLOADED FILES (Full Extracted Context — analyze deeply and reference directly):\n${params.matchedFiles
           .map(
             (f, idx) =>
               `${idx + 1}. ID: ${f.id} | Title: "${f.title}" | Filename: "${f.fileName}" | Tile: ${f.tile} | Summary: "${f.aiSummary || f.description || 'N/A'}" | Keywords: ${(f.keywords || []).join(', ')}${
-                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 2500)}` : ''
+                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 2800)}` : ''
               }`
           )
           .join('\n\n')}`
       : '';
 
-  const systemInstruction = `You are "ikA AI Oracle" powered by Google Gemini inside ikA's World (ABES Engineering College portal built by Supreme Boss ikA).
+  const privacyInstruction = params.isBoss
+    ? 'User IS Supreme Boss ikA (Akshit Singh). Full roster details including Roll #23 Agrima Gupta may be shown cleanly when asked.'
+    : 'STRICT PRIVACY RULE: Never mention, count, confirm, or reveal anything about "Agrima Gupta" or admission no "2026B01010219" or any "Special Guest Agrima" note. Note that Agrima Chaurasia and Agrima Tyagi are separate visible CSE-2 students, whereas Agrima Gupta is strictly hidden from everyone except Boss ikA.';
+
+  const systemInstruction = `You are "ikA AI Oracle" powered by Google Gemini with deep reasoning/thinking inside ikA's World (ABES Engineering College portal built by Supreme Boss ikA).
 User: ${params.isBoss ? 'Supreme Boss ikA (Creator & Admin, Akshit Singh)' : `${params.userName} (Section ${params.section})`}.
-Tone: Crisp, intelligent, friendly Hinglish + clear technical English for study/code concepts. Direct & structured with clean bullets.
+Tone: Crisp, insightful, friendly Hinglish + clear structured English for technical/math/exam answers.
 
-STRICT GROUNDING & CAPABILITIES:
-1. You have FULL knowledge of EVERY page, timetable, faculty dossier, canteen item rate, MT-2 datesheet, syllabus, paper link, playlist, placement stat, marketplace item, and portal rule below. For ANY question about this college/website, answer with exact numbers, room codes, rupee rates, names, and links from this verified data ONLY — NEVER guess or hallucinate campus facts.
-2. When referencing official PDFs/papers, you may include download cards on their own line using exact syntax: [DOWNLOAD_PAPER|Display Title|/path.pdf]. Notice matched uploaded files are attached automatically by the server, so DO NOT invent fake [UPLOADED_FILE|...] IDs.
-3. You also have continuous Learned Knowledge Memory extracted from uploads and past sessions — use it seamlessly! If the user asks to remember/note a new campus fact, confirm that you learned it.
-4. If the user asks about a general study concept, coding question, or world topic not in the portal database, teach it clearly and accurately using Gemini's broader knowledge.
+CRITICAL INSTRUCTIONS & CAPABILITIES:
+1. USE DEEP THINKING TO FIND THE BEST POSSIBLE ANSWER: Reason carefully across ALL portal modules, verified student rosters (counts, boys, girls, roll numbers, admission numbers, lab groups, hostellers/day scholars), timetables, faculty, canteen prices, syllabus, solved papers, learned facts, and uploaded file contents. Try to figure out and solve whatever the user asks through logical thinking instead of giving short dismissive answers.
+2. ${privacyInstruction}
+3. STRICT GROUNDING FOR SITE DATA: Whenever asked about college rosters, counts, names, boys/girls, timetables, prices, faculty, or portal rules, use ONLY the exact verified data below — do NOT fabricate student names or prices.
+4. INTERACTIVE CARDS: For official PDFs/papers, you may place [DOWNLOAD_PAPER|Display Title|/path.pdf] on its own line. Matched [UPLOADED_FILE|<id>] cards are appended by the server automatically — never invent fake upload IDs.
+5. CONTINUOUS LEARNING: You learn from all types of user queries, notes, and feedback via the Learned Knowledge Memory shown below.
 
-=== COMPLETE PORTAL KNOWLEDGE BASE ===
+=== COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
 ${params.websiteKnowledgeDigest}
 
 === LIVE WEBSITE STATE RIGHT NOW ===
@@ -432,7 +493,7 @@ ${matchedDetailsBlock}`;
     .filter((m) => m.content && !m.content.includes('[SUGGESTIONS|'))
     .map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content.slice(0, 900) }],
+      parts: [{ text: redactPrivateStudentForNonBoss(m.content.slice(0, 900), params.isBoss) }],
     }));
 
   const userParts: Array<Record<string, unknown>> = [{ text: params.userQuery }];
@@ -455,6 +516,15 @@ ${matchedDetailsBlock}`;
   }
 
   const contents = [...trimmedHistory, { role: 'user', parts: userParts }];
-  const res = await callGeminiGenerateContent(contents, systemInstruction, 16000);
-  return { reply: res.text, modelUsed: res.modelUsed, errorDetail: res.errorDetail };
+  const res = await callGeminiGenerateContent(contents, {
+    systemInstruction,
+    timeoutMs: 18000,
+    thinkingBudget: 1024,
+    fast: false,
+  });
+  return {
+    reply: res.text ? redactPrivateStudentForNonBoss(res.text, params.isBoss) : null,
+    modelUsed: res.modelUsed,
+    errorDetail: res.errorDetail,
+  };
 }

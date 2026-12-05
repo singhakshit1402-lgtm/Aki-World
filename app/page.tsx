@@ -10633,7 +10633,7 @@ export default function CampusAIChat() {
                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
                         <span className={`w-1.5 h-1.5 rounded-full ${geminiStatus.configured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                         {geminiStatus.configured
-                          ? `Gemini Full-Site Brain (${geminiStatus.model || 'gemini-2.5-flash'}) • ${geminiStatus.learnedCount} Learned Fact(s)`
+                          ? `Gemini Full-Site Brain (${geminiStatus.model || 'gemini-3.5-flash'}) • ${geminiStatus.learnedCount} Learned Fact(s)`
                           : `Portal Local Brain (${geminiStatus.learnedCount} Learned Fact(s)) • Add GEMINI_API_KEY for full Gemini`}
                       </div>
                     </div>
