@@ -7,7 +7,11 @@ interface ShinigamiUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialTileId?: string;
-  onUploadSuccess: (item: TileUploadItem, allUploads: TileUploadItem[]) => void;
+  onUploadSuccess: (
+    item: TileUploadItem,
+    allUploads: TileUploadItem[],
+    meta?: { revision?: number; persistentStorage?: boolean }
+  ) => void;
 }
 
 const TILE_OPTIONS = [
@@ -169,6 +173,8 @@ export default function ShinigamiUploadModal({
 
       let latestItem: TileUploadItem | null = null;
       let latestUploads: TileUploadItem[] = [];
+      let latestRev: number | undefined;
+      let latestPersistent: boolean | undefined;
 
       for (let b = 0; b < batches.length; b++) {
         const batch = batches[b];
@@ -192,7 +198,15 @@ export default function ShinigamiUploadModal({
           body: formData,
         });
         const rawText = await res.text();
-        let data: { success?: boolean; error?: string; item?: TileUploadItem; items?: TileUploadItem[]; uploads?: TileUploadItem[] } = {};
+        let data: {
+          success?: boolean;
+          error?: string;
+          revision?: number;
+          persistentStorage?: boolean;
+          item?: TileUploadItem;
+          items?: TileUploadItem[];
+          uploads?: TileUploadItem[];
+        } = {};
         try {
           data = JSON.parse(rawText);
         } catch {
@@ -205,10 +219,12 @@ export default function ShinigamiUploadModal({
         if (Array.isArray(data.uploads)) {
           latestUploads = data.uploads;
         }
+        if (typeof data.revision === 'number') latestRev = data.revision;
+        if (typeof data.persistentStorage === 'boolean') latestPersistent = data.persistentStorage;
       }
 
       if (latestItem) {
-        onUploadSuccess(latestItem, latestUploads);
+        onUploadSuccess(latestItem, latestUploads, { revision: latestRev, persistentStorage: latestPersistent });
         onClose();
       } else {
         setErrorMsg('Upload response empty. Kripya dobara try karein.');

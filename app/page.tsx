@@ -3410,7 +3410,36 @@ export default function CampusAIChat() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
+  const [isServerUploadPersistent, setIsServerUploadPersistent] = useState<boolean>(true);
   const tileUploadRevRef = useRef<number>(0);
+  const tileUploadsRef = useRef<TileUploadItem[]>([]);
+
+  useEffect(() => {
+    tileUploadsRef.current = tileUploads;
+  }, [tileUploads]);
+
+  const getLocalDeletedUploadIds = useCallback((): Set<string> => {
+    try {
+      const raw = localStorage.getItem('ika_deleted_upload_ids_v1');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.filter((x) => typeof x === 'string'));
+      }
+    } catch {}
+    return new Set();
+  }, []);
+
+  const addLocalDeletedUploadIds = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      try {
+        const next = getLocalDeletedUploadIds();
+        ids.forEach((id) => next.add(id));
+        localStorage.setItem('ika_deleted_upload_ids_v1', JSON.stringify(Array.from(next).slice(-200)));
+      } catch {}
+    },
+    [getLocalDeletedUploadIds]
+  );
 
   const persistCompactUploadsToStorage = useCallback((items: TileUploadItem[]) => {
     try {
@@ -3429,34 +3458,60 @@ export default function CampusAIChat() {
         if (!forceFull && tileUploadRevRef.current > 0) {
           const metaRes = await fetch('/api/upload?meta=1', { cache: 'no-store' });
           if (metaRes.ok) {
-            const meta = (await metaRes.json()) as { revision?: number };
+            const meta = (await metaRes.json()) as { revision?: number; persistentStorage?: boolean };
+            if (typeof meta.persistentStorage === 'boolean') {
+              setIsServerUploadPersistent(meta.persistentStorage);
+            }
             if (typeof meta.revision === 'number' && meta.revision === tileUploadRevRef.current) {
               return;
             }
           }
         }
         const res = await fetch('/api/upload', { cache: 'no-store' });
-        const data = (await res.json()) as { uploads?: TileUploadItem[]; revision?: number };
+        const data = (await res.json()) as {
+          uploads?: TileUploadItem[];
+          revision?: number;
+          persistentStorage?: boolean;
+        };
         if (res.ok && Array.isArray(data.uploads)) {
+          const isPersistent = data.persistentStorage !== false;
+          setIsServerUploadPersistent(isPersistent);
           if (typeof data.revision === 'number') {
-            tileUploadRevRef.current = data.revision;
+            tileUploadRevRef.current = Math.max(tileUploadRevRef.current, data.revision);
           }
-          const sorted = [...data.uploads].sort(
-            (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
-          );
-          setTileUploads(sorted);
-          await replaceUploadsInDb(sorted);
-          persistCompactUploadsToStorage(sorted);
+          const deletedSet = getLocalDeletedUploadIds();
+
+          if (isPersistent) {
+            const cleaned = data.uploads
+              .filter((u) => u?.id && !deletedSet.has(u.id))
+              .sort((a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0));
+            setTileUploads(cleaned);
+            await replaceUploadsInDb(cleaned);
+            persistCompactUploadsToStorage(cleaned);
+          } else {
+            // Ephemeral serverless fallback (e.g. Vercel without KV): NEVER wipe local/IndexedDB uploads on poll or cold instance!
+            const dbExisting = await getAllUploadsFromDb().catch(() => []);
+            const mergedMap = new Map<string, TileUploadItem>();
+            [...data.uploads, ...dbExisting, ...tileUploadsRef.current].forEach((u) => {
+              if (u?.id && !deletedSet.has(u.id)) mergedMap.set(u.id, u);
+            });
+            const merged = Array.from(mergedMap.values()).sort(
+              (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
+            );
+            setTileUploads(merged);
+            await saveUploadsToDb(merged);
+            persistCompactUploadsToStorage(merged);
+          }
         }
       } catch {}
     },
-    [persistCompactUploadsToStorage]
+    [getLocalDeletedUploadIds, persistCompactUploadsToStorage]
   );
 
   useEffect(() => {
     const bootUploads = async () => {
       try {
-        // Clear any stale first-screen ('home' / 'all') files cached earlier on laptop or mobile browsers
+        // One-time cleanup of stale legacy home/all files cached on earlier sessions
         if (!localStorage.getItem('ika_clear_first_screen_epoch_v3')) {
           localStorage.setItem('ika_clear_first_screen_epoch_v3', '1');
           await purgeTileUploadsFromDb(['home', 'all']);
@@ -3472,6 +3527,7 @@ export default function CampusAIChat() {
           } catch {}
         }
 
+        const deletedSet = getLocalDeletedUploadIds();
         let cached = await getAllUploadsFromDb();
         if (cached.length === 0) {
           const raw = localStorage.getItem('shinigami_tile_uploads');
@@ -3482,6 +3538,7 @@ export default function CampusAIChat() {
             } catch {}
           }
         }
+        cached = cached.filter((u) => u?.id && !deletedSet.has(u.id));
         if (cached.length > 0) {
           setTileUploads(cached);
         }
@@ -3504,10 +3561,11 @@ export default function CampusAIChat() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [syncUploadsFromServer]);
+  }, [getLocalDeletedUploadIds, syncUploadsFromServer]);
 
   const handleDeleteUpload = async (id: string) => {
     try {
+      addLocalDeletedUploadIds([id]);
       setTileUploads((prev) => {
         const remaining = prev.filter((u) => u.id !== id);
         persistCompactUploadsToStorage(remaining);
@@ -3515,12 +3573,19 @@ export default function CampusAIChat() {
       });
       await deleteUploadFromDb(id);
       const res = await fetch(`/api/upload?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const data = (await res.json()) as { revision?: number; uploads?: TileUploadItem[] };
+      const data = (await res.json()) as {
+        revision?: number;
+        persistentStorage?: boolean;
+        uploads?: TileUploadItem[];
+      };
       if (res.ok && Array.isArray(data.uploads)) {
         if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
-        setTileUploads(data.uploads);
-        await replaceUploadsInDb(data.uploads);
-        persistCompactUploadsToStorage(data.uploads);
+        if (typeof data.persistentStorage === 'boolean') setIsServerUploadPersistent(data.persistentStorage);
+        if (data.persistentStorage !== false) {
+          setTileUploads(data.uploads);
+          await replaceUploadsInDb(data.uploads);
+          persistCompactUploadsToStorage(data.uploads);
+        }
       }
     } catch {}
   };
@@ -3528,10 +3593,23 @@ export default function CampusAIChat() {
   const handleClearHomeUploads = async () => {
     try {
       setShowHomeFilesDropdown(false);
+      const homeIds = tileUploadsRef.current
+        .filter((u) => u.tile === 'home' || u.tile === 'all')
+        .map((u) => u.id);
+      addLocalDeletedUploadIds(homeIds);
       await purgeTileUploadsFromDb(['home', 'all']);
+      setTileUploads((prev) => {
+        const remaining = prev.filter((u) => u.tile !== 'home' && u.tile !== 'all');
+        persistCompactUploadsToStorage(remaining);
+        return remaining;
+      });
       const res = await fetch('/api/upload?tile=home', { method: 'DELETE' });
-      const data = (await res.json()) as { revision?: number; uploads?: TileUploadItem[] };
-      if (res.ok && Array.isArray(data.uploads)) {
+      const data = (await res.json()) as {
+        revision?: number;
+        persistentStorage?: boolean;
+        uploads?: TileUploadItem[];
+      };
+      if (res.ok && Array.isArray(data.uploads) && data.persistentStorage !== false) {
         if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
         setTileUploads(data.uploads);
         await replaceUploadsInDb(data.uploads);
@@ -3540,18 +3618,30 @@ export default function CampusAIChat() {
     } catch {}
   };
 
-  const handleUploadSuccess = async (newItem: TileUploadItem, allUploads: TileUploadItem[]) => {
+  const handleUploadSuccess = async (
+    newItem: TileUploadItem,
+    allUploads: TileUploadItem[],
+    meta?: { revision?: number; persistentStorage?: boolean }
+  ) => {
+    if (typeof meta?.revision === 'number') {
+      tileUploadRevRef.current = Math.max(tileUploadRevRef.current, meta.revision);
+    }
+    if (typeof meta?.persistentStorage === 'boolean') {
+      setIsServerUploadPersistent(meta.persistentStorage);
+    }
+    const deletedSet = getLocalDeletedUploadIds();
+    if (newItem?.id) deletedSet.delete(newItem.id);
+
     const mergedMap = new Map<string, TileUploadItem>();
-    allUploads.forEach((u) => mergedMap.set(u.id, u));
-    tileUploads.forEach((u) => mergedMap.set(u.id, u));
-    if (newItem) mergedMap.set(newItem.id, newItem);
+    [...allUploads, ...tileUploadsRef.current, ...(newItem ? [newItem] : [])].forEach((u) => {
+      if (u?.id && !deletedSet.has(u.id)) mergedMap.set(u.id, u);
+    });
     const combined = Array.from(mergedMap.values()).sort(
       (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
     );
     setTileUploads(combined);
     await saveUploadsToDb(combined);
     persistCompactUploadsToStorage(combined);
-    void syncUploadsFromServer(true);
   };
 
   const handleOpenUploadModal = (tileId: string) => {
@@ -8946,7 +9036,11 @@ export default function CampusAIChat() {
                         <span className="text-2xl">⛩️</span>
                         <div>
                           <h4 className="text-base font-black text-white">Shinigami Universal Tile Uploader &amp; Asset Vault</h4>
-                          <p className="text-[11px] text-red-300">Upload images, pdfs, docs or any file to any tile for all students</p>
+                          <p className="text-[11px] text-red-300">
+                            {isServerUploadPersistent
+                              ? 'Upload images, pdfs, docs or any file — synced across Laptop & Mobile'
+                              : 'Ephemeral Vercel runtime: files stay saved on this device; connect Upstash Redis / Vercel KV in Vercel Storage for cross-device sync'}
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">

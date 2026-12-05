@@ -69,11 +69,9 @@ interface RemoteUploadSnapshot {
 }
 
 const KV_KEY = 'ika_shinigami_uploads_v2';
-// Automatically ignore any stale pre-existing first-screen ('home' / 'all') files cached prior to this release
-const HOME_CLEAR_CUTOFF_MS = 1796366716195;
 
-function isStaleClearedHomeItem(item: TileUploadItem): boolean {
-  return (item.tile === 'home' || item.tile === 'all') && (item.uploadedAtMs || 0) < HOME_CLEAR_CUTOFF_MS;
+function hasPersistentServerStore(): boolean {
+  return Boolean(getKvConfig()) || !isVercel;
 }
 
 async function readFromKv(): Promise<RemoteUploadSnapshot | null> {
@@ -188,7 +186,6 @@ async function getStoredUploadsAsync(): Promise<{ uploads: TileUploadItem[]; rev
   }
 
   const result = Array.from(mergedMap.values())
-    .filter((item) => !isStaleClearedHomeItem(item))
     .sort((a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0));
   const revision = Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, kvSnap?.revision || 1);
   g.__SHINIGAMI_UPLOADS__ = result;
@@ -293,17 +290,18 @@ export async function GET(req: NextRequest) {
 
     const tileFilter = searchParams.get('tile');
     const { uploads: all, revision } = await getStoredUploadsAsync();
+    const persistentStorage = hasPersistentServerStore();
 
     if (isMetaOnly) {
-      return NextResponse.json({ success: true, revision, count: all.length });
+      return NextResponse.json({ success: true, revision, count: all.length, persistentStorage });
     }
 
     if (tileFilter && tileFilter !== 'all') {
       const filtered = all.filter((item) => item.tile === tileFilter || item.tile === 'all');
-      return NextResponse.json({ success: true, revision, uploads: filtered });
+      return NextResponse.json({ success: true, revision, persistentStorage, uploads: filtered });
     }
 
-    return NextResponse.json({ success: true, revision, uploads: all });
+    return NextResponse.json({ success: true, revision, persistentStorage, uploads: all });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
     return NextResponse.json({ success: false, error: msg }, { status: 500 });
@@ -409,6 +407,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       revision,
+      persistentStorage: hasPersistentServerStore(),
       message: `${newItems.length} file(s) successfully uploaded to tile "${tile}"!`,
       item: newItems[0],
       items: newItems,
@@ -456,6 +455,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({
         success: true,
         revision,
+        persistentStorage: hasPersistentServerStore(),
         clearedCount: removeIds.length,
         message: `Cleared ${removeIds.length} file(s) from "${clearTile}"!`,
         uploads: updatedList,
@@ -482,6 +482,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({
       success: true,
       revision,
+      persistentStorage: hasPersistentServerStore(),
       message: 'File deleted successfully!',
       uploads: updatedList,
     });
