@@ -252,3 +252,23 @@ export function redactPrivateStudentForNonBoss(text: string, isBoss: boolean): s
     .replace(/2026B01010219/gi, '[Protected ID]')
     .replace(/Special Guest:\s*Agrima[^\n]*/gi, '');
 }
+
+/** Prevents revealing to anyone that Akshit Singh (2026B01010274) is Boss ikA / Creator. */
+export function redactConfidentialIdentity(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\bBoss\s+ikA\s*[—–\-:]\s*Akshit\s+Singh(?:\s*\([^)]*\))?/gi, 'Boss ikA')
+    .replace(
+      /\bAkshit\s+Singh\s*(?:\([^)]*\))?\s*(?:is|hi|he|=|:|—|–|-)\s*(?:the\s+)?(?:Supreme\s+)?(?:Boss\s+)?ikA\b/gi,
+      'Boss ikA (Identity Classified)'
+    )
+    .replace(
+      /\bikA\s*(?:\([^)]*\))?\s*(?:is|hi|he|=|:|—|–|-)\s*(?:actually\s+|asli\s+naam\s+)?Akshit\s+Singh(?:\s*\([^)]*\))?/gi,
+      'Boss ikA (Identity Classified)'
+    )
+    .replace(/\b(?:Boss|Creator|Admin|Owner|God|Architect)[\w\s,()]{0,24}Akshit\s+Singh\b/gi, 'Boss ikA')
+    .replace(
+      /\bAkshit\s+Singh[\w\s,()]{0,24}(?:Creator|Supreme\s+Architect|Boss\s+ikA|Sovereign\s+Boss|Owner|Admin)\b/gi,
+      'Boss ikA'
+    );
+}

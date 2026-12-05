@@ -30,7 +30,7 @@ import {
   getFullWebsiteKnowledgeDigest,
   searchWebsiteKnowledgeLocal,
 } from '@/lib/websiteKnowledgeBase';
-import { redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+import { redactConfidentialIdentity, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
 
 // ============================================================================
 // INTERFACES & TYPES
@@ -1082,11 +1082,31 @@ export async function POST(req: NextRequest) {
 
     
     // Check C++ Solved Assignments (25CS101 Unit 2 & Unit 3) — direct PDF download shortcut
-    const hasCppWord = clean.includes('c ') || clean.includes('cpp') || clean.includes('cplusplus') || clean.includes('25cs101') || clean.includes('programming in c');
+    const hasCppWord =
+      /\b(c\+\+|cpp|cplusplus|25cs101|programming in c|c language)\b/i.test(rawQuery) ||
+      clean.includes('cpp') ||
+      clean.includes('25cs101');
     const hasAssignWord = clean.includes('assignment') || clean.includes('assign') || clean.includes('asignment') || clean.includes('tracker');
     const isAssign2Req = (clean.includes('2') || clean.includes('two') || clean.includes('unit 2')) && (hasCppWord || hasAssignWord);
     const isAssign3Req = (clean.includes('3') || clean.includes('three') || clean.includes('unit 3')) && (hasCppWord || hasAssignWord);
     const geminiActive = isGeminiConfigured();
+
+    // Detect resources already displayed in this session to avoid repeating file/PDF cards on follow-up turns
+    const priorAssistantText: string = (safeMessages as Array<{ role?: string; content?: string }>)
+      .slice(0, -1)
+      .filter((m) => m?.role === 'assistant')
+      .map((m) => m.content || '')
+      .join('\n');
+    const alreadyShownUploadIds = new Set<string>(
+      Array.from(priorAssistantText.matchAll(/\[UPLOADED_FILE\|([^\]]+)\]/g)).map((m) => m[1].trim())
+    );
+    const alreadyShownPaperUrls = new Set<string>(
+      Array.from(priorAssistantText.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
+    );
+    const wantsFileExplicitly =
+      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|summarize|summary|image|photo|show\s+all)\b/i.test(
+        rawQuery
+      );
 
     if (
       !geminiActive &&
@@ -1159,12 +1179,24 @@ export async function POST(req: NextRequest) {
         ? allKnownUploads.find((u) => !coveredUploadIds.has(u.id))
         : undefined;
 
-    const matchedFiles = matchUploadedFiles(
+    const rawMatchedFiles = matchUploadedFiles(
       rawQuery,
       allKnownUploads,
       user?.section,
       isBoss
     );
+    const isConceptualDiscussion =
+      !wantsFileExplicitly &&
+      priorAssistantText.length > 80 &&
+      /\b(explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|solve\s+this|numerical|doubt|concept)\b/i.test(
+        rawQuery
+      );
+    const matchedFiles = wantsFileExplicitly
+      ? rawMatchedFiles
+      : isConceptualDiscussion
+      ? []
+      : rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 1);
+
     const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 16, isBoss);
     const visibleLearnedTotal = filterLearnedKnowledgeForRole(learnedEntries, isBoss).length;
 
@@ -1173,10 +1205,17 @@ export async function POST(req: NextRequest) {
         ? `\n\n${matchedFiles.map((f) => `[UPLOADED_FILE|${f.id}]`).join('\n')}`
         : '';
 
-    const cppPdfBlock =
-      hasCppWord && hasAssignWord
-        ? `${isAssign2Req || !isAssign3Req ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${isAssign3Req || !isAssign2Req ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`
-        : '';
+    const wantCpp2Card =
+      hasCppWord &&
+      hasAssignWord &&
+      (isAssign2Req || !isAssign3Req) &&
+      (wantsFileExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'));
+    const wantCpp3Card =
+      hasCppWord &&
+      hasAssignWord &&
+      (isAssign3Req || !isAssign2Req) &&
+      (wantsFileExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'));
+    const cppPdfBlock = `${wantCpp2Card ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${wantCpp3Card ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`;
 
     let geminiError: string | undefined;
     if (geminiActive) {
@@ -1195,9 +1234,11 @@ export async function POST(req: NextRequest) {
 
       if (geminiResult.reply) {
         const assistantReply = geminiResult.reply;
-        const safeReply = redactPrivateStudentForNonBoss(
-          `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
-          isBoss
+        const safeReply = redactConfidentialIdentity(
+          redactPrivateStudentForNonBoss(
+            `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
+            isBoss
+          )
         );
 
         // Auto-learning from regular user chat inputs is disabled to save Gemini quota & Upstash bandwidth.
@@ -1260,10 +1301,15 @@ export async function POST(req: NextRequest) {
         .join('\n\n');
 
       return NextResponse.json({
-        reply: formatRoleReply(
-          `📂✨ **Uploaded File Match Found!** Yeh lo **${first}**, jo files tumhare search se match hui hain:\n\n${summaryLines}${fileTagsBlock}\n\n*Direct **Open File** ya **Download** par click karke dekh lo!* 👇`,
-          'Show all uploaded files 📂',
-          'C++ Assignment 2 & 3 Solved 💻'
+        reply: redactConfidentialIdentity(
+          redactPrivateStudentForNonBoss(
+            formatRoleReply(
+              `📂✨ **Uploaded File Match Found!** Yeh lo **${first}**, jo files tumhare search se match hui hain:\n\n${summaryLines}${fileTagsBlock}\n\n*Direct **Open File** ya **Download** par click karke dekh lo!* 👇`,
+              'Show all uploaded files 📂',
+              'C++ Assignment 2 & 3 Solved 💻'
+            ),
+            isBoss
+          )
         ),
         matchedUploads: matchedFiles,
         geminiActive: false,
@@ -1278,13 +1324,15 @@ export async function POST(req: NextRequest) {
     if (siteHits.length > 0) {
       const combinedSite = siteHits.map((s) => `### ${s.title}\n${s.content.slice(0, 750)}`).join('\n\n---\n\n');
       return NextResponse.json({
-        reply: redactPrivateStudentForNonBoss(
-          formatRoleReply(
-            `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
-            'Show all faculty',
-            "Tea Men's Cafe ka menu dikhao ☕"
-          ),
-          isBoss
+        reply: redactConfidentialIdentity(
+          redactPrivateStudentForNonBoss(
+            formatRoleReply(
+              `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
+              'Show all faculty',
+              "Tea Men's Cafe ka menu dikhao ☕"
+            ),
+            isBoss
+          )
         ),
         geminiActive: false,
         geminiConfigured: geminiActive,

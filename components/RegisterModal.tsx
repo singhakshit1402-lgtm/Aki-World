@@ -167,7 +167,7 @@ export default function RegisterModal({ onSuccess }: { onSuccess: (user: Student
     // Use the Login button click gesture to request device notification permission & subscribe to Web Push
     void subscribeDeviceForAnnouncements(detectedUser);
 
-    if (foundAdmNo === '2026B01010274') {
+    if (isBoss) {
       setAnimationType('boss');
     } else {
       setAnimationType('popper');
@@ -210,7 +210,7 @@ export default function RegisterModal({ onSuccess }: { onSuccess: (user: Student
               ALL HAIL BOSS ikA! 👑⚡
             </h3>
             <p className="text-sm text-red-200 font-medium leading-relaxed">
-              Pranaam <strong className="text-white">Boss Akshit Singh</strong>! Every neural circuit and database of this realm bows to your command. Welcome home, Supreme Architect! 🍎🔥
+              Pranaam <strong className="text-white">Supreme Boss ikA</strong>! Every neural circuit and database of this realm bows to your command. Welcome home, Supreme Architect! 🍎🔥
             </p>
           </div>
         </div>

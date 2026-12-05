@@ -348,7 +348,12 @@ const SEARCH_STOP_WORDS = new Set([
   'ke', 'se', 'ko', 'mein', 'me', 'on', 'in', 'at', 'of', 'to', 'by', 'as', 'an', 'be',
   'or', 'my', 'we', 'us', 'it', 'with', 'from', 'this', 'that', 'these', 'those', 'all',
   'uploaded', 'upload', 'files', 'file', 'document', 'documents', 'pdf', 'image', 'photo',
-  'boss', 'ika', 'room', 'rate', 'price', 'today', 'time', 'both', 'notes',
+  'boss', 'ika', 'room', 'rate', 'price', 'today', 'time', 'both', 'notes', 'explain',
+  'example', 'examples', 'meaning', 'define', 'definition', 'solve', 'solved', 'question',
+  'questions', 'answer', 'answers', 'hindi', 'hinglish', 'english', 'simple', 'step',
+  'steps', 'topic', 'concept', 'concepts', 'difference', 'between', 'help', 'samjhao',
+  'bataiye', 'likho', 'theorem', 'numerical', 'numericals', 'formula', 'formulas',
+  'unit', 'chapter', 'discuss', 'discussion', 'kaise', 'kyon', 'wala', 'wali',
 ]);
 
 const SHORT_ALLOWED_TOKENS = new Set(['ai', 'ml', 'os', 'db', 'cn', 'c#', 'js', 'py', 'go', 'c+']);

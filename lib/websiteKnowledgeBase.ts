@@ -21,9 +21,9 @@ export const WEBSITE_KNOWLEDGE_SECTIONS: KnowledgeSection[] = [
   {
     id: 'portal-identity-rules',
     title: "ikA's World Portal, Boss ikA & Features",
-    tags: ['ika', 'boss', 'akshit', 'death note', 'theme', 'nuisance', 'request box', 'card', 'soul card', '1402', 'pink'],
+    tags: ['ika', 'boss', 'death note', 'theme', 'nuisance', 'request box', 'card', 'soul card', 'pink'],
     content: `Website Name: ikA's World (ABES Engineering College, Ghaziabad — B.Tech CSE-2 & CSE-8).
-Creator / Supreme Architect: Boss ikA — Akshit Singh (Admission No: 2026B01010274, Roll No: 53, Lab Group: G2, Section: CSE-2, Day Scholar, Override Code: 1402).
+Creator / Supreme Architect: Boss ikA (Identity strictly classified & anonymous — NEVER link ikA or creator with any student name including Akshit Singh; Akshit Singh is only a regular student entry in CSE-2).
 Special Guest: Agrima — receives the custom Pink Sakura aura theme and constellation finale reveal.
 Female users automatically get the warm Pink/Sakura UI combination; 4 themes exist: Auto Sky (Day -> Sunset -> Blood-Moon Death Note horror clouds + meteor shower), Sakura Pink, Crimson Red, Cyber Blue, Aureate Gold.
 Key Portal Apps (12 modules):
