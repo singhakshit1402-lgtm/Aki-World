@@ -2982,7 +2982,7 @@ function UploadedFileChatCard({
   );
 }
 
-function FormattedMessage({
+const FormattedMessage = React.memo(function FormattedMessage({
   text,
   onSelectSuggestion,
   onOpenCertificate,
@@ -3086,7 +3086,82 @@ function FormattedMessage({
 
     </div>
   );
-}
+});
+
+const InteractiveThinkingIndicator = React.memo(function InteractiveThinkingIndicator({
+  query,
+}: {
+  query: string;
+}) {
+  const [stepIdx, setStepIdx] = useState(0);
+
+  const stages = useMemo(() => {
+    const q = (query || '').toLowerCase();
+    if (/\b(file|files|upload|uploaded|pdf|image|photo|notes|sheet|summarize|summary)\b/i.test(q)) {
+      return [
+        { icon: '📂', label: 'Scanning Campus Vault uploads...' },
+        { icon: '🔎', label: 'Matching files & Hinglish notes...' },
+        { icon: '✨', label: 'Preparing Hinglish summary...' },
+      ];
+    }
+    if (/\b(girl|girls|boy|boys|student|students|roster|agrima|roll|admission|cse-2|cse-8|kitni|kitne|how many)\b/i.test(q)) {
+      return [
+        { icon: '🎓', label: 'Checking verified CSE rosters...' },
+        { icon: '🔐', label: 'Filtering section & privacy rules...' },
+        { icon: '✨', label: 'Composing Gemini answer...' },
+      ];
+    }
+    if (/\b(mt1|mt2|mt-1|mt-2|c\+\+|cpp|physics|maths|bee|evs|ai|paper|exam|syllabus|assignment|viva|code|explain|solve)\b/i.test(q)) {
+      return [
+        { icon: '📘', label: 'Reading syllabus & exam papers...' },
+        { icon: '🧠', label: 'Reasoning step-by-step with Gemini...' },
+        { icon: '✨', label: 'Formatting clear solution...' },
+      ];
+    }
+    if (/\b(faculty|teacher|sir|maam|canteen|hostel|teamen|menu|bunk|sgpa|timetable|whatsapp)\b/i.test(q)) {
+      return [
+        { icon: '🧭', label: 'Searching live campus modules...' },
+        { icon: '📋', label: 'Matching official schedules & menus...' },
+        { icon: '✨', label: 'Drafting response...' },
+      ];
+    }
+    return [
+      { icon: '🔍', label: 'Understanding your question...' },
+      { icon: '🧠', label: 'Searching knowledge with Gemini...' },
+      { icon: '✨', label: 'Crafting helpful response...' },
+    ];
+  }, [query]);
+
+  useEffect(() => {
+    setStepIdx(0);
+    const id = window.setInterval(() => {
+      setStepIdx((p) => (p + 1) % stages.length);
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [stages]);
+
+  const current = stages[stepIdx % stages.length];
+
+  return (
+    <div className="flex items-center gap-2.5 pl-10 py-1 animate-in fade-in duration-150">
+      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/12 shadow-sm">
+        <span className="relative flex h-2 w-2 flex-shrink-0">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+        </span>
+        <span className="text-xs leading-none">{current.icon}</span>
+        <span className="text-[11px] font-medium text-slate-200 tracking-tight transition-all duration-200">
+          {current.label}
+        </span>
+        <span className="flex items-end gap-0.5 h-3 ml-0.5" aria-hidden="true">
+          <span className="w-0.5 h-1.5 bg-rose-400/80 rounded-full animate-pulse" />
+          <span className="w-0.5 h-2.5 bg-pink-400/90 rounded-full animate-pulse [animation-delay:150ms]" />
+          <span className="w-0.5 h-2 bg-amber-300/85 rounded-full animate-pulse [animation-delay:300ms]" />
+        </span>
+      </div>
+    </div>
+  );
+});
 
 const MARKETPLACE_STORAGE_KEY = 'campus_global_marketplace_v6';
 const DEATHNOTE_BANS_KEY = 'campus_deathnote_bans_v2';
@@ -3143,6 +3218,7 @@ export default function CampusAIChat() {
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [activeThinkingQuery, setActiveThinkingQuery] = useState('');
   const [streamingText, setStreamingText] = useState('');
   const [selectedTerm, setSelectedTerm] = useState<'both' | 'mt1' | 'mt2'>('both');
   const [paperSearch, setPaperSearch] = useState('');
@@ -5552,10 +5628,17 @@ export default function CampusAIChat() {
   };
 
   useEffect(() => {
-    if (currentUser && sessions.length > 0) {
-      const isSecretBoss = currentUser.email.toLowerCase().trim().startsWith('1402akshit');
-      localStorage.setItem(`campus_sessions_v14_${isSecretBoss ? 'BOSS_IKA' : currentUser.admissionNo}`, JSON.stringify(sessions));
-    }
+    if (!currentUser || sessions.length === 0) return;
+    const saveTimer = window.setTimeout(() => {
+      try {
+        const isSecretBoss = currentUser.email.toLowerCase().trim().startsWith('1402akshit');
+        localStorage.setItem(
+          `campus_sessions_v14_${isSecretBoss ? 'BOSS_IKA' : currentUser.admissionNo}`,
+          JSON.stringify(sessions)
+        );
+      } catch {}
+    }, 260);
+    return () => window.clearTimeout(saveTimer);
   }, [sessions, currentUser]);
 
   useEffect(() => {
@@ -6180,8 +6263,9 @@ export default function CampusAIChat() {
     }
 
     let index = 0;
-    const stepSize = Math.max(220, Math.ceil(fullText.length / 3));
+    const stepSize = Math.max(340, Math.ceil(fullText.length / 2));
     setStreamingText('');
+    setActiveThinkingQuery('');
     streamIntervalRef.current = window.setInterval(() => {
       index += stepSize;
       if (index >= fullText.length) {
@@ -6522,6 +6606,17 @@ export default function CampusAIChat() {
     return null;
   };
 
+  const handleOpenCertStable = useCallback(() => {
+    unlockNuisanceCertificate();
+    setCurrentWindow('nuisance_cert');
+  }, [unlockNuisanceCertificate]);
+
+  const sendQueryRef = useRef<(queryText: string, isFromSuggestion?: boolean) => Promise<void> | void>(null);
+
+  const handleSelectSuggestionStable = useCallback((q: string, fromSugg?: boolean) => {
+    void sendQueryRef.current?.(q, fromSugg);
+  }, []);
+
   // Tracks whether the query came from clicking a Suggestion Pill (`isFromSuggestion = true`)
   const sendQuery = async (queryText: string, isFromSuggestion = false) => {
     if (!queryText.trim()) return;
@@ -6572,6 +6667,7 @@ export default function CampusAIChat() {
     }
     setInput('');
     latestInputRef.current = '';
+    setActiveThinkingQuery(queryText.trim());
     setIsLoading(true);
 
     if (detectedItem) {
@@ -6718,9 +6814,11 @@ export default function CampusAIChat() {
       } else {
         setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
         setIsLoading(false);
+        setActiveThinkingQuery('');
       }
     }
   };
+  sendQueryRef.current = sendQuery;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -8503,75 +8601,7 @@ export default function CampusAIChat() {
 
           {/* VIEW 0: CENTRIC CHATGPT-ASTRA-INSPIRED OVERVIEW (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div
-              className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col relative"
-              onPointerDown={(e) => {
-                if (!isAgrimaUser) return;
-                if ((e.target as HTMLElement).closest('button, a, input, textarea, select, [role="button"], form')) return;
-                const now = performance.now();
-                const prev = lastHomeTapRef.current;
-                const dt = now - prev.time;
-                const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
-                if (dt > 20 && dt < 420 && dist < 110) {
-                  lastHomeTapRef.current = { time: 0, x: 0, y: 0 };
-                  setOverviewScatterOrigin({ x: e.clientX, y: e.clientY });
-                  if (scatterTimerRef.current !== null) window.clearTimeout(scatterTimerRef.current);
-                  scatterTimerRef.current = window.setTimeout(() => {
-                    setOverviewScatterOrigin(null);
-                    setShowAgrimaPixelReveal(true);
-                  }, 560);
-                } else {
-                  lastHomeTapRef.current = { time: now, x: e.clientX, y: e.clientY };
-                }
-              }}
-            >
-              {overviewScatterOrigin && (
-                <div className="fixed inset-0 z-[940] pointer-events-none overflow-hidden">
-                  <style>{`
-                    @keyframes ikaScatterBurst {
-                      0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
-                      100% { transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.6); opacity: 0; }
-                    }
-                    @keyframes ikaScatterRing {
-                      0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.95; }
-                      100% { transform: translate(-50%, -50%) scale(3.8); opacity: 0; }
-                    }
-                  `}</style>
-                  <div
-                    style={{
-                      left: overviewScatterOrigin.x,
-                      top: overviewScatterOrigin.y,
-                      animation: 'ikaScatterRing 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
-                    }}
-                    className="absolute w-32 h-32 rounded-full border-2 border-pink-400/80 shadow-[0_0_32px_rgba(244,114,182,0.8)]"
-                  />
-                  {Array.from({ length: 24 }).map((_, sIdx) => {
-                    const angle = (Math.PI * 2 * sIdx) / 24 + (sIdx % 3) * 0.14;
-                    const radius = 120 + (sIdx % 4) * 55;
-                    const sx = `${Math.round(Math.cos(angle) * radius)}px`;
-                    const sy = `${Math.round(Math.sin(angle) * radius)}px`;
-                    return (
-                      <span
-                        key={sIdx}
-                        style={{
-                          left: overviewScatterOrigin.x,
-                          top: overviewScatterOrigin.y,
-                          ['--sx' as string]: sx,
-                          ['--sy' as string]: sy,
-                          animation: `ikaScatterBurst 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards`,
-                        }}
-                        className={`absolute rounded-full ${
-                          sIdx % 3 === 0
-                            ? 'w-2 h-2 bg-pink-300 shadow-[0_0_12px_#f9a8d4]'
-                            : sIdx % 3 === 1
-                            ? 'w-1.5 h-1.5 bg-amber-300 shadow-[0_0_10px_#fcd34d]'
-                            : 'w-2 h-2 bg-white shadow-[0_0_10px_#ffffff]'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              )}
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col">
               <div className="w-full max-w-2xl lg:max-w-3xl m-auto flex flex-col items-center text-center space-y-4 sm:space-y-5 animate-in fade-in duration-300">
                 {/* 1. CELESTIAL ORB CREST + CENTRIC GREETING */}
                 <div className="flex flex-col items-center space-y-2.5">
@@ -8713,6 +8743,17 @@ export default function CampusAIChat() {
                           className="h-7 w-7 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-[11px] text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition active:scale-95"
                         >
                           ⏭
+                        </button>
+                      )}
+                      {isAgrimaUser && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAgrimaPixelReveal(true)}
+                          title="Replay Agrima Constellation"
+                          className="h-7 px-2.5 rounded-full bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1"
+                        >
+                          <span>🌸</span>
+                          <span>Agrima</span>
                         </button>
                       )}
                     </div>
@@ -10799,11 +10840,8 @@ export default function CampusAIChat() {
                       ) : (
                         <FormattedMessage
                           text={msg.content}
-                          onSelectSuggestion={(q, fromSugg) => sendQuery(q, fromSugg)}
-                          onOpenCertificate={() => {
-                            unlockNuisanceCertificate();
-                            setCurrentWindow('nuisance_cert');
-                          }}
+                          onSelectSuggestion={handleSelectSuggestionStable}
+                          onOpenCertificate={handleOpenCertStable}
                           currentUser={currentUser}
                           tileUploads={tileUploads}
                         />
@@ -10817,11 +10855,8 @@ export default function CampusAIChat() {
                     <div className="glossy-panel max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 border border-white/12 text-slate-100">
                       <FormattedMessage
                         text={streamingText}
-                        onSelectSuggestion={(q, fromSugg) => sendQuery(q, fromSugg)}
-                        onOpenCertificate={() => {
-                          unlockNuisanceCertificate();
-                          setCurrentWindow('nuisance_cert');
-                        }}
+                        onSelectSuggestion={handleSelectSuggestionStable}
+                        onOpenCertificate={handleOpenCertStable}
                         currentUser={currentUser}
                         tileUploads={tileUploads}
                       />
@@ -10829,9 +10864,7 @@ export default function CampusAIChat() {
                   </div>
                 )}
                 {isLoading && !streamingText && (
-                  <div className="flex items-center gap-2 text-xs text-slate-300 pl-10 font-mono">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" /> Thinking...
-                  </div>
+                  <InteractiveThinkingIndicator query={activeThinkingQuery} />
                 )}
                 <div ref={messagesEndRef} />
               </div>

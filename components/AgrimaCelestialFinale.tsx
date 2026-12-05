@@ -265,14 +265,14 @@ export default function AgrimaCelestialFinale({
 
     const renderFrame = (nowMs: number) => {
       if (disposed) return;
-      const t = (nowMs - startMs) * 0.001;
+      const t = Math.max(0, (nowMs - startMs) * 0.001);
       const w = window.innerWidth;
       const h = window.innerHeight;
       const cx = w * 0.5;
       const cy = h * 0.44;
 
       const exitState = scatterExitRef.current;
-      const exitProg = exitState ? Math.min(1, (nowMs - exitState.startedAt) / 540) : 0;
+      const exitProg = exitState ? Math.max(0, Math.min(1, (nowMs - exitState.startedAt) / 540)) : 0;
 
       const curStage: 'sphere' | 'forming' | 'crowned' =
         t < SPHERE_PHASE ? 'sphere' : t < SPHERE_PHASE + MORPH_PHASE ? 'forming' : 'crowned';
@@ -290,8 +290,8 @@ export default function AgrimaCelestialFinale({
       ctx.fillRect(0, 0, w, h);
 
       // Pure Procedural Sacred Sakura Mandala
-      const mandalaRadius = Math.min(w, h) * 0.30;
-      const mandalaFade = Math.min(1, t / 1.5) * (1 - exitProg);
+      const mandalaRadius = Math.max(12, Math.min(w, h) * 0.30);
+      const mandalaFade = Math.max(0, Math.min(1, t / 1.5) * (1 - exitProg));
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(t * 0.09);
@@ -309,7 +309,7 @@ export default function AgrimaCelestialFinale({
 
       ctx.strokeStyle = `rgba(251, 191, 36, ${0.09 * mandalaFade})`;
       ctx.beginPath();
-      ctx.arc(0, 0, mandalaRadius * 1.06, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(0.5, mandalaRadius * 1.06), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
@@ -373,19 +373,19 @@ export default function AgrimaCelestialFinale({
         sp.x += sp.vx;
         sp.y += sp.vy;
         sp.life *= 0.94;
-        ctx.fillStyle = `rgba(${sp.color}, ${sp.life * 0.9 * (1 - exitProg)})`;
+        ctx.fillStyle = `rgba(${sp.color}, ${Math.max(0, sp.life * 0.9 * (1 - exitProg))})`;
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
+        ctx.arc(sp.x, sp.y, Math.max(0.25, sp.size * sp.life), 0, Math.PI * 2);
         ctx.fill();
       }
 
       ripplesRef.current = ripplesRef.current.filter((rp) => nowMs - rp.born < 1400);
       for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
         const rp = ripplesRef.current[rIdx];
-        const age = (nowMs - rp.born) / 1400;
-        const rr = age * (exitState ? 480 : 280);
+        const age = Math.max(0, Math.min(1, (nowMs - rp.born) / 1400));
+        const rr = Math.max(0.5, age * (exitState ? 480 : 280));
         ctx.strokeStyle = `rgba(244, 114, 182, ${(1 - age) * 0.72})`;
-        ctx.lineWidth = 2.4 * (1 - age * 0.5);
+        ctx.lineWidth = Math.max(0.5, 2.4 * (1 - age * 0.5));
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2);
         ctx.stroke();
@@ -394,7 +394,7 @@ export default function AgrimaCelestialFinale({
           ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - age) * 0.45})`;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(rp.x, rp.y, rr * 0.68, 0, Math.PI * 2);
+          ctx.arc(rp.x, rp.y, Math.max(0.5, rr * 0.68), 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -415,9 +415,9 @@ export default function AgrimaCelestialFinale({
           p.x += p.vx;
           p.y += p.vy;
 
-          ctx.fillStyle = `rgba(${p.color}, ${(1 - exitProg) * 0.95})`;
+          ctx.fillStyle = `rgba(${p.color}, ${Math.max(0, (1 - exitProg) * 0.95)})`;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (1 + exitProg * 0.8), 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, Math.max(0.4, p.size * (1 + exitProg * 0.8)), 0, Math.PI * 2);
           ctx.fill();
           continue;
         }
@@ -458,7 +458,7 @@ export default function AgrimaCelestialFinale({
 
         for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
           const rp = ripplesRef.current[rIdx];
-          const age = (nowMs - rp.born) / 1400;
+          const age = Math.max(0, Math.min(1, (nowMs - rp.born) / 1400));
           const waveR = age * 280;
           const dx = p.x - rp.x;
           const dy = p.y - rp.y;
@@ -483,7 +483,7 @@ export default function AgrimaCelestialFinale({
 
         ctx.fillStyle = `rgba(${p.color}, ${alpha})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (morphT < 1 ? 0.85 + 0.3 * eased : 1), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, Math.max(0.4, p.size * (morphT < 1 ? 0.85 + 0.3 * eased : 1)), 0, Math.PI * 2);
         ctx.fill();
       }
 
