@@ -1,0 +1,261 @@
+import fs from 'fs';
+import path from 'path';
+import {
+  isVercelEnv,
+  readCloudJson,
+  writeCloudJson,
+  type CloudStorageProvider,
+} from '@/lib/cloudJsonStore';
+
+export interface LearnedKnowledgeEntry {
+  id: string;
+  sourceType: 'upload' | 'chat' | 'admin' | 'site';
+  sourceId?: string;
+  title: string;
+  fact: string;
+  category: string;
+  keywords: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface LearnedKnowledgeSnapshot {
+  revision: number;
+  entries: LearnedKnowledgeEntry[];
+}
+
+const g = globalThis as unknown as {
+  __SHINIGAMI_LEARNED_KNOWLEDGE__?: LearnedKnowledgeEntry[];
+  __SHINIGAMI_LEARNED_REV__?: number;
+};
+
+if (!g.__SHINIGAMI_LEARNED_KNOWLEDGE__) g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = [];
+if (!g.__SHINIGAMI_LEARNED_REV__) g.__SHINIGAMI_LEARNED_REV__ = 1;
+
+const LEARNED_FILE = isVercelEnv
+  ? path.join('/tmp', 'learned_knowledge.json')
+  : path.join(process.cwd(), 'data', 'learned_knowledge.json');
+
+const CLOUD_OPTS = {
+  kvKey: 'ika_shinigami_learned_knowledge_v1',
+  blobPath: 'ika-cloud/learned-knowledge.json',
+  githubPath: 'cloud-learned-knowledge.json',
+};
+
+function ensureDir() {
+  try {
+    const dir = path.dirname(LEARNED_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  } catch {}
+}
+
+/** Loads all persistently learned facts across cloud storage, disk, and memory. */
+export async function getLearnedKnowledgeAsync(): Promise<{
+  entries: LearnedKnowledgeEntry[];
+  revision: number;
+  provider?: CloudStorageProvider;
+}> {
+  ensureDir();
+  const cloudSnap = await readCloudJson<LearnedKnowledgeSnapshot>(CLOUD_OPTS);
+  const map = new Map<string, LearnedKnowledgeEntry>();
+
+  try {
+    if (fs.existsSync(LEARNED_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(LEARNED_FILE, 'utf8'));
+      const arr = Array.isArray(parsed) ? parsed : parsed?.entries;
+      if (Array.isArray(arr)) {
+        arr.forEach((e: LearnedKnowledgeEntry) => {
+          if (e?.id && e?.fact) map.set(e.id, e);
+        });
+      }
+    }
+  } catch {}
+
+  (g.__SHINIGAMI_LEARNED_KNOWLEDGE__ || []).forEach((e) => {
+    if (e?.id && e?.fact) map.set(e.id, e);
+  });
+
+  if (cloudSnap && Array.isArray(cloudSnap.entries)) {
+    // Cloud snapshot wins on multi-instance sync
+    const cloudMap = new Map<string, LearnedKnowledgeEntry>();
+    cloudSnap.entries.forEach((e) => {
+      if (e?.id && e?.fact) cloudMap.set(e.id, e);
+    });
+    const sorted = Array.from(cloudMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+    g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = sorted;
+    g.__SHINIGAMI_LEARNED_REV__ = Math.max(g.__SHINIGAMI_LEARNED_REV__ || 1, cloudSnap.revision || 1);
+    return { entries: sorted, revision: g.__SHINIGAMI_LEARNED_REV__ };
+  }
+
+  const sorted = Array.from(map.values()).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+  g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = sorted;
+  return { entries: sorted, revision: g.__SHINIGAMI_LEARNED_REV__ || 1 };
+}
+
+/** Persists normalized learned facts (deduplicating similar statements cleanly). */
+export async function saveLearnedFactsAsync(
+  newFacts: Array<{
+    sourceType: LearnedKnowledgeEntry['sourceType'];
+    sourceId?: string;
+    title: string;
+    fact: string;
+    category?: string;
+    keywords?: string[];
+  }>
+): Promise<{ entries: LearnedKnowledgeEntry[]; addedCount: number; revision: number }> {
+  if (!newFacts || newFacts.length === 0) {
+    const existing = await getLearnedKnowledgeAsync();
+    return { entries: existing.entries, addedCount: 0, revision: existing.revision };
+  }
+
+  ensureDir();
+  const { entries, revision } = await getLearnedKnowledgeAsync();
+  const list = [...entries];
+  const now = new Date().toISOString();
+  let addedCount = 0;
+
+  for (const raw of newFacts) {
+    const cleanFact = raw.fact.replace(/\s+/g, ' ').trim();
+    const cleanTitle = raw.title.replace(/\s+/g, ' ').trim() || 'Extracted Insight';
+    if (cleanFact.length < 12) continue;
+
+    const norm = cleanFact.toLowerCase();
+    const existingIdx = list.findIndex(
+      (item) =>
+        item.fact.toLowerCase() === norm ||
+        (raw.sourceId && item.sourceId === raw.sourceId && item.title.toLowerCase() === cleanTitle.toLowerCase())
+    );
+
+    const kws = Array.from(
+      new Set([
+        ...(raw.keywords || []).map((k) => k.toLowerCase().trim()),
+        ...cleanTitle.toLowerCase().split(/\s+/),
+        ...cleanFact
+          .toLowerCase()
+          .replace(/[^a-z0-9\s+#.-]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length >= 3),
+      ])
+    )
+      .filter(Boolean)
+      .slice(0, 14);
+
+    if (existingIdx >= 0) {
+      list[existingIdx] = {
+        ...list[existingIdx],
+        title: cleanTitle,
+        fact: cleanFact,
+        category: raw.category || list[existingIdx].category || 'General',
+        keywords: kws,
+        updatedAt: now,
+      };
+    } else {
+      list.unshift({
+        id: `lrn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sourceType: raw.sourceType,
+        sourceId: raw.sourceId,
+        title: cleanTitle,
+        fact: cleanFact,
+        category: raw.category || 'Campus & Study',
+        keywords: kws,
+        createdAt: now,
+        updatedAt: now,
+      });
+      addedCount += 1;
+    }
+  }
+
+  const trimmed = list.slice(0, 250);
+  const nextRev = Math.max(Date.now(), revision + 1);
+  g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = trimmed;
+  g.__SHINIGAMI_LEARNED_REV__ = nextRev;
+
+  const snap: LearnedKnowledgeSnapshot = { revision: nextRev, entries: trimmed };
+  try {
+    fs.writeFileSync(LEARNED_FILE, JSON.stringify(snap, null, 2));
+  } catch {}
+  await writeCloudJson(
+    {
+      ...CLOUD_OPTS,
+      commitMessage: `chore(ai-memory): sync ${trimmed.length} learned fact(s)`,
+    },
+    snap
+  );
+
+  return { entries: trimmed, addedCount, revision: nextRev };
+}
+
+/** Deletes a single learned knowledge entry or all entries for a deleted upload ID. */
+export async function deleteLearnedFactsAsync(opts: {
+  id?: string;
+  sourceId?: string;
+}): Promise<LearnedKnowledgeEntry[]> {
+  ensureDir();
+  const { entries, revision } = await getLearnedKnowledgeAsync();
+  const remaining = entries.filter((e) => {
+    if (opts.id && e.id === opts.id) return false;
+    if (opts.sourceId && e.sourceId === opts.sourceId) return false;
+    return true;
+  });
+  if (remaining.length === entries.length) return entries;
+
+  const nextRev = Math.max(Date.now(), revision + 1);
+  g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = remaining;
+  g.__SHINIGAMI_LEARNED_REV__ = nextRev;
+  const snap: LearnedKnowledgeSnapshot = { revision: nextRev, entries: remaining };
+  try {
+    fs.writeFileSync(LEARNED_FILE, JSON.stringify(snap, null, 2));
+  } catch {}
+  await writeCloudJson(
+    {
+      ...CLOUD_OPTS,
+      commitMessage: `chore(ai-memory): prune learned facts (${remaining.length} left)`,
+    },
+    snap
+  );
+  return remaining;
+}
+
+/** Ranks learned knowledge entries matching a user query or returns recent context facts. */
+export function matchLearnedKnowledge(
+  query: string,
+  entries: LearnedKnowledgeEntry[],
+  limit = 12
+): LearnedKnowledgeEntry[] {
+  if (!entries.length) return [];
+  const qLower = query.toLowerCase().trim();
+  const tokens = qLower
+    .replace(/[^a-z0-9\s.+_-]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+
+  if (!tokens.length) return entries.slice(0, limit);
+
+  const scored = entries.map((e) => {
+    const titleL = e.title.toLowerCase();
+    const factL = e.fact.toLowerCase();
+    const catL = e.category.toLowerCase();
+    const kws = e.keywords.join(' ').toLowerCase();
+    let score = 0;
+    if (qLower.includes(titleL)) score += 30;
+    for (const tok of tokens) {
+      if (titleL.includes(tok)) score += 12;
+      if (kws.includes(tok)) score += 9;
+      if (factL.includes(tok)) score += 7;
+      if (catL.includes(tok)) score += 4;
+    }
+    return { entry: e, score };
+  });
+
+  const hits = scored
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((s) => s.entry);
+
+  return hits.length > 0 ? hits : entries.slice(0, Math.min(6, limit));
+}

@@ -2800,6 +2800,43 @@ function InChatRollingCertificate({
   );
 }
 
+const SLASH_QUICK_COMMANDS = [
+  { cmd: '/files', label: '📂 Uploaded Files', q: 'Show all uploaded files', prefill: false },
+  { cmd: '/remember', label: '🧠 Teach Gemini...', q: 'Remember that: ', prefill: true },
+  { cmd: '/papers', label: '📄 AI MT-2 Key', q: 'Solve full AI MT2 paper', prefill: false },
+  { cmd: '/canteen', label: '🍔 Canteen Menu', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕", prefill: false },
+  { cmd: '/timetable', label: '⏰ Class Timetable', q: 'Timetable dikhao', prefill: false },
+  { cmd: '/faculty', label: '👩‍🏫 All Faculty', q: 'Show all faculty', prefill: false },
+];
+
+function SlashCommandPopover({
+  query,
+  onPrefill,
+  onRun,
+}: {
+  query: string;
+  onPrefill: (text: string) => void;
+  onRun: (text: string) => void;
+}) {
+  const trimmed = query.trim().toLowerCase();
+  const filtered = SLASH_QUICK_COMMANDS.filter((it) => trimmed === '/' || it.cmd.includes(trimmed));
+  if (filtered.length === 0) return null;
+  return (
+    <div className="w-full max-w-4xl mx-auto p-2 rounded-2xl bg-black/85 backdrop-blur-xl border border-white/20 shadow-2xl grid grid-cols-2 sm:grid-cols-3 gap-1.5 animate-in fade-in duration-150">
+      {filtered.map((it) => (
+        <button
+          key={it.cmd}
+          type="button"
+          onClick={() => (it.prefill ? onPrefill(it.q) : onRun(it.q))}
+          className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-[11px] text-slate-100 text-left cursor-pointer transition truncate"
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function UploadedFileChatCard({
   fileId,
   uploads,
@@ -3556,9 +3593,21 @@ export default function CampusAIChat() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
-  const [showHomeQuickPrompts, setShowHomeQuickPrompts] = useState<boolean>(false);
   const homeInputRef = useRef<HTMLInputElement | null>(null);
   const footerInputRef = useRef<HTMLInputElement | null>(null);
+  const [geminiStatus, setGeminiStatus] = useState<{
+    configured: boolean;
+    learnedCount: number;
+    model?: string;
+    lastError?: string;
+  }>({ configured: false, learnedCount: 0 });
+  const [learnedEntries, setLearnedEntries] = useState<
+    Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>
+  >([]);
+  const [isDeepLearning, setIsDeepLearning] = useState<boolean>(false);
+  const [teachFactTitle, setTeachFactTitle] = useState<string>('');
+  const [teachFactBody, setTeachFactBody] = useState<string>('');
+  const [teachFeedback, setTeachFeedback] = useState<string>('');
   const [isServerUploadPersistent, setIsServerUploadPersistent] = useState<boolean>(true);
   const [activeStorageProvider, setActiveStorageProvider] = useState<string>('local-disk');
   const tileUploadRevRef = useRef<number>(0);
@@ -4149,6 +4198,16 @@ export default function CampusAIChat() {
           try { localStorage.setItem('shinigami_realm_freeze', String(data.realmFreeze)); } catch {}
         }
         if (typeof data.stealthCloak === 'boolean') setStealthCloak(data.stealthCloak);
+        if (typeof data.geminiConfigured === 'boolean') {
+          setGeminiStatus((prev) => ({
+            ...prev,
+            configured: data.geminiConfigured,
+            learnedCount: typeof data.learnedKnowledgeCount === 'number' ? data.learnedKnowledgeCount : prev.learnedCount,
+          }));
+        }
+        if (Array.isArray(data.learnedEntries)) {
+          setLearnedEntries(data.learnedEntries);
+        }
 
         const mergedMap: Record<string, ActiveStudent> = {};
         const now = Date.now();
@@ -5471,7 +5530,7 @@ export default function CampusAIChat() {
   }, [sessions, currentUser]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: streamingText ? 'auto' : 'smooth' });
   }, [activeSession?.messages, streamingText, currentWindow]);
 
   useEffect(() => {
@@ -6095,9 +6154,10 @@ export default function CampusAIChat() {
     }
 
     let index = 0;
+    const stepSize = Math.max(110, Math.ceil(fullText.length / 6));
     setStreamingText('');
     streamIntervalRef.current = window.setInterval(() => {
-      index += 24;
+      index += stepSize;
       if (index >= fullText.length) {
         if (streamIntervalRef.current !== null) {
           window.clearInterval(streamIntervalRef.current);
@@ -6109,7 +6169,7 @@ export default function CampusAIChat() {
       } else {
         setStreamingText(fullText.slice(0, index));
       }
-    }, 12);
+    }, 35);
   };
 
   const registerNewMarketplaceItem = useCallback((rawTitle: string, rawPrice: string, rawContact: string): MarketplaceItem => {
@@ -6464,21 +6524,15 @@ export default function CampusAIChat() {
       return;
     }
 
-    const localReply = getSmartLocalReply(queryText);
-    if (localReply) {
-      fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user: currentUser,
-          currentWindow: 'chat',
-          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
-          lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
-          draftKeystrokes: '',
-        }),
-      }).catch(() => {});
-      setTimeout(() => simulateStreaming(localReply, updatedMessages, activeSession.id), 380);
-      return;
+    const isRequestBoxSubmission = /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(
+      queryText.trim()
+    );
+    if (isRequestBoxSubmission) {
+      const localReqReply = getSmartLocalReply(queryText);
+      if (localReqReply) {
+        setTimeout(() => simulateStreaming(localReqReply, updatedMessages, activeSession.id), 320);
+        return;
+      }
     }
 
     try {
@@ -6516,6 +6570,21 @@ export default function CampusAIChat() {
         };
       });
 
+      const liveSiteSnapshot = {
+        currentClass: currentClassInfo.text,
+        currentRoom: currentClassInfo.room,
+        activeTheme: isPinkTheme ? 'Sakura Pink' : isGoldTheme ? 'Aureate Gold' : isCrimsonTheme ? 'Crimson Red' : 'Cyber Blue',
+        skyPhase: `${liveSkyInfo.phaseLabel} (${liveSkyInfo.formattedTime})`,
+        playingSong: playingTrack ? `${playingTrack.song.title} — ${playingTrack.artistName}` : undefined,
+        marketplaceItems: marketplaceItems.slice(0, 8).map((m) => ({
+          title: m.title,
+          price: m.price,
+          seller: m.seller,
+          contact: m.contact,
+        })),
+        totalUploadsCount: tileUploadsRef.current.length,
+      };
+
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -6524,6 +6593,7 @@ export default function CampusAIChat() {
           user: currentUser,
           currentWindow: 'chat',
           uploadedContext,
+          liveSiteSnapshot,
           lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
           lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
           draftKeystrokes: '',
@@ -6533,7 +6603,21 @@ export default function CampusAIChat() {
         reply?: string;
         error?: string;
         matchedUploads?: TileUploadItem[];
+        geminiActive?: boolean;
+        geminiConfigured?: boolean;
+        geminiError?: string;
+        modelUsed?: string;
+        learnedCount?: number;
+        learnedSaved?: number;
+        useLocalFallback?: boolean;
       };
+
+      setGeminiStatus((prev) => ({
+        configured: typeof data.geminiConfigured === 'boolean' ? data.geminiConfigured : Boolean(data.geminiActive || prev.configured),
+        learnedCount: typeof data.learnedCount === 'number' ? data.learnedCount : prev.learnedCount,
+        model: data.modelUsed || prev.model,
+        lastError: data.geminiError,
+      }));
 
       if (Array.isArray(data.matchedUploads) && data.matchedUploads.length > 0) {
         const mergedMap = new Map<string, TileUploadItem>();
@@ -6550,15 +6634,31 @@ export default function CampusAIChat() {
         void saveUploadsToDb(nextList);
       }
 
-      let replyText: string = data.reply || data.error || 'System anomaly detected.';
+      let replyText = '';
+      if (data.geminiActive) {
+        replyText = data.reply || 'Gemini reply empty.';
+      } else if (data.matchedUploads && data.matchedUploads.length > 0) {
+        replyText = data.reply || 'Uploaded file match found.';
+      } else if (data.learnedSaved && data.learnedSaved > 0 && data.reply) {
+        replyText = data.reply;
+      } else {
+        const localFallback = getSmartLocalReply(queryText);
+        replyText = localFallback || data.reply || data.error || 'System anomaly detected.';
+      }
+
       const suggLine = getNextTwoSuggestions(queryText);
       if (/\[SUGGESTIONS\|.*?\|.*?\]/.test(replyText)) replyText = replyText.replace(/\[SUGGESTIONS\|.*?\|.*?\]/, suggLine);
       else replyText = `${replyText}\n\n${suggLine}`;
 
       simulateStreaming(replyText, updatedMessages, activeSession.id);
     } catch {
-      setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
-      setIsLoading(false);
+      const offlineLocal = getSmartLocalReply(queryText);
+      if (offlineLocal) {
+        simulateStreaming(offlineLocal, updatedMessages, activeSession.id);
+      } else {
+        setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
+        setIsLoading(false);
+      }
     }
   };
 
@@ -8530,19 +8630,6 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowHomeQuickPrompts((prev) => !prev)}
-                    aria-expanded={showHomeQuickPrompts}
-                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
-                      showHomeQuickPrompts
-                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100'
-                        : 'bg-black/45 hover:bg-white/[0.12] border-white/15 text-slate-200 hover:text-white'
-                    }`}
-                  >
-                    <span>🤖</span>
-                    <span>{showHomeQuickPrompts ? 'Hide Inputs' : 'Easy Inputs'}</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
                     className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
@@ -8558,87 +8645,17 @@ export default function CampusAIChat() {
                   </button>
                 </div>
 
-                {/* 3B. ONE-TAP EASY INPUT CHIPS (FILES + GEMINI + CAMPUS SHORTCUTS) */}
-                <div className="w-full max-w-2xl flex flex-wrap items-center justify-center gap-1.5 px-1">
-                  {[
-                    { label: '📂 Uploaded Files', q: 'Show all uploaded files', prefill: false },
-                    { label: '🔍 Search Uploaded...', q: 'Find uploaded files about ', prefill: true },
-                    { label: '🤖 Summarize Uploads', q: 'Summarize what files are uploaded right now', prefill: false },
-                    { label: '📄 AI MT-2 Key', q: 'Solve full AI MT2 paper', prefill: false },
-                    { label: '💻 C++ Labs', q: 'C++ Assignment 2 & 3 Solved 💻', prefill: false },
-                  ].map((chip) => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={() => {
-                        if (chip.prefill) {
-                          handleInputChange(chip.q);
-                          homeInputRef.current?.focus();
-                        } else {
-                          void sendQuery(chip.q, true);
-                        }
+                {/* ZERO-CLUTTER SLASH COMMAND POPOVER (APPEARS ONLY WHEN TYPING "/") */}
+                {input.trimStart().startsWith('/') && (
+                  <div className="w-full max-w-xl">
+                    <SlashCommandPopover
+                      query={input}
+                      onPrefill={(q) => {
+                        handleInputChange(q);
+                        homeInputRef.current?.focus();
                       }}
-                      className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 hover:border-white/30 text-[11px] font-medium text-slate-200 hover:text-white transition cursor-pointer active:scale-95"
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 3C. EXPANDED CATEGORIZED EASY-INPUT PALETTE */}
-                {showHomeQuickPrompts && (
-                  <div className="w-full max-w-3xl p-3 sm:p-4 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 text-left space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-300">
-                        ⚡ Tap Any Quick Input — Auto-Fills or Runs Instantly
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {tileUploads.length} uploaded file(s) indexed
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {[
-                        { group: '📂 File Search', items: [
-                          { label: 'Show all uploaded files', q: 'Show all uploaded files', prefill: false },
-                          { label: 'Find notes about [topic]...', q: 'Find uploaded files about ', prefill: true },
-                          { label: 'Find PDFs & assignments', q: 'Show uploaded PDF assignments and notes', prefill: false },
-                        ]},
-                        { group: '🤖 Gemini AI Study', items: [
-                          { label: 'Explain [topic] simply...', q: 'Explain in simple Hinglish & bullet points: ', prefill: true },
-                          { label: 'Compare uploaded notes', q: 'Summarize key concepts from uploaded files for exam revision', prefill: false },
-                          { label: 'Quiz me on MT-2', q: 'Ask me 5 quick MT-2 viva questions with answers', prefill: false },
-                        ]},
-                        { group: '🏛️ Campus & Papers', items: [
-                          { label: 'Physics / Maths MT-2 Key', q: 'Solve full Maths MT2 paper', prefill: false },
-                          { label: 'Hostel & Upper Canteen', q: "Boys hostel waali canteen ka menu dikhao 🍔", prefill: false },
-                          { label: 'All Faculty & Cabins', q: 'Show all faculty', prefill: false },
-                        ]},
-                      ].map((cat) => (
-                        <div key={cat.group} className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1.5">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                            {cat.group}
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            {cat.items.map((it) => (
-                              <button
-                                key={it.label}
-                                type="button"
-                                onClick={() => {
-                                  if (it.prefill) {
-                                    handleInputChange(it.q);
-                                    homeInputRef.current?.focus();
-                                  } else void sendQuery(it.q, true);
-                                }}
-                                className="text-left px-2.5 py-1.5 rounded-lg bg-black/45 hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-200 hover:text-white transition cursor-pointer flex items-center justify-between gap-2"
-                              >
-                                <span className="truncate">{it.label}</span>
-                                <span className="text-[10px] text-slate-400 shrink-0">{it.prefill ? '✎' : '→'}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                      onRun={(q) => void sendQuery(q, true)}
+                    />
                   </div>
                 )}
 
@@ -9435,6 +9452,173 @@ export default function CampusAIChat() {
                       onDelete={handleDeleteUpload}
                       onOpenUploadModal={handleOpenUploadModal}
                     />
+                  </div>
+
+                  {/* 6. GEMINI FULL-SITE & CONTINUOUS LEARNING KNOWLEDGE BRAIN (UNDER ASSET VAULT) */}
+                  <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-black to-emerald-950/45 border border-indigo-400/35 shadow-xl space-y-3.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-2xl">🧠</span>
+                        <div>
+                          <h4 className="text-base font-black text-white">Gemini Full-Site Brain &amp; Continuous Learning Memory</h4>
+                          <p className="text-[11px] text-indigo-200">
+                            {geminiStatus.configured
+                              ? `Gemini API Active${geminiStatus.model ? ` (${geminiStatus.model})` : ''} • Full Portal Data + ${geminiStatus.learnedCount} Learned Fact(s) Synced`
+                              : `Offline Portal Knowledge Active (${geminiStatus.learnedCount} Learned Fact(s)) — Set GEMINI_API_KEY in Vercel/env to unlock full Gemini + Auto-Learning`}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isDeepLearning}
+                        onClick={async () => {
+                          setIsDeepLearning(true);
+                          setTeachFeedback('');
+                          try {
+                            const r = await fetch('/api/chat', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                action: 'DEEP_LEARN_UPLOADS',
+                                forceRelearn: true,
+                                user: currentUser,
+                              }),
+                            });
+                            const d = (await r.json()) as {
+                              success?: boolean;
+                              analyzedCount?: number;
+                              addedCount?: number;
+                              learnedEntries?: Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>;
+                              learnedKnowledgeCount?: number;
+                            };
+                            if (d.success) {
+                              if (Array.isArray(d.learnedEntries)) setLearnedEntries(d.learnedEntries);
+                              if (typeof d.learnedKnowledgeCount === 'number') {
+                                setGeminiStatus((p) => ({ ...p, learnedCount: d.learnedKnowledgeCount || p.learnedCount }));
+                              }
+                              setTeachFeedback(`Extracted ${d.analyzedCount || 0} upload(s) and stored ${d.addedCount || 0} new fact(s).`);
+                            }
+                          } catch {}
+                          setIsDeepLearning(false);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs font-black shadow cursor-pointer transition flex items-center gap-1.5"
+                      >
+                        <span>{isDeepLearning ? '⏳' : '⚡'}</span>
+                        <span>{isDeepLearning ? 'Learning Uploads...' : 'Extract & Deep Learn All Uploads'}</span>
+                      </button>
+                    </div>
+
+                    {teachFeedback && (
+                      <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs text-emerald-200 font-mono">
+                        ✓ {teachFeedback}
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!teachFactBody.trim()) return;
+                        try {
+                          const r = await fetch('/api/chat', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              action: 'TEACH_GEMINI_FACT',
+                              title: teachFactTitle.trim() || 'Campus Update',
+                              fact: teachFactBody.trim(),
+                              category: 'Boss Update',
+                              user: currentUser,
+                            }),
+                          });
+                          const d = (await r.json()) as {
+                            success?: boolean;
+                            learnedEntries?: Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>;
+                            learnedKnowledgeCount?: number;
+                          };
+                          if (d.success) {
+                            if (Array.isArray(d.learnedEntries)) setLearnedEntries(d.learnedEntries);
+                            if (typeof d.learnedKnowledgeCount === 'number') {
+                              setGeminiStatus((p) => ({ ...p, learnedCount: d.learnedKnowledgeCount || p.learnedCount }));
+                            }
+                            setTeachFactTitle('');
+                            setTeachFactBody('');
+                            setTeachFeedback('Saved into Gemini persistent knowledge memory.');
+                          }
+                        } catch {}
+                      }}
+                      className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={teachFactTitle}
+                        onChange={(e) => setTeachFactTitle(e.target.value)}
+                        placeholder="Topic / Title (e.g. Lab Shift)"
+                        className="bg-white/5 border border-indigo-400/30 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-400"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={teachFactBody}
+                        onChange={(e) => setTeachFactBody(e.target.value)}
+                        placeholder="Teach Gemini any new website fact, rule, schedule, or note..."
+                        className="sm:col-span-2 bg-white/5 border border-indigo-400/30 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-400"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold uppercase cursor-pointer transition"
+                      >
+                        + Teach Gemini
+                      </button>
+                    </form>
+
+                    {learnedEntries.length > 0 && (
+                      <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                        {learnedEntries.slice(0, 20).map((entry) => (
+                          <div key={entry.id} className="p-2.5 rounded-xl bg-black/55 border border-white/10 flex items-start justify-between gap-2 text-xs">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 font-mono text-[9px] uppercase">
+                                  {entry.sourceType}
+                                </span>
+                                <span className="font-bold text-white truncate">{entry.title}</span>
+                              </div>
+                              <p className="text-[11px] text-slate-300 leading-snug">{entry.fact}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const r = await fetch('/api/chat', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      action: 'DELETE_LEARNED_FACT',
+                                      id: entry.id,
+                                      user: currentUser,
+                                    }),
+                                  });
+                                  const d = (await r.json()) as {
+                                    success?: boolean;
+                                    learnedEntries?: Array<{ id: string; sourceType: string; title: string; fact: string; category: string; updatedAt: string }>;
+                                    learnedKnowledgeCount?: number;
+                                  };
+                                  if (d.success) {
+                                    if (Array.isArray(d.learnedEntries)) setLearnedEntries(d.learnedEntries);
+                                    if (typeof d.learnedKnowledgeCount === 'number') {
+                                      setGeminiStatus((p) => ({ ...p, learnedCount: d.learnedKnowledgeCount ?? 0 }));
+                                    }
+                                  }
+                                } catch {}
+                              }}
+                              className="text-red-400 hover:text-red-300 text-xs px-1.5 py-0.5 cursor-pointer"
+                              title="Remove learned fact"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -10385,24 +10569,26 @@ export default function CampusAIChat() {
                 {activeSession?.messages.length === 0 && !streamingText && (
                   <div className="flex flex-col items-center justify-center min-h-[55vh] text-center space-y-5 px-2">
                     <div className={`w-12 h-12 rounded-2xl ${ikaRedBlackBox} flex items-center justify-center text-sm font-black`}>ikA</div>
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <h3 className="text-lg font-bold text-white">
                         {currentUser ? `Hey ${currentUser.name.split(' ')[0]}, ask anything` : 'Ask Campus AI anything'}
                       </h3>
                       <p className="text-xs text-slate-300 max-w-md mx-auto">
-                        Solved papers, uploaded notes, Gemini AI, faculty, canteen, ya safe bunk — pick a quick input or ask below:
+                        Solved papers, faculty reality, canteen rates, attendance buffer, ya uploaded notes — type below or start quickly:
                       </p>
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
+                        <span className={`w-1.5 h-1.5 rounded-full ${geminiStatus.configured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                        {geminiStatus.configured
+                          ? `Gemini Full-Site Brain (${geminiStatus.model || 'gemini-2.5-flash'}) • ${geminiStatus.learnedCount} Learned Fact(s)`
+                          : `Portal Local Brain (${geminiStatus.learnedCount} Learned Fact(s)) • Add GEMINI_API_KEY for full Gemini`}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-xl text-left">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-lg text-left">
                       {[
-                        { icon: '📂', title: 'Show Uploaded Files', q: 'Show all uploaded files' },
-                        { icon: '🤖', title: 'Ask Gemini Study Help', q: 'Explain the key topics from our uploaded notes in simple bullet points' },
                         { icon: '💻', title: 'C++ Assignment 2 & 3', q: 'C++ Assignment 2 & 3 Solved 💻' },
                         { icon: '📄', title: 'Solve AI MT-2 Paper', q: 'Solve full AI MT2 paper' },
                         { icon: '🛡️', title: 'Safe Bunk & 75% Rule', q: 'Safe bunk & SGPA kaise check karu? 🧮' },
                         { icon: '🍔', title: 'Canteen Menu Rates', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕" },
-                        { icon: '👩‍🏫', title: 'Faculty Dossiers', q: 'Show all faculty' },
-                        { icon: '🔥', title: 'Physics / Maths MT-2', q: 'Solve full Physics MT2 paper' },
                       ].map((item) => (
                         <button
                           key={item.title}
@@ -11059,33 +11245,21 @@ export default function CampusAIChat() {
 
         {/* LOCKED BOTTOM CHAT BAR ON INNER PAGES (HOME HAS CENTRIC ASTRA COMPOSER) */}
         {currentWindow !== 'home' && (
-          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] px-2.5 sm:px-3.5 py-2 z-30 flex flex-col gap-1.5 w-full`}>
-            <div className="w-full max-w-4xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {[
-                { label: '📂 Uploaded Files', q: 'Show all uploaded files', prefill: false },
-                { label: '🔍 Search Files...', q: 'Find uploaded files about ', prefill: true },
-                { label: '🤖 Ask Gemini...', q: 'Explain in simple words: ', prefill: true },
-                { label: '📄 AI MT-2', q: 'Solve full AI MT2 paper', prefill: false },
-                { label: '💻 C++ Labs', q: 'C++ Assignment 2 & 3 Solved 💻', prefill: false },
-                { label: '🛡️ Safe Bunk', q: 'Safe bunk & SGPA kaise check karu? 🧮', prefill: false },
-                { label: '🍔 Canteen', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕", prefill: false },
-                { label: '🎭 Joke', q: 'Ek mast campus joke sunao 😂', prefill: false },
-              ].map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => {
-                    if (chip.prefill) {
-                      handleInputChange(chip.q);
+          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full relative`}>
+            {input.trimStart().startsWith('/') && (
+              <div className="absolute bottom-16 left-0 right-0 px-3 pointer-events-none">
+                <div className="pointer-events-auto">
+                  <SlashCommandPopover
+                    query={input}
+                    onPrefill={(q) => {
+                      handleInputChange(q);
                       footerInputRef.current?.focus();
-                    } else void sendQuery(chip.q, true);
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 text-[10px] sm:text-[11px] font-medium text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition cursor-pointer active:scale-95"
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
+                    }}
+                    onRun={(q) => void sendQuery(q, true)}
+                  />
+                </div>
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="glossy-panel w-full max-w-4xl mx-auto flex items-center border border-white/15 focus-within:border-white/35 rounded-2xl px-3.5 py-1 shadow-xl transition">
               <input
                 ref={footerInputRef}
@@ -11096,9 +11270,9 @@ export default function CampusAIChat() {
                 placeholder={
                   currentUser
                     ? isBoss
-                      ? 'Search uploaded files, ask Gemini AI, or command campus...'
-                      : `Ask Gemini AI or search uploaded files, ${currentUser.name.split(' ')[0]}...`
-                    : 'Search uploaded files or ask Campus AI anything...'
+                      ? 'Ask Gemini anything, search files, or type / for quick commands...'
+                      : `Ask anything, ${currentUser.name.split(' ')[0]} (or type / for commands)...`
+                    : 'Ask anything (or type / for commands)...'
                 }
                 className="flex-1 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />

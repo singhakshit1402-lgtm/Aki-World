@@ -10,6 +10,10 @@ import {
   saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
 import { analyzeUploadedFileWithGemini } from '@/lib/geminiService';
+import {
+  deleteLearnedFactsAsync,
+  saveLearnedFactsAsync,
+} from '@/lib/learnedKnowledgeStore';
 
 export type { TileUploadItem };
 
@@ -148,6 +152,14 @@ export async function POST(req: NextRequest) {
 
     const { uploads: currentList } = await getStoredUploadsAsync();
     const newItems: TileUploadItem[] = [];
+    const factsToLearn: Array<{
+      sourceType: 'upload';
+      sourceId: string;
+      title: string;
+      fact: string;
+      category: string;
+      keywords: string[];
+    }> = [];
 
     for (let i = 0; i < allFiles.length; i++) {
       const file = allFiles[i];
@@ -218,17 +230,32 @@ export async function POST(req: NextRequest) {
         targetSection,
       };
 
+      if (Array.isArray(analyzed.learnedFacts) && analyzed.learnedFacts.length > 0) {
+        analyzed.learnedFacts.forEach((f) => {
+          factsToLearn.push({
+            sourceType: 'upload',
+            sourceId: uploadId,
+            title: f.title || itemTitle,
+            fact: f.fact,
+            category: f.category || tile,
+            keywords: analyzed.keywords,
+          });
+        });
+      }
+
       newItems.push(newItem);
     }
 
     const updatedList = [...newItems, ...currentList];
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList);
+    const { addedCount: learnedAddedCount } = await saveLearnedFactsAsync(factsToLearn);
 
     return NextResponse.json({
       success: true,
       revision,
       persistentStorage,
       storageProvider: provider,
+      learnedAddedCount,
       message: `${newItems.length} file(s) successfully uploaded to tile "${tile}"!`,
       item: newItems[0],
       items: newItems,
@@ -273,6 +300,9 @@ export async function DELETE(req: NextRequest) {
       const removeSet = new Set(removeIds);
       const updatedList = currentList.filter((i) => !removeSet.has(i.id));
       const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList, removeIds);
+      for (const rId of removeIds) {
+        await deleteLearnedFactsAsync({ sourceId: rId });
+      }
       return NextResponse.json({
         success: true,
         revision,
@@ -298,6 +328,9 @@ export async function DELETE(req: NextRequest) {
 
     const updatedList = currentList.filter((i) => i.id !== id);
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList, id ? [id] : []);
+    if (id) {
+      await deleteLearnedFactsAsync({ sourceId: id });
+    }
 
     return NextResponse.json({
       success: true,

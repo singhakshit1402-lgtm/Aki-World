@@ -1,0 +1,209 @@
+/**
+ * Complete unified Knowledge Base covering every section, timetable, faculty dossier,
+ * canteen item, solved MT-2 paper, syllabus rule, assignment, playlist, placement metric,
+ * cabin info, marketplace item, and portal feature on ikA's World (ABES Engineering College).
+ */
+
+export interface KnowledgeSection {
+  id: string;
+  title: string;
+  tags: string[];
+  content: string;
+}
+
+export const WEBSITE_KNOWLEDGE_SECTIONS: KnowledgeSection[] = [
+  {
+    id: 'portal-identity-rules',
+    title: "ikA's World Portal, Boss ikA, Agrima & Features",
+    tags: ['ika', 'boss', 'akshit', 'agrima', 'death note', 'theme', 'nuisance', 'request box', 'card', 'soul card', '1402', 'pink'],
+    content: `Website Name: ikA's World (ABES Engineering College, Ghaziabad — B.Tech CSE-2 & CSE-8).
+Creator / Supreme Architect: Boss ikA — Akshit Singh (Admission No: 2026B01010274, Roll No: 53, Lab Group: G2, Section: CSE-2, Day Scholar, Override Code: 1402).
+Special Guest: Agrima — receives the custom Pink Sakura aura theme and constellation finale reveal.
+Female users automatically get the warm Pink/Sakura UI combination; 4 themes exist: Auto Sky (Day -> Sunset -> Blood-Moon Death Note horror clouds + meteor shower), Sakura Pink, Crimson Red, Cyber Blue, Aureate Gold.
+Key Portal Apps (12 modules):
+1. Time Table (live current class radar + weekly tables for CSE-2 and CSE-8 + MT-2 datesheet).
+2. Solved Papers (all 10 B.Tech Sem-1 subjects: MT-1, MT-2 papers & step-by-step solved keys).
+3. Safe Bunk & SGPA Suite (Autonomous 75% attendance rule calculator + 100-mark SGPA grading calculator).
+4. Assignment Tracker (C++ Assignment 2 & 3 [25CS101], BEE Unit-2 solved numericals & question bank + shared section uploads).
+5. Faculty Dossiers (verified profiles, qualifications, teaching vibes, cabins, and classroom survival tips for CSE-2 & CSE-8).
+6. Mood Playlists (8 mood playlists — opens with Love & Romantic #1 "Ishq Di Bajiyaan" by Diljit Dosanjh, plays 10 curated smooth/hooky hits then auto-shuffles full songs).
+7. Canteen Menus (complete live rate cards for Tea Men's Cafe & Boys Hostel K.J Cafe).
+8. Placement Reality (salary breakdown, CGPA cutoffs, NIRF stats, 10-25+ LPA roadmap).
+9. P2P Marketplace (student buy/sell listings; chat command: "I want to sell my [Item] for [Price] no. - [10-digit]").
+10. Cabin Navigator (room, lab & faculty cabin mapping).
+11. Mera ikA Card (personalized 3D holographic Student Soul Card studio).
+12. Nuisance Degree (Official Degree of Campus Nuisance generator with editable admission no, section, roll no, archetypal titles; unlocks after interacting in portal/chat).
+Request Box Rules: Unlocks after 120s active time or Boss secret access code; minimum 5 words per request ("Request to ikA: ..."); 3 requests/day normal (11 VIP messages).`,
+  },
+  {
+    id: 'timetable-cse2',
+    title: 'Section CSE-2 Official Timetable & Labs',
+    tags: ['cse-2', 'cse2', 'timetable', 'schedule', 'rj-102', 'rj-101', 'kc-310', 'kclg', 'lunch', 'classes', 'lectures'],
+    content: `Section CSE-2 Classroom: RJ-102 (occasionally RJ-101). Lunch Break: 12:20 PM – 01:10 PM. Day runs 08:50 AM to 04:30 PM.
+- Monday: 08:50 Essentials of AI (Mr. Rahul Singh, RJ-102) -> 09:40 Applied Physics (Dr. Kartika Maheshwari, RJ-102) -> 10:40 Maths/FLAS (Prof. Vimal Srivastava, RJ-102) -> 11:30 Electrical BEE (Dr. Prerana Mohapatra, RJ-102) -> 12:20 Lunch -> 01:10 Prog in C & Maths Tutorial (RJ-101) -> 02:50 Applied Physics Lab (KC-310, KC Block 3rd Floor).
+- Tuesday: 08:50–10:30 Web Design & Maths FLAS (RJ-102) -> 10:40–12:20 Essentials of AI & EVS -> 01:10–02:50 C++ Lab Groups 1 & 2 (KCLG Lab) -> 02:50+ Applied Physics & Electrical BEE (RJ-101).
+- Wednesday: 08:50–10:30 Electrical BEE & Prog in C (RJ-102) -> 10:40–12:20 Maths FLAS & Physics -> 01:10–02:50 Basic Electrical Engg Lab (RJ-Basement) -> 02:50+ Mentor-Mentee Counseling (RJ-Basement).
+- Thursday: 08:50–10:30 Maths FLAS & Electrical BEE (RJ-102) -> 10:40–12:20 CAD Lab (RJ-109, 1st Floor) -> 01:10–02:50 Applied Physics & EVS (RJ-102) -> 02:50+ Programming in C & Maths.
+- Friday: 08:50–10:30 Prog in C & Applied Physics (RJ-102) -> 10:40–12:20 Web Designing Workshop I (KCLG-03/04) -> 01:10–02:50 Maths FLAS & EVS (RJ-102) -> 02:50+ Electrical BEE & AI.`,
+  },
+  {
+    id: 'timetable-cse8',
+    title: 'Section CSE-8 Official Timetable & Lab Rooms (w.e.f. 28.10.2026)',
+    tags: ['cse-8', 'cse8', 'timetable', 'rj-204', 'rj-205', 'rj-207', 'kclg-05', 'kclg-06', 'kc-509', 'kc-510', 'bh-115', 'cse8.pdf'],
+    content: `Section CSE-8 Official Timetable (w.e.f. 28.10.2026, PDF: /cse8.pdf). Rooms: RJ-204 (Mon), RJ-205 (Tue), RJ-207 (Wed/Thu/Fri). Lunch: 01:10 PM – 02:00 PM.
+Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11:30-12:20 | P-V 12:20-01:10 | Lunch 01:10-02:00 | P-VII & VIII 02:00-03:40 | P-IX 03:40-04:30.
+- Monday (RJ-204): P-I/II ME-BMEA (MYK), P-III AS-FLAS (BP), P-IV/V CS-PC++ (SA), Lab (2:00-3:40): CS-PC++ Lab [25CS151] G1 SA (KCLG-05) / G2 MML (KCLG-06), P-IX HU-SS (AV).
+- Tuesday (RJ-205): P-I ME-BMEA (MYK), P-II AS-FLAS (BP), P-III HU-SS (AV), P-IV CS-PC++ (SA), P-V AS-FLAS-T (BP), Lab (2:00-3:40): G1 ME-DM Lab (MYK, VB Block) / G2 HU-PC Lab (SS, KC-510), P-IX Mentor-Mentee (MYK/BP).
+- Wednesday (RJ-207): P-I AS-FLAS (BP), P-II CS-PC++ (SA), P-III ME-BMEA (MYK), P-IV/V HU-DT (SSH), Lab: Web Designing VA-WDW-I [25VA151] RPS (KC-509), P-IX Library/Sports.
+- Thursday (RJ-207): P-I HU-SS (AV), P-II AS-FLAS (BP), P-III CS-PC++ (SA), P-IV ME-BMEA (MYK), P-V ME-BMEA-T (MYK), Lab: G1 HU-PC Lab (SS, KC-510) / G2 ME-DM Lab (MYK, VB), P-IX VA-FSA (BH-115/216).
+- Friday (RJ-207): P-I CS-PC++ (SA), P-II AS-FLAS (BP), P-III HU-DT (SSH), P-IV ME-BMEA (MYK), P-V HU-SS (AV), Lab: Web Designing VA-WDW-I RPS (KC-509), P-IX Remedial/Club Activity.`,
+  },
+  {
+    id: 'calendar-exams-syllabus',
+    title: 'Academic Calendar 2026-27, MT-2 Datesheet, Holidays & 105-Page Syllabus',
+    tags: ['calendar', 'datesheet', 'mt1', 'mt2', 'mt-2', 'exam', 'holiday', 'diwali', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'pue'],
+    content: `Official PDFs: Academic Calendar (/abes_calendar.pdf) & 105-Page Syllabus (/abes_syllabus.pdf).
+MT-2 Exam Datesheet (3:00 PM – 4:15 PM, reporting 2:50 PM, 15 Marks weightage):
+- 30/11/26 (Mon): Maths / FLAS [25AS102]
+- 01/12/26 (Tue): Programming in C++ [25CS101]
+- 02/12/26 (Wed): Essentials of AI [25CS102 / 25AI101]
+- 03/12/26 (Thu): Applied Physics [25AS101]
+- 04/12/26 (Fri): EVS [25AS103]
+- 07/12/26 (Mon): Electrical BEE [25EL101]
+Full Sem Milestones: Induction 10/09/2026 -> MT-1 12-16/10/2026 -> MT-2 30/11-07/12/2026 -> Practical Assessment-II 14-18/12/2026 -> Make-up/PUE 21-28/12/2026 -> End Sem 04-25 Jan 2027 (Tentative).
+Holidays: Shravan Shivratri (11 Aug), Independence Day (15 Aug), Eid-e-Milad (26 Aug), Raksha Bandhan (28 Aug), Janmashtami (4 Sep), Gandhi Jayanti (2 Oct), Maha Navmi & Dussehra (19-20 Oct), Diwali Holidays (6-13 Nov), Guru Nanak Jayanti (24 Nov), Christmas (25 Dec), New Year (1 Jan 2027), Republic Day (26 Jan 2027).
+Autonomous Evaluation Scheme (23 Credits/sem, 1200 Marks total):
+- Theory (100 Marks): CIA = 30M (5 CO Quizzes x 4M = 20M + Attendance = 10M) + MT-1 = 15M (CO1:10 + CO2:5) + MT-2 = 15M (CO2:5 + CO3:10) + End Term = 40M (CO1-3: 4M each, CO4-5: 14M each).
+- Lab (100 Marks): PA1 = 20M + PA2 = 20M + Attendance = 10M + External Lab & Viva = 50M (25+25).
+Safe Bunk Rule: 75% minimum attendance required (Safe Bunks = floor((Attended / 0.75) - Total)).`,
+  },
+  {
+    id: 'faculty-cse2',
+    title: 'Section CSE-2 Faculty Profiles & Teaching Tips',
+    tags: ['faculty', 'teacher', 'prerana', 'prerna', 'divyanshi', 'shivam', 'vimal', 'kartika', 'shailja', 'rahul', 'srivastava', 'mohapatra', 'getting it'],
+    content: `CSE-2 Faculty Roster:
+1. Dr. Prerana Mohapatra (PRM) — Assistant Professor & CSE-2 Class Mentor-1 (Electrical BEE 25EL101). Ph.D. Power Electronics NIT Rourkela (9.21 CGPA, 2019-2025), Dual Degree ITER (9.64), B.Tech SOA (9.65). Calm, sweet, respects genuine polite doubts; deep technical rigor.
+2. Dr. Divyanshi Sharma (DSH) — Assistant Professor & CSE-2 Class Mentor-2 (EVS / Chemistry). Ph.D. Organic Chemistry; 15+ years at ABES (Aug 2011-present; prev PIET/GBIT Meerut, SSV Hapur). Kindest mentor, empathetic with lab files/attendance if honest.
+3. Prof. Shivam Mittal — Assistant Professor. M.Tech CSE ABES (2024-26, 8.6 grade), B.Tech CSE ABESIT (2020-24, 7.6 grade), Ex-Auditor Cleartrip. ABES alumnus — impossible to fool with proxy/excuses! Known for lean physique & campus loyalty lore.
+4. Prof. Vimal Srivastava (VSV) — Mathematics Professor (25AS102 FLAS). Ph.D. & M.Sc. Math, GATE & UGC NET qualified, 21+ yrs exp (ABES/ABESIT). Famous catchphrase: "Are you getting it?!" Zero compromise on full derivation steps; witty humor between derivations.
+5. Dr. Kartika Maheshwari (KM) — Senior Assistant Professor (Applied Physics 25AS101). Ph.D. Material Science DTU (2017), M.Sc. Physics RKD (2006-08), 15+ yrs at ABES (since Jul 2009), drives Tata Tigor. Gives full marks for neat ray/quantum diagrams, full derivations, and SI units.
+6. Ms. Shailja Varshney (SHV) — Assistant Professor (CSE/C++). M.Tech CSE AMU (8.8 CGPA), B.Tech Mangalayatan (88%), joined ABES Mar 2025. Teaches strictly line-by-line from PPT slides; write exact textbook definitions in exams for full marks.
+7. Mr. Rahul Singh (RS) — Assistant Professor (Essentials of AI 25AI101). Teaches Python, A*, BFS, DFS, knowledge representation & autonomous AI agents.`,
+  },
+  {
+    id: 'faculty-cse8',
+    title: 'Section CSE-8 Faculty Profiles & Lab Guides',
+    tags: ['faculty', 'cse-8', 'mayank kushwaha', 'myk', 'bhanumati', 'bp', 'shahbaz', 'sa', 'aditya vats', 'av', 'shruti', 'srs', 'shweta', 'ssh', 'rohit pratap', 'rps', 'mayank mittal', 'mml'],
+    content: `CSE-8 Faculty Roster:
+1. Mr. Mayank Kushwaha (MYK) — Asst Prof & Class Mentor-1 (Mechanical 25ME101 & Digital Mfg Lab 25ME151 in VB Block, Mentor-Mentee RJ-204). Structured, safety & neat diagrams matter.
+2. Dr. Bhanumati Panda (BP) — Professor & Class Mentor-2 (Math FLAS 25AS102). Calm, methodical, step-by-step matrices & eigenvalues.
+3. Mr. Shahbaz Alam (SA) — Asst Prof (C++ 25CS101 & Labs / Electronics BH-115 & BH-216, KCLG-05). Circuit/code clarity; don't copy code blindly.
+4. Mr. Aditya Vats (AV) — Asst Prof (Soft Skills HU-SS / C++ KCLG-05 depending on slot). Practical debugging & dry-run focus.
+5. Dr. Shruti Singh (SRS / SS) — Asst Prof (Soft Skills 25HU101 & Communication Lab 25HU151 in KC-510). Speaking drills, GD & presentation ethics.
+6. Dr. Shweta Sharma (SSH) — Assoc Prof & 1st-Year APC (Design Thinking 25HU102). Empathy mapping & creative prototypes.
+7. Mr. Rohit Pratap Singh (RPS) — Workshop Instructor (Web Designing Workshop I 25VA151 in KC-509). HTML5, CSS Flexbox/Grid, responsive layouts.
+8. Mr. Mayank Mittal (MML) — Asst Prof (C++ Lab Group-2 in KCLG-06). Hands-on terminal debugging & edge cases.`,
+  },
+  {
+    id: 'canteen-menus',
+    title: "Complete Campus Canteen Rate Cards (Tea Men's Cafe & Boys Hostel K.J Cafe)",
+    tags: ['canteen', 'food', 'menu', 'price', 'rate', 'tea men', 'teamen', 'upper canteen', 'kj cafe', 'hostel', 'samosa', 'maggi', 'momos', 'coffee', 'paratha', 'thaali', 'biryani', 'shake'],
+    content: `1. Tea Men's Cafe (College Upper Canteen — NOTE: Cash Only at peak hours, packing charges extra):
+- Lunch & Thaali: Chhole Kulche ₹60, Paav Bhaji ₹60, Chhole Bhature ₹70, Chhole Rice ₹70, Rajmah Rice ₹70, Veg Thaali ₹80, Deluxe Thaali ₹120.
+- Paranthas (with Pickle & Rayta): Aaloo Pyaj ₹50, Paneer Pyaj ₹70.
+- Chinese: Fried Momos ₹60, Gravy Momos ₹80, French Fries ₹60, Plane Noodles ₹60, Singapori Noodles ₹80, Hakka Noodles ₹90, Spring Rolls ₹70, Chilly Potato ₹70, Honey Chilly Potato ₹80, Fried Rice ₹70, Manchurian ₹70-90.
+- Snacks & Rolls: Samosa ₹15, Bread Pakoda ₹20, Bread Roll Crispy ₹20, Patties Aaloo Jumbo ₹30, Patties Paneer Large ₹40, Samosa Chaat ₹50, Veg Roll ₹50, Paneer Roll ₹60, Paneer Cheez Roll / Pizza Pocket / Bread Cheez Pocket ₹70, McCain Tikki Burger ₹60, Cheez Burger ₹80.
+- Sandwiches & Kulcha (2pc): Normal Cool ₹35, Veg Grill ₹100, Paneer Kulcha ₹100, Grilled Veg Cheez / Veg Paneer / Paneer Kulcha Cheez ₹140, Grilled Veg Paneer Cheez ₹180.
+- Drinks & Shakes: Tea ₹10, Lemon Tea ₹20, Coffee ₹30, Hot Chocolate ₹50, Soda Shikanji / Jaljeera / Ice Tea ₹50, Limca/Sprite Shikanji ₹60, Dahi Lassi ₹60, Butter Scotch / Strawberry Shake ₹60, Oreo / Chocolate Shake ₹70, Banana Shake ₹80, Kitkat Shake ₹90, Cold Coffee Normal ₹60 / Mocha ₹70 / Hazelnut ₹80-90, Gulab Jamun ₹20, Mava Kulfi ₹30, Ice Cream Cakes ₹260-320.
+
+2. K.J Cafe (Boys Hostel Canteen):
+- Parathas, Rolls & Thali: Aloo/Pyaaz Paratha ₹40, Paneer Paratha ₹50, Single Egg/Veg Roll ₹50, Double Egg Roll ₹60, Paneer Roll ₹70, Chole Kulche Plain ₹50 / Masala ₹60, Chole Bhature/Matar Paneer ₹60, Special Hostel Thali ₹100.
+- Momos (8 pcs) & Chinese: Veg Momos ₹50, Gravy Momos ₹70, Kurkure Momos ₹75, Tandoori Momos ₹90, Veg Noodle ₹60, Singapuri Chowmeen ₹70, Chili Potato ₹70, Fried Rice ₹50, Veg Hyderabadi Biryani ₹70, Pasta White/Red ₹70, Mix Pasta ₹80, Gravy Chaap ₹60.
+- Egg & Maggi & Snacks: Boiled Egg ₹10, Omelette ₹40, Egg Curry ₹60, Veg Patties ₹25, Paneer Patties ₹30, Veg/Tandoori Burger ₹50, Veg Sandwich Grill ₹45, Aloo Tikki Sandwich ₹50, Tandoori/Paneer Sandwich ₹55, Vegetable Maggi ₹40, Paneer Maggi ₹55, Cheese Maggi ₹60, Aloo Chaat ₹50.
+- Beverages: Tea ₹10, Masala Tea / Regular Coffee ₹20, Hot Milk ₹30-40, Cold Drinks ₹10-40.`,
+  },
+  {
+    id: 'papers-assignments-projects',
+    title: 'All 10 Subjects, Official MT-1/MT-2 Papers, Assignments & Python Data Analytics Projects',
+    tags: ['paper', 'mt1', 'mt2', 'solved', 'assignment', 'cpp', 'c++', 'bee', 'physics', 'maths', 'ai', 'evs', 'electronics', 'mechanical', 'soft skills', 'design thinking', 'royal enfield', 'hcltech', 'python', 'project'],
+    content: `All 10 Semester-1 Subjects & Paper Files:
+1. Maths / FLAS (25AS102): /papers/sem1/maths_mt1.jpg, /papers/sem1/maths_mt2.jpg
+2. Applied Physics (25AS101): /papers/sem1/physics_mt1.jpg, /papers/sem1/physics_mt2.jpg (Fermi level E_F = (E_c+E_v)/2, Photodiode reverse bias, LED lambda=1240/Eg nm, Superconductors Meissner Effect chi=-1, Type-II vortex, GMR, Maxwell Displacement Current Id = epsilon0 * dPhiE/dt).
+3. Data Structure / C++ (25CS101): /papers/sem1/ds_mt1.jpg, /papers/sem1/ds_mt2.jpg + Official Solved Assignments:
+   - C++ Assignment No. 2 (/cpp_assignment_2.pdf): Operators precedence/associativity (10+20*3-8/4*2 = 66), Triangle Classification, Switch Calculator, Palindrome checker, Formula switch.
+   - C++ Assignment No. 3 (/cpp_assignment_3.pdf): for/while/do-while loops, break vs continue, Armstrong number (e.g. 153), Primes m to n, Star Pyramid, Square Matrix diagonals & max/min.
+4. Design Thinking (25HU102): /papers/sem1/dt_mt1.jpg, /papers/sem1/dt_mt2.jpg (includes Royal Enfield human-centered design case study).
+5. Electrical BEE (25EL101): /papers/sem1/electrical_mt1.jpg, /papers/sem1/electrical_mt2.jpg + BEE Unit-2 Solved (/bee_unit2_solved.pdf) & Question Bank (/bee_unit2_questions.pdf) — KCL/KVL, AC 230V/50Hz RMS=0.707*Peak, Form Factor=1.11, RLC resonance f0=1/(2*pi*sqrt(LC)), Transformer E=4.44*f*N*Phi_m, max efficiency Iron Loss = Copper Loss.
+6. Electronics (25EC101): /papers/sem1/electronics_mt1.jpg, /papers/sem1/electronics_mt2.jpg (NAND/NOR universal, De Morgan, 2's complement, K-Map SOP/POS, MOSFET/CMOS zero static power).
+7. EVS (25AS103): /papers/sem1/evs_mt1.jpg, /papers/sem1/evs_mt2.jpg (Lindeman 10% law, 7 AQI pollutants, Green Hydrogen, 5R ISWM).
+8. Soft Skills (25HU101): /papers/sem1/softskills_mt1.jpg, /papers/sem1/softskills_mt2.jpg.
+9. Mechanical (25ME101): /papers/sem1/mechanical_mt1.jpg, /papers/sem1/mechanical_mt2.jpg (Thermodynamics isothermal W=p1V1 ln(V2/V1), 4-stroke SI/CI, VCRS refrigeration).
+10. Essentials of AI (25AI101): /papers/sem1/ai_mt1.jpg, /papers/sem1/ai_mt2.jpg (A*, BFS, DFS, heuristics, PEAS agents, FOL, Python).
+HCLTech Data Analytics 10 Python Projects supported: Budget Tracker, IPL Analysis, Spotify Data Analysis, Sales Dashboard, Netflix EDA, Student Performance, COVID/Health Trends, Stock Market Analysis, E-Commerce Funnel, Customer Churn.`,
+  },
+  {
+    id: 'placements-playlists-marketplace-cabins',
+    title: 'Placements, Playlists, P2P Marketplace & Campus Blocks/Cabins',
+    tags: ['placement', 'package', 'lpa', 'cgpa', 'playlist', 'song', 'music', 'anthem', 'ishq di bajiyaan', 'marketplace', 'sell', 'buy', 'calculator', 'drafter', 'grewal', 'cabin', 'block', 'rj', 'kc', 'bh', 'vb'],
+    content: `Placements at ABES:
+- 3.5-5.0 LPA (60-65% batch): TCS Ninja, Infosys, Cognizant, Wipro, Capgemini.
+- 6.0-9.0 LPA (15-20%): TCS Digital, Nucleus Software, Nagarro, Hexaware.
+- 10.0-18.0 LPA (5-8%): Cisco, BNY Mellon, MAQ Software, Ion Group.
+- 20.0-60.0 LPA (<2%, mostly off-campus/hackathons): Atlassian (59.9 LPA), Microsoft, Google.
+- NIRF Median: ₹4.50-5.75 LPA | ~850-900 unique placed students (~80%), 1,600+ total offers.
+- CGPA Rule: <6.0 blocked from 90% drives; 7.5-8.0+ sweet spot + 300+ LeetCode + OS/DBMS/CN + deployed full-stack projects.
+
+Student Mood Playlists:
+- 8 Moods (Love & Romantic, Motivation, Focus, Heartbreak, Party, Calm, Beast, Nostalgia).
+- Play Anthem starts with 10 curated smooth/hooky hits (#1 Love genre: "Ishq Di Bajiyaan" by Diljit Dosanjh, followed by Tum Se Hi, Apna Bana Le, Kesariya, Tera Ban Jaunga, Raataan Lambiyan, Ishq, Husn, Heeriye), then auto-shuffles full tracks across all playlists.
+
+Seeded P2P Marketplace Listings:
+- Casio FX-991CW Scientific Calculator (₹750, Senior 3rd Yr, 9811223344)
+- Omega Mini Drafter with Sheet Roller (₹280, Mech Senior, 9877665544)
+- Higher Engineering Mathematics B.S. Grewal (₹400, CSE 2nd Yr, 9988776655)
+- Engineering Graphics Drawing Kit + Roller Scale (₹180, Hostel Block A, 9123456780)
+- Live listing command in chat: "I want to sell my [Item] for [Price] no. - [10-digit phone]".
+
+Campus Rooms & Labs Map:
+- Ramanujan Block (RJ): RJ-102/RJ-101 (CSE-2), RJ-204/RJ-205/RJ-207 (CSE-8), RJ-109 (CAD Lab), RJ-Basement (BEE Lab & Mentoring).
+- Kalpana Chawla Block (KC): KCLG-03/04/05/06 (C++ / Web Ground Labs), KC-310 (Physics Lab), KC-509 (Web Designing Workshop), KC-510 (Professional Communication Lab).
+- Bhabha Block (BH): BH-115 & BH-216 (Basic Electronics Labs).
+- Vishwakarma Block (VB): Digital Manufacturing Workshop Lab.`,
+  },
+];
+
+/** Builds a compact structured digest of ALL website modules & data for Gemini's system prompt. */
+export function getFullWebsiteKnowledgeDigest(userSection = 'CSE-2'): string {
+  return WEBSITE_KNOWLEDGE_SECTIONS.map((s) => `### [${s.title}]\n${s.content}`).join('\n\n') +
+    `\n\nActive User Default Section Context: ${userSection}.`;
+}
+
+/** Fast offline keyword retriever across all static website knowledge chunks when Gemini is offline. */
+export function searchWebsiteKnowledgeLocal(
+  query: string,
+  limit = 3
+): KnowledgeSection[] {
+  const qLower = query.toLowerCase().trim();
+  const tokens = qLower
+    .replace(/[^a-z0-9\s.+_-]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  if (!tokens.length) return [];
+
+  return WEBSITE_KNOWLEDGE_SECTIONS.map((sec) => {
+    const titleL = sec.title.toLowerCase();
+    const tagsL = sec.tags.join(' ').toLowerCase();
+    const contentL = sec.content.toLowerCase();
+    let score = 0;
+    for (const tok of tokens) {
+      if (titleL.includes(tok)) score += 10;
+      if (tagsL.includes(tok)) score += 8;
+      if (contentL.includes(tok)) score += 4;
+    }
+    return { sec, score };
+  })
+    .filter((item) => item.score >= 8)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((item) => item.sec);
+}

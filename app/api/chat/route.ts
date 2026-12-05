@@ -9,12 +9,26 @@ import {
   type TileUploadItem,
   getStoredUploadsAsync,
   matchUploadedFiles,
+  saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
 import {
+  analyzeUploadedFileWithGemini,
+  extractAndLearnFromChatWithGemini,
   generateGeminiChatReply,
   isGeminiConfigured,
+  type LiveSiteSnapshot,
   type UploadedFileContextItem,
 } from '@/lib/geminiService';
+import {
+  deleteLearnedFactsAsync,
+  getLearnedKnowledgeAsync,
+  matchLearnedKnowledge,
+  saveLearnedFactsAsync,
+} from '@/lib/learnedKnowledgeStore';
+import {
+  getFullWebsiteKnowledgeDigest,
+  searchWebsiteKnowledgeLocal,
+} from '@/lib/websiteKnowledgeBase';
 
 // ============================================================================
 // INTERFACES & TYPES
@@ -532,6 +546,9 @@ export async function POST(req: NextRequest) {
             }
           : null;
 
+      const myCard = currentAdm && MATRIX.studentCards ? MATRIX.studentCards[currentAdm] || null : null;
+      const learnedSnap = await getLearnedKnowledgeAsync();
+
       return NextResponse.json({
         marketplace: MATRIX.marketplace,
         broadcast: MATRIX.broadcast,
@@ -556,7 +573,10 @@ export async function POST(req: NextRequest) {
         requestBoxSecretCode: MATRIX.requestBoxSecretCode,
         pushSubscriberCount: isBoss ? getPushSubscriberCount() : 0,
         studentCards: isBoss ? MATRIX.studentCards : undefined,
-        myCard: currentAdm && MATRIX.studentCards ? MATRIX.studentCards[currentAdm] || null : null,
+        myCard,
+        geminiConfigured: isGeminiConfigured(),
+        learnedKnowledgeCount: learnedSnap.entries.length,
+        learnedEntries: isBoss ? learnedSnap.entries.slice(0, 60) : undefined,
       });
     }
 
@@ -583,6 +603,9 @@ export async function POST(req: NextRequest) {
       'SET_BROADCAST',
       'ADD_BAN',
       'REMOVE_BAN',
+      'DEEP_LEARN_UPLOADS',
+      'TEACH_GEMINI_FACT',
+      'DELETE_LEARNED_FACT',
     ]);
 
     if (typeof body.action === 'string' && BOSS_ONLY_ACTIONS.has(body.action) && !isBoss) {
@@ -590,6 +613,98 @@ export async function POST(req: NextRequest) {
         { error: 'Forbidden: Supreme Boss ikA authorization required.' },
         { status: 403 }
       );
+    }
+
+    if (body.action === 'TEACH_GEMINI_FACT' && body.fact) {
+      const { entries, addedCount } = await saveLearnedFactsAsync([
+        {
+          sourceType: 'admin',
+          title: String(body.title || 'Boss ikA Update').trim(),
+          fact: String(body.fact).trim(),
+          category: String(body.category || 'Campus Update').trim(),
+        },
+      ]);
+      return NextResponse.json({
+        success: true,
+        addedCount,
+        learnedEntries: entries.slice(0, 60),
+        learnedKnowledgeCount: entries.length,
+      });
+    }
+
+    if (body.action === 'DELETE_LEARNED_FACT' && body.id) {
+      const entries = await deleteLearnedFactsAsync({ id: String(body.id) });
+      return NextResponse.json({
+        success: true,
+        learnedEntries: entries.slice(0, 60),
+        learnedKnowledgeCount: entries.length,
+      });
+    }
+
+    if (body.action === 'DEEP_LEARN_UPLOADS') {
+      const { uploads: allUploads } = await getStoredUploadsAsync();
+      const { entries: existingLearned } = await getLearnedKnowledgeAsync();
+      const coveredIds = new Set(existingLearned.map((e) => e.sourceId).filter(Boolean));
+      const candidates = body.forceRelearn
+        ? allUploads.slice(0, 8)
+        : allUploads.filter((u) => !coveredIds.has(u.id)).slice(0, 8);
+
+      const newFacts: Array<{
+        sourceType: 'upload';
+        sourceId: string;
+        title: string;
+        fact: string;
+        category: string;
+        keywords: string[];
+      }> = [];
+      let updatedUploadSummaries = 0;
+
+      const updatedUploads = [...allUploads];
+      for (const item of candidates) {
+        const b64 = item.dataUrl?.includes('base64,') ? item.dataUrl.split('base64,')[1] : undefined;
+        const analyzed = await analyzeUploadedFileWithGemini({
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          base64Data: b64,
+          extractedText: item.extractedText,
+          title: item.title,
+          description: item.description,
+          userKeywords: item.keywords,
+          tile: item.tile,
+        });
+        const idx = updatedUploads.findIndex((u) => u.id === item.id);
+        if (idx >= 0) {
+          updatedUploads[idx] = {
+            ...updatedUploads[idx],
+            aiSummary: analyzed.aiSummary,
+            keywords: analyzed.keywords,
+          };
+          updatedUploadSummaries += 1;
+        }
+        analyzed.learnedFacts.forEach((f) => {
+          newFacts.push({
+            sourceType: 'upload',
+            sourceId: item.id,
+            title: f.title || item.title,
+            fact: f.fact,
+            category: f.category || item.tile,
+            keywords: analyzed.keywords,
+          });
+        });
+      }
+
+      if (updatedUploadSummaries > 0) {
+        await saveStoredUploadsAsync(updatedUploads);
+      }
+      const saved = await saveLearnedFactsAsync(newFacts);
+      return NextResponse.json({
+        success: true,
+        analyzedCount: updatedUploadSummaries,
+        addedCount: saved.addedCount,
+        learnedEntries: saved.entries.slice(0, 60),
+        learnedKnowledgeCount: saved.entries.length,
+        geminiConfigured: isGeminiConfigured(),
+      });
     }
 
     if (body.action === 'SET_STEALTH_CLOAK') {
@@ -923,24 +1038,26 @@ export async function POST(req: NextRequest) {
     };
 
     
-    // Check C++ Solved Assignments (25CS101 Unit 2 & Unit 3)
+    // Check C++ Solved Assignments (25CS101 Unit 2 & Unit 3) — direct PDF download shortcut
     const hasCppWord = clean.includes('c ') || clean.includes('cpp') || clean.includes('cplusplus') || clean.includes('25cs101') || clean.includes('programming in c');
     const hasAssignWord = clean.includes('assignment') || clean.includes('assign') || clean.includes('asignment') || clean.includes('tracker');
     const isAssign2Req = (clean.includes('2') || clean.includes('two') || clean.includes('unit 2')) && (hasCppWord || hasAssignWord);
     const isAssign3Req = (clean.includes('3') || clean.includes('three') || clean.includes('unit 3')) && (hasCppWord || hasAssignWord);
+    const geminiActive = isGeminiConfigured();
 
     if (
-      (hasCppWord && hasAssignWord) ||
-      clean === 'c assignment' ||
-      clean === 'cpp assignment' ||
-      clean.includes('armstrong') ||
-      clean.includes('triangle') ||
-      (clean.includes('prime') && (clean.includes('m to n') || hasCppWord)) ||
-      clean.includes('palindrome') ||
-      (clean.includes('matrix') && clean.includes('diagonal')) ||
-      (clean.includes('pyramid') && hasCppWord) ||
-      clean.includes('break and continue') ||
-      clean.includes('for and while')
+      !geminiActive &&
+      ((hasCppWord && hasAssignWord) ||
+        clean === 'c assignment' ||
+        clean === 'cpp assignment' ||
+        clean.includes('armstrong') ||
+        clean.includes('triangle') ||
+        (clean.includes('prime') && (clean.includes('m to n') || hasCppWord)) ||
+        clean.includes('palindrome') ||
+        (clean.includes('matrix') && clean.includes('diagonal')) ||
+        (clean.includes('pyramid') && hasCppWord) ||
+        clean.includes('break and continue') ||
+        clean.includes('for and while'))
     ) {
       if (isAssign2Req) {
         return NextResponse.json({
@@ -949,6 +1066,7 @@ export async function POST(req: NextRequest) {
             'C++ Assignment 3 Solved 📙',
             'Triangle classification c++'
           ),
+          geminiActive: false,
         });
       }
 
@@ -959,6 +1077,7 @@ export async function POST(req: NextRequest) {
             'C++ Assignment 2 Solved 📘',
             'Armstrong number c++'
           ),
+          geminiActive: false,
         });
       }
 
@@ -968,11 +1087,12 @@ export async function POST(req: NextRequest) {
           'C++ Assignment 3 Solved 📙',
           'C++ Assignment 2 Solved 📘'
         ),
+        geminiActive: false,
       });
     }
 
     // ========================================================================
-    // 4. UPLOADED-FILE SEMANTIC SEARCH + FREE GEMINI AI BRAIN
+    // 4. FULL WEBSITE KNOWLEDGE + SELF-LEARNING MEMORY + UPLOAD SEARCH + GEMINI
     // ========================================================================
     const { uploads: serverUploads } = await getStoredUploadsAsync();
     const clientUploads: TileUploadItem[] = Array.isArray(body.uploadedContext)
@@ -986,37 +1106,138 @@ export async function POST(req: NextRequest) {
       (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
     );
 
+    let { entries: learnedEntries } = await getLearnedKnowledgeAsync();
+
+    // Auto-extract & learn from 1 un-learned upload on the fly when Gemini API is active
+    if (geminiActive && allKnownUploads.length > 0) {
+      const covered = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
+      const backlog = allKnownUploads.find((u) => !covered.has(u.id));
+      if (backlog) {
+        try {
+          const b64 = backlog.dataUrl?.includes('base64,') ? backlog.dataUrl.split('base64,')[1] : undefined;
+          const analyzed = await analyzeUploadedFileWithGemini({
+            fileName: backlog.fileName,
+            mimeType: backlog.mimeType,
+            base64Data: b64,
+            extractedText: backlog.extractedText,
+            title: backlog.title,
+            description: backlog.description,
+            userKeywords: backlog.keywords,
+            tile: backlog.tile,
+          });
+          if (analyzed.learnedFacts.length > 0) {
+            const saved = await saveLearnedFactsAsync(
+              analyzed.learnedFacts.map((f) => ({
+                sourceType: 'upload' as const,
+                sourceId: backlog.id,
+                title: f.title || backlog.title,
+                fact: f.fact,
+                category: f.category || backlog.tile,
+                keywords: analyzed.keywords,
+              }))
+            );
+            learnedEntries = saved.entries;
+          }
+        } catch {}
+      }
+    }
+
     const matchedFiles = matchUploadedFiles(
       rawQuery,
       allKnownUploads,
       user?.section,
       isBoss
     );
+    const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 14);
 
     const fileTagsBlock =
       matchedFiles.length > 0
         ? `\n\n${matchedFiles.map((f) => `[UPLOADED_FILE|${f.id}]`).join('\n')}`
         : '';
 
-    const geminiActive = isGeminiConfigured();
+    const cppPdfBlock =
+      hasCppWord && hasAssignWord
+        ? `${isAssign2Req || !isAssign3Req ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${isAssign3Req || !isAssign2Req ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`
+        : '';
+
+    let geminiError: string | undefined;
     if (geminiActive) {
-      const geminiReply = await generateGeminiChatReply({
+      const geminiResult = await generateGeminiChatReply({
         userQuery: rawQuery,
         history: safeMessages,
         userName: first,
         section: user?.section || 'CSE-2',
         isBoss,
+        websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2'),
+        liveSiteSnapshot: body.liveSiteSnapshot as LiveSiteSnapshot | undefined,
+        learnedFacts: matchedLearned,
+        allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
         matchedFiles: matchedFiles as UploadedFileContextItem[],
-        totalUploadedCount: allKnownUploads.length,
       });
 
-      if (geminiReply) {
+      if (geminiResult.reply) {
+        let learnedSaved = 0;
+        try {
+          const distilled = await extractAndLearnFromChatWithGemini({
+            userQuery: rawQuery,
+            assistantReply: geminiResult.reply,
+            userName: first,
+            isBoss,
+          });
+          if (distilled.length > 0) {
+            const saved = await saveLearnedFactsAsync(
+              distilled.map((d) => ({
+                sourceType: 'chat' as const,
+                title: d.title,
+                fact: d.fact,
+                category: d.category,
+              }))
+            );
+            learnedSaved = saved.addedCount;
+            learnedEntries = saved.entries;
+          }
+        } catch {}
+
         return NextResponse.json({
-          reply: `${geminiReply}${fileTagsBlock}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
+          reply: `${geminiResult.reply}${cppPdfBlock}${fileTagsBlock}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
           matchedUploads: matchedFiles,
           geminiActive: true,
+          geminiConfigured: true,
+          modelUsed: geminiResult.modelUsed,
+          learnedCount: learnedEntries.length,
+          learnedSaved,
         });
       }
+      geminiError = geminiResult.errorDetail;
+    }
+
+    // Smart Non-Gemini Fallback if explicit remember command used offline
+    const rememberFacts = await extractAndLearnFromChatWithGemini({
+      userQuery: rawQuery,
+      assistantReply: '',
+      userName: first,
+      isBoss,
+    });
+    if (rememberFacts.length > 0) {
+      const saved = await saveLearnedFactsAsync(
+        rememberFacts.map((d) => ({
+          sourceType: 'chat' as const,
+          title: d.title,
+          fact: d.fact,
+          category: d.category,
+        }))
+      );
+      return NextResponse.json({
+        reply: formatRoleReply(
+          `🧠✅ **Learned & Stored in Persistent Memory!**\n\n• **${rememberFacts[0].title}:** ${rememberFacts[0].fact}\n\n*(Total Learned Facts: ${saved.entries.length})*`,
+          'Show all uploaded files 📂',
+          'Main kaun hu?'
+        ),
+        geminiActive: false,
+        geminiConfigured: geminiActive,
+        learnedCount: saved.entries.length,
+        learnedSaved: saved.addedCount,
+      });
     }
 
     // Smart Non-Gemini Fallback if uploaded files match directly
@@ -1036,17 +1257,46 @@ export async function POST(req: NextRequest) {
         ),
         matchedUploads: matchedFiles,
         geminiActive: false,
+        geminiConfigured: geminiActive,
+        geminiError,
+        learnedCount: learnedEntries.length,
       });
     }
 
-    // Fallback conversational response on server (when GEMINI_API_KEY is not set)
+    // Smart Non-Gemini Fallback against extracted Learned Knowledge or Full Website Knowledge Base
+    const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2);
+    if (siteHits.length > 0) {
+      const combinedSite = siteHits.map((s) => `### ${s.title}\n${s.content.slice(0, 750)}`).join('\n\n---\n\n');
+      return NextResponse.json({
+        reply: formatRoleReply(
+          `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
+          'Show all faculty',
+          "Tea Men's Cafe ka menu dikhao ☕"
+        ),
+        geminiActive: false,
+        geminiConfigured: geminiActive,
+        geminiError,
+        learnedCount: learnedEntries.length,
+        useLocalFallback: true,
+      });
+    }
+
+    // Signal client to run offline Hinglish brain if matched, plus clear Gemini status for unknown external topics
     return NextResponse.json({
       reply: formatRoleReply(
-        `Arre **${first}** ${isFemale ? 'yaar ✨' : 'mere bhai 😎🔥'}! Main **ikA's World** ka Shinigami AI Oracle hu! 👁️🍎\n\nMujhse tum bilkul insaano ki tarah Hinglish me baat kar sakte ho, ya fir yeh sab puch sakte ho:\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes/subject ka naam likho!\n• 🐍📊 **10 HCLTech Data Analytics Python Projects:** *"All 10 Data Analytics projects"*, *"Budget Tracker"*, *"IPL Analysis"*, *"Spotify"*\n• 🍔 **Live Canteen Menus:** *"Boys hostel waali canteen ka menu"* ya *"College upper waali canteen"*\n• 📄 **All 10 Solved MT-2 Papers:** *"Solve full AI MT2 paper"*, *"Physics MT2 Q.1"*, *"C++ MT2 Section C"*\n• 👩‍🏫 **Faculty Dossiers & Safe Bunk:** Prerana Ma'am, Divyanshi Ma'am, Shivam Sir, Vimal Sir, Kartika Ma'am!`,
+        `${
+          geminiActive
+            ? `⚠️ **Gemini API temporarily failed** (${geminiError || 'rate limit/network'}) — running offline Portal Knowledge Brain.`
+            : `⚡ **Offline Portal Brain Active** (\`GEMINI_API_KEY\` abhi server env me set nahi hai).\n\nTopic ***"${rawQuery.trim()}"*** hamare offline campus dataset me nahi mila. Agar \`GEMINI_API_KEY\` set ho jaye toh Gemini har world/study topic + poori website data + uploaded files se answer aur continuous learning karega!`
+        }\n\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes ka naam likho!\n• 🍔 **Canteen Menus, Timetables, Solved MT-2 Papers, Faculty & Bunks:** Seedhe poochho!`,
         'Show all uploaded files 📂',
         'Boys hostel waali canteen ka menu dikhao 🍔'
       ),
       geminiActive: false,
+      geminiConfigured: geminiActive,
+      geminiError,
+      learnedCount: learnedEntries.length,
+      useLocalFallback: true,
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
