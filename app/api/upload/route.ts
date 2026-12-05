@@ -7,6 +7,7 @@ import {
   ensureUploadDirectories,
   extractPlainTextSnippet,
   getStoredUploadsAsync,
+  getUploadsMetaFastAsync,
   saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
 import { analyzeUploadedFileWithGemini } from '@/lib/geminiService';
@@ -72,6 +73,7 @@ export async function GET(req: NextRequest) {
             headers: {
               'Content-Type': item.mimeType || 'application/octet-stream',
               'Content-Disposition': `inline; filename="${encodeURIComponent(item.fileName)}"`,
+              'Cache-Control': 'public, max-age=3600, s-maxage=3600',
             },
           });
         }
@@ -96,18 +98,19 @@ export async function GET(req: NextRequest) {
       return new NextResponse('File data unavailable', { status: 404 });
     }
 
-    const tileFilter = searchParams.get('tile');
-    const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync();
-
     if (isMetaOnly) {
+      const meta = await getUploadsMetaFastAsync();
       return NextResponse.json({
         success: true,
-        revision,
-        count: all.length,
-        persistentStorage,
-        storageProvider: provider,
+        revision: meta.revision,
+        count: meta.count,
+        persistentStorage: meta.persistentStorage,
+        storageProvider: meta.provider,
       });
     }
+
+    const tileFilter = searchParams.get('tile');
+    const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync();
 
     if (tileFilter && tileFilter !== 'all') {
       const filtered = all.filter((item) => item.tile === tileFilter || item.tile === 'all');
@@ -233,7 +236,7 @@ export async function POST(req: NextRequest) {
         extractedText: extractedText || undefined,
         fileName: file.name,
         diskFileName: uniqueFileName,
-        fileUrl: dataUrl,
+        fileUrl: `/api/upload?fileId=${encodeURIComponent(uploadId)}`,
         dataUrl,
         fileType,
         mimeType: mime,

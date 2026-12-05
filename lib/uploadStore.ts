@@ -4,7 +4,9 @@ import {
   detectActiveStorageProvider,
   isVercelEnv,
   readCloudJson,
+  readCloudMeta,
   writeCloudJson,
+  writeCloudMeta,
   type CloudStorageProvider,
 } from '@/lib/cloudJsonStore';
 
@@ -39,14 +41,24 @@ interface RemoteUploadSnapshot {
   uploads: TileUploadItem[];
 }
 
+interface UploadMetaSnapshot {
+  revision: number;
+  count: number;
+}
+
 const g = globalThis as unknown as {
   __SHINIGAMI_UPLOADS__?: TileUploadItem[];
   __SHINIGAMI_UPLOAD_REV__?: number;
   __SHINIGAMI_DELETED_UPLOAD_IDS__?: string[];
+  __SHINIGAMI_UPLOADS_LOADED__?: boolean;
+  __SHINIGAMI_UPLOAD_META_TS__?: number;
+  __SHINIGAMI_UPLOAD_FULL_TS__?: number;
 };
 if (!g.__SHINIGAMI_UPLOADS__) g.__SHINIGAMI_UPLOADS__ = [];
 if (!g.__SHINIGAMI_UPLOAD_REV__) g.__SHINIGAMI_UPLOAD_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_UPLOAD_IDS__) g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = [];
+const UPLOAD_META_KV_KEY = 'ika_shinigami_uploads_meta_v2';
+const UPLOAD_META_TTL_MS = 20_000;
 
 const SEED_DATA_FILE = path.join(process.cwd(), 'data', 'uploads.json');
 const DATA_FILE = isVercelEnv
@@ -89,7 +101,70 @@ function loadDeletedIds(): Set<string> {
   return deleted;
 }
 
-export async function getStoredUploadsAsync(): Promise<{
+/** Ultra-low-bandwidth revision check (~40 bytes) so polls never re-download megabytes from Upstash. */
+export async function getUploadsMetaFastAsync(): Promise<{
+  revision: number;
+  count: number;
+  provider: CloudStorageProvider;
+  persistentStorage: boolean;
+}> {
+  const { provider, persistent } = detectActiveStorageProvider();
+  const now = Date.now();
+  if (
+    g.__SHINIGAMI_UPLOADS_LOADED__ &&
+    g.__SHINIGAMI_UPLOAD_META_TS__ &&
+    now - g.__SHINIGAMI_UPLOAD_META_TS__ < UPLOAD_META_TTL_MS
+  ) {
+    return {
+      revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
+      count: (g.__SHINIGAMI_UPLOADS__ || []).length,
+      provider,
+      persistentStorage: persistent,
+    };
+  }
+
+  if (provider === 'upstash-kv') {
+    const meta = await readCloudMeta<UploadMetaSnapshot>(UPLOAD_META_KV_KEY);
+    if (meta && typeof meta.revision === 'number') {
+      g.__SHINIGAMI_UPLOAD_META_TS__ = now;
+      if (g.__SHINIGAMI_UPLOADS_LOADED__ && meta.revision === (g.__SHINIGAMI_UPLOAD_REV__ || 1)) {
+        return {
+          revision: meta.revision,
+          count: meta.count,
+          provider,
+          persistentStorage: persistent,
+        };
+      }
+      if (!g.__SHINIGAMI_UPLOADS_LOADED__) {
+        const snap = await getStoredUploadsAsync(true);
+        return {
+          revision: snap.revision,
+          count: snap.uploads.length,
+          provider,
+          persistentStorage: persistent,
+        };
+      }
+      // Cloud revision changed from another device -> refresh snapshot cleanly
+      const snap = await getStoredUploadsAsync(true);
+      return {
+        revision: snap.revision,
+        count: snap.uploads.length,
+        provider,
+        persistentStorage: persistent,
+      };
+    }
+  }
+
+  const snap = await getStoredUploadsAsync();
+  return {
+    revision: snap.revision,
+    count: snap.uploads.length,
+    provider: snap.provider,
+    persistentStorage: snap.persistentStorage,
+  };
+}
+
+export async function getStoredUploadsAsync(forceCloud = false): Promise<{
   uploads: TileUploadItem[];
   revision: number;
   provider: CloudStorageProvider;
@@ -97,6 +172,35 @@ export async function getStoredUploadsAsync(): Promise<{
 }> {
   ensureUploadDirectories();
   const { provider, persistent } = detectActiveStorageProvider();
+  const now = Date.now();
+
+  if (
+    !forceCloud &&
+    g.__SHINIGAMI_UPLOADS_LOADED__ &&
+    g.__SHINIGAMI_UPLOAD_FULL_TS__ &&
+    now - g.__SHINIGAMI_UPLOAD_FULL_TS__ < UPLOAD_META_TTL_MS
+  ) {
+    return {
+      uploads: g.__SHINIGAMI_UPLOADS__ || [],
+      revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
+      provider,
+      persistentStorage: persistent,
+    };
+  }
+
+  if (!forceCloud && provider === 'upstash-kv' && g.__SHINIGAMI_UPLOADS_LOADED__) {
+    const meta = await readCloudMeta<UploadMetaSnapshot>(UPLOAD_META_KV_KEY);
+    if (meta && typeof meta.revision === 'number' && meta.revision === (g.__SHINIGAMI_UPLOAD_REV__ || 1)) {
+      g.__SHINIGAMI_UPLOAD_FULL_TS__ = now;
+      g.__SHINIGAMI_UPLOAD_META_TS__ = now;
+      return {
+        uploads: g.__SHINIGAMI_UPLOADS__ || [],
+        revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
+        provider,
+        persistentStorage: persistent,
+      };
+    }
+  }
 
   const remoteSnap = await readCloudJson<RemoteUploadSnapshot>(UPLOAD_CLOUD_OPTS);
   const deleted = loadDeletedIds();
@@ -147,6 +251,9 @@ export async function getStoredUploadsAsync(): Promise<{
   g.__SHINIGAMI_UPLOADS__ = uploads;
   g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
   g.__SHINIGAMI_UPLOAD_REV__ = revision;
+  g.__SHINIGAMI_UPLOADS_LOADED__ = true;
+  g.__SHINIGAMI_UPLOAD_META_TS__ = now;
+  g.__SHINIGAMI_UPLOAD_FULL_TS__ = now;
 
   return { uploads, revision, provider, persistentStorage: persistent };
 }
@@ -157,12 +264,21 @@ export async function saveStoredUploadsAsync(
 ): Promise<{ revision: number; provider: CloudStorageProvider; persistentStorage: boolean }> {
   const deleted = loadDeletedIds();
   newlyDeletedIds.forEach((id) => deleted.add(id));
-  const cleanItems = items.filter((item) => item?.id && !deleted.has(item.id));
+  const cleanItems = items
+    .filter((item) => item?.id && !deleted.has(item.id))
+    .map((item) =>
+      item.fileUrl && item.dataUrl && item.fileUrl === item.dataUrl
+        ? { ...item, fileUrl: `/api/upload?fileId=${encodeURIComponent(item.id)}` }
+        : item
+    );
 
-  const nextRev = Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, 1) + 1;
+  const nextRev = Math.max(Date.now(), (g.__SHINIGAMI_UPLOAD_REV__ || 1) + 1);
   g.__SHINIGAMI_UPLOADS__ = cleanItems;
   g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
   g.__SHINIGAMI_UPLOAD_REV__ = nextRev;
+  g.__SHINIGAMI_UPLOADS_LOADED__ = true;
+  g.__SHINIGAMI_UPLOAD_META_TS__ = Date.now();
+  g.__SHINIGAMI_UPLOAD_FULL_TS__ = Date.now();
 
   ensureUploadDirectories();
   try {
@@ -186,6 +302,12 @@ export async function saveStoredUploadsAsync(
     },
     snapshot
   );
+  if (provider === 'upstash-kv') {
+    await writeCloudMeta<UploadMetaSnapshot>(UPLOAD_META_KV_KEY, {
+      revision: nextRev,
+      count: cleanItems.length,
+    });
+  }
 
   return { revision: nextRev, provider, persistentStorage: persistent };
 }

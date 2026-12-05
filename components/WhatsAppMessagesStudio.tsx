@@ -29,6 +29,14 @@ const WHATSAPP_TEMPLATES: WhatsAppTemplateItem[] = [
     body: `Respected {{MENTOR}} Sir/Ma'am,\n\nI am {{NAME}} (Roll No: {{ROLL}}, Adm No: {{ADM}}, Section {{SECTION}}, Group {{GROUP}}). My attendance for {{SUBJECT}} / overall record is not showing accurately on the ERP portal, even though I attended all scheduled classes on {{DATE}}.\n\nKindly verify the attendance register/records and rectify it on the ERP at your earliest convenience. I can share screenshots or proof if needed.\n\nThank you,\n{{NAME}}\n{{ADM}} ({{SECTION}})`,
   },
   {
+    id: 'exam-improper-dress-apology',
+    category: 'Mentor & ERP',
+    title: 'Exam Dress Code / Proper Uniform Apology & Permission Application',
+    badge: '#2 Exam App',
+    useCase: 'When appearing for an exam/test without proper college uniform or exam dress code',
+    body: `Respected Sir/Ma'am,\n\nI am {{NAME}}, a student of B.Tech 1st Year, Section {{SECTION}} (Roll No: {{ROLL}}, Admission No: {{ADM}}). I sincerely apologize for not being in proper college uniform/dress code during today's {{SUBJECT}} examination on {{DATE}} due to an unavoidable reason ({{CUSTOM}}).\n\nKindly forgive this lapse for today and grant me permission to appear in the examination. I assure you that I will strictly follow the proper uniform and dress code rules in all upcoming examinations.\n\nThanking you,\n{{NAME}}\nRoll No: {{ROLL}} | Adm No: {{ADM}} ({{SECTION}})`,
+  },
+  {
     id: 'biometric-absent-fix',
     category: 'Mentor & ERP',
     title: 'Marked Absent Despite Biometric / Class Presence',

@@ -1,9 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  detectActiveStorageProvider,
   isVercelEnv,
   readCloudJson,
+  readCloudMeta,
   writeCloudJson,
+  writeCloudMeta,
   type CloudStorageProvider,
 } from '@/lib/cloudJsonStore';
 
@@ -30,11 +33,15 @@ const g = globalThis as unknown as {
   __SHINIGAMI_LEARNED_KNOWLEDGE__?: LearnedKnowledgeEntry[];
   __SHINIGAMI_LEARNED_REV__?: number;
   __SHINIGAMI_DELETED_LEARNED_IDS__?: string[];
+  __SHINIGAMI_LEARNED_LOADED__?: boolean;
+  __SHINIGAMI_LEARNED_LAST_SYNC_MS__?: number;
 };
 
 if (!g.__SHINIGAMI_LEARNED_KNOWLEDGE__) g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = [];
 if (!g.__SHINIGAMI_LEARNED_REV__) g.__SHINIGAMI_LEARNED_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_LEARNED_IDS__) g.__SHINIGAMI_DELETED_LEARNED_IDS__ = [];
+const LEARNED_META_KV_KEY = 'ika_shinigami_learned_meta_v1';
+const LEARNED_CACHE_TTL_MS = 35_000;
 
 const SEED_LEARNED_FILE = path.join(process.cwd(), 'data', 'learned_knowledge.json');
 const LEARNED_FILE = isVercelEnv
@@ -54,13 +61,40 @@ function ensureDir() {
   } catch {}
 }
 
-/** Loads all persistently learned facts across seed data, disk, memory, and cloud storage. */
-export async function getLearnedKnowledgeAsync(): Promise<{
+/** Loads persistently learned facts with 35s RAM cache + 35-byte Redis revision check. */
+export async function getLearnedKnowledgeAsync(forceCloud = false): Promise<{
   entries: LearnedKnowledgeEntry[];
   revision: number;
   provider?: CloudStorageProvider;
 }> {
   ensureDir();
+  const { provider } = detectActiveStorageProvider();
+  const now = Date.now();
+  if (
+    !forceCloud &&
+    g.__SHINIGAMI_LEARNED_LOADED__ &&
+    g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ &&
+    now - g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ < LEARNED_CACHE_TTL_MS
+  ) {
+    return {
+      entries: g.__SHINIGAMI_LEARNED_KNOWLEDGE__ || [],
+      revision: g.__SHINIGAMI_LEARNED_REV__ || 1,
+      provider,
+    };
+  }
+
+  if (!forceCloud && provider === 'upstash-kv' && g.__SHINIGAMI_LEARNED_LOADED__) {
+    const meta = await readCloudMeta<{ revision: number }>(LEARNED_META_KV_KEY);
+    if (meta && typeof meta.revision === 'number' && meta.revision === (g.__SHINIGAMI_LEARNED_REV__ || 1)) {
+      g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ = now;
+      return {
+        entries: g.__SHINIGAMI_LEARNED_KNOWLEDGE__ || [],
+        revision: g.__SHINIGAMI_LEARNED_REV__ || 1,
+        provider,
+      };
+    }
+  }
+
   const cloudSnap = await readCloudJson<LearnedKnowledgeSnapshot>(CLOUD_OPTS);
   const deleted = new Set<string>(g.__SHINIGAMI_DELETED_LEARNED_IDS__ || []);
   if (cloudSnap?.deletedIds) {
@@ -107,6 +141,8 @@ export async function getLearnedKnowledgeAsync(): Promise<{
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = sorted;
   g.__SHINIGAMI_DELETED_LEARNED_IDS__ = Array.from(deleted);
   g.__SHINIGAMI_LEARNED_REV__ = Math.max(g.__SHINIGAMI_LEARNED_REV__ || 1, cloudSnap?.revision || 1);
+  g.__SHINIGAMI_LEARNED_LOADED__ = true;
+  g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ = now;
   return { entries: sorted, revision: g.__SHINIGAMI_LEARNED_REV__ || 1 };
 }
 
@@ -195,6 +231,8 @@ export async function saveLearnedFactsAsync(
   const nextRev = Math.max(Date.now(), revision + 1);
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = trimmed;
   g.__SHINIGAMI_LEARNED_REV__ = nextRev;
+  g.__SHINIGAMI_LEARNED_LOADED__ = true;
+  g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ = Date.now();
 
   const deletedIds = g.__SHINIGAMI_DELETED_LEARNED_IDS__ || [];
   const snap: LearnedKnowledgeSnapshot = { revision: nextRev, deletedIds, entries: trimmed };
@@ -208,6 +246,9 @@ export async function saveLearnedFactsAsync(
     },
     snap
   );
+  if (detectActiveStorageProvider().provider === 'upstash-kv') {
+    await writeCloudMeta(LEARNED_META_KV_KEY, { revision: nextRev });
+  }
 
   return { entries: trimmed, addedCount, revision: nextRev };
 }
@@ -237,6 +278,8 @@ export async function deleteLearnedFactsAsync(opts: {
   g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = remaining;
   g.__SHINIGAMI_DELETED_LEARNED_IDS__ = Array.from(deletedSet);
   g.__SHINIGAMI_LEARNED_REV__ = nextRev;
+  g.__SHINIGAMI_LEARNED_LOADED__ = true;
+  g.__SHINIGAMI_LEARNED_LAST_SYNC_MS__ = Date.now();
   const snap: LearnedKnowledgeSnapshot = {
     revision: nextRev,
     deletedIds: g.__SHINIGAMI_DELETED_LEARNED_IDS__,
@@ -252,6 +295,9 @@ export async function deleteLearnedFactsAsync(opts: {
     },
     snap
   );
+  if (detectActiveStorageProvider().provider === 'upstash-kv') {
+    await writeCloudMeta(LEARNED_META_KV_KEY, { revision: nextRev });
+  }
   return remaining;
 }
 

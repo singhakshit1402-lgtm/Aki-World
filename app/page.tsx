@@ -3356,6 +3356,9 @@ export default function CampusAIChat() {
   const [trackVolume, setTrackVolume] = useState<number>(0.85);
   const [bossIntroTime, setBossIntroTime] = useState(0);
   const [showAgrimaPixelReveal, setShowAgrimaPixelReveal] = useState<boolean>(false);
+  const [overviewScatterOrigin, setOverviewScatterOrigin] = useState<{ x: number; y: number } | null>(null);
+  const lastHomeTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+  const scatterTimerRef = useRef<number | null>(null);
   const [isWhiteFlashing, setIsWhiteFlashing] = useState<boolean>(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -3765,7 +3768,7 @@ export default function CampusAIChat() {
     void bootUploads();
     const pollId = window.setInterval(() => {
       if (!document.hidden) void syncUploadsFromServer(false);
-    }, 4000);
+    }, 30000);
     const onVisible = () => {
       if (!document.hidden) void syncUploadsFromServer(false);
     };
@@ -3900,6 +3903,7 @@ export default function CampusAIChat() {
       window.removeEventListener('touchstart', handleFirstTouch);
       if (streamIntervalRef.current !== null) window.clearInterval(streamIntervalRef.current);
       if (keystrokeDebounceRef.current !== null) window.clearTimeout(keystrokeDebounceRef.current);
+      if (scatterTimerRef.current !== null) window.clearTimeout(scatterTimerRef.current);
     };
   }, []);
 
@@ -4336,7 +4340,11 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     syncWithServer();
-    const interval = setInterval(() => syncWithServer(), 1800);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        syncWithServer();
+      }
+    }, 6000);
     return () => clearInterval(interval);
   }, [syncWithServer]);
 
@@ -5579,15 +5587,12 @@ export default function CampusAIChat() {
     autoTypedSessionsRef.current.add(activeSessionId);
     const targetSessionId = activeSessionId;
     const first = currentUser.name.split(' ')[0];
-
-    const mt2TimetableIntroMessage = `📅⚡ **OFFICIAL MT-2 EXAMINATION DATESHEET (SECTION CSE-2)** 🏛️\n⏰ **Exam Timing:** \`3:00 PM to 4:15 PM\` (Daily)\n📍 **Venue:** ABES Engineering College (Autonomous Exam Hall)\n\n| Date | Day | Subject & Code | Time |\n| :--- | :--- | :--- | :--- |\n| **30/11/26** | **Monday** | 📐 **Maths (FLAS)** \`[25AS102]\` | **3:00 PM – 4:15 PM** |\n| **01/12/26** | **Tuesday** | 💻 **C++ / Programming in C++** \`[25CS101]\` | **3:00 PM – 4:15 PM** |\n| **02/12/26** | **Wednesday** | 🤖 **A.I / Artificial Intelligence** \`[25CS102]\` | **3:00 PM – 4:15 PM** |\n| **03/12/26** | **Thursday** | ⚛️ **Physics / Applied Physics** \`[25AS101]\` | **3:00 PM – 4:15 PM** |\n| **04/12/26** | **Friday** | 🌿 **EVS / Environmental Studies** \`[25AS103]\` | **3:00 PM – 4:15 PM** |\n| **07/12/26** | **Monday** | ⚡ **BEE / Basics of Electrical Engg** \`[25EL101]\` | **3:00 PM – 4:15 PM** |\n\n💡 *Exam Guidelines:* 1 hr 15 min duration (15 Marks weightage). Reporting time 2:50 PM. Carry physical college ID Card & blue/black pen!\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Bhai proxy lagane ka koi ninja hack bata 🤫]`;
-
     const introText = buildHorrorIntroMessage(first, isBoss);
 
     let charIndex = 0;
     setStreamingText('');
     const interval = setInterval(() => {
-      charIndex += 4;
+      charIndex += 8;
       if (charIndex >= introText.length) {
         clearInterval(interval);
         setStreamingText('');
@@ -5596,10 +5601,7 @@ export default function CampusAIChat() {
             s.id === targetSessionId
               ? {
                   ...s,
-                  messages: [
-                    { role: 'assistant', content: introText },
-                    { role: 'assistant', content: mt2TimetableIntroMessage },
-                  ],
+                  messages: [{ role: 'assistant', content: introText }],
                 }
               : s
           )
@@ -5607,7 +5609,7 @@ export default function CampusAIChat() {
       } else {
         setStreamingText(introText.slice(0, charIndex));
       }
-    }, 28);
+    }, 20);
     return () => clearInterval(interval);
   }, [currentWindow, activeSessionId, currentUser, sessions, isBoss]);
 
@@ -6546,40 +6548,12 @@ export default function CampusAIChat() {
     const isRequestBoxSubmission = /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(
       queryText.trim()
     );
-    const instantPortalReply =
-      !detectedItem && !isRequestBoxSubmission ? getSmartLocalReply(queryText) : null;
-
-    if (instantPortalReply) {
-      const instantMessages: Message[] = [
-        ...updatedMessages,
-        { role: 'assistant', content: instantPortalReply },
-      ];
-      if (useFreshSession) {
-        setSessions((prev) => [{ id: targetSessionId, title: newTitle, messages: instantMessages, createdAt: 'Just now' }, ...prev]);
-        setActiveSessionId(targetSessionId);
-      } else {
-        setSessions((prev) =>
-          prev.map((s) => (s.id === targetSessionId ? { ...s, title: newTitle, messages: instantMessages } : s))
-        );
-      }
-      setInput('');
-      latestInputRef.current = '';
-      setStreamingText('');
-      setIsLoading(false);
-      void fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPDATE_DRAFT_KEYSTROKES',
-          user: currentUser,
-          currentWindow: 'chat',
-          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
-          lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
-          draftKeystrokes: '',
-        }),
-      }).catch(() => {});
-      return;
-    }
+    const activeSecret = (requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
+    const upperTrim = queryText.trim().toUpperCase();
+    const isSecretCodeUnlock =
+      upperTrim === activeSecret ||
+      upperTrim === `CODE ${activeSecret}` ||
+      upperTrim === `UNLOCK ${activeSecret}`;
 
     if (useFreshSession) {
       setSessions((prev) => [{ id: targetSessionId, title: newTitle, messages: updatedMessages, createdAt: 'Just now' }, ...prev]);
@@ -6602,10 +6576,10 @@ export default function CampusAIChat() {
       return;
     }
 
-    if (isRequestBoxSubmission) {
+    if (isRequestBoxSubmission || isSecretCodeUnlock) {
       const localReqReply = getSmartLocalReply(queryText);
       if (localReqReply) {
-        setTimeout(() => simulateStreaming(localReqReply, updatedMessages, targetSessionId), 180);
+        setTimeout(() => simulateStreaming(localReqReply, updatedMessages, targetSessionId), 160);
         return;
       }
     }
@@ -8522,7 +8496,75 @@ export default function CampusAIChat() {
 
           {/* VIEW 0: CENTRIC CHATGPT-ASTRA-INSPIRED OVERVIEW (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col">
+            <div
+              className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col relative"
+              onPointerDown={(e) => {
+                if (!isAgrimaUser) return;
+                if ((e.target as HTMLElement).closest('button, a, input, textarea, select, [role="button"], form')) return;
+                const now = performance.now();
+                const prev = lastHomeTapRef.current;
+                const dt = now - prev.time;
+                const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+                if (dt > 20 && dt < 420 && dist < 110) {
+                  lastHomeTapRef.current = { time: 0, x: 0, y: 0 };
+                  setOverviewScatterOrigin({ x: e.clientX, y: e.clientY });
+                  if (scatterTimerRef.current !== null) window.clearTimeout(scatterTimerRef.current);
+                  scatterTimerRef.current = window.setTimeout(() => {
+                    setOverviewScatterOrigin(null);
+                    setShowAgrimaPixelReveal(true);
+                  }, 560);
+                } else {
+                  lastHomeTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+                }
+              }}
+            >
+              {overviewScatterOrigin && (
+                <div className="fixed inset-0 z-[940] pointer-events-none overflow-hidden">
+                  <style>{`
+                    @keyframes ikaScatterBurst {
+                      0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+                      100% { transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.6); opacity: 0; }
+                    }
+                    @keyframes ikaScatterRing {
+                      0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.95; }
+                      100% { transform: translate(-50%, -50%) scale(3.8); opacity: 0; }
+                    }
+                  `}</style>
+                  <div
+                    style={{
+                      left: overviewScatterOrigin.x,
+                      top: overviewScatterOrigin.y,
+                      animation: 'ikaScatterRing 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    }}
+                    className="absolute w-32 h-32 rounded-full border-2 border-pink-400/80 shadow-[0_0_32px_rgba(244,114,182,0.8)]"
+                  />
+                  {Array.from({ length: 24 }).map((_, sIdx) => {
+                    const angle = (Math.PI * 2 * sIdx) / 24 + (sIdx % 3) * 0.14;
+                    const radius = 120 + (sIdx % 4) * 55;
+                    const sx = `${Math.round(Math.cos(angle) * radius)}px`;
+                    const sy = `${Math.round(Math.sin(angle) * radius)}px`;
+                    return (
+                      <span
+                        key={sIdx}
+                        style={{
+                          left: overviewScatterOrigin.x,
+                          top: overviewScatterOrigin.y,
+                          ['--sx' as string]: sx,
+                          ['--sy' as string]: sy,
+                          animation: `ikaScatterBurst 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards`,
+                        }}
+                        className={`absolute rounded-full ${
+                          sIdx % 3 === 0
+                            ? 'w-2 h-2 bg-pink-300 shadow-[0_0_12px_#f9a8d4]'
+                            : sIdx % 3 === 1
+                            ? 'w-1.5 h-1.5 bg-amber-300 shadow-[0_0_10px_#fcd34d]'
+                            : 'w-2 h-2 bg-white shadow-[0_0_10px_#ffffff]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
               <div className="w-full max-w-2xl lg:max-w-3xl m-auto flex flex-col items-center text-center space-y-4 sm:space-y-5 animate-in fade-in duration-300">
                 {/* 1. CELESTIAL ORB CREST + CENTRIC GREETING */}
                 <div className="flex flex-col items-center space-y-2.5">
@@ -8664,17 +8706,6 @@ export default function CampusAIChat() {
                           className="h-7 w-7 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 text-[11px] text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition active:scale-95"
                         >
                           ⏭
-                        </button>
-                      )}
-                      {isAgrimaUser && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAgrimaPixelReveal(true)}
-                          title="Replay Agrima Constellation"
-                          className="h-7 px-2.5 rounded-full bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1"
-                        >
-                          <span>🌸</span>
-                          <span>Agrima</span>
                         </button>
                       )}
                     </div>

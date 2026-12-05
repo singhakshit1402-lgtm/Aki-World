@@ -49,6 +49,40 @@ export function detectActiveStorageProvider(): { provider: CloudStorageProvider;
   return { provider: 'ephemeral-tmp', persistent: false };
 }
 
+/** Reads a small JSON/meta value from Upstash KV (~40 bytes) to avoid pulling multi-MB keys on polls. */
+export async function readCloudMeta<T>(kvKey: string): Promise<T | null> {
+  const kv = getKvConfig();
+  if (!kv) return null;
+  try {
+    const res = await fetch(`${kv.url}/get/${encodeURIComponent(kvKey)}`, {
+      headers: { Authorization: `Bearer ${kv.token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { result?: string | T | null };
+    if (!body?.result) return null;
+    return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a small JSON/meta value (~40 bytes) to Upstash KV. */
+export async function writeCloudMeta<T>(kvKey: string, value: T): Promise<void> {
+  const kv = getKvConfig();
+  if (!kv) return;
+  try {
+    await fetch(`${kv.url}/set/${encodeURIComponent(kvKey)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(value),
+    });
+  } catch {}
+}
+
 async function ensureGitHubStorageBranch(cfg: { token: string; owner: string; repo: string }): Promise<boolean> {
   const headers = {
     Authorization: `Bearer ${cfg.token}`,
