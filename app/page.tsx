@@ -2800,16 +2800,158 @@ function InChatRollingCertificate({
   );
 }
 
+function UploadedFileChatCard({
+  fileId,
+  uploads,
+}: {
+  fileId: string;
+  uploads?: TileUploadItem[];
+}) {
+  const [fetchedItem, setFetchedItem] = useState<TileUploadItem | null>(null);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
+
+  const item = uploads?.find((u) => u.id === fileId) || fetchedItem;
+  const fallbackEndpoint = `/api/upload?fileId=${encodeURIComponent(fileId)}`;
+
+  const resolveAndOpen = async (download = false) => {
+    let target = item;
+    if (!target || (!target.dataUrl && !target.fileUrl)) {
+      setIsLoadingFile(true);
+      try {
+        const res = await fetch(fallbackEndpoint, { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as { item?: TileUploadItem };
+          if (data.item) {
+            setFetchedItem(data.item);
+            target = data.item;
+          }
+        }
+      } catch {
+        // fallback below
+      } finally {
+        setIsLoadingFile(false);
+      }
+    }
+
+    if (target?.dataUrl) {
+      try {
+        const parts = target.dataUrl.split(',');
+        const mime = parts[0].match(/:(.*?);/)?.[1] || target.mimeType || 'application/octet-stream';
+        const byteChars = atob(parts[1]);
+        const byteNums = new Uint8Array(byteChars.length);
+        for (let idx = 0; idx < byteChars.length; idx++) {
+          byteNums[idx] = byteChars.charCodeAt(idx);
+        }
+        const blob = new Blob([byteNums.buffer as ArrayBuffer], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+        if (download) {
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = target.fileName || `${fileId}.bin`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        } else {
+          window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      } catch {
+        // fall through to URL
+      }
+    }
+
+    if (target?.fileUrl && isSafeHrefOrSrc(target.fileUrl)) {
+      window.open(target.fileUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    window.open(download ? `${fallbackEndpoint}&download=1` : fallbackEndpoint, '_blank', 'noopener,noreferrer');
+  };
+
+  const icon =
+    item?.fileType === 'image'
+      ? '🖼️'
+      : item?.fileType === 'pdf'
+      ? '📕'
+      : item?.fileType === 'code'
+      ? '💻'
+      : item?.fileType === 'archive'
+      ? '📦'
+      : '📄';
+
+  return (
+    <div className="my-2.5 p-3.5 rounded-2xl bg-gradient-to-br from-white/[0.08] via-black/70 to-rose-950/35 border border-white/15 hover:border-red-400/45 shadow-lg transition space-y-2.5">
+      <div className="flex items-start justify-between gap-2.5 flex-wrap">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <span className="text-2xl leading-none flex-shrink-0 mt-0.5">{icon}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs sm:text-sm font-bold text-white truncate">
+                {item?.title || `Uploaded File (${fileId})`}
+              </span>
+              {item?.badge && (
+                <span className="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-400/40 text-[9px] font-mono font-bold text-red-200 uppercase">
+                  {item.badge}
+                </span>
+              )}
+              {item?.tile && (
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[9px] font-mono text-slate-300 uppercase">
+                  {item.tile}
+                </span>
+              )}
+            </div>
+            {item?.fileName && (
+              <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">{item.fileName}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <button
+            type="button"
+            disabled={isLoadingFile}
+            onClick={() => void resolveAndOpen(false)}
+            className="px-3 py-1.5 rounded-xl bg-red-600/85 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer shadow"
+          >
+            {isLoadingFile ? '...' : 'Open File ↗'}
+          </button>
+          <button
+            type="button"
+            disabled={isLoadingFile}
+            onClick={() => void resolveAndOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-slate-100 text-[11px] font-bold transition cursor-pointer"
+          >
+            Save ↓
+          </button>
+        </div>
+      </div>
+
+      {item?.fileType === 'image' && item?.dataUrl && isSafeHrefOrSrc(item.dataUrl) && (
+        <div className="rounded-xl overflow-hidden border border-white/15 bg-black/50 max-w-[260px]">
+          <img src={item.dataUrl} alt={item.title || item.fileName} className="w-full h-auto max-h-44 object-cover" />
+        </div>
+      )}
+
+      {(item?.aiSummary || item?.description) && (
+        <p className="text-[11px] text-slate-200 bg-black/40 border border-white/10 rounded-xl px-3 py-2 leading-relaxed">
+          <span className="text-amber-300 font-semibold">✨ Context: </span>
+          {item.aiSummary || item.description}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FormattedMessage({
   text,
   onSelectSuggestion,
   onOpenCertificate,
   currentUser,
+  tileUploads,
 }: {
   text: string;
   onSelectSuggestion?: (query: string, isFromSuggestion?: boolean) => void;
   onOpenCertificate?: () => void;
   currentUser?: StudentUser | null;
+  tileUploads?: TileUploadItem[];
 }) {
   const lines = text.split('\n');
   const formatInline = (line: string) => {
@@ -2888,6 +3030,10 @@ function FormattedMessage({
         }
         const paperMatch = line.match(/^\[DOWNLOAD_PAPER\|(.*)\|(.*)\]$/);
         if (paperMatch) return <PaperDownloadCard key={i} title={paperMatch[1]} filesCsv={paperMatch[2]} />;
+        const uploadFileMatch = line.trim().match(/^\[UPLOADED_FILE\|([^\]]+)\]$/);
+        if (uploadFileMatch) {
+          return <UploadedFileChatCard key={i} fileId={uploadFileMatch[1].trim()} uploads={tileUploads} />;
+        }
         if (line.trim() === '---') return <hr key={i} className="border-white/10 my-4" />;
         if (line.startsWith('### ')) return <h3 key={i} className="text-lg font-bold text-white pt-2 pb-1">{formatInline(line.replace('### ', ''))}</h3>;
         if (line.startsWith('> ')) return <div key={i} className="border-l-4 border-red-500 bg-red-950/30 px-4 py-3 rounded-xl text-red-100 my-2">{formatInline(line.replace('> ', ''))}</div>;
@@ -3410,7 +3556,11 @@ export default function CampusAIChat() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
+  const [showHomeQuickPrompts, setShowHomeQuickPrompts] = useState<boolean>(false);
+  const homeInputRef = useRef<HTMLInputElement | null>(null);
+  const footerInputRef = useRef<HTMLInputElement | null>(null);
   const [isServerUploadPersistent, setIsServerUploadPersistent] = useState<boolean>(true);
+  const [activeStorageProvider, setActiveStorageProvider] = useState<string>('local-disk');
   const tileUploadRevRef = useRef<number>(0);
   const tileUploadsRef = useRef<TileUploadItem[]>([]);
 
@@ -3458,9 +3608,16 @@ export default function CampusAIChat() {
         if (!forceFull && tileUploadRevRef.current > 0) {
           const metaRes = await fetch('/api/upload?meta=1', { cache: 'no-store' });
           if (metaRes.ok) {
-            const meta = (await metaRes.json()) as { revision?: number; persistentStorage?: boolean };
+            const meta = (await metaRes.json()) as {
+              revision?: number;
+              persistentStorage?: boolean;
+              storageProvider?: string;
+            };
             if (typeof meta.persistentStorage === 'boolean') {
               setIsServerUploadPersistent(meta.persistentStorage);
+            }
+            if (typeof meta.storageProvider === 'string') {
+              setActiveStorageProvider(meta.storageProvider);
             }
             if (typeof meta.revision === 'number' && meta.revision === tileUploadRevRef.current) {
               return;
@@ -3472,10 +3629,14 @@ export default function CampusAIChat() {
           uploads?: TileUploadItem[];
           revision?: number;
           persistentStorage?: boolean;
+          storageProvider?: string;
         };
         if (res.ok && Array.isArray(data.uploads)) {
           const isPersistent = data.persistentStorage !== false;
           setIsServerUploadPersistent(isPersistent);
+          if (typeof data.storageProvider === 'string') {
+            setActiveStorageProvider(data.storageProvider);
+          }
           if (typeof data.revision === 'number') {
             tileUploadRevRef.current = Math.max(tileUploadRevRef.current, data.revision);
           }
@@ -3621,13 +3782,16 @@ export default function CampusAIChat() {
   const handleUploadSuccess = async (
     newItem: TileUploadItem,
     allUploads: TileUploadItem[],
-    meta?: { revision?: number; persistentStorage?: boolean }
+    meta?: { revision?: number; persistentStorage?: boolean; storageProvider?: string }
   ) => {
     if (typeof meta?.revision === 'number') {
       tileUploadRevRef.current = Math.max(tileUploadRevRef.current, meta.revision);
     }
     if (typeof meta?.persistentStorage === 'boolean') {
       setIsServerUploadPersistent(meta.persistentStorage);
+    }
+    if (typeof meta?.storageProvider === 'string') {
+      setActiveStorageProvider(meta.storageProvider);
     }
     const deletedSet = getLocalDeletedUploadIds();
     if (newItem?.id) deletedSet.delete(newItem.id);
@@ -6082,6 +6246,33 @@ export default function CampusAIChat() {
       );
     }
 
+    // Uploaded-file search & Gemini queries bypass local templates so /api/chat searches live files + Gemini API
+    const isExplicitUploadQuery =
+      /\b(uploaded|shared\s+files?|upload\s+files?|what\s+is\s+uploaded|show\s+(?:all\s+)?files|kya\s+upload|files?\s+bhejo|find\s+file|search\s+file|kaunsi\s+file|gemini)\b/i.test(
+        rawQuery
+      );
+    if (isExplicitUploadQuery) {
+      return null;
+    }
+
+    const uploadQueryTokens = clean
+      .replace(/[^a-z0-9\s.+_-]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !['the', 'and', 'for', 'with', 'about', 'from', 'show', 'find', 'notes', 'file', 'files', 'kya', 'hai', 'mein'].includes(t));
+    const isCoreLocalModuleQuery = /\b(mt1|mt2|mt 1|mt 2|canteen|hostel|teamen|syllabus|timetable|time table|faculty|bunk|sgpa|marketplace)\b/i.test(
+      clean
+    );
+    if (!isCoreLocalModuleQuery && uploadQueryTokens.length > 0 && tileUploadsRef.current.length > 0) {
+      const hasUploadedMatch = tileUploadsRef.current.some((u) => {
+        const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
+        const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''}`.toLowerCase();
+        return uploadQueryTokens.some((tok) => hay.includes(tok));
+      });
+      if (hasUploadedMatch) {
+        return null;
+      }
+    }
+
     // 0. Check Multi-Command & Universal Omni-Brain First!
     const omniBrain = getOmniBrainHinglishReply(rawQuery, first, isFemale, isBoss, isCSE8 ? 'CSE-8' : 'CSE-2');
     if (omniBrain) {
@@ -6237,18 +6428,8 @@ export default function CampusAIChat() {
       return wrapRoleReply(`🛒 **Live CSE-2 P2P Student Marketplace (${latestMarket.length} Items Active)** 📦✨\n\n${allListStr}\n\n💡 **Apna saman list karna hai?** Chat me likho: *"I want to sell my [Item] for [Price] no. - [10-digit phone]"*! 🚀`, 'Ek mast campus joke sunao 😂');
     }
 
-    // Conversational Hinglish Catch-All so NO input ever feels robotic!
-    if (isCSE8) {
-      return wrapRoleReply(
-        `Arre **${first}** ${isFemale ? 'yaar ✨' : 'mere bhai 😎🔥'}! Tumne likha: ***"${rawQuery.trim()}"*** 💬\n\nMain **ikA's World** ka AI dost hu (Section CSE-8 Edition)! Agar tumhe inme se kuch chahiye toh bas ek click karo ya likh do:\n• ⏰ **CSE-8 Timetable:** *"CSE-8 ka timetable dikhao"*\n• 👩‍🏫 **CSE-8 Faculty:** *"Mr. Mayank Kushwaha"*, *"Dr. Bhanumati Panda"*, *"Mr. Shahbaz Alam"*, *"Show all faculty"*\n• 🍔 **Canteen & Food:** *"Boys hostel canteen"* ya *"Tea Men's Cafe"*\n• 🎭 **Campus Fun:** *"Ek mast campus joke sunao"*! 👇🍎`,
-        'CSE-8 Timetable dikhao ⏰'
-      );
-    }
-
-    return wrapRoleReply(
-      `Arre **${first}** ${isFemale ? 'yaar ✨' : 'mere bhai 😎🔥'}! Tumne likha: ***"${rawQuery.trim()}"*** 💬\n\nMain **ikA's World** ka AI dost hu—mujhse tum bilkul khul ke baat kar sakte ho! Agar tumhe inme se kuch chahiye toh bas ek click karo ya likh do:\n• 🍔 **Canteen & Food:** *"Boys hostel waali canteen"* (K.J Cafe) ya *"College upper waali canteen"* (Tea Men's Cafe)\n• 📄 **Solved MT-2 Papers:** *"Solve full AI MT2 paper"*, *"Physics MT2 Q.1"*, *"Maths MT2 Section C"*\n• 👩‍🏫 **Faculty & Bunks:** *"Show all faculty"*, *"Safe bunk & SGPA"*, ya *"Ek mast campus joke sunao"*! 👇🍎`,
-      'Solve full AI MT2 paper'
-    );
+    // Unmatched queries route directly to /api/chat (Google Gemini + Live Uploaded File Search)
+    return null;
   };
 
   // Tracks whether the query came from clicking a Suggestion Pill (`isFromSuggestion = true`)
@@ -6301,6 +6482,40 @@ export default function CampusAIChat() {
     }
 
     try {
+      const qLower = queryText.trim().toLowerCase();
+      const qTokens = qLower
+        .replace(/[^a-z0-9\s.+_-]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 2);
+      let attachedBinaryCount = 0;
+      const uploadedContext = tileUploadsRef.current.slice(0, 60).map((u) => {
+        const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
+        const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
+        const isMatched = qTokens.some((tok) => hay.includes(tok));
+        const includeInlineData =
+          isMatched && attachedBinaryCount < 2 && Boolean(u.dataUrl && u.dataUrl.length <= 2_500_000);
+        if (includeInlineData) attachedBinaryCount += 1;
+        return {
+          id: u.id,
+          tile: u.tile,
+          title: u.title,
+          fileName: u.fileName,
+          fileType: u.fileType,
+          mimeType: u.mimeType,
+          fileSize: u.fileSize,
+          badge: u.badge,
+          description: u.description,
+          aiSummary: u.aiSummary,
+          keywords: u.keywords,
+          extractedText: u.extractedText?.slice(0, 4000),
+          uploadedBy: u.uploadedBy,
+          targetSection: u.targetSection,
+          uploadedAt: u.uploadedAt,
+          uploadedAtMs: u.uploadedAtMs,
+          ...(includeInlineData ? { dataUrl: u.dataUrl } : {}),
+        };
+      });
+
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -6308,12 +6523,33 @@ export default function CampusAIChat() {
           messages: updatedMessages,
           user: currentUser,
           currentWindow: 'chat',
+          uploadedContext,
           lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
           lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
           draftKeystrokes: '',
         }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as {
+        reply?: string;
+        error?: string;
+        matchedUploads?: TileUploadItem[];
+      };
+
+      if (Array.isArray(data.matchedUploads) && data.matchedUploads.length > 0) {
+        const mergedMap = new Map<string, TileUploadItem>();
+        tileUploadsRef.current.forEach((u) => mergedMap.set(u.id, u));
+        data.matchedUploads.forEach((u) => {
+          if (!u?.id) return;
+          const prev = mergedMap.get(u.id);
+          mergedMap.set(u.id, { ...prev, ...u, dataUrl: u.dataUrl || prev?.dataUrl });
+        });
+        const nextList = Array.from(mergedMap.values()).sort(
+          (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
+        );
+        setTileUploads(nextList);
+        void saveUploadsToDb(nextList);
+      }
+
       let replyText: string = data.reply || data.error || 'System anomaly detected.';
       const suggLine = getNextTwoSuggestions(queryText);
       if (/\[SUGGESTIONS\|.*?\|.*?\]/.test(replyText)) replyText = replyText.replace(/\[SUGGESTIONS\|.*?\|.*?\]/, suggLine);
@@ -8154,6 +8390,7 @@ export default function CampusAIChat() {
                 >
                   <form onSubmit={handleSubmit} className="flex items-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5">
                     <input
+                      ref={homeInputRef}
                       type="text"
                       aria-label="Ask ikA Campus AI anything"
                       value={input}
@@ -8293,6 +8530,19 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowHomeQuickPrompts((prev) => !prev)}
+                    aria-expanded={showHomeQuickPrompts}
+                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                      showHomeQuickPrompts
+                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100'
+                        : 'bg-black/45 hover:bg-white/[0.12] border-white/15 text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    <span>🤖</span>
+                    <span>{showHomeQuickPrompts ? 'Hide Inputs' : 'Easy Inputs'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
                     className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
@@ -8307,6 +8557,90 @@ export default function CampusAIChat() {
                     <span>{showAllHubModules ? 'Hide All Apps' : 'All Apps (12)'}</span>
                   </button>
                 </div>
+
+                {/* 3B. ONE-TAP EASY INPUT CHIPS (FILES + GEMINI + CAMPUS SHORTCUTS) */}
+                <div className="w-full max-w-2xl flex flex-wrap items-center justify-center gap-1.5 px-1">
+                  {[
+                    { label: '📂 Uploaded Files', q: 'Show all uploaded files', prefill: false },
+                    { label: '🔍 Search Uploaded...', q: 'Find uploaded files about ', prefill: true },
+                    { label: '🤖 Summarize Uploads', q: 'Summarize what files are uploaded right now', prefill: false },
+                    { label: '📄 AI MT-2 Key', q: 'Solve full AI MT2 paper', prefill: false },
+                    { label: '💻 C++ Labs', q: 'C++ Assignment 2 & 3 Solved 💻', prefill: false },
+                  ].map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => {
+                        if (chip.prefill) {
+                          handleInputChange(chip.q);
+                          homeInputRef.current?.focus();
+                        } else {
+                          void sendQuery(chip.q, true);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 hover:border-white/30 text-[11px] font-medium text-slate-200 hover:text-white transition cursor-pointer active:scale-95"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 3C. EXPANDED CATEGORIZED EASY-INPUT PALETTE */}
+                {showHomeQuickPrompts && (
+                  <div className="w-full max-w-3xl p-3 sm:p-4 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 text-left space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-300">
+                        ⚡ Tap Any Quick Input — Auto-Fills or Runs Instantly
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {tileUploads.length} uploaded file(s) indexed
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {[
+                        { group: '📂 File Search', items: [
+                          { label: 'Show all uploaded files', q: 'Show all uploaded files', prefill: false },
+                          { label: 'Find notes about [topic]...', q: 'Find uploaded files about ', prefill: true },
+                          { label: 'Find PDFs & assignments', q: 'Show uploaded PDF assignments and notes', prefill: false },
+                        ]},
+                        { group: '🤖 Gemini AI Study', items: [
+                          { label: 'Explain [topic] simply...', q: 'Explain in simple Hinglish & bullet points: ', prefill: true },
+                          { label: 'Compare uploaded notes', q: 'Summarize key concepts from uploaded files for exam revision', prefill: false },
+                          { label: 'Quiz me on MT-2', q: 'Ask me 5 quick MT-2 viva questions with answers', prefill: false },
+                        ]},
+                        { group: '🏛️ Campus & Papers', items: [
+                          { label: 'Physics / Maths MT-2 Key', q: 'Solve full Maths MT2 paper', prefill: false },
+                          { label: 'Hostel & Upper Canteen', q: "Boys hostel waali canteen ka menu dikhao 🍔", prefill: false },
+                          { label: 'All Faculty & Cabins', q: 'Show all faculty', prefill: false },
+                        ]},
+                      ].map((cat) => (
+                        <div key={cat.group} className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                            {cat.group}
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            {cat.items.map((it) => (
+                              <button
+                                key={it.label}
+                                type="button"
+                                onClick={() => {
+                                  if (it.prefill) {
+                                    handleInputChange(it.q);
+                                    homeInputRef.current?.focus();
+                                  } else void sendQuery(it.q, true);
+                                }}
+                                className="text-left px-2.5 py-1.5 rounded-lg bg-black/45 hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-200 hover:text-white transition cursor-pointer flex items-center justify-between gap-2"
+                              >
+                                <span className="truncate">{it.label}</span>
+                                <span className="text-[10px] text-slate-400 shrink-0">{it.prefill ? '✎' : '→'}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* 4. EXPANDABLE BENTO LAUNCHER DRAWER (ON DEMAND SO FIRST SCREEN STAYS AIRY & CENTRIC) */}
                 {showAllHubModules && (
@@ -9038,8 +9372,8 @@ export default function CampusAIChat() {
                           <h4 className="text-base font-black text-white">Shinigami Universal Tile Uploader &amp; Asset Vault</h4>
                           <p className="text-[11px] text-red-300">
                             {isServerUploadPersistent
-                              ? 'Upload images, pdfs, docs or any file — synced across Laptop & Mobile'
-                              : 'Ephemeral Vercel runtime: files stay saved on this device; connect Upstash Redis / Vercel KV in Vercel Storage for cross-device sync'}
+                              ? `Always-Free Cloud Sync Active (${activeStorageProvider === 'upstash-kv' ? 'Upstash Redis KV' : activeStorageProvider === 'vercel-blob' ? 'Vercel Blob' : activeStorageProvider === 'github-branch' ? 'GitHub Cloud Branch' : 'Local Persistent Disk'}) — synced across Laptop & Mobile`
+                              : 'Ephemeral Vercel /tmp runtime: add Upstash Redis KV, Vercel Blob, or GitHub Storage Token in Vercel Env for live cross-device cloud sync'}
                           </p>
                         </div>
                       </div>
@@ -10056,15 +10390,19 @@ export default function CampusAIChat() {
                         {currentUser ? `Hey ${currentUser.name.split(' ')[0]}, ask anything` : 'Ask Campus AI anything'}
                       </h3>
                       <p className="text-xs text-slate-300 max-w-md mx-auto">
-                        Solved papers, faculty reality, canteen rates, attendance buffer, ya C++ assignments — type below or start quickly:
+                        Solved papers, uploaded notes, Gemini AI, faculty, canteen, ya safe bunk — pick a quick input or ask below:
                       </p>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-lg text-left">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-xl text-left">
                       {[
+                        { icon: '📂', title: 'Show Uploaded Files', q: 'Show all uploaded files' },
+                        { icon: '🤖', title: 'Ask Gemini Study Help', q: 'Explain the key topics from our uploaded notes in simple bullet points' },
                         { icon: '💻', title: 'C++ Assignment 2 & 3', q: 'C++ Assignment 2 & 3 Solved 💻' },
                         { icon: '📄', title: 'Solve AI MT-2 Paper', q: 'Solve full AI MT2 paper' },
                         { icon: '🛡️', title: 'Safe Bunk & 75% Rule', q: 'Safe bunk & SGPA kaise check karu? 🧮' },
                         { icon: '🍔', title: 'Canteen Menu Rates', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕" },
+                        { icon: '👩‍🏫', title: 'Faculty Dossiers', q: 'Show all faculty' },
+                        { icon: '🔥', title: 'Physics / Maths MT-2', q: 'Solve full Physics MT2 paper' },
                       ].map((item) => (
                         <button
                           key={item.title}
@@ -10094,6 +10432,7 @@ export default function CampusAIChat() {
                             setCurrentWindow('nuisance_cert');
                           }}
                           currentUser={currentUser}
+                          tileUploads={tileUploads}
                         />
                       )}
                     </div>
@@ -10111,6 +10450,7 @@ export default function CampusAIChat() {
                           setCurrentWindow('nuisance_cert');
                         }}
                         currentUser={currentUser}
+                        tileUploads={tileUploads}
                       />
                     </div>
                   </div>
@@ -10719,9 +11059,36 @@ export default function CampusAIChat() {
 
         {/* LOCKED BOTTOM CHAT BAR ON INNER PAGES (HOME HAS CENTRIC ASTRA COMPOSER) */}
         {currentWindow !== 'home' && (
-          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full`}>
+          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] px-2.5 sm:px-3.5 py-2 z-30 flex flex-col gap-1.5 w-full`}>
+            <div className="w-full max-w-4xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {[
+                { label: '📂 Uploaded Files', q: 'Show all uploaded files', prefill: false },
+                { label: '🔍 Search Files...', q: 'Find uploaded files about ', prefill: true },
+                { label: '🤖 Ask Gemini...', q: 'Explain in simple words: ', prefill: true },
+                { label: '📄 AI MT-2', q: 'Solve full AI MT2 paper', prefill: false },
+                { label: '💻 C++ Labs', q: 'C++ Assignment 2 & 3 Solved 💻', prefill: false },
+                { label: '🛡️ Safe Bunk', q: 'Safe bunk & SGPA kaise check karu? 🧮', prefill: false },
+                { label: '🍔 Canteen', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕", prefill: false },
+                { label: '🎭 Joke', q: 'Ek mast campus joke sunao 😂', prefill: false },
+              ].map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => {
+                    if (chip.prefill) {
+                      handleInputChange(chip.q);
+                      footerInputRef.current?.focus();
+                    } else void sendQuery(chip.q, true);
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 text-[10px] sm:text-[11px] font-medium text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition cursor-pointer active:scale-95"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
             <form onSubmit={handleSubmit} className="glossy-panel w-full max-w-4xl mx-auto flex items-center border border-white/15 focus-within:border-white/35 rounded-2xl px-3.5 py-1 shadow-xl transition">
               <input
+                ref={footerInputRef}
                 type="text"
                 aria-label="Ask Campus AI anything"
                 value={input}
@@ -10729,9 +11096,9 @@ export default function CampusAIChat() {
                 placeholder={
                   currentUser
                     ? isBoss
-                      ? 'Command the network (e.g. Upload file, Canteen menu, AI MT-2)...'
-                      : `Ask anything, ${currentUser.name.split(' ')[0]} (MT-2 solutions, safe bunk, canteen, songs)...`
-                    : 'Ask anything...'
+                      ? 'Search uploaded files, ask Gemini AI, or command campus...'
+                      : `Ask Gemini AI or search uploaded files, ${currentUser.name.split(' ')[0]}...`
+                    : 'Search uploaded files or ask Campus AI anything...'
                 }
                 className="flex-1 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />

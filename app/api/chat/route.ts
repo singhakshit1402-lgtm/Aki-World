@@ -5,6 +5,16 @@ import {
   getPushSubscriberCount,
   sendAnnouncementPushToAllDevices,
 } from '@/lib/pushService';
+import {
+  type TileUploadItem,
+  getStoredUploadsAsync,
+  matchUploadedFiles,
+} from '@/lib/uploadStore';
+import {
+  generateGeminiChatReply,
+  isGeminiConfigured,
+  type UploadedFileContextItem,
+} from '@/lib/geminiService';
 
 // ============================================================================
 // INTERFACES & TYPES
@@ -961,13 +971,82 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Fallback conversational response on server
+    // ========================================================================
+    // 4. UPLOADED-FILE SEMANTIC SEARCH + FREE GEMINI AI BRAIN
+    // ========================================================================
+    const { uploads: serverUploads } = await getStoredUploadsAsync();
+    const clientUploads: TileUploadItem[] = Array.isArray(body.uploadedContext)
+      ? (body.uploadedContext as TileUploadItem[])
+      : [];
+    const mergedUploadsMap = new Map<string, TileUploadItem>();
+    [...serverUploads, ...clientUploads].forEach((u) => {
+      if (u?.id) mergedUploadsMap.set(u.id, u);
+    });
+    const allKnownUploads = Array.from(mergedUploadsMap.values()).sort(
+      (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
+    );
+
+    const matchedFiles = matchUploadedFiles(
+      rawQuery,
+      allKnownUploads,
+      user?.section,
+      isBoss
+    );
+
+    const fileTagsBlock =
+      matchedFiles.length > 0
+        ? `\n\n${matchedFiles.map((f) => `[UPLOADED_FILE|${f.id}]`).join('\n')}`
+        : '';
+
+    const geminiActive = isGeminiConfigured();
+    if (geminiActive) {
+      const geminiReply = await generateGeminiChatReply({
+        userQuery: rawQuery,
+        history: safeMessages,
+        userName: first,
+        section: user?.section || 'CSE-2',
+        isBoss,
+        matchedFiles: matchedFiles as UploadedFileContextItem[],
+        totalUploadedCount: allKnownUploads.length,
+      });
+
+      if (geminiReply) {
+        return NextResponse.json({
+          reply: `${geminiReply}${fileTagsBlock}\n\n[SUGGESTIONS|Show all uploaded files 📂|Solve full AI MT2 paper]`,
+          matchedUploads: matchedFiles,
+          geminiActive: true,
+        });
+      }
+    }
+
+    // Smart Non-Gemini Fallback if uploaded files match directly
+    if (matchedFiles.length > 0) {
+      const summaryLines = matchedFiles
+        .map((f, idx) => {
+          const about = f.aiSummary || f.description || (f.extractedText ? f.extractedText.slice(0, 140) : `${f.fileType.toUpperCase()} uploaded in "${f.tile}"`);
+          return `${idx + 1}. **${f.title}** *(Tile: \`${f.tile}\` • ${f.fileName})*\n   ↳ ${about}`;
+        })
+        .join('\n\n');
+
+      return NextResponse.json({
+        reply: formatRoleReply(
+          `📂✨ **Uploaded File Match Found!** Yeh lo **${first}**, jo files tumhare search se match hui hain:\n\n${summaryLines}${fileTagsBlock}\n\n*Direct **Open File** ya **Download** par click karke dekh lo!* 👇`,
+          'Show all uploaded files 📂',
+          'C++ Assignment 2 & 3 Solved 💻'
+        ),
+        matchedUploads: matchedFiles,
+        geminiActive: false,
+      });
+    }
+
+    // Fallback conversational response on server (when GEMINI_API_KEY is not set)
     return NextResponse.json({
       reply: formatRoleReply(
-        `Arre **${first}** ${isFemale ? 'yaar ✨' : 'mere bhai 😎🔥'}! Main **ikA's World** ka Shinigami AI Oracle hu! 👁️🍎\n\nMujhse tum bilkul insaano ki tarah Hinglish me baat kar sakte ho, ya fir yeh sab puch sakte ho:\n• 🐍📊 **10 HCLTech Data Analytics Python Projects:** *"All 10 Data Analytics projects"*, *"Budget Tracker"*, *"IPL Analysis"*, *"Spotify"*, *"Project 1"*–*"Project 10"*\n• 🍔 **Live Canteen Menus:** *"Boys hostel waali canteen ka menu"* (K.J Cafe) ya *"College upper waali canteen"* (Tea Men's Cafe)\n• 📄 **All 10 Solved MT-2 Papers:** *"Solve full AI MT2 paper"*, *"Physics MT2 Q.1"*, *"C++ MT2 Section C"*\n• 👩‍🏫 **Faculty Dossiers:** Prerana Ma'am, Divyanshi Ma'am, Shivam Sir, Vimal Sir, Kartika Ma'am, Shailja Ma'am\n• 🛡️🧮 **Bunk & SGPA Suite:** Safe Bunk + Autonomous SGPA Predictor!`,
-        'All 10 HCLTech Data Analytics Python projects dikhao 🐍📊',
+        `Arre **${first}** ${isFemale ? 'yaar ✨' : 'mere bhai 😎🔥'}! Main **ikA's World** ka Shinigami AI Oracle hu! 👁️🍎\n\nMujhse tum bilkul insaano ki tarah Hinglish me baat kar sakte ho, ya fir yeh sab puch sakte ho:\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes/subject ka naam likho!\n• 🐍📊 **10 HCLTech Data Analytics Python Projects:** *"All 10 Data Analytics projects"*, *"Budget Tracker"*, *"IPL Analysis"*, *"Spotify"*\n• 🍔 **Live Canteen Menus:** *"Boys hostel waali canteen ka menu"* ya *"College upper waali canteen"*\n• 📄 **All 10 Solved MT-2 Papers:** *"Solve full AI MT2 paper"*, *"Physics MT2 Q.1"*, *"C++ MT2 Section C"*\n• 👩‍🏫 **Faculty Dossiers & Safe Bunk:** Prerana Ma'am, Divyanshi Ma'am, Shivam Sir, Vimal Sir, Kartika Ma'am!`,
+        'Show all uploaded files 📂',
         'Boys hostel waali canteen ka menu dikhao 🍔'
       ),
+      geminiActive: false,
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

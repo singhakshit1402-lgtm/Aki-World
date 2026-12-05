@@ -10,9 +10,25 @@ interface ShinigamiUploadModalProps {
   onUploadSuccess: (
     item: TileUploadItem,
     allUploads: TileUploadItem[],
-    meta?: { revision?: number; persistentStorage?: boolean }
+    meta?: { revision?: number; persistentStorage?: boolean; storageProvider?: string }
   ) => void;
 }
+
+const QUICK_TOPIC_TAGS = [
+  'Physics',
+  'Maths',
+  'C++',
+  'AI',
+  'BEE',
+  'EVS',
+  'Notes',
+  'MT-1',
+  'MT-2',
+  'Syllabus',
+  'Schedule',
+  'Assignment',
+  'Notice',
+];
 
 const TILE_OPTIONS = [
   { id: 'home', label: '🏠 Home / Overview', icon: '🏠' },
@@ -96,6 +112,7 @@ export default function ShinigamiUploadModal({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState<string>('');
   const [description, setDescription] = useState<string>('');
+  const [keywords, setKeywords] = useState<string>('');
   const [badge, setBadge] = useState<string>('Notes');
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -103,6 +120,18 @@ export default function ShinigamiUploadModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
+
+  const toggleQuickTag = (tag: string) => {
+    const existing = keywords
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const hasTag = existing.some((t) => t.toLowerCase() === tag.toLowerCase());
+    const next = hasTag
+      ? existing.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+      : [...existing, tag];
+    setKeywords(next.join(', '));
+  };
 
   const formatSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;
@@ -175,6 +204,7 @@ export default function ShinigamiUploadModal({
       let latestUploads: TileUploadItem[] = [];
       let latestRev: number | undefined;
       let latestPersistent: boolean | undefined;
+      let latestStorageProvider: string | undefined;
 
       for (let b = 0; b < batches.length; b++) {
         const batch = batches[b];
@@ -190,6 +220,7 @@ export default function ShinigamiUploadModal({
         formData.append('targetSection', targetSection);
         formData.append('title', batchTitle);
         formData.append('description', description.trim());
+        formData.append('keywords', keywords.trim());
         formData.append('badge', badge.trim());
         formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
 
@@ -203,6 +234,7 @@ export default function ShinigamiUploadModal({
           error?: string;
           revision?: number;
           persistentStorage?: boolean;
+          storageProvider?: string;
           item?: TileUploadItem;
           items?: TileUploadItem[];
           uploads?: TileUploadItem[];
@@ -221,10 +253,15 @@ export default function ShinigamiUploadModal({
         }
         if (typeof data.revision === 'number') latestRev = data.revision;
         if (typeof data.persistentStorage === 'boolean') latestPersistent = data.persistentStorage;
+        if (typeof data.storageProvider === 'string') latestStorageProvider = data.storageProvider;
       }
 
       if (latestItem) {
-        onUploadSuccess(latestItem, latestUploads, { revision: latestRev, persistentStorage: latestPersistent });
+        onUploadSuccess(latestItem, latestUploads, {
+          revision: latestRev,
+          persistentStorage: latestPersistent,
+          storageProvider: latestStorageProvider,
+        });
         onClose();
       } else {
         setErrorMsg('Upload response empty. Kripya dobara try karein.');
@@ -463,17 +500,58 @@ export default function ShinigamiUploadModal({
             </div>
           </div>
 
-          {/* 5. Description */}
-          <div className="space-y-1">
+          {/* 5. Description & AI Search Keywords */}
+          <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
-              5. Short Description / Caption (Optional):
+              5. Short Description / AI Context (Optional):
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Students ke liye koi zaroori note ya explanation..."
+              placeholder="Students & AI search ke liye short summary ya important topics likho..."
               className="w-full bg-black/60 border border-white/15 focus:border-red-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none resize-none"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                6. AI Search Keywords &amp; Quick Subject Tags:
+              </label>
+              <span className="text-[10px] font-mono text-amber-300/90">
+                🤖 Gemini + Search finds files using these!
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_TOPIC_TAGS.map((tag) => {
+                const isSelected = keywords
+                  .split(',')
+                  .map((t) => t.trim().toLowerCase())
+                  .includes(tag.toLowerCase());
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleQuickTag(tag)}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition cursor-pointer border ${
+                      isSelected
+                        ? 'bg-red-600/80 border-red-400 text-white shadow-sm'
+                        : 'bg-white/[0.06] hover:bg-white/[0.14] border-white/15 text-slate-300'
+                    }`}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              value={keywords}
+              onChange={(e) => setKeywords(e.target.value)}
+              placeholder="Custom keywords (comma separated, e.g. Kirchhoff, Laplace, Unit 3)..."
+              className="w-full bg-black/60 border border-white/15 focus:border-red-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none"
             />
           </div>
 
