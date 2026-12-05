@@ -52,8 +52,13 @@ export default function AgrimaCelestialFinale({
   const sparklesRef = useRef<
     Array<{ x: number; y: number; vx: number; vy: number; life: number; size: number; color: string }>
   >([]);
+  const scatterExitRef = useRef<{ startedAt: number; ox: number; oy: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+  const exitTimerRef = useRef<number | null>(null);
+
   const [stage, setStage] = useState<'sphere' | 'forming' | 'crowned'>('sphere');
   const [replayNonce, setReplayNonce] = useState<number>(0);
+  const [isScatteringOut, setIsScatteringOut] = useState<boolean>(false);
 
   const firstName = (userName.split(' ')[0] || 'AGRIMA').toUpperCase();
 
@@ -90,14 +95,14 @@ export default function AgrimaCelestialFinale({
   }, []);
 
   const triggerBurst = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, burstCount = 20) => {
       ripplesRef.current.push({ x: clientX, y: clientY, born: performance.now() });
       if (ripplesRef.current.length > 8) ripplesRef.current.shift();
 
       const palette = ['255, 255, 255', '249, 168, 212', '244, 114, 182', '251, 191, 36', '244, 63, 94'];
-      for (let i = 0; i < 20; i++) {
-        const angle = (Math.PI * 2 * i) / 20 + Math.random() * 0.35;
-        const speed = 1.6 + Math.random() * 3.8;
+      for (let i = 0; i < burstCount; i++) {
+        const angle = (Math.PI * 2 * i) / burstCount + Math.random() * 0.35;
+        const speed = 1.6 + Math.random() * 4.2;
         sparklesRef.current.push({
           x: clientX,
           y: clientY,
@@ -108,13 +113,21 @@ export default function AgrimaCelestialFinale({
           color: palette[i % palette.length],
         });
       }
-      if (sparklesRef.current.length > 160) {
-        sparklesRef.current = sparklesRef.current.slice(-140);
+      if (sparklesRef.current.length > 180) {
+        sparklesRef.current = sparklesRef.current.slice(-150);
       }
       playCrystalChime();
     },
     [playCrystalChime]
   );
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -258,6 +271,9 @@ export default function AgrimaCelestialFinale({
       const cx = w * 0.5;
       const cy = h * 0.44;
 
+      const exitState = scatterExitRef.current;
+      const exitProg = exitState ? Math.min(1, (nowMs - exitState.startedAt) / 540) : 0;
+
       const curStage: 'sphere' | 'forming' | 'crowned' =
         t < SPHERE_PHASE ? 'sphere' : t < SPHERE_PHASE + MORPH_PHASE ? 'forming' : 'crowned';
       if (curStage !== prevStage) {
@@ -266,15 +282,16 @@ export default function AgrimaCelestialFinale({
       }
 
       const grad = ctx.createRadialGradient(cx, cy, 15, cx, cy, Math.max(w, h) * 0.75);
-      grad.addColorStop(0, 'rgba(190, 24, 93, 0.24)');
-      grad.addColorStop(0.42, 'rgba(55, 6, 23, 0.46)');
-      grad.addColorStop(1, 'rgba(4, 1, 6, 0.98)');
+      grad.addColorStop(0, `rgba(190, 24, 93, ${0.24 * (1 - exitProg)})`);
+      grad.addColorStop(0.42, `rgba(55, 6, 23, ${0.46 * (1 - exitProg)})`);
+      grad.addColorStop(1, `rgba(4, 1, 6, ${0.98 * (1 - exitProg)})`);
       ctx.fillStyle = grad;
+      ctx.clearRect(0, 0, w, h);
       ctx.fillRect(0, 0, w, h);
 
-      // Pure Procedural Sacred Sakura / Rose Mandala behind center
+      // Pure Procedural Sacred Sakura Mandala
       const mandalaRadius = Math.min(w, h) * 0.30;
-      const mandalaFade = Math.min(1, t / 1.5);
+      const mandalaFade = Math.min(1, t / 1.5) * (1 - exitProg);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(t * 0.09);
@@ -299,19 +316,30 @@ export default function AgrimaCelestialFinale({
       // Update & draw 3D Sakura Petals
       for (let i = 0; i < petals.length; i++) {
         const pt = petals[i];
-        pt.x += pt.vx + Math.sin(t + i) * 0.35;
-        pt.y += pt.vy;
-        pt.rot += pt.vRot;
-        if (pt.y > h + 20) {
-          pt.y = -20;
-          pt.x = Math.random() * w;
+        if (exitState) {
+          const dx = pt.x - exitState.ox;
+          const dy = pt.y - exitState.oy;
+          const d = Math.max(1, Math.hypot(dx, dy));
+          pt.x += (dx / d) * 10;
+          pt.y += (dy / d) * 10;
+        } else {
+          pt.x += pt.vx + Math.sin(t + i) * 0.35;
+          pt.y += pt.vy;
         }
-        if (pt.x > w + 20) pt.x = -20;
-        if (pt.x < -20) pt.x = w + 20;
+        pt.rot += pt.vRot;
+        if (!exitState) {
+          if (pt.y > h + 20) {
+            pt.y = -20;
+            pt.x = Math.random() * w;
+          }
+          if (pt.x > w + 20) pt.x = -20;
+          if (pt.x < -20) pt.x = w + 20;
+        }
 
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(pt.rot);
+        ctx.globalAlpha = 1 - exitProg;
         ctx.fillStyle = pt.tone;
         ctx.beginPath();
         ctx.ellipse(0, 0, pt.size, pt.size * 0.52, 0, 0, Math.PI * 2);
@@ -328,8 +356,7 @@ export default function AgrimaCelestialFinale({
       const sinX = Math.sin(Math.sin(t * 0.6) * 0.22);
       const focal = 520;
 
-      // Continuous pointer stardust trail while touching/hovering
-      if (pointerRef.current.active && Math.random() > 0.25) {
+      if (pointerRef.current.active && !exitState && Math.random() > 0.25) {
         sparklesRef.current.push({
           x: pointerRef.current.screenX + (Math.random() - 0.5) * 14,
           y: pointerRef.current.screenY + (Math.random() - 0.5) * 14,
@@ -346,18 +373,17 @@ export default function AgrimaCelestialFinale({
         sp.x += sp.vx;
         sp.y += sp.vy;
         sp.life *= 0.94;
-        ctx.fillStyle = `rgba(${sp.color}, ${sp.life * 0.9})`;
+        ctx.fillStyle = `rgba(${sp.color}, ${sp.life * 0.9 * (1 - exitProg)})`;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Active expanding dual-ring ripple waves (1400ms smooth decay)
       ripplesRef.current = ripplesRef.current.filter((rp) => nowMs - rp.born < 1400);
       for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
         const rp = ripplesRef.current[rIdx];
         const age = (nowMs - rp.born) / 1400;
-        const rr = age * 280;
+        const rr = age * (exitState ? 480 : 280);
         ctx.strokeStyle = `rgba(244, 114, 182, ${(1 - age) * 0.72})`;
         ctx.lineWidth = 2.4 * (1 - age * 0.5);
         ctx.beginPath();
@@ -378,6 +404,23 @@ export default function AgrimaCelestialFinale({
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
+
+        if (exitState) {
+          // Explosive outward stardust scatter on rapid double-tap -> Overview
+          const dx = p.x - exitState.ox;
+          const dy = p.y - exitState.oy;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          p.vx += (dx / dist) * 2.8 + Math.cos(p.phase) * 0.9;
+          p.vy += (dy / dist) * 2.8 + Math.sin(p.phase) * 0.9;
+          p.x += p.vx;
+          p.y += p.vy;
+
+          ctx.fillStyle = `rgba(${p.color}, ${(1 - exitProg) * 0.95})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (1 + exitProg * 0.8), 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
 
         const x1 = p.sx * cosY - p.sz * sinY;
         const z1 = p.sx * sinY + p.sz * cosY;
@@ -402,7 +445,6 @@ export default function AgrimaCelestialFinale({
           swirlY +
           (eased > 0.9 ? Math.sin(t * 2.2 + p.phase) * 1.4 : 0);
 
-        // Soft pointer hover / finger-drag repel force (never freezes!)
         if (pointerRef.current.active) {
           const dx = p.x - pointerScreenX;
           const dy = p.y - pointerScreenY;
@@ -414,7 +456,6 @@ export default function AgrimaCelestialFinale({
           }
         }
 
-        // Expanding ripple shockwave physics across ALL stages (sphere, forming, crowned)
         for (let rIdx = 0; rIdx < ripplesRef.current.length; rIdx++) {
           const rp = ripplesRef.current[rIdx];
           const age = (nowMs - rp.born) / 1400;
@@ -429,7 +470,6 @@ export default function AgrimaCelestialFinale({
           }
         }
 
-        // Fluid spring attraction back toward constellation + velocity damping
         p.vx += (homeX - p.x) * 0.14;
         p.vy += (homeY - p.y) * 0.14;
         p.vx *= 0.82;
@@ -447,7 +487,7 @@ export default function AgrimaCelestialFinale({
         ctx.fill();
       }
 
-      if (morphT > 0.82) {
+      if (morphT > 0.82 && !exitState) {
         const lineAlpha = (morphT - 0.82) * 0.65;
         ctx.strokeStyle = `rgba(249, 168, 212, ${lineAlpha * 0.16})`;
         ctx.lineWidth = 0.7;
@@ -478,10 +518,14 @@ export default function AgrimaCelestialFinale({
 
   return (
     <div
-      className="fixed inset-0 z-[950] bg-[#040106] flex flex-col items-center justify-between overflow-hidden select-none cursor-crosshair touch-none"
+      className={`fixed inset-0 z-[950] flex flex-col items-center justify-between overflow-hidden select-none cursor-crosshair touch-none transition-opacity duration-500 ${
+        isScatteringOut ? 'bg-transparent opacity-0' : 'bg-[#040106] opacity-100'
+      }`}
       style={{ touchAction: 'none' }}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return;
+        if (scatterExitRef.current) return;
+
         pointerRef.current = {
           x: (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1,
           y: (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1,
@@ -489,7 +533,25 @@ export default function AgrimaCelestialFinale({
           screenY: e.clientY,
           active: true,
         };
-        triggerBurst(e.clientX, e.clientY);
+
+        const now = performance.now();
+        const prev = lastTapRef.current;
+        const dt = now - prev.time;
+        const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+
+        if (dt > 25 && dt < 420 && dist < 120) {
+          lastTapRef.current = { time: 0, x: 0, y: 0 };
+          scatterExitRef.current = { startedAt: now, ox: e.clientX, oy: e.clientY };
+          setIsScatteringOut(true);
+          triggerBurst(e.clientX, e.clientY, 36);
+          if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+          exitTimerRef.current = window.setTimeout(() => {
+            onComplete();
+          }, 540);
+        } else {
+          lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+          triggerBurst(e.clientX, e.clientY, 20);
+        }
       }}
       onPointerMove={(e) => {
         pointerRef.current = {
@@ -512,8 +574,8 @@ export default function AgrimaCelestialFinale({
     >
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
-      {/* TOP PROTOCOL HEADER */}
-      <div className="relative z-10 w-full max-w-2xl px-5 pt-5 flex items-center justify-between text-[11px] font-mono">
+      {/* TOP PROTOCOL HEADER (CLEAN, NO EXIT/SKIP BUTTONS) */}
+      <div className="relative z-10 w-full max-w-2xl px-5 pt-5 flex items-center justify-center text-[11px] font-mono">
         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-950/65 border border-pink-400/45 text-pink-200 uppercase tracking-widest">
           <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
           {stage === 'sphere'
@@ -522,16 +584,9 @@ export default function AgrimaCelestialFinale({
             ? 'Stardust Constellation'
             : `Queen ${userName.split(' ')[0]} • Crowned`}
         </span>
-        <button
-          type="button"
-          onClick={onComplete}
-          className="px-3 py-1 rounded-full bg-white/10 hover:bg-pink-500/25 border border-white/15 hover:border-pink-400/50 text-slate-200 hover:text-white cursor-pointer transition"
-        >
-          Skip →
-        </button>
       </div>
 
-      {/* BOTTOM INTERACTIVE CONTROLS */}
+      {/* BOTTOM INTERACTIVE HINT & REPLAY (DOUBLE-TAP SCATTERS INTO OVERVIEW) */}
       <div className="relative z-10 w-full max-w-lg px-5 pb-7 text-center space-y-3">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-black font-serif tracking-wide bg-gradient-to-r from-pink-300 via-white to-amber-200 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(244,114,182,0.5)]">
@@ -539,31 +594,24 @@ export default function AgrimaCelestialFinale({
               ? `Written in Stardust for ${userName.split(' ')[0]} 🌸👑`
               : `Illuminating ${userName.split(' ')[0]}'s Constellation...`}
           </h2>
-          <p className="text-xs text-pink-100/80">
-            {stage === 'crowned'
-              ? 'Tap or swipe anywhere for crystal stardust ripples, or enter your Sakura Death Note world!'
-              : 'Forging pure procedural particles & sacred sakura geometry without any image...'}
+          <p className="text-xs text-pink-100/85">
+            Tap once for crystal stardust ripples • Tap twice rapidly to scatter into Overview ✨
           </p>
         </div>
 
-        <div className="flex items-center justify-center gap-2.5 flex-wrap">
+        <div className="flex items-center justify-center">
           <button
             type="button"
             onClick={() => {
               playCrystalChime();
+              scatterExitRef.current = null;
+              setIsScatteringOut(false);
               setStage('sphere');
               setReplayNonce((n) => n + 1);
             }}
             className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white cursor-pointer transition active:scale-95"
           >
             ↻ Replay Constellation
-          </button>
-          <button
-            type="button"
-            onClick={onComplete}
-            className="px-5 py-2 rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-red-500 hover:from-pink-400 hover:to-red-400 text-white text-xs font-bold shadow-[0_0_24px_rgba(236,72,153,0.55)] cursor-pointer transition active:scale-95"
-          >
-            ✨ Enter Overview →
           </button>
         </div>
       </div>

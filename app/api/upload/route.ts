@@ -10,6 +10,7 @@ import {
   getUploadsMetaFastAsync,
   saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
+import { uploadBinaryToVercelBlob } from '@/lib/cloudJsonStore';
 import { analyzeUploadedFileWithGemini } from '@/lib/geminiService';
 import {
   deleteLearnedFactsAsync,
@@ -63,6 +64,10 @@ export async function GET(req: NextRequest) {
       const item = all.find((u) => u.id === fileId);
       if (!item) {
         return new NextResponse('File not found', { status: 404 });
+      }
+
+      if (!item.dataUrl && item.fileUrl && item.fileUrl.startsWith('https://')) {
+        return NextResponse.redirect(item.fileUrl);
       }
 
       if (item.dataUrl) {
@@ -199,6 +204,11 @@ export async function POST(req: NextRequest) {
       const uniqueFileName = `${Date.now()}_${i}_${safeName}`;
       const uploadId = `up-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 7)}`;
 
+      const blobUrl =
+        buffer.length > 40 * 1024
+          ? await uploadBinaryToVercelBlob(`ika-files/${uniqueFileName}`, buffer, mime)
+          : null;
+
       try {
         fs.writeFileSync(path.join(UPLOADS_DIR, uniqueFileName), buffer);
       } catch {}
@@ -236,8 +246,8 @@ export async function POST(req: NextRequest) {
         extractedText: extractedText || undefined,
         fileName: file.name,
         diskFileName: uniqueFileName,
-        fileUrl: `/api/upload?fileId=${encodeURIComponent(uploadId)}`,
-        dataUrl,
+        fileUrl: blobUrl || `/api/upload?fileId=${encodeURIComponent(uploadId)}`,
+        ...(blobUrl ? {} : { dataUrl }),
         fileType,
         mimeType: mime,
         fileSize: file.size,

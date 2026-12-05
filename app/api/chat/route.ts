@@ -14,7 +14,6 @@ import {
 } from '@/lib/uploadStore';
 import {
   analyzeUploadedFileWithGemini,
-  extractAndLearnFromChatWithGemini,
   generateGeminiChatReply,
   isGeminiConfigured,
   type LiveSiteSnapshot,
@@ -1201,10 +1200,11 @@ export async function POST(req: NextRequest) {
           isBoss
         );
 
-        // Background post-response learning (upload backlog + chat fact extraction) — zero user latency!
-        after(async () => {
-          try {
-            if (uploadBacklogItem) {
+        // Auto-learning from regular user chat inputs is disabled to save Gemini quota & Upstash bandwidth.
+        // Only Boss upload backlog analysis runs quietly in background if needed.
+        if (isBoss && uploadBacklogItem) {
+          after(async () => {
+            try {
               const b64 = uploadBacklogItem.dataUrl?.includes('base64,')
                 ? uploadBacklogItem.dataUrl.split('base64,')[1]
                 : undefined;
@@ -1230,30 +1230,9 @@ export async function POST(req: NextRequest) {
                   }))
                 );
               }
-            }
-          } catch {}
-
-          try {
-            const distilled = await extractAndLearnFromChatWithGemini({
-              userQuery: rawQuery,
-              assistantReply,
-              userName: first,
-              section: user?.section || 'CSE-2',
-              isBoss,
-            });
-            if (distilled.length > 0) {
-              await saveLearnedFactsAsync(
-                distilled.map((d) => ({
-                  sourceType: 'chat' as const,
-                  title: d.title,
-                  fact: d.fact,
-                  category: d.category,
-                  privateBossOnly: d.privateBossOnly,
-                }))
-              );
-            }
-          } catch {}
-        });
+            } catch {}
+          });
+        }
 
         const hasGeminiSuggestions = /\[SUGGESTIONS\|[^|\]]+\|[^\]]+\]/.test(safeReply);
         return NextResponse.json({
@@ -1269,39 +1248,6 @@ export async function POST(req: NextRequest) {
         });
       }
       geminiError = geminiResult.errorDetail;
-    }
-
-    // Smart Non-Gemini Fallback if explicit remember command used offline
-    const rememberFacts = !geminiError
-      ? await extractAndLearnFromChatWithGemini({
-          userQuery: rawQuery,
-          assistantReply: '',
-          userName: first,
-          section: user?.section || 'CSE-2',
-          isBoss,
-        })
-      : [];
-    if (rememberFacts.length > 0) {
-      const saved = await saveLearnedFactsAsync(
-        rememberFacts.map((d) => ({
-          sourceType: 'chat' as const,
-          title: d.title,
-          fact: d.fact,
-          category: d.category,
-          privateBossOnly: d.privateBossOnly,
-        }))
-      );
-      return NextResponse.json({
-        reply: formatRoleReply(
-          `🧠✅ **Learned & Stored in Persistent Memory!**\n\n• **${rememberFacts[0].title}:** ${rememberFacts[0].fact}\n\n*(Total Learned Facts: ${filterLearnedKnowledgeForRole(saved.entries, isBoss).length})*`,
-          'Show all uploaded files 📂',
-          'Main kaun hu?'
-        ),
-        geminiActive: false,
-        geminiConfigured: geminiActive,
-        learnedCount: filterLearnedKnowledgeForRole(saved.entries, isBoss).length,
-        learnedSaved: saved.addedCount,
-      });
     }
 
     // Smart Non-Gemini Fallback if uploaded files match directly

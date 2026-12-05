@@ -49,6 +49,33 @@ export function detectActiveStorageProvider(): { provider: CloudStorageProvider;
   return { provider: 'ephemeral-tmp', persistent: false };
 }
 
+/** Uploads a binary file directly to Vercel Blob when BLOB_READ_WRITE_TOKEN is available, keeping Redis tiny. */
+export async function uploadBinaryToVercelBlob(
+  blobPath: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<string | null> {
+  const token = getVercelBlobToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(`https://blob.vercel-storage.com/${blobPath}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-api-version': '7',
+        'x-content-type': contentType || 'application/octet-stream',
+        'x-add-random-suffix': 'true',
+      },
+      body: new Uint8Array(buffer),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { url?: string };
+    return data?.url || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Reads a small JSON/meta value from Upstash KV (~40 bytes) to avoid pulling multi-MB keys on polls. */
 export async function readCloudMeta<T>(kvKey: string): Promise<T | null> {
   const kv = getKvConfig();

@@ -3696,6 +3696,9 @@ export default function CampusAIChat() {
           }
           if (typeof data.revision === 'number') {
             tileUploadRevRef.current = Math.max(tileUploadRevRef.current, data.revision);
+            try {
+              localStorage.setItem('ika_uploads_rev_v1', String(tileUploadRevRef.current));
+            } catch {}
           }
           const deletedSet = getLocalDeletedUploadIds();
 
@@ -3759,16 +3762,20 @@ export default function CampusAIChat() {
         cached = cached.filter((u) => u?.id && !deletedSet.has(u.id));
         if (cached.length > 0) {
           setTileUploads(cached);
+          try {
+            const savedRev = Number(localStorage.getItem('ika_uploads_rev_v1') || '0');
+            if (savedRev > 0) tileUploadRevRef.current = savedRev;
+          } catch {}
         }
       } catch {}
 
-      await syncUploadsFromServer(true);
+      await syncUploadsFromServer(tileUploadRevRef.current === 0);
     };
 
     void bootUploads();
     const pollId = window.setInterval(() => {
       if (!document.hidden) void syncUploadsFromServer(false);
-    }, 30000);
+    }, 120000);
     const onVisible = () => {
       if (!document.hidden) void syncUploadsFromServer(false);
     };
@@ -4344,7 +4351,7 @@ export default function CampusAIChat() {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
       }
-    }, 6000);
+    }, 10000);
     return () => clearInterval(interval);
   }, [syncWithServer]);
 
@@ -11465,6 +11472,17 @@ export default function CampusAIChat() {
                 }
                 className="flex-1 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />
+              {currentWindow === 'chat' && isAgrimaUser && (
+                <button
+                  type="button"
+                  onClick={() => setShowAgrimaPixelReveal(true)}
+                  title="Replay Agrima Constellation"
+                  className="h-8 px-2.5 mr-1 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
+                >
+                  <span>🌸</span>
+                  <span className="hidden sm:inline">Agrima</span>
+                </button>
+              )}
               <button
                 type="submit"
                 aria-label="Send message"

@@ -41,7 +41,7 @@ if (!g.__SHINIGAMI_LEARNED_KNOWLEDGE__) g.__SHINIGAMI_LEARNED_KNOWLEDGE__ = [];
 if (!g.__SHINIGAMI_LEARNED_REV__) g.__SHINIGAMI_LEARNED_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_LEARNED_IDS__) g.__SHINIGAMI_DELETED_LEARNED_IDS__ = [];
 const LEARNED_META_KV_KEY = 'ika_shinigami_learned_meta_v1';
-const LEARNED_CACHE_TTL_MS = 35_000;
+const LEARNED_CACHE_TTL_MS = 300_000;
 
 const SEED_LEARNED_FILE = path.join(process.cwd(), 'data', 'learned_knowledge.json');
 const LEARNED_FILE = isVercelEnv
