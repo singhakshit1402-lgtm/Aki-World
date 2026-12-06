@@ -10932,7 +10932,7 @@ export default function CampusAIChat() {
           {/* VIEW: CHAT VIEW (AIRY EDITORIAL CONVERSATION WORKSPACE) */}
           {currentWindow === 'chat' && (
             <div className="flex-1 w-full h-full overflow-y-auto px-4 md:px-8 py-6 flex justify-center relative">
-              <div className="w-full max-w-3xl space-y-5 pb-16 animate-in fade-in duration-200">
+              <div className="w-full max-w-3xl space-y-5 pb-24 animate-in fade-in duration-200">
                 {activeSession?.messages.length === 0 && !streamingText && (
                   <div className="flex flex-col items-center justify-center min-h-[55vh] text-center space-y-5 px-2">
                     <div className={`w-12 h-12 rounded-2xl ${ikaRedBlackBox} flex items-center justify-center text-sm font-black`}>ikA</div>
@@ -11630,7 +11630,14 @@ export default function CampusAIChat() {
                 </div>
               </div>
             )}
-            <form onSubmit={handleSubmit} className="glossy-panel w-full max-w-4xl mx-auto flex items-center border border-[var(--theme-border)] focus-within:border-[var(--theme-border-hover)] focus-within:shadow-[0_0_24px_-4px_var(--theme-glow)] rounded-2xl px-3.5 py-1 shadow-xl transition">
+            <div className="relative w-full max-w-4xl mx-auto">
+              {currentWindow === 'chat' && (
+                <RyukChatboxPerch
+                  themeVariant={activePortalTheme}
+                  placement="chatbar"
+                />
+              )}
+              <form onSubmit={handleSubmit} className="relative z-10 glossy-panel w-full flex items-center border border-[var(--theme-border)] focus-within:border-[var(--theme-border-hover)] focus-within:shadow-[0_0_24px_-4px_var(--theme-glow)] rounded-2xl px-3.5 py-1 shadow-xl transition">
               <input
                 ref={footerInputRef}
                 type="text"
@@ -11666,6 +11673,7 @@ export default function CampusAIChat() {
                 ↑
               </button>
             </form>
+            </div>
           </footer>
         )}
       </div>

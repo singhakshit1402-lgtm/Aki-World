@@ -122,6 +122,7 @@ const TARGET_CLIP_SEC = 131; // 2:11 minutes best-part playback window
 const CURATED_PEAK_START_SEC: Array<[string, number]> = [
   ['ishq di baaj', 48],
   ['ishq di baaz', 48],
+  ['dilruba dilnasheen', 44],
   ['tum se hi', 54],
   ['apna bana le', 44],
   ['kesariya', 48],

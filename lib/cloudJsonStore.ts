@@ -41,8 +41,31 @@ function getGitHubStorageConfig(): { token: string; owner: string; repo: string 
   return { token, owner, repo };
 }
 
+const gCloud = globalThis as unknown as {
+  __UPSTASH_KV_EXHAUSTED_UNTIL__?: number;
+};
+
+function isKvTemporarilyExhausted(): boolean {
+  return Boolean(
+    gCloud.__UPSTASH_KV_EXHAUSTED_UNTIL__ && Date.now() < gCloud.__UPSTASH_KV_EXHAUSTED_UNTIL__
+  );
+}
+
+function markKvExhaustedIfLimitError(status: number, bodyText?: string): boolean {
+  if (
+    status === 429 ||
+    status === 402 ||
+    status === 403 ||
+    /bandwidth|max.*request|limit|exceeded|quota|ratelimit/i.test(bodyText || '')
+  ) {
+    gCloud.__UPSTASH_KV_EXHAUSTED_UNTIL__ = Date.now() + 15 * 60 * 1000;
+    return true;
+  }
+  return false;
+}
+
 export function detectActiveStorageProvider(): { provider: CloudStorageProvider; persistent: boolean } {
-  if (getKvConfig()) return { provider: 'upstash-kv', persistent: true };
+  if (getKvConfig() && !isKvTemporarilyExhausted()) return { provider: 'upstash-kv', persistent: true };
   if (getVercelBlobToken()) return { provider: 'vercel-blob', persistent: true };
   if (getGitHubStorageConfig()) return { provider: 'github-branch', persistent: true };
   if (!isVercelEnv) return { provider: 'local-disk', persistent: true };
@@ -79,14 +102,19 @@ export async function uploadBinaryToVercelBlob(
 /** Reads a small JSON/meta value from Upstash KV (~40 bytes) to avoid pulling multi-MB keys on polls. */
 export async function readCloudMeta<T>(kvKey: string): Promise<T | null> {
   const kv = getKvConfig();
-  if (!kv) return null;
+  if (!kv || isKvTemporarilyExhausted()) return null;
   try {
     const res = await fetch(`${kv.url}/get/${encodeURIComponent(kvKey)}`, {
       headers: { Authorization: `Bearer ${kv.token}` },
       cache: 'no-store',
     });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { result?: string | T | null };
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      markKvExhaustedIfLimitError(res.status, errTxt);
+      return null;
+    }
+    const body = (await res.json()) as { result?: string | T | null; error?: string };
+    if (body?.error && markKvExhaustedIfLimitError(429, body.error)) return null;
     if (!body?.result) return null;
     return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
   } catch {
@@ -97,9 +125,9 @@ export async function readCloudMeta<T>(kvKey: string): Promise<T | null> {
 /** Writes a small JSON/meta value (~40 bytes) to Upstash KV. */
 export async function writeCloudMeta<T>(kvKey: string, value: T): Promise<void> {
   const kv = getKvConfig();
-  if (!kv) return;
+  if (!kv || isKvTemporarilyExhausted()) return;
   try {
-    await fetch(`${kv.url}/set/${encodeURIComponent(kvKey)}`, {
+    const res = await fetch(`${kv.url}/set/${encodeURIComponent(kvKey)}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${kv.token}`,
@@ -107,6 +135,10 @@ export async function writeCloudMeta<T>(kvKey: string, value: T): Promise<void> 
       },
       body: JSON.stringify(value),
     });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      markKvExhaustedIfLimitError(res.status, errTxt);
+    }
   } catch {}
 }
 
@@ -184,7 +216,7 @@ async function readGitHubJsonFile<T>(manifestPath: string): Promise<{ data: T; s
   }
 }
 
-/** Reads a JSON snapshot from the highest-priority active cloud storage provider (KV, Blob, or GitHub branch). */
+/** Reads a JSON snapshot cleanly with automatic failover from Upstash KV -> Vercel Blob -> GitHub branch. */
 export async function readCloudJson<T>(opts: {
   kvKey: string;
   blobPath: string;
@@ -194,53 +226,61 @@ export async function readCloudJson<T>(opts: {
 
   if (provider === 'upstash-kv') {
     const kv = getKvConfig();
-    if (!kv) return null;
-    try {
-      const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
-        headers: { Authorization: `Bearer ${kv.token}` },
-        cache: 'no-store',
-      });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { result?: string | T | null };
-      if (!body?.result) return null;
-      return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
-    } catch {
-      return null;
-    }
-  }
-
-  if (provider === 'vercel-blob') {
-    const token = getVercelBlobToken();
-    if (!token) return null;
-    try {
-      const listRes = await fetch(
-        `https://blob.vercel-storage.com?prefix=${encodeURIComponent(opts.blobPath)}&limit=1`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
+    if (kv) {
+      try {
+        const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
+          headers: { Authorization: `Bearer ${kv.token}` },
           cache: 'no-store',
+        });
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          markKvExhaustedIfLimitError(res.status, errTxt);
+        } else {
+          const body = (await res.json()) as { result?: string | T | null; error?: string };
+          if (body?.error && markKvExhaustedIfLimitError(429, body.error)) {
+            // Fall through to Blob / GitHub backup automatically
+          } else if (body?.result) {
+            return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
+          } else {
+            return null;
+          }
         }
-      );
-      if (!listRes.ok) return null;
-      const listData = (await listRes.json()) as { blobs?: Array<{ url?: string }> };
-      const blobUrl = listData?.blobs?.[0]?.url;
-      if (!blobUrl) return null;
-      const fileRes = await fetch(blobUrl, { cache: 'no-store' });
-      if (!fileRes.ok) return null;
-      return (await fileRes.json()) as T;
-    } catch {
-      return null;
+      } catch {}
     }
   }
 
-  if (provider === 'github-branch') {
+  const blobToken = getVercelBlobToken();
+  if (provider === 'vercel-blob' || blobToken) {
+    if (blobToken) {
+      try {
+        const listRes = await fetch(
+          `https://blob.vercel-storage.com?prefix=${encodeURIComponent(opts.blobPath)}&limit=1`,
+          {
+            headers: { Authorization: `Bearer ${blobToken}` },
+            cache: 'no-store',
+          }
+        );
+        if (listRes.ok) {
+          const listData = (await listRes.json()) as { blobs?: Array<{ url?: string }> };
+          const blobUrl = listData?.blobs?.[0]?.url;
+          if (blobUrl) {
+            const fileRes = await fetch(blobUrl, { cache: 'no-store' });
+            if (fileRes.ok) return (await fileRes.json()) as T;
+          }
+        }
+      } catch {}
+    }
+  }
+
+  if (provider === 'github-branch' || getGitHubStorageConfig()) {
     const gh = await readGitHubJsonFile<T>(opts.githubPath);
-    return gh?.data || null;
+    if (gh?.data) return gh.data;
   }
 
   return null;
 }
 
-/** Persists a JSON snapshot to the active cloud storage provider cleanly without triggering CI rebuilds. */
+/** Persists a JSON snapshot cleanly with automatic failover if Upstash hits free monthly bandwidth limit. */
 export async function writeCloudJson<T>(
   opts: {
     kvKey: string;
@@ -254,40 +294,50 @@ export async function writeCloudJson<T>(
 
   if (provider === 'upstash-kv') {
     const kv = getKvConfig();
-    if (!kv) return;
-    try {
-      await fetch(`${kv.url}/set/${encodeURIComponent(opts.kvKey)}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(value),
-      });
-    } catch {}
-    return;
+    if (kv) {
+      try {
+        const res = await fetch(`${kv.url}/set/${encodeURIComponent(opts.kvKey)}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${kv.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(value),
+        });
+        if (res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          if (!body?.error || !markKvExhaustedIfLimitError(429, body.error)) {
+            return;
+          }
+        } else {
+          const errTxt = await res.text().catch(() => '');
+          markKvExhaustedIfLimitError(res.status, errTxt);
+        }
+      } catch {}
+    }
   }
 
-  if (provider === 'vercel-blob') {
-    const token = getVercelBlobToken();
-    if (!token) return;
-    try {
-      await fetch(`https://blob.vercel-storage.com/${opts.blobPath}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'x-api-version': '7',
-          'x-content-type': 'application/json',
-          'x-add-random-suffix': 'false',
-          'x-cache-control-max-age': '0',
-        },
-        body: JSON.stringify(value),
-      });
-    } catch {}
-    return;
+  const blobToken = getVercelBlobToken();
+  if (provider === 'vercel-blob' || blobToken) {
+    if (blobToken) {
+      try {
+        const res = await fetch(`https://blob.vercel-storage.com/${opts.blobPath}`, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${blobToken}`,
+            'x-api-version': '7',
+            'x-content-type': 'application/json',
+            'x-add-random-suffix': 'false',
+            'x-cache-control-max-age': '0',
+          },
+          body: JSON.stringify(value),
+        });
+        if (res.ok) return;
+      } catch {}
+    }
   }
 
-  if (provider === 'github-branch') {
+  if (provider === 'github-branch' || getGitHubStorageConfig()) {
     const cfg = getGitHubStorageConfig();
     if (!cfg) return;
     try {

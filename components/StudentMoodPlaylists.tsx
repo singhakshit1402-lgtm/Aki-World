@@ -75,6 +75,16 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
         query: 'Ishq Di Baaziyaan Diljit Dosanjh Soorma',
       },
       {
+        id: 'rom-dilruba',
+        title: 'Dilruba Dilnasheen',
+        artist: 'Rito Riba',
+        sourceInfo: 'Dilfek • Trending Viral Hit',
+        industry: 'Hindi Singles',
+        tag: '🔥 TRENDING',
+        featured: true,
+        query: 'Dilruba Dilnasheen Rito Riba Dilfek Play DMF',
+      },
+      {
         id: 'rom-2',
         title: 'Tum Se Hi',
         artist: 'Mohit Chauhan',
@@ -180,16 +190,6 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
         sourceInfo: 'Dreamy Piano Romance',
         industry: 'English Famous',
         query: 'Golden Hour JVKE',
-      },
-      {
-        id: 'rom-15',
-        title: 'Dilruba Dilnasheen',
-        artist: 'Rito Riba',
-        sourceInfo: 'Dilfek • Trending Viral Single',
-        industry: 'Hindi Singles',
-        tag: '🔥 TRENDING',
-        featured: true,
-        query: 'Dilruba Dilnasheen Rito Riba Dilfek',
       },
     ],
   },
@@ -891,16 +891,16 @@ function getYouTubeSearchUrl(query: string): string {
 // Fixed opening 10 smooth, hooky & soothing tracks across genres (#1 strictly Love genre),
 // followed automatically by shuffled tracks across all playlists from track #11 onward.
 export const FIXED_SMOOTH_HOOKY_10_IDS: string[] = [
-  'rom-1',  // #1 Love Genre — Ishq Di Bajiyaan (Diljit Dosanjh)
-  'rom-15', // #2 Trending Hit — Dilruba Dilnasheen (Rito Riba)
-  'rom-8',  // #3 Smooth Indie — Husn (Anuv Jain)
-  'foc-1',  // #4 Soulful Focus — Kun Faya Kun (A.R. Rahman)
-  'rom-11', // #5 Dreamy Retro Love — Until I Found You (Stephen Sanchez)
-  'rom-2',  // #6 Evergreen Smooth — Tum Se Hi (Mohit Chauhan)
-  'cal-1',  // #7 Calm Sukoon — Khaabon Ke Parinday (ZNMD)
-  'sad-5',  // #8 Soft Acoustic — Jo Tum Mere Ho (Anuv Jain)
-  'cal-8',  // #9 Soothing Classic — Yellow (Coldplay)
-  'rom-14', // #10 Ethereal Piano — Golden Hour (JVKE)
+  'rom-1',       // #1 Love Genre — Ishq Di Bajiyaan (Diljit Dosanjh)
+  'rom-dilruba', // #2 Trending Viral Romantic — Dilruba Dilnasheen (Rito Riba)
+  'rom-8',       // #3 Smooth Indie — Husn (Anuv Jain)
+  'foc-1',       // #4 Soulful Focus — Kun Faya Kun (A.R. Rahman)
+  'rom-11',      // #5 Dreamy Retro Love — Until I Found You (Stephen Sanchez)
+  'rom-2',       // #6 Evergreen Smooth — Tum Se Hi (Mohit Chauhan)
+  'cal-1',       // #7 Calm Sukoon — Khaabon Ke Parinday (ZNMD)
+  'sad-5',       // #8 Soft Acoustic — Jo Tum Mere Ho (Anuv Jain)
+  'cal-8',       // #9 Soothing Classic — Yellow (Coldplay)
+  'rom-14',      // #10 Ethereal Piano — Golden Hour (JVKE)
 ];
 
 export function shuffleTracks<T>(items: T[]): T[] {
