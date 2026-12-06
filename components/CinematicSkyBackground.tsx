@@ -630,11 +630,13 @@ export default function CinematicSkyBackground({
   isBoss = false,
   cinemaMode = false,
   themeVariant = 'death_note',
+  paused = false,
 }: {
   overrideHour?: number | null;
   isBoss?: boolean;
   cinemaMode?: boolean;
   themeVariant?: SkyThemeVariant;
+  paused?: boolean;
 }) {
   const isDesktop = useIsDesktopSkyScreen();
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -642,6 +644,7 @@ export default function CinematicSkyBackground({
   const overrideHourRef = useRef<number | null>(overrideHour);
   const isBossRef = useRef<boolean>(isBoss);
   const themeVariantRef = useRef<SkyThemeVariant>(themeVariant);
+  const pausedRef = useRef<boolean>(paused);
   const [useFallback2D, setUseFallback2D] = useState<boolean>(false);
 
   useEffect(() => {
@@ -655,6 +658,10 @@ export default function CinematicSkyBackground({
   useEffect(() => {
     themeVariantRef.current = themeVariant;
   }, [themeVariant]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   const mouseTargetRef = useRef({ x: 0, y: 0 });
   const mouseCurrentRef = useRef({ x: 0, y: 0 });
@@ -742,8 +749,8 @@ export default function CinematicSkyBackground({
     const uAccentCol = gl.getUniformLocation(prog, 'u_accentCol');
 
     const updateSize = () => {
-      // Scale internal shader resolution smoothly (0.68 max) so laptop GPUs never lag behind chat glass panels
-      const dpr = Math.min(window.devicePixelRatio || 1, 0.70);
+      // Scale internal shader resolution to 0.50 max so laptop GPUs never stutter behind chat glass panels
+      const dpr = Math.min(window.devicePixelRatio || 1, 0.50);
       const w = Math.max(1, Math.floor(window.innerWidth * dpr));
       const h = Math.max(1, Math.floor(window.innerHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -767,8 +774,8 @@ export default function CinematicSkyBackground({
     let lastRenderMs = 0;
 
     const render = (nowMs: number) => {
-      // Throttle heavy raymarched WebGL sky cleanly to ~30fps on laptops to prevent chat input/scroll lag
-      if (!document.hidden && nowMs - lastRenderMs >= 32) {
+      // Throttle raymarched WebGL sky cleanly to ~24fps on laptops & pause when hidden/overlayed
+      if (!document.hidden && !pausedRef.current && nowMs - lastRenderMs >= 42) {
         lastRenderMs = nowMs;
         updateSize();
         const elapsedSec = (nowMs - startMs) * 0.001;
@@ -886,7 +893,7 @@ export default function CinematicSkyBackground({
       const dt = Math.min(0.06, (nowMs - lastMs) * 0.001);
       lastMs = nowMs;
 
-      if (!document.hidden) {
+      if (!document.hidden && !pausedRef.current) {
         resizeFx();
         const w = fxCanvas.width;
         const h = fxCanvas.height;

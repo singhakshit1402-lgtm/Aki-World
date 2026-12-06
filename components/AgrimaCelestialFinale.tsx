@@ -7,7 +7,14 @@ interface StarParticle {
   sx: number;
   sy: number;
   sz: number;
-  // Target 2D typography coords
+  // Target 2D coords: Squad Image, Plain Name, Heart, Crowned Name
+  ix: number;
+  iy: number;
+  iColor: string;
+  nx: number;
+  ny: number;
+  hx: number;
+  hy: number;
   tx: number;
   ty: number;
   // Spring physics coords & momentum
@@ -38,11 +45,15 @@ interface Petal {
   tone: string;
 }
 
+type RevealStage = 'sphere' | 'image' | 'name' | 'heart' | 'crowned';
+
 export default function AgrimaCelestialFinale({
-  userName = 'Agrima',
+  userName = 'Student',
+  isAgrimaMode = false,
   onComplete,
 }: {
   userName?: string;
+  isAgrimaMode?: boolean;
   onComplete: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -56,11 +67,11 @@ export default function AgrimaCelestialFinale({
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const exitTimerRef = useRef<number | null>(null);
 
-  const [stage, setStage] = useState<'sphere' | 'forming' | 'crowned'>('sphere');
+  const [stage, setStage] = useState<RevealStage>('sphere');
   const [replayNonce, setReplayNonce] = useState<number>(0);
   const [isScatteringOut, setIsScatteringOut] = useState<boolean>(false);
 
-  const firstName = (userName.split(' ')[0] || 'AGRIMA').toUpperCase();
+  const firstName = (userName.split(' ')[0] || (isAgrimaMode ? 'AGRIMA' : 'FRIEND')).toUpperCase();
 
   const playCrystalChime = useCallback(() => {
     try {
@@ -158,91 +169,173 @@ export default function AgrimaCelestialFinale({
       '244, 63, 94',
     ];
 
-    const sampleNameConstellation = (viewW: number, viewH: number) => {
+    let squadImg: HTMLImageElement | null = null;
+    let squadBox = { w: 320, h: 240 };
+
+    const sampleTextCoords = (withCrown: boolean, viewW: number, viewH: number) => {
       const off = document.createElement('canvas');
       const ow = Math.min(820, Math.max(320, viewW * 0.88));
-      const oh = viewW < 640 ? 220 : 280;
+      const oh = viewH < 640 ? 220 : 280;
       off.width = Math.floor(ow);
       off.height = Math.floor(oh);
       const octx = off.getContext('2d');
-      if (!octx) return;
+      if (!octx) return [] as Array<{ x: number; y: number }>;
 
       octx.clearRect(0, 0, off.width, off.height);
       const fontSize =
         viewW < 640
-          ? Math.floor(off.width / Math.max(4.8, firstName.length * 0.75))
-          : Math.min(138, Math.floor(off.width / Math.max(5.2, firstName.length * 0.72)));
+          ? Math.floor(off.width / Math.max(4.8, firstName.length * 0.78))
+          : Math.min(132, Math.floor(off.width / Math.max(5.2, firstName.length * 0.74)));
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
       octx.fillStyle = '#ffffff';
       octx.font = `900 ${fontSize}px Georgia, "Times New Roman", serif`;
-      octx.fillText(firstName, off.width * 0.5, off.height * 0.58);
+      octx.fillText(firstName, off.width * 0.5, off.height * (withCrown ? 0.60 : 0.52));
 
-      const cy = off.height * 0.24;
-      const cx = off.width * 0.5;
-      octx.beginPath();
-      octx.moveTo(cx - 28, cy + 12);
-      octx.lineTo(cx - 32, cy - 8);
-      octx.lineTo(cx - 12, cy + 2);
-      octx.lineTo(cx, cy - 16);
-      octx.lineTo(cx + 12, cy + 2);
-      octx.lineTo(cx + 32, cy - 8);
-      octx.lineTo(cx + 28, cy + 12);
-      octx.closePath();
-      octx.lineWidth = 4;
-      octx.strokeStyle = '#ffffff';
-      octx.stroke();
-      octx.fill();
+      if (withCrown) {
+        const cy = off.height * 0.24;
+        const cx = off.width * 0.5;
+        octx.beginPath();
+        octx.moveTo(cx - 28, cy + 12);
+        octx.lineTo(cx - 32, cy - 8);
+        octx.lineTo(cx - 12, cy + 2);
+        octx.lineTo(cx, cy - 16);
+        octx.lineTo(cx + 12, cy + 2);
+        octx.lineTo(cx + 32, cy - 8);
+        octx.lineTo(cx + 28, cy + 12);
+        octx.closePath();
+        octx.lineWidth = 4;
+        octx.strokeStyle = '#ffffff';
+        octx.stroke();
+        octx.fill();
+      }
 
       const imgData = octx.getImageData(0, 0, off.width, off.height).data;
       const step = viewW < 640 ? 4 : 5;
       const coords: Array<{ x: number; y: number }> = [];
-
       for (let py = 0; py < off.height; py += step) {
         for (let px = 0; px < off.width; px += step) {
-          const alpha = imgData[(py * off.width + px) * 4 + 3];
-          if (alpha > 110) {
-            coords.push({
-              x: px - off.width * 0.5,
-              y: py - off.height * 0.52,
-            });
+          if (imgData[(py * off.width + px) * 4 + 3] > 110) {
+            coords.push({ x: px - off.width * 0.5, y: py - off.height * 0.52 });
           }
         }
       }
+      return coords;
+    };
 
-      const maxPts = viewW < 640 ? 1100 : 1650;
-      const stride = Math.max(1, Math.ceil(coords.length / maxPts));
-      const picked = coords.filter((_, idx) => idx % stride === 0);
+    const sampleSquadImageCoords = (count: number, viewW: number, viewH: number) => {
+      const boxW = Math.min(viewW * 0.84, 520);
+      const aspect = squadImg && squadImg.naturalWidth > 0 ? squadImg.naturalHeight / squadImg.naturalWidth : 0.75;
+      const boxH = Math.min(viewH * 0.52, boxW * aspect);
+      const finalW = boxH / aspect;
+      squadBox = { w: finalW, h: boxH };
+
+      if (squadImg && squadImg.complete && squadImg.naturalWidth > 0) {
+        const off = document.createElement('canvas');
+        const cols = viewW < 640 ? 32 : 40;
+        const rows = Math.max(16, Math.round(cols * aspect));
+        off.width = cols;
+        off.height = rows;
+        const octx = off.getContext('2d');
+        if (octx) {
+          octx.drawImage(squadImg, 0, 0, cols, rows);
+          const data = octx.getImageData(0, 0, cols, rows).data;
+          const pts: Array<{ x: number; y: number; color: string }> = [];
+          for (let py = 0; py < rows; py++) {
+            for (let px = 0; px < cols; px++) {
+              const offset = (py * cols + px) * 4;
+              const r = data[offset];
+              const g = data[offset + 1];
+              const b = data[offset + 2];
+              pts.push({
+                x: ((px + 0.5) / cols - 0.5) * finalW,
+                y: ((py + 0.5) / rows - 0.5) * boxH,
+                color: `${Math.min(255, r + 25)}, ${Math.min(255, g + 22)}, ${Math.min(255, b + 28)}`,
+              });
+            }
+          }
+          if (pts.length > 0) {
+            return Array.from({ length: count }).map((_, i) => pts[Math.floor((i * pts.length) / count) % pts.length]);
+          }
+        }
+      }
+      return Array.from({ length: count }).map((_, i) => {
+        const ang = i * 0.25;
+        return {
+          x: Math.cos(ang) * (finalW * 0.36 * ((i % 7) / 6)),
+          y: Math.sin(ang) * (boxH * 0.36 * ((i % 5) / 4)),
+          color: palette[i % palette.length],
+        };
+      });
+    };
+
+    const sampleAllTargets = (viewW: number, viewH: number) => {
+      const plainCoords = sampleTextCoords(false, viewW, viewH);
+      const crownedCoords = isAgrimaMode ? sampleTextCoords(true, viewW, viewH) : plainCoords;
+      const maxPts = viewW < 640 ? 780 : 1200;
+      const baseCoords = crownedCoords.length > 0 ? crownedCoords : plainCoords;
+      const stride = Math.max(1, Math.ceil(baseCoords.length / maxPts));
+      const pickedCrown = baseCoords.filter((_, idx) => idx % stride === 0);
+      const count = Math.max(180, pickedCrown.length);
+      const imgTargets = sampleSquadImageCoords(count, viewW, viewH);
 
       const golden = Math.PI * (3 - Math.sqrt(5));
       const cxScreen = viewW * 0.5;
       const cyScreen = viewH * 0.44;
+      const heartScale = Math.min(viewW, viewH) * 0.0118;
 
-      particles = picked.map((pt, idx) => {
+      particles = Array.from({ length: count }).map((_, idx) => {
         const k = idx + 0.5;
-        const ySph = 1 - (k / picked.length) * 2;
+        const ySph = 1 - (k / count) * 2;
         const rad = Math.sqrt(Math.max(0, 1 - ySph * ySph));
         const th = golden * k;
+
+        const cPt = pickedCrown[idx % pickedCrown.length] || { x: 0, y: 0 };
+        const nPt = plainCoords.length > 0 ? plainCoords[Math.floor((idx * plainCoords.length) / count) % plainCoords.length] : cPt;
+        const iPt = imgTargets[idx % imgTargets.length];
+
+        // Heart parametric curve with concentric inner glow distribution
+        const u = ((idx % Math.max(1, Math.floor(count * 0.75))) / Math.max(1, Math.floor(count * 0.75))) * Math.PI * 2;
+        const shell = idx > count * 0.58 ? 0.42 + ((idx * 17) % 52) / 100 : 1.0;
+        const hxRaw = 16 * Math.pow(Math.sin(u), 3);
+        const hyRaw = -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u));
+
         return {
           sx: Math.cos(th) * rad,
           sy: ySph,
           sz: Math.sin(th) * rad,
-          tx: pt.x,
-          ty: pt.y,
+          ix: iPt.x,
+          iy: iPt.y,
+          iColor: iPt.color,
+          nx: nPt.x,
+          ny: nPt.y,
+          hx: hxRaw * heartScale * shell,
+          hy: hyRaw * heartScale * shell - 6,
+          tx: cPt.x,
+          ty: cPt.y,
           x: cxScreen,
           y: cyScreen,
           vx: 0,
           vy: 0,
           color: palette[idx % palette.length],
           size: idx % 9 === 0 ? 2.8 : 1.7 + (idx % 3) * 0.4,
-          delay: Math.min(0.65, Math.abs(pt.x) / (off.width * 0.72) + (idx % 11) * 0.015),
+          delay: Math.min(0.55, Math.abs(cPt.x) / Math.max(120, viewW * 0.36) + (idx % 11) * 0.012),
           phase: (idx * 0.37) % (Math.PI * 2),
         };
       });
     };
 
+    const imgLoader = new Image();
+    imgLoader.src = '/squad-group.jpg';
+    imgLoader.onload = () => {
+      squadImg = imgLoader;
+      if (!disposed) {
+        sampleAllTargets(window.innerWidth, window.innerHeight);
+      }
+    };
+
     const handleResize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = window.innerWidth;
       const h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -250,16 +343,14 @@ export default function AgrimaCelestialFinale({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      sampleNameConstellation(w, h);
+      sampleAllTargets(w, h);
     };
 
     handleResize();
     window.addEventListener('resize', handleResize);
 
     const startMs = performance.now();
-    let prevStage: 'sphere' | 'forming' | 'crowned' = 'sphere';
-    const SPHERE_PHASE = 1.9;
-    const MORPH_PHASE = 2.7;
+    let prevStage: RevealStage = 'sphere';
 
     const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
@@ -274,8 +365,21 @@ export default function AgrimaCelestialFinale({
       const exitState = scatterExitRef.current;
       const exitProg = exitState ? Math.max(0, Math.min(1, (nowMs - exitState.startedAt) / 540)) : 0;
 
-      const curStage: 'sphere' | 'forming' | 'crowned' =
-        t < SPHERE_PHASE ? 'sphere' : t < SPHERE_PHASE + MORPH_PHASE ? 'forming' : 'crowned';
+      // Timeline:
+      // Agrima: sphere (0..1.7s) -> name (1.7..4.2s) -> image (4.2..8.3s) -> heart (8.3..10.8s) -> crowned (10.8s+)
+      // Everyone else: sphere (0..1.7s) -> image (1.7..5.8s) -> name (5.8s+)
+      let curStage: RevealStage = 'sphere';
+      if (isAgrimaMode) {
+        if (t < 1.7) curStage = 'sphere';
+        else if (t < 4.2) curStage = 'name';
+        else if (t < 8.3) curStage = 'image';
+        else if (t < 10.8) curStage = 'heart';
+        else curStage = 'crowned';
+      } else {
+        if (t < 1.7) curStage = 'sphere';
+        else if (t < 5.8) curStage = 'image';
+        else curStage = 'name';
+      }
       if (curStage !== prevStage) {
         prevStage = curStage;
         setStage(curStage);
@@ -348,13 +452,38 @@ export default function AgrimaCelestialFinale({
       }
 
       const sphereR = Math.min(w, h) * 0.22;
-      const morphT = Math.max(0, Math.min(1, (t - SPHERE_PHASE) / MORPH_PHASE));
-      const spin = t * (morphT < 0.8 ? 1.15 - morphT * 0.8 : 0.25);
+      const spin = t * (curStage === 'sphere' ? 1.18 : 0.45);
       const cosY = Math.cos(spin);
       const sinY = Math.sin(spin);
       const cosX = Math.cos(Math.sin(t * 0.6) * 0.22);
       const sinX = Math.sin(Math.sin(t * 0.6) * 0.22);
       const focal = 520;
+
+      // Smoothly reveal the rounded framed squad photo while particles settle into the 'image' stage
+      const photoWindowAlpha = isAgrimaMode
+        ? Math.max(0, Math.min(1, (t - 4.7) / 0.9)) * Math.max(0, Math.min(1, (8.1 - t) / 0.6))
+        : Math.max(0, Math.min(1, (t - 2.2) / 0.9)) * Math.max(0, Math.min(1, (5.6 - t) / 0.6));
+
+      if (photoWindowAlpha > 0.02 && squadImg && squadImg.complete && squadImg.naturalWidth > 0 && !exitState) {
+        const px = cx - squadBox.w * 0.5;
+        const py = cy - squadBox.h * 0.5;
+        ctx.save();
+        ctx.globalAlpha = photoWindowAlpha * 0.94 * (1 - exitProg);
+        ctx.beginPath();
+        ctx.roundRect(px, py, squadBox.w, squadBox.h, 20);
+        ctx.clip();
+        ctx.drawImage(squadImg, px, py, squadBox.w, squadBox.h);
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = photoWindowAlpha * 0.72 * (1 - exitProg);
+        ctx.strokeStyle = isAgrimaMode ? 'rgba(249, 168, 212, 0.85)' : 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px, py, squadBox.w, squadBox.h, 20);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (pointerRef.current.active && !exitState && Math.random() > 0.25) {
         sparklesRef.current.push({
@@ -402,6 +531,12 @@ export default function AgrimaCelestialFinale({
       const pointerScreenX = pointerRef.current.screenX;
       const pointerScreenY = pointerRef.current.screenY;
 
+      const stageBlend = (sStart: number, dur = 1.15) => easeInOutCubic(Math.max(0, Math.min(1, (t - sStart) / dur)));
+      const b1 = isAgrimaMode ? stageBlend(1.7) : stageBlend(1.7);
+      const b2 = isAgrimaMode ? stageBlend(4.2) : stageBlend(5.8);
+      const b3 = isAgrimaMode ? stageBlend(8.3) : 0;
+      const b4 = isAgrimaMode ? stageBlend(10.8) : 0;
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
@@ -431,19 +566,51 @@ export default function AgrimaCelestialFinale({
         const sphX = cx + x1 * sphereR * persp;
         const sphY = cy + y2 * sphereR * persp;
 
-        const localProg = Math.max(0, Math.min(1, (morphT * 1.65 - p.delay) / 0.82));
-        const eased = easeInOutCubic(localProg);
+        let targetX = sphX;
+        let targetY = sphY;
+        let activeColor = p.color;
 
-        const swirlAmp = Math.sin(eased * Math.PI) * 52;
-        const swirlX = Math.cos(p.phase + t * 3.8) * swirlAmp;
-        const swirlY = Math.sin(p.phase + t * 3.8) * swirlAmp;
+        if (isAgrimaMode) {
+          // sphere -> name (b1) -> image (b2) -> heart (b3) -> crowned (b4)
+          const pNameX = cx + p.nx;
+          const pNameY = cy + p.ny;
+          const pImgX = cx + p.ix;
+          const pImgY = cy + p.iy;
+          const pHeartX = cx + p.hx;
+          const pHeartY = cy + p.hy;
+          const pCrownX = cx + p.tx;
+          const pCrownY = cy + p.ty;
 
-        const homeX = sphX + (cx + p.tx - sphX) * eased + swirlX;
+          const s1X = sphX + (pNameX - sphX) * b1;
+          const s1Y = sphY + (pNameY - sphY) * b1;
+          const s2X = s1X + (pImgX - s1X) * b2;
+          const s2Y = s1Y + (pImgY - s1Y) * b2;
+          const s3X = s2X + (pHeartX - s2X) * b3;
+          const s3Y = s2Y + (pHeartY - s2Y) * b3;
+          targetX = s3X + (pCrownX - s3X) * b4;
+          targetY = s3Y + (pCrownY - s3Y) * b4;
+          if (curStage === 'image') activeColor = p.iColor;
+          else if (curStage === 'heart') activeColor = i % 2 === 0 ? '244, 63, 94' : '249, 168, 212';
+        } else {
+          // sphere -> image (b1) -> name (b2)
+          const pImgX = cx + p.ix;
+          const pImgY = cy + p.iy;
+          const pNameX = cx + p.nx;
+          const pNameY = cy + p.ny;
+
+          const s1X = sphX + (pImgX - sphX) * b1;
+          const s1Y = sphY + (pImgY - sphY) * b1;
+          targetX = s1X + (pNameX - s1X) * b2;
+          targetY = s1Y + (pNameY - s1Y) * b2;
+          if (curStage === 'image') activeColor = p.iColor;
+        }
+
+        const beatScale = curStage === 'heart' ? 1 + Math.sin(t * 5.2) * 0.045 : 1;
+        const homeX = cx + (targetX - cx) * beatScale;
         const homeY =
-          sphY +
-          (cy + p.ty - sphY) * eased +
-          swirlY +
-          (eased > 0.9 ? Math.sin(t * 2.2 + p.phase) * 1.4 : 0);
+          cy +
+          (targetY - cy) * beatScale +
+          (curStage === 'name' || curStage === 'crowned' ? Math.sin(t * 2.2 + p.phase) * 1.3 : 0);
 
         if (pointerRef.current.active) {
           const dx = p.x - pointerScreenX;
@@ -470,26 +637,26 @@ export default function AgrimaCelestialFinale({
           }
         }
 
-        p.vx += (homeX - p.x) * 0.14;
-        p.vy += (homeY - p.y) * 0.14;
-        p.vx *= 0.82;
-        p.vy *= 0.82;
+        p.vx += (homeX - p.x) * 0.16;
+        p.vy += (homeY - p.y) * 0.16;
+        p.vx *= 0.80;
+        p.vy *= 0.80;
         p.x += p.vx;
         p.y += p.vy;
 
-        const twinkle = 0.7 + 0.3 * Math.sin(t * 4.2 + p.phase);
+        const twinkle = 0.72 + 0.28 * Math.sin(t * 4.2 + p.phase);
         const depthAlpha = Math.max(0.32, Math.min(1, 0.56 + z2 * 0.44));
-        const alpha = depthAlpha + (twinkle - depthAlpha) * eased;
+        const hideParticlesOverPhoto = curStage === 'image' ? Math.max(0.24, 1 - photoWindowAlpha * 0.72) : 1;
+        const alpha = (curStage === 'sphere' ? depthAlpha : twinkle) * hideParticlesOverPhoto;
 
-        ctx.fillStyle = `rgba(${p.color}, ${alpha})`;
+        ctx.fillStyle = `rgba(${activeColor}, ${alpha})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(0.4, p.size * (morphT < 1 ? 0.85 + 0.3 * eased : 1)), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, Math.max(0.4, p.size), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      if (morphT > 0.82 && !exitState) {
-        const lineAlpha = (morphT - 0.82) * 0.65;
-        ctx.strokeStyle = `rgba(249, 168, 212, ${lineAlpha * 0.16})`;
+      if ((curStage === 'name' || curStage === 'crowned' || curStage === 'heart') && !exitState) {
+        ctx.strokeStyle = curStage === 'heart' ? 'rgba(244, 63, 94, 0.14)' : 'rgba(249, 168, 212, 0.11)';
         ctx.lineWidth = 0.7;
         for (let i = 0; i < particles.length - 1; i += 4) {
           const a = particles[i];
@@ -514,7 +681,7 @@ export default function AgrimaCelestialFinale({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
     };
-  }, [firstName, replayNonce]);
+  }, [firstName, isAgrimaMode, replayNonce]);
 
   return (
     <div
@@ -580,9 +747,13 @@ export default function AgrimaCelestialFinale({
           <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
           {stage === 'sphere'
             ? 'Celestial Sphere Orbit'
-            : stage === 'forming'
-            ? 'Stardust Constellation'
-            : `Queen ${userName.split(' ')[0]} • Crowned`}
+            : stage === 'image'
+            ? 'CSE Squad Constellation'
+            : stage === 'heart'
+            ? 'Celestial Heartbeat'
+            : stage === 'crowned'
+            ? `Queen ${userName.split(' ')[0]} • Crowned`
+            : `${userName.split(' ')[0]} • Stardust`}
         </span>
       </div>
 
@@ -592,6 +763,12 @@ export default function AgrimaCelestialFinale({
           <h2 className="text-xl sm:text-2xl font-black font-serif tracking-wide bg-gradient-to-r from-pink-300 via-white to-amber-200 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(244,114,182,0.5)]">
             {stage === 'crowned'
               ? `Written in Stardust for ${userName.split(' ')[0]} 🌸👑`
+              : stage === 'image'
+              ? 'Our ABES Squad Forever 📸✨'
+              : stage === 'heart'
+              ? 'From the Heart in Stardust 💖✨'
+              : stage === 'name' && !isAgrimaMode
+              ? `Welcome to ikA's World, ${userName.split(' ')[0]} ✨`
               : `Illuminating ${userName.split(' ')[0]}'s Constellation...`}
           </h2>
           <p className="text-xs text-pink-100/85">

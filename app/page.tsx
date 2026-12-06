@@ -5813,7 +5813,7 @@ export default function CampusAIChat() {
         ];
   }, [currentUser, isBoss]);
 
-  // Exit Intro -> Launch Agrima's finale (if Agrima), then ask "Want to listen to this website?" Yes/No!
+  // Exit Intro -> Launch Celestial Squad Reveal (custom 5-stage for Agrima, Sphere->Image->Name for everyone), then audio prompt!
   const exitIntroSequence = useCallback(() => {
     const isAgrima = Boolean(
       currentUser?.gender === 'F' &&
@@ -5822,7 +5822,7 @@ export default function CampusAIChat() {
     triggerMovieWhiteFlash();
     setTimeout(() => {
       setCurrentWindow('home');
-      if (isAgrima) {
+      if (currentUser) {
         pendingAudioPromptAfterAgrimaRef.current = true;
         setShowAgrimaPixelReveal(true);
       } else {
@@ -5833,7 +5833,7 @@ export default function CampusAIChat() {
         pendingPostIntroBroadcastRef.current = '';
         setTimeout(() => {
           triggerFlyingAnnouncement(bText);
-        }, isAgrima ? 1200 : 350);
+        }, isAgrima ? 1200 : 850);
       }
     }, 200);
   }, [currentUser, sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
@@ -7176,15 +7176,48 @@ export default function CampusAIChat() {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
       } else {
+        // Dynamic Live Play: keep Mood Playlists UI strictly curated, while resolving requested track dynamically via /api/song-preview!
+        try {
+          const params = new URLSearchParams({
+            q: songCommand.requestedText,
+            title: songCommand.requestedText,
+          });
+          const liveRes = await fetch(`/api/song-preview?${params.toString()}`);
+          const liveData = (await liveRes.json()) as {
+            ok?: boolean;
+            previewUrl?: string;
+            youtubeVideoId?: string;
+            trackName?: string;
+            artistName?: string;
+            collectionName?: string;
+          };
+          if (liveRes.ok && liveData.ok && (liveData.previewUrl || liveData.youtubeVideoId)) {
+            const dynamicSong: PlaylistSong & { moodName?: string; moodIcon?: string } = {
+              id: `chat-live-${Date.now()}`,
+              title: liveData.trackName || songCommand.requestedText,
+              artist: liveData.artistName || 'Live Search',
+              sourceInfo: liveData.collectionName || 'Dynamic Chat Play',
+              industry: 'Hindi Singles',
+              query: songCommand.requestedText,
+              moodName: 'Live Chat Play',
+              moodIcon: '🎧',
+            };
+            void playSongOnSite(dynamicSong, [dynamicSong, ...songCommand.suggestedSongs]);
+            const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
+            const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
+            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+            simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
+            return;
+          }
+        } catch {}
+
         const altLines = songCommand.suggestedSongs
           .map((s, idx) => `${idx + 1}. 🎵 **${s.title}** — *${s.artist}* \`(${s.industry})\``)
           .join('\n');
         const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
         const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-        const missingReply = `### 🎧 "${songCommand.requestedText}" Humari Playlist Mein Abhi Nahi Hai 😅\n\nKoi baat nahi dost! Isse milte-julte **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** genre ke **available hits** yahan ready hain — neeche kisi par bhi tap karo ya \`Play [Song Name]\` likh do:\n\n${altLines}\n\n💡 *Ya phir \`Play random song\` likh ke koi bhi mast random track chala lo!* ✨👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
-        setTimeout(() => {
-          simulateStreaming(cleanSessionReply(missingReply), updatedMessages, targetSessionId);
-        }, 160);
+        const missingReply = `### 🎧 "${songCommand.requestedText}" Humari Playlist Aur Live Search Mein Nahi Mila 😅\n\nKoi baat nahi dost! Isse milte-julte **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** genre ke **available hits** yahan ready hain — neeche kisi par bhi tap karo ya \`Play [Song Name]\` likh do:\n\n${altLines}\n\n💡 *Ya phir \`Play random song\` likh ke koi bhi mast random track chala lo!* ✨👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        simulateStreaming(cleanSessionReply(missingReply), updatedMessages, targetSessionId);
       }
       return;
     }
@@ -7583,11 +7616,13 @@ export default function CampusAIChat() {
         isBoss={isBoss}
         cinemaMode={isDesktopSky && isPureCinemaMode}
         themeVariant={activePortalTheme}
+        paused={showAgrimaPixelReveal || currentWindow === 'boss_intro'}
       />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
-      {currentUser && showAgrimaPixelReveal && isAgrimaUser && (
+      {currentUser && showAgrimaPixelReveal && (
         <AgrimaCelestialFinale
           userName={currentUser.name}
+          isAgrimaMode={isAgrimaUser}
           onComplete={() => {
             setShowAgrimaPixelReveal(false);
             if (pendingAudioPromptAfterAgrimaRef.current) {
@@ -9370,15 +9405,15 @@ export default function CampusAIChat() {
                             ⏭
                           </button>
                         )}
-                        {isAgrimaUser && (
+                        {currentUser && (
                           <button
                             type="button"
                             onClick={() => setShowAgrimaPixelReveal(true)}
-                            title="Replay Agrima Constellation"
+                            title={isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Celestial Reveal'}
                             className="h-7 px-2.5 rounded-full bg-pink-500/25 hover:bg-pink-500/40 border border-pink-300/60 text-[11px] font-semibold text-pink-50 shadow-[0_0_14px_-3px_rgba(244,114,182,0.55)] transition cursor-pointer active:scale-95 flex items-center gap-1"
                           >
-                            <span>🌸</span>
-                            <span>Agrima</span>
+                            <span>{isAgrimaUser ? '🌸' : '🌌'}</span>
+                            <span>{isAgrimaUser ? 'Agrima' : 'Squad'}</span>
                           </button>
                         )}
                       </div>
@@ -12197,15 +12232,15 @@ export default function CampusAIChat() {
                 }
                 className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />
-              {currentWindow === 'chat' && isAgrimaUser && (
+              {currentWindow === 'chat' && currentUser && (
                 <button
                   type="button"
                   onClick={() => setShowAgrimaPixelReveal(true)}
-                  title="Replay Agrima Constellation"
+                  title={isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Celestial Reveal'}
                   className="h-8 px-2.5 mr-0.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
                 >
-                  <span>🌸</span>
-                  <span className="hidden sm:inline">Agrima</span>
+                  <span>{isAgrimaUser ? '🌸' : '🌌'}</span>
+                  <span className="hidden sm:inline">{isAgrimaUser ? 'Agrima' : 'Squad'}</span>
                 </button>
               )}
               <button
