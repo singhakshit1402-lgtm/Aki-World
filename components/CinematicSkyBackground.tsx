@@ -838,6 +838,30 @@ export default function CinematicSkyBackground({
       phase: Math.random() * Math.PI * 2,
     }));
 
+    // Precomputed 3D Fibonacci Celestial Sphere particles for bright mobile backdrop
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const celestialPalette = [
+      '253, 224, 71',  // Warm Starlight Gold
+      '103, 232, 249', // Electric Cyan
+      '244, 114, 182', // Vibrant Rose Pink
+      '251, 146, 60',  // Warm Coral Orange
+      '255, 255, 255', // Crisp White
+    ];
+    const celestialSpherePts = Array.from({ length: 320 }).map((_, idx) => {
+      const k = idx + 0.5;
+      const ySph = 1 - (k / 320) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - ySph * ySph));
+      const th = goldenAngle * k;
+      return {
+        sx: Math.cos(th) * rad,
+        sy: ySph,
+        sz: Math.sin(th) * rad,
+        color: celestialPalette[idx % celestialPalette.length],
+        size: idx % 8 === 0 ? 2.5 : 1.35 + (idx % 3) * 0.42,
+        phase: (idx * 0.37) % (Math.PI * 2),
+      };
+    });
+
     const resizeFx = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -1000,144 +1024,147 @@ export default function CinematicSkyBackground({
           const t = nowMs * 0.001;
           const isNight = !info.isDay;
           const isMorning = info.hours >= 5.0 && info.hours < 12.25;
-          const horizY = h * 0.56;
 
-          // BRIGHT, CLEAN, HOOKY MOBILE CANVAS (Cyber-Anime Prism Horizon for 18-19 CSE Freshmen)
-          const bgGrad = ctx.createLinearGradient(0, 0, 0, horizY + 24);
+          // LUMINOUS NON-BLACKY COSMIC SKY GRADIENT (bright radiant indigo/cyan/rose/sunset colours, minimal darkness)
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
           if (isMorning && !isDesktop) {
-            bgGrad.addColorStop(0, '#0c1e4a');
-            bgGrad.addColorStop(0.35, '#0284c7');
-            bgGrad.addColorStop(0.72, '#38bdf8');
-            bgGrad.addColorStop(1, '#fb7185');
+            bgGrad.addColorStop(0, '#0284c7');
+            bgGrad.addColorStop(0.36, '#6366f1');
+            bgGrad.addColorStop(0.72, '#ec4899');
+            bgGrad.addColorStop(1, '#fb923c');
           } else if (info.isDay) {
-            bgGrad.addColorStop(0, '#1e1b4b');
-            bgGrad.addColorStop(0.38, '#4f46e5');
-            bgGrad.addColorStop(0.74, '#ec4899');
+            bgGrad.addColorStop(0, '#2563eb');
+            bgGrad.addColorStop(0.38, '#7c3aed');
+            bgGrad.addColorStop(0.74, '#f43f5e');
             bgGrad.addColorStop(1, '#fb923c');
           } else if (!isDesktop) {
-            bgGrad.addColorStop(0, '#09071d');
-            bgGrad.addColorStop(0.36, '#3b0764');
-            bgGrad.addColorStop(0.72, '#db2777');
-            bgGrad.addColorStop(1, '#f97316');
+            bgGrad.addColorStop(0, '#2e1065');
+            bgGrad.addColorStop(0.36, '#6d28d9');
+            bgGrad.addColorStop(0.72, '#be185d');
+            bgGrad.addColorStop(1, '#ea580c');
           } else {
-            bgGrad.addColorStop(0, '#090204');
-            bgGrad.addColorStop(0.60, '#2a040d');
-            bgGrad.addColorStop(1, '#6b0a1c');
+            bgGrad.addColorStop(0, '#1e0b36');
+            bgGrad.addColorStop(0.55, '#581c4a');
+            bgGrad.addColorStop(1, '#9a3412');
           }
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, w, h);
 
-          // Luminous Electric Horizon Bloom (cyan + magenta + warm solar gold)
-          const haloGrad = ctx.createRadialGradient(w * 0.5, horizY * 0.86, 12, w * 0.5, horizY * 0.86, w * 0.92);
-          haloGrad.addColorStop(0, isMorning ? 'rgba(103, 232, 249, 0.52)' : 'rgba(253, 186, 116, 0.52)');
-          haloGrad.addColorStop(0.45, isMorning ? 'rgba(244, 114, 182, 0.28)' : 'rgba(236, 72, 153, 0.30)');
+          // Soft Luminous Celestial Sphere Core Aura (bright colorful nebula glow, no black void)
+          const celestialBias = isNight ? moonDir[0] : sunDir[0];
+          const sphereCx = w * (0.5 + celestialBias * 0.06);
+          const sphereCy = h * 0.42;
+          const sphereR = Math.min(w, h) * 0.27;
+
+          const haloGrad = ctx.createRadialGradient(sphereCx, sphereCy, sphereR * 0.15, sphereCx, sphereCy, sphereR * 2.3);
+          haloGrad.addColorStop(0, isMorning ? 'rgba(103, 232, 249, 0.44)' : 'rgba(244, 114, 182, 0.42)');
+          haloGrad.addColorStop(0.45, isMorning ? 'rgba(244, 114, 182, 0.24)' : 'rgba(251, 146, 60, 0.24)');
           haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = haloGrad;
-          ctx.fillRect(0, 0, w, horizY + 30);
+          ctx.fillRect(0, 0, w, h);
 
-          // Clean 4-Point Sparkle Stars in Upper Sky (crisp & modern)
-          for (let sIdx = 0; sIdx < 20; sIdx++) {
+          // Twinkling 4-Point Astral Sparkle Stars Around Sky
+          for (let sIdx = 0; sIdx < 22; sIdx++) {
             const sx = ((sIdx * 0.6180339) % 1) * w;
-            const sy = (0.05 + ((sIdx * 0.381966) % 1) * 0.32) * h;
+            const sy = (0.04 + ((sIdx * 0.381966) % 1) * 0.72) * h;
             const pulse = 0.42 + 0.58 * Math.sin(t * 2.5 + sIdx * 1.3);
-            const rStar = 1.6 + (sIdx % 3) * 1.1;
+            const rStar = 1.4 + (sIdx % 3) * 0.95;
             ctx.fillStyle =
               sIdx % 3 === 0
-                ? `rgba(103, 232, 249, ${0.92 * pulse})`
+                ? `rgba(165, 243, 252, ${0.90 * pulse})`
                 : sIdx % 3 === 1
-                ? `rgba(249, 168, 212, ${0.90 * pulse})`
+                ? `rgba(251, 207, 232, ${0.88 * pulse})`
                 : `rgba(255, 255, 255, ${0.92 * pulse})`;
             ctx.beginPath();
-            ctx.moveTo(sx, sy - rStar * 2.1);
-            ctx.lineTo(sx + rStar * 0.55, sy - rStar * 0.55);
-            ctx.lineTo(sx + rStar * 2.1, sy);
-            ctx.lineTo(sx + rStar * 0.55, sy + rStar * 0.55);
-            ctx.lineTo(sx, sy + rStar * 2.1);
-            ctx.lineTo(sx - rStar * 0.55, sy + rStar * 0.55);
-            ctx.lineTo(sx - rStar * 2.1, sy);
-            ctx.lineTo(sx - rStar * 0.55, sy - rStar * 0.55);
+            ctx.moveTo(sx, sy - rStar * 2.0);
+            ctx.lineTo(sx + rStar * 0.52, sy - rStar * 0.52);
+            ctx.lineTo(sx + rStar * 2.0, sy);
+            ctx.lineTo(sx + rStar * 0.52, sy + rStar * 0.52);
+            ctx.lineTo(sx, sy + rStar * 2.0);
+            ctx.lineTo(sx - rStar * 0.52, sy + rStar * 0.52);
+            ctx.lineTo(sx - rStar * 2.0, sy);
+            ctx.lineTo(sx - rStar * 0.52, sy - rStar * 0.52);
             ctx.closePath();
             ctx.fill();
           }
 
-          // Hero Synth-Anime Neon Rising Disc on Horizon (tracks celestial arc subtly)
-          const discR = Math.min(w, h) * 0.17;
-          const celestialBias = isNight ? moonDir[0] : sunDir[0];
-          const discCx = w * (0.5 + celestialBias * 0.12);
-          const discCy = horizY - discR * 0.32;
-          const discGrad = ctx.createLinearGradient(discCx, discCy - discR, discCx, discCy + discR);
-          if (isMorning) {
-            discGrad.addColorStop(0, '#fef08a');
-            discGrad.addColorStop(0.55, '#fb7185');
-            discGrad.addColorStop(1, '#c026d3');
-          } else {
-            discGrad.addColorStop(0, '#fde047');
-            discGrad.addColorStop(0.5, '#f43f5e');
-            discGrad.addColorStop(1, '#9333ea');
-          }
+          // Tilted Dual Rotating Celestial Sphere Orbit Rings + Gliding Satellite Nodes
           ctx.save();
+          ctx.translate(sphereCx, sphereCy);
+          ctx.rotate(-0.24);
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.52)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([10, 8]);
+          ctx.lineDashOffset = -t * 18;
           ctx.beginPath();
-          ctx.arc(discCx, discCy, discR, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.fillStyle = discGrad;
-          ctx.fillRect(discCx - discR, discCy - discR, discR * 2, discR * 2);
-
-          // Clean Horizontal Horizon Slice Lines across lower portion of the disc
-          ctx.fillStyle = isNight ? 'rgba(59, 7, 100, 0.72)' : 'rgba(190, 24, 93, 0.55)';
-          for (let slice = 0; slice < 4; slice++) {
-            const sy = discCy + discR * (0.22 + slice * 0.18);
-            const sh = 1.6 + slice * 1.1;
-            ctx.fillRect(discCx - discR, sy, discR * 2, sh);
-          }
-          ctx.restore();
-
-          // Sleek Rotating Holographic Cyan & Magenta Dual Orbit Arcs
-          ctx.save();
-          ctx.translate(discCx, discCy);
-          ctx.rotate(-0.22);
-          ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([12, 8]);
-          ctx.lineDashOffset = -t * 22;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, discR * 1.65, discR * 0.50, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, sphereR * 1.42, sphereR * 0.44, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.rotate(0.44);
-          ctx.strokeStyle = 'rgba(244, 114, 182, 0.50)';
-          ctx.setLineDash([6, 12]);
-          ctx.lineDashOffset = t * 18;
+          ctx.rotate(0.48);
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+          ctx.setLineDash([6, 10]);
+          ctx.lineDashOffset = t * 15;
           ctx.beginPath();
-          ctx.ellipse(0, 0, discR * 1.38, discR * 0.42, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, sphereR * 1.24, sphereR * 0.38, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
           for (let sat = 0; sat < 3; sat++) {
-            const ang = t * (0.65 + sat * 0.18) + sat * ((Math.PI * 2) / 3);
-            const px = Math.cos(ang) * (discR * 1.65);
-            const py = Math.sin(ang) * (discR * 0.50);
+            const ang = t * (0.60 + sat * 0.16) + sat * ((Math.PI * 2) / 3);
+            const px = Math.cos(ang) * (sphereR * 1.42);
+            const py = Math.sin(ang) * (sphereR * 0.44);
             ctx.fillStyle = sat === 0 ? '#67e8f9' : sat === 1 ? '#f9a8d4' : '#fde047';
             ctx.beginPath();
-            ctx.arc(px, py, 3.0, 0, Math.PI * 2);
+            ctx.arc(px, py, 3.1, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
 
-          // Staggered Electric Cyan & Gold Shooting Stars
+          // 3D ROTATING FIBONACCI CELESTIAL SPHERE (Glowing Stardust Globe)
+          const spinY = t * 0.38;
+          const tiltX = Math.sin(t * 0.45) * 0.24 + 0.16;
+          const cosY = Math.cos(spinY);
+          const sinY = Math.sin(spinY);
+          const cosX = Math.cos(tiltX);
+          const sinX = Math.sin(tiltX);
+          const focal = 520;
+
+          for (let i = 0; i < celestialSpherePts.length; i++) {
+            const p = celestialSpherePts[i];
+            const x1 = p.sx * cosY - p.sz * sinY;
+            const z1 = p.sx * sinY + p.sz * cosY;
+            const y2 = p.sy * cosX - z1 * sinX;
+            const z2 = p.sy * sinX + z1 * cosX;
+
+            const persp = focal / (focal - z2 * sphereR * 0.72);
+            const px = sphereCx + x1 * sphereR * persp;
+            const py = sphereCy + y2 * sphereR * persp;
+            const depthMix = Math.max(0, Math.min(1, (z2 + 1) * 0.5));
+            const pulse = 0.75 + 0.25 * Math.sin(t * 2.6 + p.phase);
+            const alpha = (0.24 + 0.74 * depthMix) * pulse;
+            const ptSize = Math.max(0.7, p.size * persp * (0.65 + 0.48 * depthMix));
+
+            ctx.fillStyle = `rgba(${p.color}, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(px, py, ptSize, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Staggered Diagonal Celestial Shooting Stars
           for (let mIdx = 0; mIdx < 2; mIdx++) {
-            const cycle = (t * 0.30 + mIdx * 0.48) % 1.0;
+            const cycle = (t * 0.28 + mIdx * 0.49) % 1.0;
             if (cycle < 0.34) {
               const prog = cycle / 0.34;
-              const mx0 = w * (0.10 + mIdx * 0.44) + prog * (w * 0.36);
+              const mx0 = w * (0.10 + mIdx * 0.42) + prog * (w * 0.36);
               const my0 = h * (0.06 + mIdx * 0.05) + prog * (h * 0.14);
               const mx1 = mx0 - w * 0.10;
               const my1 = my0 - h * 0.04;
               const fade = Math.sin(prog * Math.PI);
               const mGrad = ctx.createLinearGradient(mx1, my1, mx0, my0);
-              mGrad.addColorStop(0, 'rgba(34, 211, 238, 0)');
-              mGrad.addColorStop(1, mIdx === 0 ? `rgba(103, 232, 249, ${0.95 * fade})` : `rgba(253, 224, 71, ${0.95 * fade})`);
+              mGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+              mGrad.addColorStop(1, mIdx === 0 ? `rgba(165, 243, 252, ${0.95 * fade})` : `rgba(253, 224, 71, ${0.95 * fade})`);
               ctx.strokeStyle = mGrad;
-              ctx.lineWidth = 2.2;
+              ctx.lineWidth = 2.1;
               ctx.beginPath();
               ctx.moveTo(mx1, my1);
               ctx.lineTo(mx0, my0);
@@ -1145,60 +1172,21 @@ export default function CinematicSkyBackground({
             }
           }
 
-          // Floating Clean Prism Bokeh Particles Rising Slowly
-          for (let em = 0; em < 14; em++) {
-            const ex = ((0.06 + em * 0.072 + Math.sin(t * 0.65 + em) * 0.03) % 1) * w;
-            const ey = ((0.96 - ((t * (0.045 + (em % 3) * 0.015) + em * 0.16) % 0.86))) * h;
-            const ePulse = 0.45 + 0.55 * Math.sin(t * 2.8 + em);
-            const rOrb = 1.8 + (em % 3) * 0.9;
+          // Floating Pastel Bokeh Dust Drifting Gently (no heavy black vignette)
+          for (let em = 0; em < 16; em++) {
+            const ex = ((0.06 + em * 0.064 + Math.sin(t * 0.60 + em) * 0.04) % 1) * w;
+            const ey = ((0.96 - ((t * (0.042 + (em % 3) * 0.015) + em * 0.16) % 0.88))) * h;
+            const ePulse = 0.45 + 0.55 * Math.sin(t * 2.5 + em);
+            const rOrb = 1.9 + (em % 4) * 0.85;
             ctx.fillStyle =
               em % 3 === 0
-                ? `rgba(103, 232, 249, ${0.65 * ePulse})`
+                ? `rgba(165, 243, 252, ${0.65 * ePulse})`
                 : em % 3 === 1
-                ? `rgba(249, 168, 212, ${0.65 * ePulse})`
-                : `rgba(253, 224, 71, ${0.62 * ePulse})`;
+                ? `rgba(251, 207, 232, ${0.65 * ePulse})`
+                : `rgba(254, 240, 138, ${0.62 * ePulse})`;
             ctx.beginPath();
             ctx.arc(ex, ey, rOrb, 0, Math.PI * 2);
             ctx.fill();
-          }
-
-          // Smooth Neon Cyber-Grid Floor Below Horizon (Clean Arcade/Futuristic Reflection)
-          const floorGrad = ctx.createLinearGradient(0, horizY, 0, h);
-          floorGrad.addColorStop(0, isMorning ? '#31105f' : '#240b4c');
-          floorGrad.addColorStop(0.35, '#120729');
-          floorGrad.addColorStop(1, '#05040d');
-          ctx.fillStyle = floorGrad;
-          ctx.fillRect(0, horizY, w, h - horizY);
-
-          // Glowing Neon Horizon Seam Line
-          const seamGrad = ctx.createLinearGradient(0, horizY, w, horizY);
-          seamGrad.addColorStop(0, 'rgba(34, 211, 238, 0.20)');
-          seamGrad.addColorStop(0.5, 'rgba(244, 114, 182, 0.95)');
-          seamGrad.addColorStop(1, 'rgba(34, 211, 238, 0.20)');
-          ctx.strokeStyle = seamGrad;
-          ctx.lineWidth = 2.0;
-          ctx.beginPath();
-          ctx.moveTo(0, horizY);
-          ctx.lineTo(w, horizY);
-          ctx.stroke();
-
-          // Perspective Grid Rays + Endless Scrolling Depth Lines
-          ctx.strokeStyle = isMorning ? 'rgba(56, 189, 248, 0.34)' : 'rgba(236, 72, 153, 0.34)';
-          ctx.lineWidth = 1.0;
-          for (let gx = -5; gx <= 5; gx++) {
-            ctx.beginPath();
-            ctx.moveTo(w * 0.5 + gx * (w * 0.04), horizY);
-            ctx.lineTo(w * 0.5 + gx * (w * 0.34), h);
-            ctx.stroke();
-          }
-          for (let gy = 0; gy < 8; gy++) {
-            const pNorm = ((gy / 8) + t * 0.22) % 1.0;
-            const ry = horizY + Math.pow(pNorm, 2.0) * (h - horizY);
-            ctx.strokeStyle = `rgba(103, 232, 249, ${0.14 + pNorm * 0.32})`;
-            ctx.beginPath();
-            ctx.moveTo(0, ry);
-            ctx.lineTo(w, ry);
-            ctx.stroke();
           }
         }
 

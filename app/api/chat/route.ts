@@ -328,7 +328,7 @@ function persistMatrixToDisk(): void {
 
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 3500) {
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 8000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;

@@ -43,7 +43,9 @@ function getGitHubStorageConfig(): { token: string; owner: string; repo: string 
 
 const gCloud = globalThis as unknown as {
   __UPSTASH_KV_EXHAUSTED_UNTIL__?: number;
+  __BLOB_READ_CACHE__?: Record<string, { url: string; etag?: string; data?: unknown }>;
 };
+if (!gCloud.__BLOB_READ_CACHE__) gCloud.__BLOB_READ_CACHE__ = {};
 
 function isKvTemporarilyExhausted(): boolean {
   return Boolean(
@@ -253,6 +255,28 @@ export async function readCloudJson<T>(opts: {
   if (provider === 'vercel-blob' || blobToken) {
     if (blobToken) {
       try {
+        const blobCache = gCloud.__BLOB_READ_CACHE__!;
+        const cachedEntry = blobCache[opts.blobPath];
+
+        // Avoid expensive Blob `list` (Advanced Op) by hitting the cached public URL with ETag conditional GET
+        if (cachedEntry?.url) {
+          const condHeaders: Record<string, string> = {};
+          if (cachedEntry.etag) condHeaders['If-None-Match'] = cachedEntry.etag;
+          const cachedRes = await fetch(cachedEntry.url, { headers: condHeaders, cache: 'no-store' });
+          if (cachedRes.status === 304 && cachedEntry.data !== undefined) {
+            return cachedEntry.data as T;
+          }
+          if (cachedRes.ok) {
+            const parsed = (await cachedRes.json()) as T;
+            const nextEtag = cachedRes.headers.get('etag') || cachedEntry.etag;
+            blobCache[opts.blobPath] = { url: cachedEntry.url, etag: nextEtag, data: parsed };
+            return parsed;
+          }
+          if (cachedRes.status === 404) {
+            delete blobCache[opts.blobPath];
+          }
+        }
+
         const listRes = await fetch(
           `https://blob.vercel-storage.com?prefix=${encodeURIComponent(opts.blobPath)}&limit=1`,
           {
@@ -265,7 +289,15 @@ export async function readCloudJson<T>(opts: {
           const blobUrl = listData?.blobs?.[0]?.url;
           if (blobUrl) {
             const fileRes = await fetch(blobUrl, { cache: 'no-store' });
-            if (fileRes.ok) return (await fileRes.json()) as T;
+            if (fileRes.ok) {
+              const parsed = (await fileRes.json()) as T;
+              blobCache[opts.blobPath] = {
+                url: blobUrl,
+                etag: fileRes.headers.get('etag') || undefined,
+                data: parsed,
+              };
+              return parsed;
+            }
           }
         }
       } catch {}
@@ -332,7 +364,13 @@ export async function writeCloudJson<T>(
           },
           body: JSON.stringify(value),
         });
-        if (res.ok) return;
+        if (res.ok) {
+          const putData = (await res.json().catch(() => null)) as { url?: string } | null;
+          if (putData?.url && gCloud.__BLOB_READ_CACHE__) {
+            gCloud.__BLOB_READ_CACHE__[opts.blobPath] = { url: putData.url, data: value };
+          }
+          return;
+        }
       } catch {}
     }
   }

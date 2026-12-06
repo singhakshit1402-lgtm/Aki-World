@@ -463,6 +463,16 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
         query: 'Tu Hai Kahan AUR',
       },
       {
+        id: 'sad-paro',
+        title: 'Paro',
+        artist: 'Aditya Rikhari',
+        sourceInfo: 'Trending Indie Soul Single',
+        industry: 'Hindi Singles',
+        tag: '🔥 VIRAL',
+        featured: true,
+        query: 'Paaro Aditya Rikhari',
+      },
+      {
         id: 'sad-7',
         title: 'Faasle',
         artist: 'Aditya Rikhari',

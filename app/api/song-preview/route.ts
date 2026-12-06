@@ -123,6 +123,8 @@ const CURATED_PEAK_START_SEC: Array<[string, number]> = [
   ['ishq di baaj', 48],
   ['ishq di baaz', 48],
   ['dilruba dilnasheen', 44],
+  ['paaro', 44],
+  ['paro', 44],
   ['tum se hi', 54],
   ['apna bana le', 44],
   ['kesariya', 48],
