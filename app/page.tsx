@@ -67,9 +67,20 @@ export interface StudentUser {
   residency?: 'Hosteller' | 'Day Scholar';
 }
 
+interface ChatDraftAttachment {
+  name: string;
+  mimeType: string;
+  sizeLabel: string;
+  isCamera?: boolean;
+  dataBase64?: string;
+  extractedText?: string;
+  previewUrl?: string;
+}
+
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+  attachmentLabel?: string;
 }
 
 interface ChatSession {
@@ -2984,6 +2995,112 @@ function UploadedFileChatCard({
   );
 }
 
+const SUP_MAP: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+  '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ', 'T': 'ᵀ',
+};
+
+const SUB_MAP: Record<string, string> = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+  '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', 'a': 'ₐ', 'e': 'ₑ', 'h': 'ₕ', 'i': 'ᵢ', 'j': 'ⱼ',
+  'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'o': 'ₒ', 'p': 'ₚ', 'r': 'ᵣ', 's': 'ₛ', 't': 'ₜ', 'u': 'ᵤ',
+  'v': 'ᵥ', 'x': 'ₓ',
+};
+
+function toUnicodeScript(raw: string, map: Record<string, string>, fallbackPrefix: string): string {
+  const chars = Array.from(raw);
+  if (chars.every((ch) => map[ch] !== undefined)) {
+    return chars.map((ch) => map[ch]).join('');
+  }
+  return `${fallbackPrefix}${raw.length > 1 ? `(${raw})` : raw}`;
+}
+
+function humanizeMathExpression(input: string): string {
+  let out = input
+    .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
+    .replace(/\\\[([\s\S]*?)\\\]/g, '$1')
+    .replace(/\\\(([\s\S]*?)\\\)/g, '$1')
+    .replace(/(^|[\s(>=\-])\$([^$\n]+?)\$(?=[\s).,;:<]|$)/g, '$1$2');
+
+  // Unwrap \text{}, \mathrm{}, \mathbf{}, \textbf{}, \left / \right
+  out = out
+    .replace(/\\(?:text|mathrm|mathbf|textbf|mathit|operatorname)\{([^{}]*)\}/g, '$1')
+    .replace(/\\(?:left|right)\s*/g, '')
+    .replace(/\\(?:,|;|:|!|quad|qquad)\s*/g, ' ');
+
+  // Iterative nested \frac{a}{b} -> (a) / (b)
+  for (let pass = 0; pass < 3; pass++) {
+    out = out.replace(/\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, num: string, den: string) => {
+      const n = num.trim();
+      const d = den.trim();
+      const nWrapped = /[+\-\s]/.test(n) && !n.startsWith('(') ? `(${n})` : n;
+      const dWrapped = /[+\-\s*]/.test(d) && !d.startsWith('(') ? `(${d})` : d;
+      return `${nWrapped} / ${dWrapped}`;
+    });
+  }
+
+  // \sqrt[n]{x} and \sqrt{x}
+  out = out
+    .replace(/\\sqrt\[([^\]]+)\]\{([^{}]*)\}/g, '$1√($2)')
+    .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+    .replace(/\\vec\{([^{}]*)\}/g, '$1⃗')
+    .replace(/\\bar\{([^{}]*)\}/g, '$1̄')
+    .replace(/\\hat\{([^{}]*)\}/g, '$1̂');
+
+  const symbolReplacements: Array<[RegExp, string]> = [
+    [/\\times\b/g, '×'],
+    [/\\cdot\b/g, '·'],
+    [/\\div\b/g, '÷'],
+    [/\\pm\b/g, '±'],
+    [/\\mp\b/g, '∓'],
+    [/\\approx\b/g, '≈'],
+    [/\\equiv\b/g, '≡'],
+    [/\\neq\b/g, '≠'],
+    [/\\leq?\b/g, '≤'],
+    [/\\geq?\b/g, '≥'],
+    [/\\propto\b/g, '∝'],
+    [/\\Rightarrow\b|\\implies\b/g, '⇒'],
+    [/\\rightarrow\b|\\to\b/g, '→'],
+    [/\\leftarrow\b/g, '←'],
+    [/\\leftrightarrow\b/g, '↔'],
+    [/\\oint\b/g, '∮'],
+    [/\\int\b/g, '∫'],
+    [/\\sum\b/g, 'Σ'],
+    [/\\prod\b/g, 'Π'],
+    [/\\infty\b/g, '∞'],
+    [/\\partial\b/g, '∂'],
+    [/\\nabla\b/g, '∇'],
+    [/\\circ\b/g, '°'],
+    [/\\varepsilon\b|\\epsilon\b/g, 'ε'],
+    [/\\alpha\b/g, 'α'],
+    [/\\beta\b/g, 'β'],
+    [/\\gamma\b/g, 'γ'],
+    [/\\delta\b/g, 'δ'],
+    [/\\Delta\b/g, 'Δ'],
+    [/\\theta\b/g, 'θ'],
+    [/\\lambda\b/g, 'λ'],
+    [/\\mu\b/g, 'μ'],
+    [/\\pi\b/g, 'π'],
+    [/\\rho\b/g, 'ρ'],
+    [/\\sigma\b/g, 'σ'],
+    [/\\tau\b/g, 'τ'],
+    [/\\varphi\b|\\phi\b/g, 'φ'],
+    [/\\omega\b/g, 'ω'],
+    [/\\Omega\b/g, 'Ω'],
+  ];
+  for (const [rx, sym] of symbolReplacements) {
+    out = out.replace(rx, sym);
+  }
+
+  out = out
+    .replace(/\^\{([^{}]+)\}/g, (_, g: string) => toUnicodeScript(g.trim(), SUP_MAP, '^'))
+    .replace(/\^(\-?\d+)/g, (_, g: string) => toUnicodeScript(g, SUP_MAP, '^'))
+    .replace(/_\{([^{}]+)\}/g, (_, g: string) => toUnicodeScript(g.trim(), SUB_MAP, '_'))
+    .replace(/_([0-9a-z])/g, (_, g: string) => SUB_MAP[g] ?? `_${g}`);
+
+  return out;
+}
+
 const FormattedMessage = React.memo(function FormattedMessage({
   text,
   onSelectSuggestion,
@@ -2999,6 +3116,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
   tileUploads?: TileUploadItem[];
   portalTheme?: SkyThemeVariant;
 }) {
+  const [copiedCodeIdx, setCopiedCodeIdx] = useState<number | null>(null);
   const isPink = portalTheme === 'sakura_pink';
   const isBlue = portalTheme === 'l_sapphire';
   const isGold = portalTheme === 'kira_gold';
@@ -3035,9 +3153,9 @@ const FormattedMessage = React.memo(function FormattedMessage({
     ? 'text-amber-300'
     : 'text-red-300';
 
-  const lines = text.split('\n');
-  const formatInline = (line: string) => {
-    const parts = line.split(/(!?\[.*?\]\(.*?\)|\*\*.*?\*\*|\*.*?\*)/g);
+  const formatInline = (rawLine: string) => {
+    const line = humanizeMathExpression(rawLine);
+    const parts = line.split(/(!?\[[^\]]*\]\([^)]*\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
     return parts.map((part, idx) => {
       const imgMatch = part.match(/^!\[(.*?)\]\((.*?)\)$/);
       if (imgMatch && isSafeHrefOrSrc(imgMatch[2])) {
@@ -3057,13 +3175,125 @@ const FormattedMessage = React.memo(function FormattedMessage({
       }
       if (part.startsWith('**') && part.endsWith('**')) return <strong key={idx} className="text-white font-bold">{part.slice(2, -2)}</strong>;
       if (part.startsWith('*') && part.endsWith('*')) return <em key={idx} className="text-slate-100 font-medium italic">{part.slice(1, -1)}</em>;
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code key={idx} className="px-1.5 py-0.5 rounded-md bg-white/[0.12] border border-white/15 font-mono text-[0.88em] text-amber-200">
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
       return part;
     });
   };
 
+  // Group fenced ``` blocks and markdown tables before line-by-line rendering
+  const rawLines = text.split('\n');
+  type RenderSegment =
+    | { kind: 'line'; line: string }
+    | { kind: 'code'; lang: string; content: string }
+    | { kind: 'table'; rows: string[][] };
+  const segments: RenderSegment[] = [];
+
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    const ln = rawLines[idx];
+    const fenceOpen = ln.trim().match(/^```([a-zA-Z0-9_+-]*)/);
+    if (fenceOpen) {
+      const lang = fenceOpen[1] || 'FORMULA';
+      const codeLines: string[] = [];
+      idx++;
+      while (idx < rawLines.length && !rawLines[idx].trim().startsWith('```')) {
+        codeLines.push(rawLines[idx]);
+        idx++;
+      }
+      segments.push({ kind: 'code', lang, content: humanizeMathExpression(codeLines.join('\n')) });
+      continue;
+    }
+
+    if (ln.trim().startsWith('|') && ln.trim().endsWith('|') && ln.includes('|')) {
+      const tableRows: string[][] = [];
+      while (idx < rawLines.length && rawLines[idx].trim().startsWith('|') && rawLines[idx].includes('|')) {
+        const rowStr = rawLines[idx].trim();
+        const isSep = /^\|[\s\-:|]+\|$/.test(rowStr);
+        if (!isSep) {
+          const cells = rowStr
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map((c) => c.trim());
+          tableRows.push(cells);
+        }
+        idx++;
+      }
+      idx--;
+      if (tableRows.length > 0) {
+        segments.push({ kind: 'table', rows: tableRows });
+        continue;
+      }
+    }
+
+    segments.push({ kind: 'line', line: ln });
+  }
+
   return (
     <div className="space-y-3 text-[14px] sm:text-[15px] font-medium leading-[1.68] text-white antialiased">
-      {lines.map((line, i) => {
+      {segments.map((seg, i) => {
+        if (seg.kind === 'code') {
+          return (
+            <div key={i} className="my-2 rounded-2xl bg-black/75 border border-white/15 overflow-hidden shadow-lg">
+              <div className="flex items-center justify-between px-3.5 py-1.5 bg-white/[0.06] border-b border-white/10">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+                  {seg.lang}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(seg.content).catch(() => {});
+                    setCopiedCodeIdx(i);
+                    window.setTimeout(() => setCopiedCodeIdx((prev) => (prev === i ? null : prev)), 1500);
+                  }}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer transition"
+                >
+                  {copiedCodeIdx === i ? '✓ Copied' : 'Copy'}
+                </button>
+              </div>
+              <pre className="p-3.5 text-xs sm:text-[13px] font-mono text-emerald-100 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
+                {seg.content}
+              </pre>
+            </div>
+          );
+        }
+
+        if (seg.kind === 'table') {
+          const [headerRow, ...bodyRows] = seg.rows;
+          return (
+            <div key={i} className="my-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/55">
+              <table className="w-full text-left text-xs sm:text-[13px] border-collapse">
+                <thead>
+                  <tr className="bg-white/[0.08] border-b border-white/15">
+                    {headerRow.map((cell, ci) => (
+                      <th key={ci} className="px-3 py-2 font-bold text-white whitespace-nowrap">
+                        {formatInline(cell)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bodyRows.map((row, ri) => (
+                    <tr key={ri} className="border-b border-white/10 last:border-b-0">
+                      {row.map((cell, ci) => (
+                        <td key={ci} className="px-3 py-2 text-slate-100">
+                          {formatInline(cell)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        const line = seg.line;
         const imageMatches = Array.from(line.matchAll(/!\[(.*?)\]\((.*?)\)/g)).filter((m) => isSafeHrefOrSrc(m[2]));
         if (imageMatches.length > 0) {
           return (
@@ -3117,9 +3347,30 @@ const FormattedMessage = React.memo(function FormattedMessage({
           return <UploadedFileChatCard key={i} fileId={uploadFileMatch[1].trim()} uploads={tileUploads} />;
         }
         if (line.trim() === '---') return <hr key={i} className="border-white/15 my-4" />;
-        if (line.startsWith('### ')) return <h3 key={i} className="text-lg font-bold text-white pt-2 pb-1">{formatInline(line.replace('### ', ''))}</h3>;
+        const hMatch = line.match(/^(#{2,4})\s+(.+)$/);
+        if (hMatch) {
+          const sizeCls = hMatch[1].length <= 2 ? 'text-lg sm:text-xl' : hMatch[1].length === 3 ? 'text-base sm:text-lg' : 'text-sm sm:text-base';
+          return <h3 key={i} className={`${sizeCls} font-bold text-white pt-2 pb-0.5`}>{formatInline(hMatch[2])}</h3>;
+        }
         if (line.startsWith('> ')) return <div key={i} className={quoteCls}>{formatInline(line.replace('> ', ''))}</div>;
-        if (line.startsWith('• ')) return <div key={i} className="flex items-start gap-2 pl-2"><span className={`${bulletColorCls} mt-1`}>•</span><span className="flex-1">{formatInline(line.replace('• ', ''))}</span></div>;
+        const numMatch = line.match(/^\s*(\d+[.)])\s+(.+)$/);
+        if (numMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2.5 pl-1">
+              <span className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-white/10 ${bulletColorCls} mt-0.5 flex-shrink-0`}>{numMatch[1]}</span>
+              <span className="flex-1">{formatInline(numMatch[2])}</span>
+            </div>
+          );
+        }
+        const bulletMatch = line.match(/^\s*(?:•|-|\*)\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-2">
+              <span className={`${bulletColorCls} mt-1 flex-shrink-0`}>•</span>
+              <span className="flex-1">{formatInline(bulletMatch[1])}</span>
+            </div>
+          );
+        }
         if (line.trim() === '') return <div key={i} className="h-1" />;
         return <p key={i}>{formatInline(line)}</p>;
       })}
@@ -3529,6 +3780,10 @@ export default function CampusAIChat() {
   const pendingPostIntroBroadcastRef = useRef<string>('');
   const streamIntervalRef = useRef<number | null>(null);
   const keystrokeDebounceRef = useRef<number | null>(null);
+  const chatFileInputRef = useRef<HTMLInputElement>(null);
+  const chatCameraInputRef = useRef<HTMLInputElement>(null);
+  const [chatAttachment, setChatAttachment] = useState<ChatDraftAttachment | null>(null);
+  const [isPreparingAttachment, setIsPreparingAttachment] = useState(false);
 
   // DEVICE PUSH NOTIFICATION STATES (Permission requested automatically on Login click!)
   const [pushSubscriberCount, setPushSubscriberCount] = useState<number>(0);
@@ -4494,9 +4749,9 @@ export default function CampusAIChat() {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
       }
-    }, 10000);
+    }, isBoss ? 10000 : 15000);
     return () => clearInterval(interval);
-  }, [syncWithServer]);
+  }, [syncWithServer, isBoss]);
 
   // Trigger Dissolve-to-Ash Animation on ALL tiles after going inside; Overview ('home') stays clean!
   useEffect(() => {
@@ -6685,11 +6940,120 @@ export default function CampusAIChat() {
     void sendQueryRef.current?.(q, fromSugg);
   }, []);
 
+  const formatKbLabel = (bytes: number) =>
+    bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+  // Ephemeral Chat Bar Attachment & Camera Compressor — ZERO Vercel Blob / Cloud Storage used!
+  const handleChatAttachmentSelect = async (file: File | null, isCamera = false) => {
+    if (!file) return;
+    setIsPreparingAttachment(true);
+    try {
+      const lowerName = file.name.toLowerCase();
+      const mime = file.type || (lowerName.endsWith('.pdf') ? 'application/pdf' : 'text/plain');
+
+      if (mime.startsWith('image/')) {
+        const compressed = await new Promise<{ dataUrl: string; base64: string; bytes: number }>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('read error'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('image decode error'));
+            img.onload = () => {
+              const maxDim = 1280;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.max(1, Math.round(w * ratio));
+                h = Math.max(1, Math.round(h * ratio));
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                reject(new Error('canvas unavailable'));
+                return;
+              }
+              ctx.drawImage(img, 0, 0, w, h);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+              const base64 = dataUrl.split(',')[1] || '';
+              resolve({ dataUrl, base64, bytes: Math.round((base64.length * 3) / 4) });
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+
+        setChatAttachment({
+          name: file.name || (isCamera ? 'camera_snap.jpg' : 'image.jpg'),
+          mimeType: 'image/jpeg',
+          sizeLabel: formatKbLabel(compressed.bytes),
+          isCamera,
+          dataBase64: compressed.base64,
+          previewUrl: compressed.dataUrl,
+        });
+        return;
+      }
+
+      const isTextLike =
+        mime.startsWith('text/') ||
+        ['.txt', '.md', '.csv', '.json', '.cpp', '.c', '.h', '.py', '.js', '.ts', '.tsx', '.java', '.html', '.css', '.sql', '.xml'].some((ext) =>
+          lowerName.endsWith(ext)
+        );
+      if (isTextLike) {
+        const textBody = (await file.text()).slice(0, 12000);
+        setChatAttachment({
+          name: file.name,
+          mimeType: mime,
+          sizeLabel: formatKbLabel(textBody.length),
+          isCamera: false,
+          extractedText: textBody,
+        });
+        return;
+      }
+
+      if (file.size > 1_850_000) {
+        alert('Bandwidth bachane ke liye chat attachment PDF max 1.8 MB allowed hai. Chhoti file ya photo click karke bhejo 📸✨');
+        return;
+      }
+
+      const b64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('pdf read failed'));
+        reader.onload = () => {
+          const raw = String(reader.result || '');
+          resolve(raw.includes(',') ? raw.split(',')[1] : '');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      setChatAttachment({
+        name: file.name,
+        mimeType: mime || 'application/pdf',
+        sizeLabel: formatKbLabel(file.size),
+        isCamera: false,
+        dataBase64: b64,
+      });
+    } catch {
+      alert('File read nahi ho paayi — dubara try karein ya photo click karein.');
+    } finally {
+      setIsPreparingAttachment(false);
+    }
+  };
+
   // Tracks whether the query came from clicking a Suggestion Pill (`isFromSuggestion = true`)
   const sendQuery = async (queryText: string, isFromSuggestion = false) => {
-    if (!queryText.trim()) return;
+    const activeAttachment = !isFromSuggestion ? chatAttachment : null;
+    const effectiveQuery =
+      queryText.trim() ||
+      (activeAttachment
+        ? 'Is attached photo/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath samjhao aur agar koi question hai toh poora solve karo.'
+        : '');
+    if (!effectiveQuery) return;
     const openedFromOverview = currentWindow === 'home';
     if (!openedFromOverview && !activeSession) return;
+    if (activeAttachment) setChatAttachment(null);
 
     unlockMobileAudio();
     const useFreshSession = openedFromOverview || !activeSession;
@@ -6701,29 +7065,36 @@ export default function CampusAIChat() {
     unlockNuisanceCertificate();
 
     if (isFromSuggestion) {
-      lastSuggestionClickedRef.current = queryText.trim();
+      lastSuggestionClickedRef.current = effectiveQuery;
     }
 
-    const detectedItem = detectAndListMarketplaceItem(queryText);
+    const detectedItem = !activeAttachment ? detectAndListMarketplaceItem(effectiveQuery) : null;
     const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'Dost';
     const starterMessages: Message[] = useFreshSession
       ? [{ role: 'assistant', content: buildHorrorIntroMessage(firstName, isBoss) }]
       : activeSession!.messages;
-    const updatedMessages: Message[] = [...starterMessages, { role: 'user', content: queryText.trim() }];
+    const attachmentLabel = activeAttachment
+      ? `${activeAttachment.isCamera ? '📷' : '📎'} ${activeAttachment.name} (${activeAttachment.sizeLabel})`
+      : undefined;
+    const updatedMessages: Message[] = [
+      ...starterMessages,
+      { role: 'user', content: effectiveQuery, ...(attachmentLabel ? { attachmentLabel } : {}) },
+    ];
     const newTitle =
       useFreshSession || starterMessages.length <= 1
-        ? queryText.trim().slice(0, 24)
+        ? (activeAttachment ? `${activeAttachment.isCamera ? '📷' : '📎'} ${activeAttachment.name}` : effectiveQuery).slice(0, 24)
         : activeSession!.title;
 
-    const isRequestBoxSubmission = /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(
-      queryText.trim()
-    );
+    const isRequestBoxSubmission =
+      !activeAttachment &&
+      /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(effectiveQuery);
     const activeSecret = (requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
-    const upperTrim = queryText.trim().toUpperCase();
+    const upperTrim = effectiveQuery.toUpperCase();
     const isSecretCodeUnlock =
-      upperTrim === activeSecret ||
-      upperTrim === `CODE ${activeSecret}` ||
-      upperTrim === `UNLOCK ${activeSecret}`;
+      !activeAttachment &&
+      (upperTrim === activeSecret ||
+        upperTrim === `CODE ${activeSecret}` ||
+        upperTrim === `UNLOCK ${activeSecret}`);
 
     if (useFreshSession) {
       setSessions((prev) => [{ id: targetSessionId, title: newTitle, messages: updatedMessages, createdAt: 'Just now' }, ...prev]);
@@ -6735,7 +7106,7 @@ export default function CampusAIChat() {
     }
     setInput('');
     latestInputRef.current = '';
-    setActiveThinkingQuery(queryText.trim());
+    setActiveThinkingQuery(activeAttachment ? `${activeAttachment.name} ${effectiveQuery}` : effectiveQuery);
     setIsLoading(true);
 
     const priorAssistantStr = starterMessages
@@ -6750,7 +7121,7 @@ export default function CampusAIChat() {
     );
     const userRequestedFileOrDownload =
       /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|document|docs|notes\s*pdf|question\s*bank|calendar|syllabus|dikhao|bhejo|summarize|summary|image|photo|show\s+all)\b/i.test(
-        queryText
+        effectiveQuery
       );
 
     const cleanSessionReply = (rawReply: string): string => {
@@ -6774,7 +7145,7 @@ export default function CampusAIChat() {
 
     if (detectedItem) {
       setTimeout(() => {
-        const sugg = getNextTwoSuggestions(queryText, 'P2P Marketplace me kya bik raha hai? 🛒');
+        const sugg = getNextTwoSuggestions(effectiveQuery, 'P2P Marketplace me kya bik raha hai? 🛒');
         const confirmReply = `🎉 **Item Globally Listed in CSE-2 P2P Marketplace!** 🛒✨\n\n• ${detectedItem.icon} **Product:** **${detectedItem.title}**\n• 💰 **Price:** **${detectedItem.price}**\n• 📞 **Contact No:** \`${detectedItem.contact}\`\n• 👤 **Listed By:** **${detectedItem.seller}**\n\nAb har student ke mobile aur laptop par yeh item live dikhega! 🤝🔥\n\n${sugg}`;
         simulateStreaming(cleanSessionReply(confirmReply), updatedMessages, targetSessionId);
       }, 220);
@@ -6782,7 +7153,7 @@ export default function CampusAIChat() {
     }
 
     if (isRequestBoxSubmission || isSecretCodeUnlock) {
-      const localReqReply = getSmartLocalReply(queryText);
+      const localReqReply = getSmartLocalReply(effectiveQuery);
       if (localReqReply) {
         setTimeout(() => simulateStreaming(cleanSessionReply(localReqReply), updatedMessages, targetSessionId), 160);
         return;
@@ -6790,41 +7161,44 @@ export default function CampusAIChat() {
     }
 
     try {
-      const qLower = queryText.trim().toLowerCase();
+      const qLower = effectiveQuery.toLowerCase();
       const contextStop = new Set(['the', 'and', 'for', 'are', 'you', 'kya', 'hai', 'mein', 'batao', 'explain', 'kaise', 'example', 'solve', 'samjhao', 'with', 'about', 'from', 'this', 'that', 'what', 'how']);
       const qTokens = qLower
         .replace(/[^a-z0-9\s.+_-]/g, ' ')
         .split(/\s+/)
         .filter((t) => (t.length >= 3 || ['ai', 'ml', 'os', 'db', 'cn'].includes(t)) && !contextStop.has(t));
       let attachedBinaryCount = 0;
-      const uploadedContext = tileUploadsRef.current.slice(0, 60).map((u) => {
-        const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
-        const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
-        const isMatched = qTokens.some((tok) => hay.includes(tok));
-        const shouldSkipBinary = !userRequestedFileOrDownload && priorUploadIds.has(u.id);
-        const includeInlineData =
-          !shouldSkipBinary && isMatched && attachedBinaryCount < 2 && Boolean(u.dataUrl && u.dataUrl.length <= 2_500_000);
-        if (includeInlineData) attachedBinaryCount += 1;
-        return {
-          id: u.id,
-          tile: u.tile,
-          title: u.title,
-          fileName: u.fileName,
-          fileType: u.fileType,
-          mimeType: u.mimeType,
-          fileSize: u.fileSize,
-          badge: u.badge,
-          description: u.description,
-          aiSummary: u.aiSummary,
-          keywords: u.keywords,
-          extractedText: u.extractedText?.slice(0, 4000),
-          uploadedBy: u.uploadedBy,
-          targetSection: u.targetSection,
-          uploadedAt: u.uploadedAt,
-          uploadedAtMs: u.uploadedAtMs,
-          ...(includeInlineData ? { dataUrl: u.dataUrl } : {}),
-        };
-      });
+      // Trim client upload payload per message to save Vercel request bandwidth
+      const uploadedContext = activeAttachment
+        ? []
+        : tileUploadsRef.current.slice(0, 28).map((u) => {
+            const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
+            const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
+            const isMatched = qTokens.some((tok) => hay.includes(tok));
+            const shouldSkipBinary = !userRequestedFileOrDownload && priorUploadIds.has(u.id);
+            const includeInlineData =
+              !shouldSkipBinary && isMatched && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_200_000);
+            if (includeInlineData) attachedBinaryCount += 1;
+            return {
+              id: u.id,
+              tile: u.tile,
+              title: u.title,
+              fileName: u.fileName,
+              fileType: u.fileType,
+              mimeType: u.mimeType,
+              fileSize: u.fileSize,
+              badge: u.badge,
+              description: u.description,
+              aiSummary: u.aiSummary,
+              keywords: u.keywords,
+              extractedText: isMatched ? u.extractedText?.slice(0, 1200) : undefined,
+              uploadedBy: u.uploadedBy,
+              targetSection: u.targetSection,
+              uploadedAt: u.uploadedAt,
+              uploadedAtMs: u.uploadedAtMs,
+              ...(includeInlineData ? { dataUrl: u.dataUrl } : {}),
+            };
+          });
 
       const liveSiteSnapshot = {
         currentClass: currentClassInfo.text,
@@ -6845,13 +7219,23 @@ export default function CampusAIChat() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: updatedMessages,
+          messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
           user: currentUser,
           currentWindow: 'chat',
           uploadedContext,
           liveSiteSnapshot,
-          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${queryText.trim().slice(0, 50)}` : queryText.trim().slice(0, 60),
-          lastSuggestion: isFromSuggestion ? queryText.trim().slice(0, 60) : lastSuggestionClickedRef.current,
+          ...(activeAttachment
+            ? {
+                chatAttachment: {
+                  name: activeAttachment.name,
+                  mimeType: activeAttachment.mimeType,
+                  dataBase64: activeAttachment.dataBase64,
+                  extractedText: activeAttachment.extractedText,
+                },
+              }
+            : {}),
+          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${effectiveQuery.slice(0, 50)}` : effectiveQuery.slice(0, 60),
+          lastSuggestion: isFromSuggestion ? effectiveQuery.slice(0, 60) : lastSuggestionClickedRef.current,
           draftKeystrokes: '',
         }),
       });
@@ -8820,7 +9204,7 @@ export default function CampusAIChat() {
                         : 'bg-[#070c18]/92 border-sky-400/50 shadow-[0_0_32px_-8px_rgba(56,189,248,0.42)] focus-within:border-sky-300/85 focus-within:shadow-[0_0_46px_rgba(56,189,248,0.40)]'
                     }`}
                   >
-                    <form onSubmit={handleSubmit} className="flex items-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5">
+                    <form onSubmit={handleSubmit} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3.5">
                       <input
                         ref={homeInputRef}
                         type="text"
@@ -8829,20 +9213,62 @@ export default function CampusAIChat() {
                         onChange={(e) => handleInputChange(e.target.value)}
                         placeholder={
                           isBoss
-                            ? 'Command the Citadel — MT-2 keys, file drops, Shinigami radar...'
-                            : `Ask ikA anything, ${currentUser?.name.split(' ')[0] || 'friend'} — MT-2 keys, safe bunk, full songs...`
+                            ? 'Command the Citadel or snap/attach any question...'
+                            : `Ask ikA anything, ${currentUser?.name.split(' ')[0] || 'friend'} or attach photo/PDF...`
                         }
-                        className="flex-1 bg-transparent text-xs sm:text-sm text-white placeholder-slate-300 outline-none py-1"
+                        className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-slate-300 outline-none py-1"
                       />
+                      <button
+                        type="button"
+                        onClick={() => chatFileInputRef.current?.click()}
+                        disabled={isLoading || isPreparingAttachment}
+                        title="Attach Photo, PDF or Notes to explain in Hinglish (Zero Cloud Bandwidth)"
+                        aria-label="Attach photo or file to explain in chat"
+                        className="h-8 w-8 rounded-full bg-white/[0.10] hover:bg-white/[0.22] border border-white/20 text-white flex items-center justify-center transition cursor-pointer text-sm flex-shrink-0 active:scale-95"
+                      >
+                        📎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => chatCameraInputRef.current?.click()}
+                        disabled={isLoading || isPreparingAttachment}
+                        title="Click Camera Photo to explain or solve step-by-step"
+                        aria-label="Capture camera photo for chat explanation"
+                        className="h-8 w-8 rounded-full bg-white/[0.10] hover:bg-white/[0.22] border border-white/20 text-white flex items-center justify-center transition cursor-pointer text-sm flex-shrink-0 active:scale-95"
+                      >
+                        📷
+                      </button>
                       <button
                         type="submit"
                         aria-label="Ask ikA"
-                        disabled={!input.trim() || isLoading}
+                        disabled={(!input.trim() && !chatAttachment) || isLoading || isPreparingAttachment}
                         className={`${accentBg} disabled:bg-white/15 disabled:text-slate-400 text-white font-bold w-9 h-9 rounded-full flex items-center justify-center transition cursor-pointer text-sm shadow-[0_0_16px_var(--theme-glow)] active:scale-95 flex-shrink-0`}
                       >
                         ↑
                       </button>
                     </form>
+                    {chatAttachment && (
+                      <div className="px-4 pb-2.5 flex items-center justify-between gap-2 text-[11px] bg-black/35 border-t border-white/10 pt-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {chatAttachment.previewUrl ? (
+                            <img src={chatAttachment.previewUrl} alt="" className="w-7 h-7 rounded-lg object-cover border border-white/25 flex-shrink-0" />
+                          ) : (
+                            <span>📄</span>
+                          )}
+                          <span className="font-semibold text-white truncate">{chatAttachment.name}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 font-mono text-[10px] flex-shrink-0">
+                            {chatAttachment.sizeLabel} • Direct AI
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setChatAttachment(null)}
+                          className="text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer flex-shrink-0"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
 
                     {/* Integrated Astra Utility Bar: Live Whisper + Full Song Anthem + Agrima Constellation */}
                     <div className="border-t border-white/[0.12] bg-white/[0.04] px-3 sm:px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
@@ -11002,7 +11428,14 @@ export default function CampusAIChat() {
                     {msg.role === 'assistant' && <div className={`w-7 h-7 rounded-xl ${ikaRedBlackBox} flex-shrink-0 flex items-center justify-center text-[10px] font-black mt-0.5`}>ikA</div>}
                     <div className={`max-w-[90%] md:max-w-[84%] rounded-2xl px-4 sm:px-5 py-3.5 ${msg.role === 'user' ? `${accentBg} text-white font-medium rounded-tr-sm shadow-[0_0_22px_-6px_var(--theme-glow)] border border-white/30` : 'glossy-panel !bg-[#080a12]/[0.95] border border-[var(--theme-border-hover)] shadow-[0_14px_38px_rgba(0,0,0,0.88)] text-white'}`}>
                       {msg.role === 'user' ? (
-                        <p className="text-sm font-medium">{msg.content}</p>
+                        <div className="space-y-1.5">
+                          {msg.attachmentLabel && (
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-black/35 border border-white/25 text-[11px] font-mono text-white/95">
+                              <span>{msg.attachmentLabel}</span>
+                            </div>
+                          )}
+                          <p className="text-sm font-medium">{msg.content}</p>
+                        </div>
                       ) : (
                         <FormattedMessage
                           text={msg.content}
@@ -11640,6 +12073,31 @@ export default function CampusAIChat() {
           );
         })()}
 
+        {/* HIDDEN EPHEMERAL CHAT FILE & CAMERA INPUTS (ACTIVE ON BOTH OVERVIEW & CHAT BAR) */}
+        <input
+          ref={chatFileInputRef}
+          type="file"
+          accept="image/*,.pdf,.txt,.md,.csv,.json,.cpp,.c,.h,.py,.js,.ts,.tsx,.java,.html,.css,.sql"
+          className="hidden"
+          onChange={(e) => {
+            const picked = e.target.files?.[0] || null;
+            e.target.value = '';
+            void handleChatAttachmentSelect(picked, false);
+          }}
+        />
+        <input
+          ref={chatCameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const picked = e.target.files?.[0] || null;
+            e.target.value = '';
+            void handleChatAttachmentSelect(picked, true);
+          }}
+        />
+
         {/* LOCKED BOTTOM CHAT BAR ON INNER PAGES (HOME HAS CENTRIC ASTRA COMPOSER) */}
         {currentWindow !== 'home' && (
           <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full relative`}>
@@ -11658,13 +12116,35 @@ export default function CampusAIChat() {
               </div>
             )}
             <div className="relative w-full max-w-4xl mx-auto">
+              {chatAttachment && (
+                <div className="mb-2 px-3 py-1.5 rounded-xl bg-black/85 border border-emerald-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] shadow-xl">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {chatAttachment.previewUrl ? (
+                      <img src={chatAttachment.previewUrl} alt="" className="w-7 h-7 rounded-lg object-cover border border-white/25 flex-shrink-0" />
+                    ) : (
+                      <span>📄</span>
+                    )}
+                    <span className="font-semibold text-white truncate">{chatAttachment.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 font-mono text-[10px] flex-shrink-0">
+                      {chatAttachment.sizeLabel} • Direct AI
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChatAttachment(null)}
+                    className="text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer flex-shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               {currentWindow === 'chat' && (
                 <RyukChatboxPerch
                   themeVariant={activePortalTheme}
                   placement="chatbar"
                 />
               )}
-              <form onSubmit={handleSubmit} className="relative z-10 glossy-panel w-full flex items-center border border-[var(--theme-border)] focus-within:border-[var(--theme-border-hover)] focus-within:shadow-[0_0_24px_-4px_var(--theme-glow)] rounded-2xl px-3.5 py-1 shadow-xl transition">
+              <form onSubmit={handleSubmit} className="relative z-10 glossy-panel w-full flex items-center gap-1 border border-[var(--theme-border)] focus-within:border-[var(--theme-border-hover)] focus-within:shadow-[0_0_24px_-4px_var(--theme-glow)] rounded-2xl px-3 sm:px-3.5 py-1 shadow-xl transition">
               <input
                 ref={footerInputRef}
                 type="text"
@@ -11674,28 +12154,48 @@ export default function CampusAIChat() {
                 placeholder={
                   currentUser
                     ? isBoss
-                      ? 'Ask Gemini anything, search files, or type / for quick commands...'
-                      : `Ask anything, ${currentUser.name.split(' ')[0]} (or type / for commands)...`
-                    : 'Ask anything (or type / for commands)...'
+                      ? 'Ask Gemini anything, snap photo, or type /...'
+                      : `Ask anything, ${currentUser.name.split(' ')[0]} (or upload/camera)...`
+                    : 'Ask anything (or upload/camera)...'
                 }
-                className="flex-1 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
+                className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />
               {currentWindow === 'chat' && isAgrimaUser && (
                 <button
                   type="button"
                   onClick={() => setShowAgrimaPixelReveal(true)}
                   title="Replay Agrima Constellation"
-                  className="h-8 px-2.5 mr-1 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
+                  className="h-8 px-2.5 mr-0.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
                 >
                   <span>🌸</span>
                   <span className="hidden sm:inline">Agrima</span>
                 </button>
               )}
               <button
+                type="button"
+                onClick={() => chatFileInputRef.current?.click()}
+                disabled={isLoading || isPreparingAttachment}
+                title="Attach Photo, PDF or Notes to explain in Hinglish (Zero Cloud Storage)"
+                aria-label="Attach photo or file to explain in chat"
+                className="w-8 h-8 rounded-xl bg-white/[0.08] hover:bg-white/[0.20] border border-white/15 text-white flex items-center justify-center transition cursor-pointer text-xs flex-shrink-0 active:scale-95"
+              >
+                📎
+              </button>
+              <button
+                type="button"
+                onClick={() => chatCameraInputRef.current?.click()}
+                disabled={isLoading || isPreparingAttachment}
+                title="Click Camera Photo to explain or solve"
+                aria-label="Click camera photo to explain in chat"
+                className="w-8 h-8 rounded-xl bg-white/[0.08] hover:bg-white/[0.20] border border-white/15 text-white flex items-center justify-center transition cursor-pointer text-xs flex-shrink-0 active:scale-95"
+              >
+                📷
+              </button>
+              <button
                 type="submit"
                 aria-label="Send message"
-                disabled={!input.trim() || isLoading}
-                className={`${accentBg} disabled:bg-white/10 disabled:text-slate-500 text-white font-bold w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer text-xs shadow`}
+                disabled={(!input.trim() && !chatAttachment) || isLoading || isPreparingAttachment}
+                className={`${accentBg} disabled:bg-white/10 disabled:text-slate-500 text-white font-bold w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer text-xs shadow flex-shrink-0`}
               >
                 ↑
               </button>

@@ -35,6 +35,13 @@ export interface LiveSiteSnapshot {
   totalUploadsCount?: number;
 }
 
+export interface EphemeralChatAttachment {
+  name: string;
+  mimeType: string;
+  dataBase64?: string;
+  extractedText?: string;
+}
+
 // Active free-tier Gemini models verified live against generativelanguage.googleapis.com
 const CHAT_GEMINI_MODELS = [
   'gemini-3-flash-preview',
@@ -112,8 +119,8 @@ async function callGeminiGenerateContent(
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig: Record<string, unknown> = {
-        temperature: opts?.fast ? 0.25 : 0.45,
-        maxOutputTokens: opts?.fast ? 800 : 1600,
+        temperature: opts?.fast ? 0.30 : 0.48,
+        maxOutputTokens: opts?.fast ? 1100 : 2400,
       };
       // Only Gemini 3 / 3.1 models accept thinkingLevel; 3.5-lite / flash-lite-latest reject thinkingConfig with 400
       if (opts?.thinkingLevel && (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))) {
@@ -406,6 +413,7 @@ export async function generateGeminiChatReply(params: {
   learnedFacts: LearnedKnowledgeEntry[];
   allUploadsCatalog: UploadedFileContextItem[];
   matchedFiles: UploadedFileContextItem[];
+  ephemeralAttachment?: EphemeralChatAttachment;
 }): Promise<{ reply: string | null; modelUsed?: string; errorDetail?: string }> {
   if (!isGeminiConfigured()) {
     return { reply: null, errorDetail: 'GEMINI_API_KEY not configured.' };
@@ -468,18 +476,33 @@ export async function generateGeminiChatReply(params: {
 
   const systemInstruction = `You are "ikA AI Oracle" powered by Google Gemini with deep reasoning/thinking inside ikA's World (ABES Engineering College portal built by Supreme Boss ikA).
 User: ${params.isBoss ? 'Supreme Boss ikA (Anonymous Creator & Admin)' : `${params.userName} (Section ${params.section})`}.
-Tone: Crisp, expressive, natural Hinglish & clear structured English with **rich, tasteful, lively emojis** (✨🔥📚💡⚡🤖🎯👑💬) woven naturally through greetings, headings, bullet points, and highlights — answer freshly on your own like an intelligent human friend, never sound robotic or pre-scripted.
+
+=== OUR CORE USP: DETAILED, INTERACTIVE HINGLISH + LIVELY EMOJIS 🌟🔥 ===
+- Tone: Energetic, friendly, razor-smart college senior/mentor speaking natural **Hinglish** mixed with crisp clear English keywords and **vivid tasteful emojis** (🔥💡📐🧮🚀✨✅👇🎯📚) across headings, bullet steps, and takeaways!
+- COMPLETE EVERY INPUT 100%: Never leave a user question half-answered, vague, or overly short. If they ask for a solved question, derivation, code, numerical, syllabus topic, exam strategy, or photo/file explanation — solve EVERY sub-part completely with intuition ("Asli matlab kya hai?"), worked steps, common exam mistakes to avoid ⚠️, and an engaging wrap-up!
+
+=== STRICT HUMAN-READABLE FORMULAS & STEP-BY-STEP CALCULATIONS RULE (CRITICAL!) ===
+- NEVER output raw LaTeX delimiters or backslash math commands like \`$...\`, \`$$...$$\`, \`\\frac{a}{b}\`, \`\\cdot\`, \`\\times\`, \`\\sqrt{}\`, \`\\vec{}\`, \`\\epsilon_0\`, \`\\mu_0\`, \`\\oint\`, \`\\left(\`, or \`\\right)\` — students see those literally!
+- ALWAYS write 100% clean **human-readable Unicode math**:
+  • Operations & symbols: \`×\` (multiply), \`÷\` (divide), \`±\`, \`≈\`, \`≠\`, \`≤\`, \`≥\`, \`→\`, \`⇒\`, \`√(...)\`, \`π\`, \`θ\`, \`φ\`, \`λ\`, \`ω\`, \`Ω\`, \`Δ\`, \`ρ\`, \`σ\`, \`μ₀\`, \`ε₀\`, \`∮\`, \`∫\`, \`∑\`
+  • Powers & subscripts: \`²\`, \`³\`, \`⁻¹\`, \`₀\`, \`₁\`, \`₂\`, \`max\`, \`min\` (e.g. \`E = m·c²\`, \`I = (V₁ − V₂) / R\`, \`v = √(2·g·h)\`)
+- Highlight main formulas inside a \`>\` quote line OR clean fenced \`\`\` box.
+- For EVERY numerical or solved question, ALWAYS show these clear sections:
+  • **📌 Given Data:** (list values + units cleanly)
+  • **📐 Formula Used:** (clean human-readable formula!)
+  • **🧮 Step-by-Step Calculation:** (plug in numbers clearly line by line — NEVER jump steps! e.g. \`I = (20 − 8) / 4 = 12 / 4 = 3 A\`)
+  • **✅ Final Answer:** (bold value + unit!)
 
 CRITICAL INSTRUCTIONS & CAPABILITIES:
-1. QUERY ISOLATION & NO REPETITION RULE (VERY IMPORTANT): Focus 100% on answering ONLY the user's LATEST question independently without repeating earlier file summaries, portal lists, or greetings already shown in this chat. Only reference older context when the user explicitly follows up on it (e.g. "explain this more", "iska example do", "next question").
-2. AUTONOMOUS GEMINI REASONING + GOOD EMOJIS: Handle every user query directly on your own — from academic concepts, solved MT-2 papers, C++ code, canteen menus, faculty info, timetables, safe bunk/SGPA advice, WhatsApp drafting, and campus banter to world topics. Use helpful formatting + good emojis across every reply so reading feels vibrant and effortless!
+1. QUERY ISOLATION & NO REPETITION RULE: Focus 100% on answering ONLY the user's LATEST question/attachment independently without repeating earlier file summaries, portal lists, or greetings already shown in this chat. Only reference older context when the user explicitly follows up on it (e.g. "explain this more", "iska example do", "next question").
+2. PHOTO / CAMERA / FILE EXPLAINER RULE: If the user attaches a photo, screenshot, handwritten note, circuit, code, or PDF directly in chat (\`ATTACHED USER PHOTO / FILE\`), inspect EVERY visible question, equation, diagram, and line directly! Explain it clearly from top to bottom in detailed, interactive Hinglish + emojis + human-readable calculations, and solve all visible problems completely without asking them to retype.
 3. ${privacyInstruction}
 4. ${identityLockInstruction}
 5. STRICT GROUNDING FOR SITE DATA: Whenever asked about college rosters, counts, names, boys/girls, timetables, prices, faculty, or portal rules, use ONLY the exact verified data below — do NOT fabricate student names or prices.
-6. SMART FILE HANDLING (NO REPEATED FILE SPAM): When the user is discussing or asking follow-up conceptual questions about a subject (e.g. explaining BEE KVL/KCL, mesh analysis, Physics derivations, Maths, C++ concepts), answer the concept directly! ONLY summarize matched files/images in simple friendly Hinglish bullets ("Is image/file me ...") when the user EXPLICITLY asks to view/summarize/find files or it is a direct file/image query. You may place [DOWNLOAD_PAPER|Display Title|/path.pdf] on its own line only when a specific PDF/paper is explicitly requested and not already shared in this session. Never invent fake [UPLOADED_FILE|<id>] tags.
+6. SMART FILE HANDLING (NO REPEATED FILE SPAM): When the user is discussing or asking follow-up conceptual questions about a subject (e.g. explaining BEE KVL/KCL, mesh analysis, Physics derivations, Maths, C++ concepts), answer the concept directly! ONLY summarize matched website files in simple friendly Hinglish bullets ("Is image/file me ...") when the user EXPLICITLY asks to view/summarize/find files or it is a direct vault file query. Never invent fake [UPLOADED_FILE|<id>] tags.
 7. BEHAVIOR-BASED SMART SUGGESTIONS (REQUIRED): Analyze the user's chat behavior, current subject/interest, and logical next step, and ALWAYS end your reply with a single line at the very bottom in this exact format:
 [SUGGESTIONS|Concise contextual next question 1|Concise contextual next question 2]
-Make both suggestions genuinely relevant to what this user just asked or is exploring (keep each under 48 characters).
+Make both suggestions genuinely relevant to what this user just asked or uploaded (keep each under 48 characters).
 8. CONTINUOUS LEARNING MEMORY: Use verified learned facts shown below when directly relevant.
 
 === COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
@@ -528,36 +551,57 @@ ${matchedDetailsBlock}`;
     trimmedHistory.push({ role: turn.role, parts: [{ text: safeText }] });
   }
 
-  const userParts: Array<Record<string, unknown>> = [{ text: params.userQuery }];
+  const att = params.ephemeralAttachment;
+  const attachmentTextBlock = att
+    ? `\n\n[ATTACHED USER PHOTO / FILE FOR IMMEDIATE EXPLANATION — NOT SAVED TO CLOUD]\nFilename: "${att.name}" | MIME: "${att.mimeType}"${
+        att.extractedText ? `\nAttached File Content:\n${att.extractedText.slice(0, 10000)}` : ''
+      }`
+    : '';
 
-  const topFile = params.matchedFiles[0];
-  if (topFile?.dataUrl && topFile.dataUrl.includes('base64,')) {
-    const [, b64] = topFile.dataUrl.split('base64,');
-    if (
-      b64 &&
-      b64.length < 3_500_000 &&
-      (topFile.mimeType.startsWith('image/') || topFile.mimeType === 'application/pdf')
-    ) {
-      userParts.push({
-        inlineData: {
-          mimeType: topFile.mimeType,
-          data: b64,
-        },
-      });
+  const userParts: Array<Record<string, unknown>> = [{ text: `${params.userQuery}${attachmentTextBlock}` }];
+
+  if (
+    att?.dataBase64 &&
+    att.dataBase64.length < 3_000_000 &&
+    (att.mimeType.startsWith('image/') || att.mimeType === 'application/pdf')
+  ) {
+    userParts.push({
+      inlineData: {
+        mimeType: att.mimeType,
+        data: att.dataBase64,
+      },
+    });
+  } else {
+    const topFile = params.matchedFiles[0];
+    if (topFile?.dataUrl && topFile.dataUrl.includes('base64,')) {
+      const [, b64] = topFile.dataUrl.split('base64,');
+      if (
+        b64 &&
+        b64.length < 3_500_000 &&
+        (topFile.mimeType.startsWith('image/') || topFile.mimeType === 'application/pdf')
+      ) {
+        userParts.push({
+          inlineData: {
+            mimeType: topFile.mimeType,
+            data: b64,
+          },
+        });
+      }
     }
   }
 
   const needsDeepThinking =
-    params.userQuery.length > 75 ||
+    Boolean(att) ||
+    params.userQuery.length > 55 ||
     params.matchedFiles.length > 0 ||
-    /\b(why|how|explain|solve|compare|calculate|code|program|derive|derivation|difference|viva|summarize|summary|analyze|write|step by step|strategy|plan|reason|think|kaise|kyu|samjhao|list|how many|kitne)\b/i.test(
+    /\b(why|how|explain|solve|compare|calculate|formula|code|program|derive|derivation|difference|viva|summarize|summary|analyze|write|step by step|strategy|plan|reason|think|kaise|kyu|samjhao|list|how many|kitne)\b/i.test(
       params.userQuery
     );
 
   const contents = [...trimmedHistory, { role: 'user', parts: userParts }];
   const res = await callGeminiGenerateContent(contents, {
     systemInstruction,
-    timeoutMs: 12000,
+    timeoutMs: att ? 18000 : 15000,
     thinkingLevel: needsDeepThinking ? 'low' : 'minimal',
     fast: !needsDeepThinking,
   });

@@ -16,6 +16,7 @@ import {
   analyzeUploadedFileWithGemini,
   generateGeminiChatReply,
   isGeminiConfigured,
+  type EphemeralChatAttachment,
   type LiveSiteSnapshot,
   type UploadedFileContextItem,
 } from '@/lib/geminiService';
@@ -1348,7 +1349,26 @@ export async function POST(req: NextRequest) {
       /\b(explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|solve\s+this|numerical|doubt|concept)\b/i.test(
         rawQuery
       );
-    const matchedFiles = wantsFileExplicitly
+    const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
+    const ephemeralAttachment: EphemeralChatAttachment | undefined =
+      rawAttachment && typeof rawAttachment === 'object' && rawAttachment.name
+        ? {
+            name: String(rawAttachment.name).slice(0, 140),
+            mimeType: String(rawAttachment.mimeType || 'application/octet-stream').slice(0, 120),
+            dataBase64:
+              typeof rawAttachment.dataBase64 === 'string' && rawAttachment.dataBase64.length < 3_000_000
+                ? rawAttachment.dataBase64
+                : undefined,
+            extractedText:
+              typeof rawAttachment.extractedText === 'string'
+                ? rawAttachment.extractedText.slice(0, 12000)
+                : undefined,
+          }
+        : undefined;
+
+    const matchedFiles = ephemeralAttachment
+      ? []
+      : wantsFileExplicitly
       ? rawMatchedFiles
       : isConceptualDiscussion
       ? []
@@ -1363,11 +1383,13 @@ export async function POST(req: NextRequest) {
         : '';
 
     const wantCpp2Card =
+      !ephemeralAttachment &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign2Req || !isAssign3Req) &&
       (wantsFileExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'));
     const wantCpp3Card =
+      !ephemeralAttachment &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign3Req || !isAssign2Req) &&
@@ -1377,7 +1399,9 @@ export async function POST(req: NextRequest) {
     let geminiError: string | undefined;
     if (geminiActive) {
       const geminiResult = await generateGeminiChatReply({
-        userQuery: rawQuery,
+        userQuery:
+          rawQuery ||
+          'Is attached photo/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath samjhao aur agar koi question hai toh solve karo.',
         history: safeMessages,
         userName: first,
         section: user?.section || 'CSE-2',
@@ -1387,6 +1411,7 @@ export async function POST(req: NextRequest) {
         learnedFacts: matchedLearned,
         allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
         matchedFiles: matchedFiles as UploadedFileContextItem[],
+        ephemeralAttachment,
       });
 
       if (geminiResult.reply) {

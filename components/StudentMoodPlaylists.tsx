@@ -126,6 +126,16 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
         query: 'Raataan Lambiyan Jubin Nautiyal Shershaah',
       },
       {
+        id: 'rom-janiye',
+        title: 'Janiye',
+        artist: 'Vishal Mishra & Rashmeet Kaur',
+        sourceInfo: 'Chor Nikal Ke Bhaga • Soulful Viral Hit',
+        industry: 'Bollywood',
+        tag: '✨ SOULFUL',
+        featured: true,
+        query: 'Jaaniye Vishal Mishra Chor Nikal Ke Bhaga',
+      },
+      {
         id: 'rom-7',
         title: 'Ishq',
         artist: 'Faheem Abdullah & Rauhan Malik',
