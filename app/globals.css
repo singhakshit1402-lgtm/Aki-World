@@ -6,11 +6,11 @@
   --theme-accent-rgb: 239, 68, 68;
   --theme-accent-hex: #ef4444;
   --theme-accent-soft: #fca5a5;
-  --theme-panel-bg: rgba(8, 7, 13, 0.94);
-  --theme-tile-bg: rgba(12, 9, 16, 0.88);
-  --theme-bar-bg: rgba(9, 7, 12, 0.92);
-  --theme-border: rgba(248, 113, 113, 0.42);
-  --theme-border-hover: rgba(252, 165, 165, 0.72);
+  --theme-panel-bg: rgba(8, 7, 13, 0.96);
+  --theme-tile-bg: rgba(10, 9, 16, 0.93);
+  --theme-bar-bg: rgba(8, 7, 12, 0.95);
+  --theme-border: rgba(248, 113, 113, 0.44);
+  --theme-border-hover: rgba(252, 165, 165, 0.76);
   --theme-glow: rgba(239, 68, 68, 0.40);
 }
 
@@ -18,11 +18,11 @@
   --theme-accent-rgb: 239, 68, 68;
   --theme-accent-hex: #ef4444;
   --theme-accent-soft: #fca5a5;
-  --theme-panel-bg: rgba(9, 5, 10, 0.95);
-  --theme-tile-bg: rgba(14, 7, 13, 0.88);
-  --theme-bar-bg: rgba(9, 5, 9, 0.92);
-  --theme-border: rgba(248, 113, 113, 0.44);
-  --theme-border-hover: rgba(252, 165, 165, 0.74);
+  --theme-panel-bg: rgba(9, 5, 10, 0.96);
+  --theme-tile-bg: rgba(12, 7, 13, 0.93);
+  --theme-bar-bg: rgba(8, 5, 9, 0.95);
+  --theme-border: rgba(248, 113, 113, 0.46);
+  --theme-border-hover: rgba(252, 165, 165, 0.76);
   --theme-glow: rgba(239, 68, 68, 0.44);
 }
 
@@ -30,11 +30,11 @@
   --theme-accent-rgb: 244, 114, 182;
   --theme-accent-hex: #f472b6;
   --theme-accent-soft: #fbcfe8;
-  --theme-panel-bg: rgba(14, 6, 15, 0.95);
-  --theme-tile-bg: rgba(20, 8, 20, 0.88);
-  --theme-bar-bg: rgba(12, 5, 13, 0.92);
-  --theme-border: rgba(244, 114, 182, 0.45);
-  --theme-border-hover: rgba(251, 207, 232, 0.74);
+  --theme-panel-bg: rgba(12, 6, 15, 0.96);
+  --theme-tile-bg: rgba(16, 8, 20, 0.93);
+  --theme-bar-bg: rgba(10, 5, 13, 0.95);
+  --theme-border: rgba(244, 114, 182, 0.46);
+  --theme-border-hover: rgba(251, 207, 232, 0.76);
   --theme-glow: rgba(236, 72, 153, 0.44);
 }
 
@@ -42,11 +42,11 @@
   --theme-accent-rgb: 56, 189, 248;
   --theme-accent-hex: #38bdf8;
   --theme-accent-soft: #bae6fd;
-  --theme-panel-bg: rgba(6, 11, 22, 0.95);
-  --theme-tile-bg: rgba(8, 15, 30, 0.88);
-  --theme-bar-bg: rgba(5, 10, 20, 0.92);
-  --theme-border: rgba(56, 189, 248, 0.44);
-  --theme-border-hover: rgba(186, 230, 253, 0.74);
+  --theme-panel-bg: rgba(6, 10, 20, 0.96);
+  --theme-tile-bg: rgba(8, 13, 26, 0.93);
+  --theme-bar-bg: rgba(5, 9, 18, 0.95);
+  --theme-border: rgba(56, 189, 248, 0.46);
+  --theme-border-hover: rgba(186, 230, 253, 0.76);
   --theme-glow: rgba(56, 189, 248, 0.42);
 }
 
@@ -54,11 +54,11 @@
   --theme-accent-rgb: 251, 191, 36;
   --theme-accent-hex: #fbbf24;
   --theme-accent-soft: #fde68a;
-  --theme-panel-bg: rgba(14, 11, 5, 0.95);
-  --theme-tile-bg: rgba(20, 15, 7, 0.88);
-  --theme-bar-bg: rgba(12, 9, 4, 0.92);
-  --theme-border: rgba(251, 191, 36, 0.44);
-  --theme-border-hover: rgba(253, 230, 138, 0.74);
+  --theme-panel-bg: rgba(12, 9, 5, 0.96);
+  --theme-tile-bg: rgba(16, 12, 6, 0.93);
+  --theme-bar-bg: rgba(10, 8, 4, 0.95);
+  --theme-border: rgba(251, 191, 36, 0.46);
+  --theme-border-hover: rgba(253, 230, 138, 0.76);
   --theme-glow: rgba(245, 158, 11, 0.42);
 }
 

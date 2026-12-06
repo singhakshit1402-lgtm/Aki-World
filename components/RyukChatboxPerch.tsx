@@ -23,7 +23,7 @@ export default function RyukChatboxPerch({
   const posClasses =
     placement === 'chatbar'
       ? '-top-[74px] sm:-top-[92px] right-0 sm:-right-2 w-[92px] sm:w-[116px]'
-      : '-top-[90px] sm:-top-[120px] md:-top-[134px] right-0 sm:-right-2 md:-right-6 w-[118px] sm:w-[154px] md:w-[172px]';
+      : '-top-[86px] sm:-top-[106px] md:-top-[116px] right-0 sm:-right-2 w-[108px] sm:w-[134px] md:w-[148px]';
 
   return (
     <div

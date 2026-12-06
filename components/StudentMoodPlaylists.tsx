@@ -1316,7 +1316,7 @@ export default function StudentMoodPlaylists({
                   className={`text-left p-3 rounded-xl border transition cursor-pointer group ${
                     isSelected
                       ? `bg-gradient-to-br ${mood.accentGradient} ${mood.borderAccent} ring-1 ring-white/25`
-                      : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/10 hover:border-white/20'
+                      : 'bg-[#090b12]/90 hover:bg-[#121625]/95 border-white/15 hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center justify-between">

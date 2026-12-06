@@ -1001,24 +1001,23 @@ export default function CinematicSkyBackground({
           const isNight = !info.isDay;
           const isMorning = info.hours >= 5.0 && info.hours < 12.25;
 
-          // HAPPY POSITIVE-VIBES MOBILE SKY: Radiant Golden-Hour Peach, Coral & Warm Sunshine Orange!
-          const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+          // HOOKY VIBY MOBILE SKY: Lofi Sunset-Coral & Velvet-Plum Cosmic Aurora (warm & uplifting + crisp white-text contrast)
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.62);
           if (isMorning && !isDesktop) {
-            bgGrad.addColorStop(0, '#c2410c');
-            bgGrad.addColorStop(0.34, '#f97316');
-            bgGrad.addColorStop(0.70, '#fdba74');
-            bgGrad.addColorStop(1, '#fef3c7');
-          } else if (info.isDay) {
-            bgGrad.addColorStop(0, '#b45309');
-            bgGrad.addColorStop(0.40, '#f59e0b');
-            bgGrad.addColorStop(0.78, '#fcd34d');
-            bgGrad.addColorStop(1, '#fef3c7');
-          } else if (!isDesktop) {
-            // Evening/Night on Mobile: Happy glowing Sunset Coral -> Golden Peach Horizon (uplifting & warm, zero dark gloom!)
-            bgGrad.addColorStop(0, '#4a1228');
-            bgGrad.addColorStop(0.35, '#9d2f3c');
+            bgGrad.addColorStop(0, '#431407');
+            bgGrad.addColorStop(0.32, '#9a3412');
             bgGrad.addColorStop(0.72, '#ea580c');
+            bgGrad.addColorStop(1, '#fb923c');
+          } else if (info.isDay) {
+            bgGrad.addColorStop(0, '#451a03');
+            bgGrad.addColorStop(0.36, '#b45309');
+            bgGrad.addColorStop(0.76, '#f59e0b');
             bgGrad.addColorStop(1, '#fdba74');
+          } else if (!isDesktop) {
+            bgGrad.addColorStop(0, '#14081f');
+            bgGrad.addColorStop(0.38, '#581c4a');
+            bgGrad.addColorStop(0.74, '#be3a34');
+            bgGrad.addColorStop(1, '#f97316');
           } else {
             bgGrad.addColorStop(0, '#090204');
             bgGrad.addColorStop(0.60, '#2a040d');
@@ -1027,117 +1026,185 @@ export default function CinematicSkyBackground({
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, w, h);
 
-          // Uplifting Warm Golden Horizon Bloom & Rotating Joyful Sunbeams
-          const horizonBloom = ctx.createRadialGradient(w * 0.5, h * 0.44, 14, w * 0.5, h * 0.44, w * 0.90);
-          horizonBloom.addColorStop(0, 'rgba(255, 247, 224, 0.58)');
-          horizonBloom.addColorStop(0.48, 'rgba(251, 146, 60, 0.32)');
+          // Warm Golden-Apricot Horizon Glow
+          const horizonBloom = ctx.createRadialGradient(w * 0.5, h * 0.44, 12, w * 0.5, h * 0.44, w * 0.88);
+          horizonBloom.addColorStop(0, isMorning || info.isDay ? 'rgba(255, 237, 213, 0.48)' : 'rgba(251, 146, 60, 0.42)');
+          horizonBloom.addColorStop(0.5, 'rgba(244, 114, 182, 0.16)');
           horizonBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = horizonBloom;
-          ctx.fillRect(0, 0, w, h * 0.68);
+          ctx.fillRect(0, 0, w, h * 0.66);
 
-          // Gentle twinkling warm pastel stars at night (zero constellations, calm atmosphere)
-          if (isNight) {
-            for (let sIdx = 0; sIdx < 20; sIdx++) {
-              const sx = ((sIdx * 0.6180339) % 1) * w;
-              const sy = (0.04 + ((sIdx * 0.381966) % 1) * 0.24) * h;
-              const pulse = 0.55 + 0.45 * Math.sin(t * 2.2 + sIdx * 1.3);
-              ctx.fillStyle = `rgba(255, 248, 225, ${0.85 * pulse})`;
-              ctx.beginPath();
-              ctx.arc(sx, sy, 1.1 + (sIdx % 2) * 0.55, 0, Math.PI * 2);
-              ctx.fill();
-            }
+          // Twinkling Pastel Stardust (upper velvet sky)
+          for (let sIdx = 0; sIdx < 24; sIdx++) {
+            const sx = ((sIdx * 0.6180339) % 1) * w;
+            const sy = (0.04 + ((sIdx * 0.381966) % 1) * 0.28) * h;
+            const pulse = 0.45 + 0.55 * Math.sin(t * 2.1 + sIdx * 1.4);
+            ctx.fillStyle = sIdx % 3 === 0
+              ? `rgba(253, 186, 116, ${(isNight ? 0.90 : 0.45) * pulse})`
+              : `rgba(255, 245, 235, ${(isNight ? 0.85 : 0.38) * pulse})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 0.9 + (sIdx % 3) * 0.45, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // Flowing Dreamy Peach & Apricot Sunset Ribbon Clouds
-          for (let wave = 0; wave < 3; wave++) {
-            const baseY = h * (0.19 + wave * 0.085);
-            const wGrad = ctx.createLinearGradient(0, baseY - 24, 0, baseY + 34);
-            wGrad.addColorStop(0, `rgba(255, 243, 224, ${isNight ? 0.26 - wave * 0.05 : 0.40 - wave * 0.07})`);
-            wGrad.addColorStop(1, 'rgba(251, 146, 60, 0.06)');
-            ctx.fillStyle = wGrad;
+          // Dual Interweaving Cosmic Silk Aurora Ribbons
+          for (let aIdx = 0; aIdx < 2; aIdx++) {
+            const baseAy = h * (0.16 + aIdx * 0.08);
+            ctx.strokeStyle = aIdx === 0
+              ? `rgba(253, 186, 116, ${isNight ? 0.28 : 0.22})`
+              : `rgba(244, 114, 182, ${isNight ? 0.24 : 0.18})`;
+            ctx.lineWidth = aIdx === 0 ? 18 : 13;
+            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(0, baseY + 36);
-            for (let x = 0; x <= w; x += 24) {
-              const y =
-                baseY +
-                Math.sin(x * 0.013 + t * (0.42 + wave * 0.12) + wave * 2.0) * 13 +
-                Math.cos(x * 0.008 - t * 0.28) * 6;
-              ctx.lineTo(x, y);
+            for (let ax = -12; ax <= w + 12; ax += 22) {
+              const ay =
+                baseAy +
+                Math.sin(ax * 0.011 + t * (0.48 + aIdx * 0.16) + aIdx * 1.7) * 16 +
+                Math.cos(ax * 0.006 - t * 0.31) * 8;
+              if (ax <= -12) ctx.moveTo(ax, ay);
+              else ctx.lineTo(ax, ay);
             }
-            ctx.lineTo(w, baseY + 46);
-            ctx.lineTo(0, baseY + 46);
-            ctx.closePath();
+            ctx.stroke();
+          }
+
+          // Hooky Signature Orbital Portal Halo + Gliding Light Satellites Behind Sky Crest
+          const ringCx = w * 0.5;
+          const ringCy = h * 0.31;
+          const ringRx = Math.min(w, h) * 0.34;
+          const ringRy = ringRx * 0.30;
+          ctx.save();
+          ctx.translate(ringCx, ringCy);
+          ctx.rotate(-0.18);
+          ctx.strokeStyle = isNight ? 'rgba(253, 186, 116, 0.32)' : 'rgba(255, 237, 213, 0.38)';
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([7, 9]);
+          ctx.lineDashOffset = -t * 14;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, ringRx, ringRy, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.rotate(0.36);
+          ctx.strokeStyle = 'rgba(244, 114, 182, 0.26)';
+          ctx.setLineDash([4, 12]);
+          ctx.lineDashOffset = t * 18;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, ringRx * 0.78, ringRy * 0.85, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          for (let sat = 0; sat < 3; sat++) {
+            const ang = t * (0.42 + sat * 0.14) + sat * ((Math.PI * 2) / 3);
+            const px = Math.cos(ang) * ringRx;
+            const py = Math.sin(ang) * ringRy;
+            ctx.fillStyle = sat === 1 ? 'rgba(244, 114, 182, 0.92)' : 'rgba(255, 244, 214, 0.95)';
+            ctx.beginPath();
+            ctx.arc(px, py, 2.6, 0, Math.PI * 2);
             ctx.fill();
+          }
+          ctx.restore();
+
+          // Playful Staggered Wish Meteor Streaks
+          for (let mIdx = 0; mIdx < 2; mIdx++) {
+            const cycle = (t * 0.24 + mIdx * 0.52) % 1.0;
+            if (cycle < 0.36) {
+              const prog = cycle / 0.36;
+              const mx0 = w * (0.14 + mIdx * 0.42) + prog * (w * 0.34);
+              const my0 = h * (0.07 + mIdx * 0.06) + prog * (h * 0.16);
+              const mx1 = mx0 - w * 0.08;
+              const my1 = my0 - h * 0.038;
+              const fade = Math.sin(prog * Math.PI);
+              const mGrad = ctx.createLinearGradient(mx1, my1, mx0, my0);
+              mGrad.addColorStop(0, 'rgba(255, 247, 224, 0)');
+              mGrad.addColorStop(1, `rgba(255, 243, 210, ${0.88 * fade})`);
+              ctx.strokeStyle = mGrad;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(mx1, my1);
+              ctx.lineTo(mx0, my0);
+              ctx.stroke();
+            }
           }
 
           // Luminous Golden Sun / Warm Pearl-Amber Moon Orb
           if (sunDir[1] > -0.04) {
             const sx = w * (0.5 + sunDir[0] * 0.40);
             const sy = h * (0.45 - sunDir[1] * 0.50);
-            const r = Math.min(w, h) * 0.075;
-            const sg = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 4.5);
-            sg.addColorStop(0, 'rgba(255, 253, 238, 0.99)');
-            sg.addColorStop(0.38, 'rgba(253, 186, 116, 0.78)');
+            const r = Math.min(w, h) * 0.068;
+            const sg = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 4.2);
+            sg.addColorStop(0, 'rgba(255, 250, 232, 0.96)');
+            sg.addColorStop(0.38, 'rgba(253, 186, 116, 0.72)');
             sg.addColorStop(1, 'rgba(249, 115, 22, 0)');
             ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(sx, sy, r * 4.5, 0, Math.PI * 2);
+            ctx.arc(sx, sy, r * 4.2, 0, Math.PI * 2);
             ctx.fill();
           }
           if (moonDir[1] > -0.04) {
             const mx = w * (0.5 + moonDir[0] * 0.40);
             const my = h * (0.45 - moonDir[1] * 0.50);
-            const mr = Math.min(w, h) * 0.064;
-            const mg = ctx.createRadialGradient(mx, my, mr * 0.2, mx, my, mr * 4.2);
-            mg.addColorStop(0, 'rgba(253, 186, 116, 0.85)');
-            mg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+            const mr = Math.min(w, h) * 0.056;
+            const mg = ctx.createRadialGradient(mx, my, mr * 0.2, mx, my, mr * 3.8);
+            mg.addColorStop(0, 'rgba(254, 215, 170, 0.85)');
+            mg.addColorStop(1, 'rgba(249, 115, 22, 0)');
             ctx.fillStyle = mg;
             ctx.beginPath();
-            ctx.arc(mx, my, mr * 4.2, 0, Math.PI * 2);
+            ctx.arc(mx, my, mr * 3.8, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = '#fffbeb';
+            ctx.fillStyle = '#fff7ed';
             ctx.beginPath();
             ctx.arc(mx, my, mr, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Floating Happy Warm Golden Bokeh Light Orbs Rising Smoothly
+          // Floating Happy Warm Golden Bokeh Dust Rising Smoothly
           for (let em = 0; em < 16; em++) {
             const ex = ((0.06 + em * 0.065 + Math.sin(t * 0.5 + em) * 0.04) % 1) * w;
             const ey = ((0.94 - ((t * (0.036 + (em % 3) * 0.014) + em * 0.17) % 0.88))) * h;
             const ePulse = 0.50 + 0.50 * Math.sin(t * 2.4 + em);
-            const radius = 2.2 + (em % 4) * 1.1;
-            const bGrad = ctx.createRadialGradient(ex, ey, 0.4, ex, ey, radius * 2.6);
-            bGrad.addColorStop(0, `rgba(255, 251, 235, ${0.88 * ePulse})`);
-            bGrad.addColorStop(0.5, `rgba(253, 186, 116, ${0.42 * ePulse})`);
+            const radius = 2.0 + (em % 4) * 0.95;
+            const bGrad = ctx.createRadialGradient(ex, ey, 0.4, ex, ey, radius * 2.4);
+            bGrad.addColorStop(0, `rgba(255, 248, 228, ${0.84 * ePulse})`);
+            bGrad.addColorStop(0.5, `rgba(253, 186, 116, ${0.38 * ePulse})`);
             bGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
             ctx.fillStyle = bGrad;
             ctx.beginPath();
-            ctx.arc(ex, ey, radius * 2.6, 0, Math.PI * 2);
+            ctx.arc(ex, ey, radius * 2.4, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Warm Calm Sunset Water Horizon & Cheerful Golden Reflection Ripples
-          const horizY = h * 0.50;
+          // Lofi Skyline Silhouette Ridge Along Horizon + Shimmering Sunset Lake Mirror
+          const horizY = h * 0.52;
           const lakeGrad = ctx.createLinearGradient(0, horizY, 0, h);
           if (isNight) {
+            lakeGrad.addColorStop(0, '#9a3412');
+            lakeGrad.addColorStop(0.38, '#581c3a');
+            lakeGrad.addColorStop(1, '#120714');
+          } else {
             lakeGrad.addColorStop(0, '#c2410c');
             lakeGrad.addColorStop(0.45, '#7c2d12');
-            lakeGrad.addColorStop(1, '#3b1019');
-          } else {
-            lakeGrad.addColorStop(0, '#fb923c');
-            lakeGrad.addColorStop(0.55, '#c2410c');
-            lakeGrad.addColorStop(1, '#7c2d12');
+            lakeGrad.addColorStop(1, '#290d0b');
           }
           ctx.fillStyle = lakeGrad;
           ctx.fillRect(0, horizY, w, h - horizY);
 
+          ctx.fillStyle = isNight ? 'rgba(20, 8, 28, 0.72)' : 'rgba(67, 20, 7, 0.58)';
+          ctx.beginPath();
+          ctx.moveTo(0, horizY);
+          for (let lx = 0; lx <= w + 20; lx += 24) {
+            const ridge = Math.sin(lx * 0.018) * 9 + Math.cos(lx * 0.041) * 5;
+            ctx.lineTo(lx, horizY - 6 - Math.abs(ridge));
+          }
+          ctx.lineTo(w, horizY + 2);
+          ctx.lineTo(0, horizY + 2);
+          ctx.closePath();
+          ctx.fill();
+
           for (let wr = 0; wr < 10; wr++) {
             const pNorm = ((wr / 10) + t * 0.18) % 1.0;
-            const ry = horizY + Math.pow(pNorm, 1.8) * (h - horizY);
-            const halfW = w * (0.12 + pNorm * 0.36);
-            ctx.strokeStyle = `rgba(254, 215, 170, ${Math.sin(pNorm * Math.PI) * 0.42})`;
-            ctx.lineWidth = 1.4;
+            const ry = horizY + 6 + Math.pow(pNorm, 1.8) * (h - horizY - 6);
+            const halfW = w * (0.10 + pNorm * 0.34);
+            ctx.strokeStyle = `rgba(254, 215, 170, ${Math.sin(pNorm * Math.PI) * 0.38})`;
+            ctx.lineWidth = 1.3;
             ctx.beginPath();
             ctx.moveTo(w * 0.5 - halfW, ry);
             ctx.lineTo(w * 0.5 + halfW, ry);

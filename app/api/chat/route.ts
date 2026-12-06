@@ -31,6 +31,7 @@ import {
   searchWebsiteKnowledgeLocal,
 } from '@/lib/websiteKnowledgeBase';
 import { redactConfidentialIdentity, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+import { readCloudJson, writeCloudJson } from '@/lib/cloudJsonStore';
 
 // ============================================================================
 // INTERFACES & TYPES
@@ -158,18 +159,23 @@ interface ShinigamiMatrixStore {
   heartAttackTimers: Record<string, { expiresAt: number; reason: string }>;
   gaslightTargets: Record<string, boolean>;
   audioStingerQueue: Record<string, string>;
+  audioStingerAll?: { sound: string; id: number; triggeredAt: number } | null;
   cursedSpoofs: Record<string, CursedSpoofState>;
   evaporateTargets: Record<string, boolean>;
   jokeCursor: number;
   ikaRequests: IkaRequestItem[];
   requestBoxSecretCode: string;
   studentCards: Record<string, StudentCardRecord>;
+  updatedAt?: number;
 }
 
 // ============================================================================
-// PERSISTENT GLOBAL IN-MEMORY SHINIGAMI SERVER MATRIX
+// PERSISTENT GLOBAL + CLOUD SHINIGAMI SERVER MATRIX
 // ============================================================================
-const g = globalThis as unknown as { __SHINIGAMI_MATRIX__?: ShinigamiMatrixStore };
+const g = globalThis as unknown as {
+  __SHINIGAMI_MATRIX__?: ShinigamiMatrixStore;
+  __SHINIGAMI_MATRIX_CLOUD_TS__?: number;
+};
 
 if (!g.__SHINIGAMI_MATRIX__) {
   g.__SHINIGAMI_MATRIX__ = {
@@ -194,12 +200,14 @@ if (!g.__SHINIGAMI_MATRIX__) {
     heartAttackTimers: {},
     gaslightTargets: {},
     audioStingerQueue: {},
+    audioStingerAll: null,
     cursedSpoofs: {},
     evaporateTargets: {},
     jokeCursor: 0,
     ikaRequests: [],
     requestBoxSecretCode: 'IKA1402',
     studentCards: {},
+    updatedAt: 0,
   };
 }
 
@@ -211,59 +219,132 @@ const MATRIX_FILE = isVercel
   ? path.join('/tmp', 'shinigami_matrix.json')
   : path.join(process.cwd(), 'data', 'shinigami_matrix.json');
 
+const MATRIX_CLOUD_OPTS = {
+  kvKey: 'ika_shinigami_matrix_v1',
+  blobPath: 'campus-hub/shinigami-matrix-state.json',
+  githubPath: 'data/shinigami_matrix_state.json',
+  commitMessage: 'chore(matrix): sync shinigami state',
+};
+
+function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | undefined): void {
+  if (!loaded || typeof loaded !== 'object') return;
+  if (typeof loaded.updatedAt === 'number' && typeof MATRIX.updatedAt === 'number' && loaded.updatedAt < MATRIX.updatedAt) {
+    return;
+  }
+  if (Array.isArray(loaded.bans)) MATRIX.bans = loaded.bans;
+  if (typeof loaded.blockAllAtOnce === 'boolean') MATRIX.blockAllAtOnce = loaded.blockAllAtOnce;
+  if (typeof loaded.realmFreeze === 'boolean') MATRIX.realmFreeze = loaded.realmFreeze;
+  if (typeof loaded.stealthCloak === 'boolean') MATRIX.stealthCloak = loaded.stealthCloak;
+  if (loaded.heartAttackTimers && typeof loaded.heartAttackTimers === 'object') MATRIX.heartAttackTimers = loaded.heartAttackTimers;
+  if (loaded.gaslightTargets && typeof loaded.gaslightTargets === 'object') MATRIX.gaslightTargets = loaded.gaslightTargets;
+  if (loaded.evaporateTargets && typeof loaded.evaporateTargets === 'object') MATRIX.evaporateTargets = loaded.evaporateTargets;
+  if (loaded.puppetTargets && typeof loaded.puppetTargets === 'object') MATRIX.puppetTargets = loaded.puppetTargets;
+  if (loaded.cursedSpoofs && typeof loaded.cursedSpoofs === 'object') MATRIX.cursedSpoofs = loaded.cursedSpoofs;
+  if (loaded.audioStingerQueue && typeof loaded.audioStingerQueue === 'object') MATRIX.audioStingerQueue = loaded.audioStingerQueue;
+  if ('audioStingerAll' in loaded) MATRIX.audioStingerAll = loaded.audioStingerAll || null;
+  if (Array.isArray(loaded.marketplace)) MATRIX.marketplace = loaded.marketplace;
+  if (typeof loaded.broadcast === 'string') MATRIX.broadcast = loaded.broadcast;
+  if (typeof loaded.broadcastId === 'number') MATRIX.broadcastId = loaded.broadcastId;
+  if (Array.isArray(loaded.ikaRequests)) MATRIX.ikaRequests = loaded.ikaRequests;
+  if (typeof loaded.requestBoxSecretCode === 'string') MATRIX.requestBoxSecretCode = loaded.requestBoxSecretCode;
+  if (loaded.studentCards && typeof loaded.studentCards === 'object') MATRIX.studentCards = loaded.studentCards;
+  if (Array.isArray(loaded.kickedUsers)) MATRIX.kickedUsers = loaded.kickedUsers;
+  if (loaded.forcedCommands && typeof loaded.forcedCommands === 'object') MATRIX.forcedCommands = loaded.forcedCommands;
+  if (loaded.pendingIntercepts && typeof loaded.pendingIntercepts === 'object') {
+    Object.entries(loaded.pendingIntercepts).forEach(([k, v]) => {
+      const local = MATRIX.pendingIntercepts[k];
+      if (!local || v.resolved) MATRIX.pendingIntercepts[k] = v;
+    });
+  }
+  if (Array.isArray(loaded.directChats)) MATRIX.directChats = loaded.directChats;
+  if (loaded.activeUsers && typeof loaded.activeUsers === 'object') {
+    Object.entries(loaded.activeUsers).forEach(([k, v]) => {
+      const local = MATRIX.activeUsers[k];
+      if (!local || (v.lastSeen || 0) > (local.lastSeen || 0)) {
+        MATRIX.activeUsers[k] = v;
+      }
+    });
+  }
+  if (typeof loaded.updatedAt === 'number') MATRIX.updatedAt = loaded.updatedAt;
+}
+
 function loadMatrixFromDisk(): void {
   try {
     if (fs.existsSync(MATRIX_FILE)) {
       const raw = fs.readFileSync(MATRIX_FILE, 'utf8');
-      const loaded = JSON.parse(raw);
-      if (loaded && typeof loaded === 'object') {
-        if (Array.isArray(loaded.bans)) MATRIX.bans = loaded.bans;
-        if (typeof loaded.blockAllAtOnce === 'boolean') MATRIX.blockAllAtOnce = loaded.blockAllAtOnce;
-        if (typeof loaded.realmFreeze === 'boolean') MATRIX.realmFreeze = loaded.realmFreeze;
-        if (typeof loaded.stealthCloak === 'boolean') MATRIX.stealthCloak = loaded.stealthCloak;
-        if (loaded.heartAttackTimers && typeof loaded.heartAttackTimers === 'object') MATRIX.heartAttackTimers = loaded.heartAttackTimers;
-        if (loaded.gaslightTargets && typeof loaded.gaslightTargets === 'object') MATRIX.gaslightTargets = loaded.gaslightTargets;
-        if (loaded.evaporateTargets && typeof loaded.evaporateTargets === 'object') MATRIX.evaporateTargets = loaded.evaporateTargets;
-        if (loaded.puppetTargets && typeof loaded.puppetTargets === 'object') MATRIX.puppetTargets = loaded.puppetTargets;
-        if (loaded.cursedSpoofs && typeof loaded.cursedSpoofs === 'object') MATRIX.cursedSpoofs = loaded.cursedSpoofs;
-        if (Array.isArray(loaded.marketplace)) MATRIX.marketplace = loaded.marketplace;
-        if (typeof loaded.broadcast === 'string') MATRIX.broadcast = loaded.broadcast;
-        if (typeof loaded.broadcastId === 'number') MATRIX.broadcastId = loaded.broadcastId;
-        if (Array.isArray(loaded.ikaRequests)) MATRIX.ikaRequests = loaded.ikaRequests;
-        if (typeof loaded.requestBoxSecretCode === 'string') MATRIX.requestBoxSecretCode = loaded.requestBoxSecretCode;
-        if (loaded.studentCards && typeof loaded.studentCards === 'object') MATRIX.studentCards = loaded.studentCards;
-      }
+      const loaded = JSON.parse(raw) as Partial<ShinigamiMatrixStore>;
+      applyLoadedMatrixData(loaded);
     }
   } catch (err) {
     console.error('Error loading shinigami matrix from disk:', err);
   }
 }
 
+function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
+  const now = Date.now();
+  const recentUsers: Record<string, ActiveStudentState> = {};
+  Object.entries(MATRIX.activeUsers)
+    .filter(([, st]) => now - (st.lastSeen || 0) < 30 * 60 * 1000)
+    .slice(0, 60)
+    .forEach(([k, v]) => {
+      recentUsers[k] = v;
+    });
+  return {
+    marketplace: MATRIX.marketplace,
+    broadcast: MATRIX.broadcast,
+    broadcastId: MATRIX.broadcastId,
+    bans: MATRIX.bans,
+    blockAllAtOnce: MATRIX.blockAllAtOnce,
+    realmFreeze: MATRIX.realmFreeze,
+    stealthCloak: MATRIX.stealthCloak,
+    heartAttackTimers: MATRIX.heartAttackTimers,
+    gaslightTargets: MATRIX.gaslightTargets,
+    evaporateTargets: MATRIX.evaporateTargets,
+    puppetTargets: MATRIX.puppetTargets,
+    cursedSpoofs: MATRIX.cursedSpoofs,
+    audioStingerQueue: MATRIX.audioStingerQueue,
+    audioStingerAll: MATRIX.audioStingerAll || null,
+    pendingIntercepts: MATRIX.pendingIntercepts,
+    forcedCommands: MATRIX.forcedCommands,
+    kickedUsers: MATRIX.kickedUsers,
+    directChats: MATRIX.directChats.slice(-80),
+    activeUsers: recentUsers,
+    ikaRequests: MATRIX.ikaRequests,
+    requestBoxSecretCode: MATRIX.requestBoxSecretCode,
+    studentCards: MATRIX.studentCards || {},
+    updatedAt: MATRIX.updatedAt || Date.now(),
+  };
+}
+
 function persistMatrixToDisk(): void {
   try {
     const dir = path.dirname(MATRIX_FILE);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const toSave = {
-      marketplace: MATRIX.marketplace,
-      broadcast: MATRIX.broadcast,
-      broadcastId: MATRIX.broadcastId,
-      bans: MATRIX.bans,
-      blockAllAtOnce: MATRIX.blockAllAtOnce,
-      realmFreeze: MATRIX.realmFreeze,
-      stealthCloak: MATRIX.stealthCloak,
-      heartAttackTimers: MATRIX.heartAttackTimers,
-      gaslightTargets: MATRIX.gaslightTargets,
-      evaporateTargets: MATRIX.evaporateTargets,
-      puppetTargets: MATRIX.puppetTargets,
-      cursedSpoofs: MATRIX.cursedSpoofs,
-      ikaRequests: MATRIX.ikaRequests,
-      requestBoxSecretCode: MATRIX.requestBoxSecretCode,
-      studentCards: MATRIX.studentCards || {},
-    };
-    fs.writeFileSync(MATRIX_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+    fs.writeFileSync(MATRIX_FILE, JSON.stringify(buildMatrixSnapshot(), null, 2), 'utf8');
   } catch (err) {
     console.error('Error persisting shinigami matrix to disk:', err);
   }
+}
+
+async function ensureMatrixCloudLoaded(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 3500) {
+    return;
+  }
+  g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
+  try {
+    const cloudSnap = await readCloudJson<Partial<ShinigamiMatrixStore>>(MATRIX_CLOUD_OPTS);
+    if (cloudSnap) applyLoadedMatrixData(cloudSnap);
+  } catch {}
+}
+
+async function persistMatrixEverywhere(): Promise<void> {
+  MATRIX.updatedAt = Date.now();
+  g.__SHINIGAMI_MATRIX_CLOUD_TS__ = MATRIX.updatedAt;
+  persistMatrixToDisk();
+  try {
+    await writeCloudJson(MATRIX_CLOUD_OPTS, buildMatrixSnapshot());
+  } catch {}
 }
 
 loadMatrixFromDisk();
@@ -444,6 +525,7 @@ const ALL_SERVER_JOKES = build250ServerJokes();
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    await ensureMatrixCloudLoaded();
 
     const user = body.user || null;
     const rawEmail = (user?.email || '').toLowerCase().trim();
@@ -479,9 +561,13 @@ export async function POST(req: NextRequest) {
 
     // Check 40-Second Heart Attack Timers
     const now = Date.now();
+    let timerExpiredMutated = false;
     Object.keys(MATRIX.heartAttackTimers).forEach((admKey) => {
       const timerObj = MATRIX.heartAttackTimers[admKey];
       if (timerObj && now >= timerObj.expiresAt) {
+        if (admKey === 'ALL') {
+          MATRIX.blockAllAtOnce = true;
+        }
         const alreadyBanned = MATRIX.bans.some((b) => b.target.toUpperCase() === admKey);
         if (!alreadyBanned) {
           MATRIX.bans.unshift({
@@ -491,8 +577,12 @@ export async function POST(req: NextRequest) {
           });
         }
         delete MATRIX.heartAttackTimers[admKey];
+        timerExpiredMutated = true;
       }
     });
+    if (timerExpiredMutated) {
+      await persistMatrixEverywhere();
+    }
 
     // 1. REAL-TIME SYNC POLLING ('GET_SYNC_DATA') + KEYSTROKE/SUGGESTION STREAMING
     if (body.action === 'GET_SYNC_DATA' || body.action === 'UPDATE_DRAFT_KEYSTROKES') {
@@ -501,17 +591,20 @@ export async function POST(req: NextRequest) {
           if (key === 'BOSS_IKA_1402' && MATRIX.stealthCloak && !isBoss) return false;
           return true;
         })
-        .map(([, st]) => ({
-          ...st,
-          isOnline: now - st.lastSeen < 45000,
-          heartAttackRemaining: MATRIX.heartAttackTimers[st.admissionNo]
-            ? Math.max(0, Math.ceil((MATRIX.heartAttackTimers[st.admissionNo].expiresAt - now) / 1000))
-            : null,
-          isGaslighted: !!(MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[st.admissionNo]),
-          isPuppetTarget: !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[st.admissionNo]),
-          isEvaporated: !!(MATRIX.evaporateTargets['ALL'] || MATRIX.evaporateTargets[st.admissionNo]),
-          cursedSpoof: MATRIX.cursedSpoofs[st.admissionNo] || null,
-        }))
+        .map(([, st]) => {
+          const activeHaTimer = MATRIX.heartAttackTimers[st.admissionNo] || MATRIX.heartAttackTimers['ALL'];
+          return {
+            ...st,
+            isOnline: now - st.lastSeen < 45000,
+            heartAttackRemaining: activeHaTimer
+              ? Math.max(0, Math.ceil((activeHaTimer.expiresAt - now) / 1000))
+              : null,
+            isGaslighted: !!(MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[st.admissionNo]),
+            isPuppetTarget: !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[st.admissionNo]),
+            isEvaporated: !!(MATRIX.evaporateTargets['ALL'] || MATRIX.evaporateTargets[st.admissionNo]),
+            cursedSpoof: MATRIX.cursedSpoofs[st.admissionNo] || MATRIX.cursedSpoofs['ALL'] || null,
+          };
+        })
         .sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || b.lastSeen - a.lastSeen);
 
       const directMessages = isBoss
@@ -520,33 +613,50 @@ export async function POST(req: NextRequest) {
         ? MATRIX.directChats.filter((m) => m.studentAdmissionNo === currentAdm)
         : [];
 
-      const isKicked = !isBoss && currentAdm ? MATRIX.kickedUsers.includes(currentAdm) : false;
-      if (isKicked && currentAdm) {
+      let pollConsumedMutation = false;
+      const isKicked = !isBoss && currentAdm ? (MATRIX.kickedUsers.includes(currentAdm) || MATRIX.kickedUsers.includes('ALL')) : false;
+      if (isKicked && currentAdm && MATRIX.kickedUsers.includes(currentAdm)) {
         MATRIX.kickedUsers = MATRIX.kickedUsers.filter((k) => k !== currentAdm);
+        pollConsumedMutation = true;
       }
 
-      const forcedCommand = !isBoss && currentAdm ? MATRIX.forcedCommands[currentAdm] || '' : '';
-      if (forcedCommand && currentAdm) {
+      const forcedCommand =
+        !isBoss && currentAdm ? MATRIX.forcedCommands[currentAdm] || MATRIX.forcedCommands['ALL'] || '' : '';
+      if (forcedCommand && currentAdm && MATRIX.forcedCommands[currentAdm]) {
         delete MATRIX.forcedCommands[currentAdm];
+        pollConsumedMutation = true;
       }
 
       let audioStinger = '';
+      let audioStingerId = 0;
       if (!isBoss && currentAdm) {
         if (MATRIX.audioStingerQueue[currentAdm]) {
           audioStinger = MATRIX.audioStingerQueue[currentAdm];
+          audioStingerId = now;
           delete MATRIX.audioStingerQueue[currentAdm];
+          pollConsumedMutation = true;
+        } else if (MATRIX.audioStingerAll && now - MATRIX.audioStingerAll.triggeredAt < 18000) {
+          audioStinger = MATRIX.audioStingerAll.sound;
+          audioStingerId = MATRIX.audioStingerAll.id;
         } else if (MATRIX.audioStingerQueue['ALL']) {
           audioStinger = MATRIX.audioStingerQueue['ALL'];
+          audioStingerId = now;
         }
       }
+      if (pollConsumedMutation) {
+        await persistMatrixEverywhere();
+      }
 
-      const myHeartAttackTimer =
-        !isBoss && currentAdm && MATRIX.heartAttackTimers[currentAdm]
-          ? {
-              remainingSeconds: Math.max(0, Math.ceil((MATRIX.heartAttackTimers[currentAdm].expiresAt - now) / 1000)),
-              reason: MATRIX.heartAttackTimers[currentAdm].reason,
-            }
+      const activeMyHaTimer =
+        !isBoss && currentAdm
+          ? MATRIX.heartAttackTimers[currentAdm] || MATRIX.heartAttackTimers['ALL']
           : null;
+      const myHeartAttackTimer = activeMyHaTimer
+        ? {
+            remainingSeconds: Math.max(0, Math.ceil((activeMyHaTimer.expiresAt - now) / 1000)),
+            reason: activeMyHaTimer.reason,
+          }
+        : null;
 
       const myCard = currentAdm && MATRIX.studentCards ? MATRIX.studentCards[currentAdm] || null : null;
       const learnedSnap = await getLearnedKnowledgeAsync();
@@ -565,11 +675,16 @@ export async function POST(req: NextRequest) {
         isKicked,
         forcedCommand,
         audioStinger,
+        audioStingerId,
         myHeartAttackTimer,
         myGaslight500: !isBoss && currentAdm ? !!(MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[currentAdm]) : false,
+        gaslightTargets: isBoss ? MATRIX.gaslightTargets : {},
         myEvaporateCurse: !isBoss && currentAdm ? !!(MATRIX.evaporateTargets['ALL'] || MATRIX.evaporateTargets[currentAdm]) : false,
         evaporateTargets: isBoss ? MATRIX.evaporateTargets : {},
-        myCursedSpoof: !isBoss && currentAdm ? MATRIX.cursedSpoofs[currentAdm] || null : null,
+        myCursedSpoof:
+          !isBoss && currentAdm
+            ? MATRIX.cursedSpoofs[currentAdm] || MATRIX.cursedSpoofs['ALL'] || null
+            : null,
         pendingIntercepts: isBoss ? Object.values(MATRIX.pendingIntercepts).filter((p) => !p.resolved) : [],
         puppetTargets: MATRIX.puppetTargets,
         myPuppetActive: !isBoss && currentAdm ? !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[currentAdm]) : false,
@@ -752,11 +867,13 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'SET_STEALTH_CLOAK') {
       MATRIX.stealthCloak = !!body.stealth;
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, stealthCloak: MATRIX.stealthCloak });
     }
 
     if (body.action === 'SET_REQUEST_BOX_CODE' && body.newCode) {
       MATRIX.requestBoxSecretCode = String(body.newCode).trim().toUpperCase();
+      await persistMatrixEverywhere();
       return NextResponse.json({
         success: true,
         requestBoxSecretCode: MATRIX.requestBoxSecretCode,
@@ -765,6 +882,7 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'SUBMIT_IKA_REQUEST' && body.requestItem) {
       MATRIX.ikaRequests = [body.requestItem, ...MATRIX.ikaRequests].slice(0, 150);
+      await persistMatrixEverywhere();
       return NextResponse.json({
         success: true,
         ikaRequests: MATRIX.ikaRequests,
@@ -785,6 +903,7 @@ export async function POST(req: NextRequest) {
             : r
         );
       }
+      await persistMatrixEverywhere();
       return NextResponse.json({
         success: true,
         ikaRequests: MATRIX.ikaRequests,
@@ -800,7 +919,7 @@ export async function POST(req: NextRequest) {
           admissionNo: adm,
           updatedAt: new Date().toISOString(),
         };
-        persistMatrixToDisk();
+        await persistMatrixEverywhere();
         return NextResponse.json({ success: true, card: MATRIX.studentCards[adm] });
       }
       return NextResponse.json({ success: false, error: 'Admission No missing' }, { status: 400 });
@@ -819,7 +938,7 @@ export async function POST(req: NextRequest) {
       const adm = String(body.admissionNo).toUpperCase().trim();
       if (MATRIX.studentCards[adm]) {
         delete MATRIX.studentCards[adm];
-        persistMatrixToDisk();
+        await persistMatrixEverywhere();
       }
       return NextResponse.json({ success: true, cards: Object.values(MATRIX.studentCards) });
     }
@@ -834,6 +953,7 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'SET_BLOCK_ALL_AT_ONCE') {
       MATRIX.blockAllAtOnce = !!body.blockAll;
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, blockAllAtOnce: MATRIX.blockAllAtOnce });
     }
 
@@ -844,30 +964,35 @@ export async function POST(req: NextRequest) {
         expiresAt: Date.now() + durationSec * 1000,
         reason: body.reason || 'Written in the Death Note — 40-Second Heart Attack Protocol 💀',
       };
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, timers: MATRIX.heartAttackTimers });
     }
 
     if (body.action === 'CANCEL_HEART_ATTACK_TIMER' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       delete MATRIX.heartAttackTimers[target];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true });
     }
 
     if (body.action === 'TOGGLE_GASLIGHT_500' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       MATRIX.gaslightTargets[target] = !MATRIX.gaslightTargets[target];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, isGaslighted: MATRIX.gaslightTargets[target] });
     }
 
     if (body.action === 'TOGGLE_EVAPORATE_CURSE' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       MATRIX.evaporateTargets[target] = !MATRIX.evaporateTargets[target];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, evaporateTargets: MATRIX.evaporateTargets });
     }
 
     if (body.action === 'TOGGLE_PUPPET_MODE' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       MATRIX.puppetTargets[target] = !MATRIX.puppetTargets[target];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, puppetTargets: MATRIX.puppetTargets });
     }
 
@@ -876,20 +1001,32 @@ export async function POST(req: NextRequest) {
       if (intercept) {
         intercept.customReply = body.customReply;
         intercept.resolved = true;
+      } else {
+        MATRIX.pendingIntercepts[body.interceptId] = {
+          id: body.interceptId,
+          studentAdmissionNo: 'TARGET',
+          studentName: 'Student',
+          query: '',
+          timestamp: Date.now(),
+          customReply: body.customReply,
+          resolved: true,
+        };
       }
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true });
     }
 
     if (body.action === 'TRIGGER_AUDIO_STINGER' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       const sound = body.sound || 'ryuk_laugh';
-      MATRIX.audioStingerQueue[target] = sound;
       if (target === 'ALL') {
-        setTimeout(() => {
-          delete MATRIX.audioStingerQueue['ALL'];
-        }, 4500);
+        const stingerNow = Date.now();
+        MATRIX.audioStingerAll = { sound, id: stingerNow, triggeredAt: stingerNow };
+      } else {
+        MATRIX.audioStingerQueue[target] = sound;
       }
-      return NextResponse.json({ success: true });
+      await persistMatrixEverywhere();
+      return NextResponse.json({ success: true, sound, target });
     }
 
     if (body.action === 'SET_CURSED_SPOOF' && body.targetAdmissionNo) {
@@ -904,7 +1041,7 @@ export async function POST(req: NextRequest) {
           screenGlitch: !!body.screenGlitch,
         };
       }
-      persistMatrixToDisk();
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, spoof: MATRIX.cursedSpoofs[target] || null });
     }
 
@@ -923,6 +1060,7 @@ export async function POST(req: NextRequest) {
         }
         return item;
       });
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
 
@@ -931,6 +1069,7 @@ export async function POST(req: NextRequest) {
       MATRIX.marketplace = MATRIX.marketplace.map((item) =>
         item.id === body.id ? { ...item, price: `₹${cleanDigits}` } : item
       );
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
 
@@ -945,33 +1084,39 @@ export async function POST(req: NextRequest) {
       };
       MATRIX.directChats.push(msg);
       if (MATRIX.directChats.length > 200) MATRIX.directChats.shift();
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, directMessages: MATRIX.directChats });
     }
 
     if (body.action === 'CLEAR_DIRECT_CHAT' && body.studentAdmissionNo) {
       const target = body.studentAdmissionNo.toUpperCase().trim();
       MATRIX.directChats = MATRIX.directChats.filter((m) => m.studentAdmissionNo !== target);
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, directMessages: MATRIX.directChats });
     }
 
     if (body.action === 'SET_REALM_FREEZE') {
       MATRIX.realmFreeze = !!body.freeze;
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, realmFreeze: MATRIX.realmFreeze });
     }
 
     if (body.action === 'KICK_USER' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       if (!MATRIX.kickedUsers.includes(target)) MATRIX.kickedUsers.push(target);
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true });
     }
 
     if (body.action === 'FORCE_USER_COMMAND' && body.targetAdmissionNo && body.command) {
       MATRIX.forcedCommands[body.targetAdmissionNo.toUpperCase().trim()] = body.command;
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true });
     }
 
     if (body.action === 'ADD_MARKETPLACE_ITEM' && body.item) {
       MATRIX.marketplace = [body.item, ...MATRIX.marketplace.filter((i) => i.id !== body.item.id)];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
 
@@ -981,6 +1126,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Forbidden: Only the seller or Boss ikA can delete this listing.' }, { status: 403 });
       }
       MATRIX.marketplace = MATRIX.marketplace.filter((i) => i.id !== body.id);
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
 
@@ -988,6 +1134,7 @@ export async function POST(req: NextRequest) {
     if (body.action === 'SET_BROADCAST') {
       MATRIX.broadcast = String(body.broadcast || '').trim().slice(0, 500);
       MATRIX.broadcastId = MATRIX.broadcast ? Date.now() : 0;
+      await persistMatrixEverywhere();
       const pushStats = MATRIX.broadcast
         ? await sendAnnouncementPushToAllDevices(MATRIX.broadcast, MATRIX.broadcastId)
         : { sent: 0, failed: 0, total: getPushSubscriberCount(), configured: true };
@@ -1002,6 +1149,7 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'ADD_BAN' && body.ban) {
       MATRIX.bans = [body.ban, ...MATRIX.bans.filter((b) => b.target.toLowerCase() !== body.ban.target.toLowerCase())];
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, bans: MATRIX.bans });
     }
 
@@ -1009,6 +1157,7 @@ export async function POST(req: NextRequest) {
       MATRIX.bans = MATRIX.bans.filter(
         (b) => b.target.toLowerCase() !== body.target.toLowerCase()
       );
+      await persistMatrixEverywhere();
       return NextResponse.json({ success: true, bans: MATRIX.bans });
     }
 
@@ -1057,13 +1206,20 @@ export async function POST(req: NextRequest) {
         customReply: null,
         resolved: false,
       };
+      await persistMatrixEverywhere();
 
       const startWait = Date.now();
+      let lastCloudPoll = startWait;
       while (Date.now() - startWait < 28000) {
+        if (Date.now() - lastCloudPoll > 1100) {
+          await ensureMatrixCloudLoaded(true);
+          lastCloudPoll = Date.now();
+        }
         const currentInt = MATRIX.pendingIntercepts[interceptId];
         if (currentInt && currentInt.resolved && currentInt.customReply) {
           const hijackedText = currentInt.customReply;
           delete MATRIX.pendingIntercepts[interceptId];
+          await persistMatrixEverywhere();
           return NextResponse.json({
             reply: `${hijackedText}\n\n[SUGGESTIONS|Main kaun hu?|Tum kaise ho?]`,
           });
@@ -1071,6 +1227,7 @@ export async function POST(req: NextRequest) {
         await new Promise((r) => setTimeout(r, 400));
       }
       delete MATRIX.pendingIntercepts[interceptId];
+      await persistMatrixEverywhere();
     }
 
     const formatRoleReply = (content: string, s1 = 'Main kaun hu?', s2 = 'Ek mast campus joke sunao 😂') => {

@@ -3244,13 +3244,13 @@ function ViewHeader({
         <button
           type="button"
           onClick={onBack}
-          className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-slate-200 hover:text-white cursor-pointer transition flex-shrink-0 whitespace-nowrap"
+          className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-semibold text-white cursor-pointer transition flex-shrink-0 whitespace-nowrap"
         >
           ← Hub
         </button>
-        <div className="min-w-0">
+        <div className="min-w-0 px-3.5 py-1.5 rounded-2xl bg-black/70 backdrop-blur-md border border-white/15 shadow-[0_6px_20px_rgba(0,0,0,0.55)]">
           <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight truncate">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-300 truncate">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-slate-200 truncate">{subtitle}</p>}
         </div>
       </div>
       {rightSlot && <div className="flex items-center gap-2 flex-wrap flex-shrink-0">{rightSlot}</div>}
@@ -3368,6 +3368,7 @@ export default function CampusAIChat() {
       return false;
     }
   });
+  const [gaslightTargets, setGaslightTargets] = useState<Record<string, boolean>>({});
   const [panicProgress, setPanicProgress] = useState<number>(0);
   const [error500Stage, setError500Stage] = useState<'idle' | 'breach' | 'haunted'>(() => {
     if (typeof window === 'undefined') return 'idle';
@@ -3522,6 +3523,7 @@ export default function CampusAIChat() {
   const latestInputRef = useRef<string>('');
   const lastSuggestionClickedRef = useRef<string>('');
   const lastStingerTimestampRef = useRef<number>(0);
+  const lastStingerIdRef = useRef<number>(0);
   const lastSeenBroadcastTextRef = useRef<string>('');
   const lastSeenBroadcastIdRef = useRef<number>(0);
   const pendingPostIntroBroadcastRef = useRef<string>('');
@@ -4433,6 +4435,7 @@ export default function CampusAIChat() {
             }
           } catch {}
         }
+        if (data.gaslightTargets) setGaslightTargets(data.gaslightTargets);
         if (data.evaporateTargets) setEvaporateTargets(data.evaporateTargets);
         if (data.myCursedSpoof !== undefined) {
           setMyCursedSpoof(data.myCursedSpoof);
@@ -4446,8 +4449,14 @@ export default function CampusAIChat() {
         }
 
         if (data.audioStinger && !isBoss) {
-          if (Date.now() - lastStingerTimestampRef.current > 1500) {
+          const incomingStingerId = typeof data.audioStingerId === 'number' ? data.audioStingerId : 0;
+          const isNewStingerEvent =
+            incomingStingerId > 0
+              ? incomingStingerId !== lastStingerIdRef.current
+              : Date.now() - lastStingerTimestampRef.current > 1500;
+          if (isNewStingerEvent) {
             lastStingerTimestampRef.current = Date.now();
+            if (incomingStingerId > 0) lastStingerIdRef.current = incomingStingerId;
             launchHorrorExperience(data.audioStinger as 'ryuk_laugh' | 'bell' | 'thunder');
           }
         }
@@ -4930,6 +4939,7 @@ export default function CampusAIChat() {
       bannedList.find((b) => {
         const t = b.target.toLowerCase().trim();
         if (!t) return false;
+        if (t === 'all') return true;
         return (
           t.toUpperCase() === adm ||
           (roll && t === roll) ||
@@ -8566,18 +8576,18 @@ export default function CampusAIChat() {
           </div>
 
           {/* CENTER LIVE STATUS (DESKTOP) */}
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-xs">
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-xs shadow-sm">
             <span className={`w-1.5 h-1.5 rounded-full ${currentClassInfo.status === 'Live' ? 'bg-emerald-400' : currentClassInfo.status === 'Holiday' ? 'bg-amber-400' : 'bg-sky-400'}`} />
-            <span className="text-slate-200 font-medium">{currentClassInfo.text}</span>
+            <span className="text-white font-semibold">{currentClassInfo.text}</span>
             {currentClassInfo.room && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-200">{currentClassInfo.room}</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/15 text-slate-100">{currentClassInfo.room}</span>
             )}
           </div>
 
           {/* RIGHT UTILITY CONTROLS (CLEAN & UNCLUTTERED) */}
           <div className="flex items-center gap-1.5">
             {isBoss && (
-              <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/35 text-red-200 text-[11px] font-semibold transition cursor-pointer flex items-center gap-1">
+              <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1 rounded-xl bg-black/70 hover:bg-red-950/90 border border-red-400/50 text-red-100 text-[11px] font-semibold transition cursor-pointer flex items-center gap-1">
                 <span>👁️</span> <span className="hidden md:inline">{activeStudentsRoster.filter((s) => s.isOnline).length}</span>
                 {pendingIntercepts.length > 0 && (
                   <span className="px-1 rounded-full bg-amber-400 text-black text-[9px] font-bold">{pendingIntercepts.length}</span>
@@ -8599,8 +8609,8 @@ export default function CampusAIChat() {
                 title="3D Real-Time Sky & Sun/Moon Controls"
                 className={`hidden lg:flex px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer items-center gap-1.5 ${
                   skyHourOverride === null
-                    ? 'bg-sky-500/20 border-sky-400/45 text-sky-100 hover:bg-sky-500/30 shadow-[0_0_16px_-4px_rgba(56,189,248,0.45)]'
-                    : 'bg-amber-500/25 border-amber-400/55 text-amber-100'
+                    ? 'bg-black/65 border-sky-400/55 text-sky-100 hover:bg-sky-950/90 shadow-[0_0_16px_-4px_rgba(56,189,248,0.45)]'
+                    : 'bg-black/75 border-amber-400/65 text-amber-100'
                 }`}
               >
                 <span>{liveSkyInfo.phaseIcon}</span>
@@ -8613,8 +8623,8 @@ export default function CampusAIChat() {
               title="Toggle Theme Falling Animation"
               className={`hidden sm:flex px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer items-center gap-1 ${
                 showSakuraPetals
-                  ? 'bg-white/[0.12] border-[var(--theme-border-hover)] text-white shadow-[0_0_14px_-4px_var(--theme-glow)]'
-                  : 'bg-white/[0.06] border-white/15 text-slate-300 hover:text-white'
+                  ? 'bg-black/70 border-[var(--theme-border-hover)] text-white shadow-[0_0_14px_-4px_var(--theme-glow)]'
+                  : 'bg-black/60 border-white/20 text-slate-200 hover:text-white'
               }`}
             >
               {themeParticleIcons[0]}
@@ -8630,8 +8640,8 @@ export default function CampusAIChat() {
                 title={isRequestBoxUnlocked ? `Open Request Box (${requestBoxQuotaInfo.remainingCount} left)` : `Unlocks in ${Math.max(0, 120 - portalActiveSeconds)}s (click for Cipher)`}
                 className={`px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                   isRequestBoxUnlocked
-                    ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/45 text-emerald-200'
-                    : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-slate-200'
+                    ? 'bg-black/70 hover:bg-emerald-950/90 border-emerald-400/55 text-emerald-200'
+                    : 'bg-black/65 hover:bg-black/80 border-white/25 text-slate-100'
                 }`}
               >
                 <span>⛩️</span>
@@ -8644,14 +8654,14 @@ export default function CampusAIChat() {
               type="button"
               onClick={cyclePortalTheme}
               title={`Theme: ${isPinkTheme ? 'Sakura Pink Death Note' : isCrimsonTheme ? 'Shinigami Crimson' : isGoldTheme ? 'Kira Imperial Gold' : 'L Midnight Sapphire'} (Tap to switch)`}
-              className={`px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${
+              className={`px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer bg-black/70 ${
                 isPinkTheme
-                  ? 'bg-pink-500/20 border-pink-400/45 text-pink-200'
+                  ? 'border-pink-400/55 text-pink-200'
                   : isCrimsonTheme
-                  ? 'bg-red-500/20 border-red-400/45 text-red-200'
+                  ? 'border-red-400/55 text-red-200'
                   : isGoldTheme
-                  ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
-                  : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
+                  ? 'border-amber-400/55 text-amber-200'
+                  : 'border-sky-400/55 text-sky-200'
               }`}
             >
               {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
@@ -8756,14 +8766,15 @@ export default function CampusAIChat() {
                   </div>
 
                   <h1
-                    className={`text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-tight bg-gradient-to-b bg-clip-text text-transparent ${
+                    style={{ textShadow: '0 2px 18px rgba(0, 0, 0, 0.85), 0 1px 4px rgba(0, 0, 0, 0.95)' }}
+                    className={`text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-tight ${
                       isPinkTheme
-                        ? 'from-white via-pink-100 to-rose-300 drop-shadow-[0_6px_26px_rgba(236,72,153,0.4)]'
+                        ? 'text-pink-50'
                         : isGoldTheme
-                        ? 'from-white via-amber-100 to-amber-300 drop-shadow-[0_6px_26px_rgba(245,158,11,0.38)]'
+                        ? 'text-amber-50'
                         : isCrimsonTheme
-                        ? 'from-white via-rose-100 to-red-300 drop-shadow-[0_6px_26px_rgba(220,38,38,0.45)]'
-                        : 'from-white via-sky-100 to-slate-300 drop-shadow-[0_6px_26px_rgba(56,189,248,0.38)]'
+                        ? 'text-rose-50'
+                        : 'text-sky-50'
                     }`}
                   >
                     {(() => {
@@ -8776,19 +8787,20 @@ export default function CampusAIChat() {
                     })()}
                   </h1>
 
-                  <p className="w-full max-w-xl mx-auto text-[10px] sm:text-xs font-mono uppercase tracking-[0.11em] sm:tracking-[0.2em] text-slate-100/90 px-3 leading-relaxed drop-shadow-[0_1px_10px_rgba(0,0,0,0.6)]">
+                  <p className="inline-block max-w-xl mx-auto text-[10px] sm:text-xs font-mono uppercase tracking-[0.11em] sm:tracking-[0.2em] text-white px-3.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 leading-relaxed shadow-[0_4px_18px_rgba(0,0,0,0.55)]">
                     Welcome To ikA&apos;s World • {currentUser?.section || 'CSE-2'} • {currentClassInfo.text}
                   </p>
                 </div>
 
                 {/* 2. CHATGPT-ASTRA CENTRAL FLOATING COMPOSER CAPSULE + SIDE-PERCHED RYUK */}
-                <div className="relative w-full pt-14 sm:pt-20 overflow-visible">
-                  <RyukChatboxPerch
-                    themeVariant={activePortalTheme}
-                    isNightHorror={!liveSkyInfo.isDay}
-                  />
-                  <div
-                    className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden ${
+                <div className="w-full pt-14 sm:pt-20 overflow-visible">
+                  <div className="relative w-full overflow-visible">
+                    <RyukChatboxPerch
+                      themeVariant={activePortalTheme}
+                      isNightHorror={!liveSkyInfo.isDay}
+                    />
+                    <div
+                      className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden ${
                       isPinkTheme
                         ? 'bg-[#120710]/92 border-pink-400/55 shadow-[0_0_32px_-8px_rgba(244,114,182,0.45)] focus-within:border-pink-300/85 focus-within:shadow-[0_0_46px_rgba(236,72,153,0.42)]'
                         : isGoldTheme
@@ -8899,6 +8911,7 @@ export default function CampusAIChat() {
                       </div>
                     </div>
                   </div>
+                  </div>
                 </div>
 
                 {/* 3. CENTRIC TRANSLUCENT BRIGHT GLOWING QUICK-ACTION PILLS */}
@@ -8906,7 +8919,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('timetable')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>⏰</span>
                     <span>Time Table</span>
@@ -8914,7 +8927,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('papers')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📄</span>
                     <span>Solved Papers</span>
@@ -8922,7 +8935,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🛡️</span>
                     <span>Safe Bunk</span>
@@ -8930,7 +8943,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('playlists')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🎧</span>
                     <span>Mood Playlists</span>
@@ -8938,7 +8951,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('assignments')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📝</span>
                     <span>Assignment Tracker</span>
@@ -8950,7 +8963,7 @@ export default function CampusAIChat() {
                     className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
                       showAllHubModules
                         ? `${accentBg}/30 border-[var(--theme-border-hover)] text-white shadow-[0_0_18px_-4px_var(--theme-glow)]`
-                        : 'bg-white/[0.09] hover:bg-white/[0.18] theme-pill-glow text-white'
+                        : 'bg-[#090b13]/90 hover:bg-[#141828]/95 theme-pill-glow text-white'
                     }`}
                   >
                     <span>{showAllHubModules ? '▾' : '✨'}</span>
@@ -9224,9 +9237,13 @@ export default function CampusAIChat() {
                       </button>
                       <button
                         onClick={() => handleToggleGaslight500('ALL')}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orange-600/25 hover:bg-orange-600 text-orange-200 hover:text-white border border-orange-500/40 transition cursor-pointer"
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          gaslightTargets['ALL']
+                            ? 'bg-orange-600 text-white border-orange-300 animate-pulse shadow-[0_0_16px_rgba(234,88,12,0.7)]'
+                            : 'bg-orange-600/25 hover:bg-orange-600 text-orange-200 hover:text-white border-orange-500/40'
+                        }`}
                       >
-                        🚨 Panic 500 ALL
+                        🚨 {gaslightTargets['ALL'] ? 'Panic 500 ALL: ON' : 'Panic 500 ALL'}
                       </button>
                       <button
                         onClick={handleToggleRealmFreeze}
