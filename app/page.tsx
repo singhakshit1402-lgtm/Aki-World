@@ -8766,15 +8766,14 @@ export default function CampusAIChat() {
                   </div>
 
                   <h1
-                    style={{ textShadow: '0 2px 18px rgba(0, 0, 0, 0.85), 0 1px 4px rgba(0, 0, 0, 0.95)' }}
-                    className={`text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-tight ${
+                    className={`text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-tight bg-gradient-to-b bg-clip-text text-transparent ${
                       isPinkTheme
-                        ? 'text-pink-50'
+                        ? 'from-white via-pink-200 to-pink-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                         : isGoldTheme
-                        ? 'text-amber-50'
+                        ? 'from-white via-amber-200 to-amber-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                         : isCrimsonTheme
-                        ? 'text-rose-50'
-                        : 'text-sky-50'
+                        ? 'from-white via-rose-200 to-red-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
+                        : 'from-white via-sky-200 to-blue-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                     }`}
                   >
                     {(() => {
@@ -8787,7 +8786,18 @@ export default function CampusAIChat() {
                     })()}
                   </h1>
 
-                  <p className="inline-block max-w-xl mx-auto text-[10px] sm:text-xs font-mono uppercase tracking-[0.11em] sm:tracking-[0.2em] text-white px-3.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 leading-relaxed shadow-[0_4px_18px_rgba(0,0,0,0.55)]">
+                  <p
+                    style={{ textShadow: '0 2px 12px rgba(0, 0, 0, 0.92), 0 1px 4px rgba(0, 0, 0, 0.95)' }}
+                    className={`w-full max-w-xl mx-auto text-[10px] sm:text-xs font-mono font-semibold uppercase tracking-[0.11em] sm:tracking-[0.2em] px-3 leading-relaxed ${
+                      isPinkTheme
+                        ? 'text-pink-200'
+                        : isGoldTheme
+                        ? 'text-amber-200'
+                        : isCrimsonTheme
+                        ? 'text-rose-200'
+                        : 'text-sky-200'
+                    }`}
+                  >
                     Welcome To ikA&apos;s World • {currentUser?.section || 'CSE-2'} • {currentClassInfo.text}
                   </p>
                 </div>
@@ -8919,7 +8929,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('timetable')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>⏰</span>
                     <span>Time Table</span>
@@ -8927,7 +8937,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('papers')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📄</span>
                     <span>Solved Papers</span>
@@ -8935,7 +8945,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🛡️</span>
                     <span>Safe Bunk</span>
@@ -8943,7 +8953,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('playlists')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🎧</span>
                     <span>Mood Playlists</span>
@@ -8951,7 +8961,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('assignments')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#090b13]/90 hover:bg-[#141828]/95 backdrop-blur-md border theme-pill-glow text-xs font-semibold text-white transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📝</span>
                     <span>Assignment Tracker</span>
@@ -8960,10 +8970,10 @@ export default function CampusAIChat() {
                     type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
-                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
                       showAllHubModules
                         ? `${accentBg}/30 border-[var(--theme-border-hover)] text-white shadow-[0_0_18px_-4px_var(--theme-glow)]`
-                        : 'bg-[#090b13]/90 hover:bg-[#141828]/95 theme-pill-glow text-white'
+                        : 'bg-white/[0.09] hover:bg-white/[0.18] theme-pill-glow text-white'
                     }`}
                   >
                     <span>{showAllHubModules ? '▾' : '✨'}</span>
