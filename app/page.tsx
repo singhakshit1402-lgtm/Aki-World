@@ -29,6 +29,7 @@ import CinematicSkyBackground, {
 import StudentMoodPlaylists, {
   STUDENT_MOOD_PLAYLISTS,
   buildAnthemShuffleQueue,
+  resolveChatSongCommand,
   shuffleTracks,
   type PlaylistSong,
   type PlayingTrackInfo,
@@ -7069,6 +7070,7 @@ export default function CampusAIChat() {
     }
 
     const detectedItem = !activeAttachment ? detectAndListMarketplaceItem(effectiveQuery) : null;
+    const songCommand = !activeAttachment ? resolveChatSongCommand(effectiveQuery) : null;
     const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'Dost';
     const starterMessages: Message[] = useFreshSession
       ? [{ role: 'assistant', content: buildHorrorIntroMessage(firstName, isBoss) }]
@@ -7149,6 +7151,41 @@ export default function CampusAIChat() {
         const confirmReply = `🎉 **Item Globally Listed in CSE-2 P2P Marketplace!** 🛒✨\n\n• ${detectedItem.icon} **Product:** **${detectedItem.title}**\n• 💰 **Price:** **${detectedItem.price}**\n• 📞 **Contact No:** \`${detectedItem.contact}\`\n• 👤 **Listed By:** **${detectedItem.seller}**\n\nAb har student ke mobile aur laptop par yeh item live dikhega! 🤝🔥\n\n${sugg}`;
         simulateStreaming(cleanSessionReply(confirmReply), updatedMessages, targetSessionId);
       }, 220);
+      return;
+    }
+
+    if (songCommand) {
+      if (songCommand.status === 'play') {
+        void playSongOnSite(songCommand.song, songCommand.queue);
+        const altPool = songCommand.mood.songs.filter((s) => s.id !== songCommand.song.id).slice(0, 2);
+        const s1 = altPool[0] ? `Play ${altPool[0].title}` : 'Play random song';
+        const s2 = altPool[1] ? `Play ${altPool[1].title}` : 'Play Dilruba Dilnasheen';
+        const modeTitle =
+          songCommand.mode === 'random'
+            ? '🎲 Random Vibe Pick — Now Playing on Portal!'
+            : songCommand.mode === 'genre'
+            ? `${songCommand.mood.icon} ${songCommand.mood.name} — Genre Vibe Playing!`
+            : '🎧 Requested Track Found & Playing Now!';
+        const nextListText = songCommand.mood.songs
+          .filter((s) => s.id !== songCommand.song.id)
+          .slice(0, 3)
+          .map((s) => `• 🎵 **${s.title}** — *${s.artist}*`)
+          .join('\n');
+        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        setTimeout(() => {
+          simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
+        }, 160);
+      } else {
+        const altLines = songCommand.suggestedSongs
+          .map((s, idx) => `${idx + 1}. 🎵 **${s.title}** — *${s.artist}* \`(${s.industry})\``)
+          .join('\n');
+        const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
+        const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
+        const missingReply = `### 🎧 "${songCommand.requestedText}" Humari Playlist Mein Abhi Nahi Hai 😅\n\nKoi baat nahi dost! Isse milte-julte **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** genre ke **available hits** yahan ready hain — neeche kisi par bhi tap karo ya \`Play [Song Name]\` likh do:\n\n${altLines}\n\n💡 *Ya phir \`Play random song\` likh ke koi bhi mast random track chala lo!* ✨👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        setTimeout(() => {
+          simulateStreaming(cleanSessionReply(missingReply), updatedMessages, targetSessionId);
+        }, 160);
+      }
       return;
     }
 

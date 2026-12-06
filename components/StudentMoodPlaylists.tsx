@@ -953,6 +953,209 @@ export function buildAnthemShuffleQueue(): Array<PlaylistSong & { moodName?: str
   return [...fixedFirst10, ...remainingShuffled];
 }
 
+export type ChatSongCommandResult =
+  | {
+      status: 'play';
+      mode: 'random' | 'specific' | 'genre';
+      song: PlaylistSong & { moodName?: string; moodIcon?: string };
+      queue: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>;
+      mood: MoodPlaylist;
+    }
+  | {
+      status: 'not_found';
+      requestedText: string;
+      relatedMood: MoodPlaylist;
+      suggestedSongs: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>;
+    };
+
+function normalizeMusicText(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/paaro/g, 'paro')
+    .replace(/jaaniye/g, 'janiye')
+    .replace(/baaziyaan/g, 'bajiyaan')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const MOOD_KEYWORDS: Array<{ moodId: MoodId; rx: RegExp }> = [
+  { moodId: 'romantic', rx: /\b(romantic|romance|love|crush|pyaar|pyar|dil|ishq|mohabbat|couple|date)\b/i },
+  { moodId: 'heartbreak', rx: /\b(sad|heartbreak|breakup|broken|dard|tanhai|cry|ro|rona|emotional|bewafa|alone|midnight)\b/i },
+  { moodId: 'beast', rx: /\b(gym|workout|beast|phonk|power|pump|lifting|cardio|aggressive|rage|monster)\b/i },
+  { moodId: 'party', rx: /\b(party|dance|dj|club|banger|hype|celebrat|nach|punjabi|bollywood\s*dance)\b/i },
+  { moodId: 'motivation', rx: /\b(motivat|grind|hustle|inspir|josh|study\s*hard|success|winner|comeback)\b/i },
+  { moodId: 'focus', rx: /\b(focus|study|coding|lofi|lo-fi|instrumental|concentration|deep\s*work)\b/i },
+  { moodId: 'calm', rx: /\b(calm|peace|sukoon|chill|relax|soothing|acoustic|soft|morning|breeze)\b/i },
+  { moodId: 'nostalgia', rx: /\b(dosti|friend|friends|yaar|yaari|college|campus|hostel|memories|nostalgia|farewell|yaad)\b/i },
+];
+
+export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult | null {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return null;
+
+  // Guard against academic / non-music queries that happen to use words like "play" or "play store"
+  if (
+    /\b(play\s*store|google\s*play|roleplay|screenplay|display|program|algorithm|code|c\+\+|cpp|mt1|mt2|mt-1|mt-2|formula|derive|numerical|syllabus|timetable|attendance|bunk|sgpa|marketplace)\b/i.test(
+      trimmed
+    ) &&
+    !/\b(song|songs|gaana|gana|music|track|playlist)\b/i.test(trimmed)
+  ) {
+    return null;
+  }
+
+  const startsWithPlayVerb =
+    /^(?:pls|please|bro|bhai|hey|hi|yar|yaar|ika|ok|acha|sun)?[\s,]*\b(?:play|chalao|chala\s*do|bajao|baja\s*do|sunao|suna\s*do|lagao|laga\s*do)\b/i.test(
+      trimmed
+    );
+  const hasExplicitMusicAction =
+    /\b(?:song|songs|gaana|gana|music|track|anthem|tune)\b/i.test(trimmed) &&
+    /\b(?:play|chalao|chala|bajao|baja|sunao|suna|lagao|laga|start|listen|put\s+on)\b/i.test(trimmed);
+
+  if (!startsWithPlayVerb && !hasExplicitMusicAction) {
+    return null;
+  }
+
+  // Strip command & filler words to isolate song / artist / genre query
+  const fillerRx =
+    /\b(please|pls|plz|bro|bhai|hey|hi|yaar|yar|ika|ek|koi|bhi|acha|achha|mast|good|best|nice|the|a|an|my|of|this|that|song|songs|gaana|gana|music|track|tracks|anthem|tune|play|chalao|chala|bajao|baja|sunao|suna|lagao|laga|karo|kardo|krdo|kr|kar|do|de|by|from|singer|artist|wala|waala|waley|in|on|chat|portal|site)\b/gi;
+  const targetNorm = normalizeMusicText(trimmed.replace(fillerRx, ' '));
+
+  const allEntries = STUDENT_MOOD_PLAYLISTS.flatMap((mood) =>
+    mood.songs.map((s) => ({
+      mood,
+      song: { ...s, moodName: mood.name, moodIcon: mood.icon },
+      titleNorm: normalizeMusicText(s.title),
+      artistNorm: normalizeMusicText(s.artist),
+      hayNorm: normalizeMusicText(`${s.title} ${s.artist} ${s.sourceInfo} ${s.query}`),
+    }))
+  );
+
+  // 1. Generic "play a song" / "random song bajao" -> play random song from playlists
+  if (!targetNorm || /^(any|random|kuch|kuchh|anything|some|mix|vibe|shuffle)+$/.test(targetNorm)) {
+    const picked = allEntries[Math.floor(Math.random() * allEntries.length)];
+    const queue = [picked.song, ...shuffleTracks(picked.mood.songs.filter((x) => x.id !== picked.song.id)).map((s) => ({ ...s, moodName: picked.mood.name, moodIcon: picked.mood.icon }))];
+    return { status: 'play', mode: 'random', song: picked.song, queue, mood: picked.mood };
+  }
+
+  // 2. Score specific song/artist matches FIRST (e.g. "play Ishq", "play Paro Aditya Rikhari", "play Arijit Singh")
+  const queryTokens = targetNorm.split(' ').filter((w) => w.length >= 2);
+  let bestSongEntry: (typeof allEntries)[number] | null = null;
+  let bestSongScore = 0;
+
+  for (const entry of allEntries) {
+    let score = 0;
+    if (entry.titleNorm === targetNorm) {
+      score = 120;
+    } else if (targetNorm.length >= 4 && entry.titleNorm.includes(targetNorm)) {
+      score = 92;
+    } else if (entry.titleNorm.length >= 4 && targetNorm.includes(entry.titleNorm)) {
+      score = 88;
+    } else {
+      const titleTokens = entry.titleNorm.split(' ').filter((w) => w.length >= 2);
+      const artistTokens = entry.artistNorm.split(' ').filter((w) => w.length >= 2);
+      const matchedTitleTokens = queryTokens.filter((qt) => titleTokens.some((tt) => tt === qt || (qt.length >= 4 && tt.includes(qt))));
+      const matchedArtistTokens = queryTokens.filter((qt) => artistTokens.some((at) => at === qt || (qt.length >= 4 && at.includes(qt))));
+
+      if (titleTokens.length > 0 && matchedTitleTokens.length === titleTokens.length && queryTokens.every((qt) => matchedTitleTokens.includes(qt) || matchedArtistTokens.includes(qt))) {
+        score = 84;
+      } else if (matchedTitleTokens.length >= 2 && matchedTitleTokens.length / queryTokens.length >= 0.6) {
+        score = 68;
+      } else if (
+        matchedArtistTokens.length > 0 &&
+        matchedTitleTokens.length === 0 &&
+        queryTokens.every((qt) => matchedArtistTokens.includes(qt))
+      ) {
+        // Pure artist request like "Play Arijit Singh" or "Play Aditya Rikhari"
+        score = 60 + Math.random() * 4;
+      }
+    }
+
+    if (score > bestSongScore) {
+      bestSongScore = score;
+      bestSongEntry = entry;
+    }
+  }
+
+  if (bestSongEntry && bestSongScore >= 60) {
+    const queue = [
+      bestSongEntry.song,
+      ...bestSongEntry.mood.songs
+        .filter((x) => x.id !== bestSongEntry!.song.id)
+        .map((s) => ({ ...s, moodName: bestSongEntry!.mood.name, moodIcon: bestSongEntry!.mood.icon })),
+    ];
+    return { status: 'play', mode: 'specific', song: bestSongEntry.song, queue, mood: bestSongEntry.mood };
+  }
+
+  // 3. Genre / Mood / Industry request (only when user isn't asking for an unknown specific song title)
+  const matchedMoodRule = MOOD_KEYWORDS.find((m) => m.rx.test(targetNorm));
+  const industryMatch = /\bbollywood\b/i.test(targetNorm)
+    ? 'Bollywood'
+    : /\bhindi\b/i.test(targetNorm)
+    ? 'Hindi Singles'
+    : /\benglish\b/i.test(targetNorm)
+    ? 'English Famous'
+    : null;
+
+  const isBareGenreRequest =
+    (matchedMoodRule && queryTokens.every((qt) => matchedMoodRule.rx.test(qt) || /^(song|vibe|mood|mix|hit|hits|english|hindi|bollywood)$/.test(qt))) ||
+    (industryMatch && queryTokens.length <= 2);
+
+  if (isBareGenreRequest && matchedMoodRule) {
+    const targetMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === matchedMoodRule.moodId) || STUDENT_MOOD_PLAYLISTS[0];
+    const pickedRaw = targetMood.songs[Math.floor(Math.random() * targetMood.songs.length)];
+    const picked = { ...pickedRaw, moodName: targetMood.name, moodIcon: targetMood.icon };
+    const queue = [picked, ...shuffleTracks(targetMood.songs.filter((x) => x.id !== picked.id)).map((s) => ({ ...s, moodName: targetMood.name, moodIcon: targetMood.icon }))];
+    return { status: 'play', mode: 'genre', song: picked, queue, mood: targetMood };
+  }
+
+  if (isBareGenreRequest && industryMatch) {
+    const indEntries = allEntries.filter((e) => e.song.industry === industryMatch);
+    const picked = indEntries[Math.floor(Math.random() * indEntries.length)] || allEntries[0];
+    const queue = [picked.song, ...shuffleTracks(indEntries.filter((e) => e.song.id !== picked.song.id).map((e) => e.song))];
+    return { status: 'play', mode: 'genre', song: picked.song, queue, mood: picked.mood };
+  }
+
+  // 4. Specific song NOT found in playlists -> find closest related genre & return available suggestions!
+  let relatedMood: MoodPlaylist | undefined = matchedMoodRule
+    ? STUDENT_MOOD_PLAYLISTS.find((m) => m.id === matchedMoodRule.moodId)
+    : undefined;
+
+  if (!relatedMood) {
+    // Try partial artist hint (e.g. "Play Tere Bina by Arijit Singh" -> match Arijit Singh's mood)
+    const artistHintEntry = allEntries.find((entry) =>
+      queryTokens.some((qt) => qt.length >= 4 && entry.artistNorm.split(' ').some((at) => at === qt || at.includes(qt)))
+    );
+    if (artistHintEntry) {
+      relatedMood = artistHintEntry.mood;
+    } else if (/\b(eminem|kanye|drake|weeknd|rap|hip\s*hop|phonk|workout|rock|imagine|coldplay|billie)\b/i.test(targetNorm)) {
+      relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'beast');
+    } else if (/\b(badshah|honey|diljit|ap\s*dhillon|karan\s*aujla|punjabi|despacito|pop|dua|ed\s*sheeran)\b/i.test(targetNorm)) {
+      relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'party');
+    } else if (/\b(darshan|jubin|kk|mohit|sonu|shreya|tulsi|pritam|vishal|anuv|aditya|atiff?|atif)\b/i.test(targetNorm)) {
+      relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'romantic');
+    } else if (/\b(broken|sad|alon|hurt|cry|pain|bewafa|judai|tadap|dil\s*toota)\b/i.test(targetNorm)) {
+      relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'heartbreak');
+    } else {
+      relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'romantic') || STUDENT_MOOD_PLAYLISTS[0];
+    }
+  }
+
+  const finalMood = relatedMood || STUDENT_MOOD_PLAYLISTS[0];
+  const suggestedSongs = finalMood.songs.slice(0, 5).map((s) => ({
+    ...s,
+    moodName: finalMood.name,
+    moodIcon: finalMood.icon,
+  }));
+
+  return {
+    status: 'not_found',
+    requestedText: targetNorm.replace(/\b\w/g, (c) => c.toUpperCase()),
+    relatedMood: finalMood,
+    suggestedSongs,
+  };
+}
+
 function formatClockTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const s = Math.floor(sec);
