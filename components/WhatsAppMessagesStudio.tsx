@@ -259,7 +259,7 @@ export default function WhatsAppMessagesStudio({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-      <div className="w-full max-w-5xl space-y-5 animate-in fade-in duration-200 pb-14">
+      <div className="w-full max-w-5xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-14">
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">

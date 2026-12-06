@@ -1262,25 +1262,22 @@ export async function POST(req: NextRequest) {
       Array.from(priorAssistantText.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
     );
     const wantsFileExplicitly =
-      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|summarize|summary|image|photo|show\s+all)\b/i.test(
+      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|send\s*(?:file|pdf)|share\s*(?:file|pdf)|provide\s*file|show\s+all)\b/i.test(
+        rawQuery
+      );
+    const wantsPdfOrRepeatExplicitly =
+      /\b(pdf|pdfs|download|sheet|sheets|document|docs|question\s*bank|again|dubara|phir\s*se|re-?send)\b/i.test(
         rawQuery
       );
 
     if (
       !geminiActive &&
+      wantsFileExplicitly &&
       ((hasCppWord && hasAssignWord) ||
         clean === 'c assignment' ||
-        clean === 'cpp assignment' ||
-        clean.includes('armstrong') ||
-        clean.includes('triangle') ||
-        (clean.includes('prime') && (clean.includes('m to n') || hasCppWord)) ||
-        clean.includes('palindrome') ||
-        (clean.includes('matrix') && clean.includes('diagonal')) ||
-        (clean.includes('pyramid') && hasCppWord) ||
-        clean.includes('break and continue') ||
-        clean.includes('for and while'))
+        clean === 'cpp assignment')
     ) {
-      if (isAssign2Req) {
+      if (isAssign2Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'))) {
         return NextResponse.json({
           reply: formatRoleReply(
             "📘⚡ **OFFICIAL ABES C++ ASSIGNMENT NO. 2 [25CS101] — FULL SOLVED PAPERS** 🏛️\n*(Autonomous B.Tech 1st Year • Session 2026–27 • Unit 2: Operators & Selection Control)*\n\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]\n\n### 📋 All 5 Questions Solved Step-by-Step:\n• **Q.1:** Operators in C/C++, 8 Category Table, Precedence vs Associativity (`10 + 20 * 3 - 8 / 4 * 2 = 66`).\n• **Q.2:** Triangle Classification (Equilateral, Isosceles, Scalene, Right-Angled) Flowchart & Code.\n• **Q.3:** Break in switch-case & Character-based Menu Calculator program.\n• **Q.4:** Arbitrary Palindrome Number Checker program using `long long`.\n• **Q.5:** Formula value of `y` calculation using Switch Case for N = 1, 2, 3, 4 with zero-division safeguard.",
@@ -1291,7 +1288,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      if (isAssign3Req) {
+      if (isAssign3Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'))) {
         return NextResponse.json({
           reply: formatRoleReply(
             "📙⚡ **OFFICIAL ABES C++ ASSIGNMENT NO. 3 [25CS101] — FULL SOLVED PAPERS** 🏛️\n*(Autonomous B.Tech 1st Year • Session 2026–27 • Unit 3: Looping Constructs & Arrays)*\n\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]\n\n### 📋 All 6 Questions Solved Step-by-Step:\n• **Q.1:** Syntax of all Looping Statements with Examples (`for`, `while`, `do-while`).\n• **Q.2:** Differences: break vs continue, for vs while, while vs do-while.\n• **Q.3:** Armstrong Number Checker program with complete Flowchart logic (e.g. 153).\n• **Q.4:** Prime Numbers from m to n (m < n) user input range program.\n• **Q.5:** Centered Star Pyramid Pattern (5 rows) nested loops program.\n• **Q.6:** Square Matrix of order n: Primary Diagonal Sum, Secondary Diagonal Sum, Max and Min elements.",
@@ -1301,15 +1298,6 @@ export async function POST(req: NextRequest) {
           geminiActive: false,
         });
       }
-
-      return NextResponse.json({
-        reply: formatRoleReply(
-          "💻⚡ **OFFICIAL ABES PROGRAMMING IN C++ [25CS101] ASSIGNMENT SOLUTIONS HUB** 🏛️\n*(Autonomous B.Tech 1st Year • Session 2026–27 • Sections CSE-2 & CSE-8)*\n\nDono official assignments **100% solved** step-by-step verified code, flowcharts aur official PDF download ke saath ready hain! Yahan se direct open aur download karo:\n\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]\n\n--- \n\n### 📚 Quick Subject Breakdown:\n• **📘 Assignment No. 2 (Unit 2):** Operators Table, Precedence vs Associativity, Triangle Classification, Switch Calculator, Palindrome Number, Formula Switch.\n• **📙 Assignment No. 3 (Unit 3):** Looping Syntax (`for`, `while`, `do-while`), Differences, Armstrong Number & Flowchart, Prime Numbers m to n, Star Pyramid, Matrix Diagonals Sum.\n\n💡 *Tip: Tum kisi bhi individual question ka solution direct pooch sakte ho (e.g. \"Armstrong number c++\", \"Triangle classification\", \"Break vs continue\")!* 👇",
-          'C++ Assignment 3 Solved 📙',
-          'C++ Assignment 2 Solved 📘'
-        ),
-        geminiActive: false,
-      });
     }
 
     // ========================================================================
@@ -1345,10 +1333,10 @@ export async function POST(req: NextRequest) {
     );
     const isConceptualDiscussion =
       !wantsFileExplicitly &&
-      priorAssistantText.length > 80 &&
-      /\b(explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|solve\s+this|numerical|doubt|concept)\b/i.test(
+      /\b(explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|solve|numerical|calculate|formula|code|program|syntax|doubt|concept)\b/i.test(
         rawQuery
       );
+    const isOngoingFollowUp = priorAssistantText.length > 80;
     const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
     const ephemeralAttachment: EphemeralChatAttachment | undefined =
       rawAttachment && typeof rawAttachment === 'object' && rawAttachment.name
@@ -1366,13 +1354,16 @@ export async function POST(req: NextRequest) {
           }
         : undefined;
 
+    // Strict Zero-Spam File Rule: only attach file/PDF cards when relevant & never repeat already-shown PDFs unless explicitly asked again
     const matchedFiles = ephemeralAttachment
       ? []
-      : wantsFileExplicitly
-      ? rawMatchedFiles
       : isConceptualDiscussion
       ? []
-      : rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 1);
+      : isOngoingFollowUp && !wantsFileExplicitly
+      ? []
+      : wantsFileExplicitly
+      ? rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id))
+      : [];
 
     const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 16, isBoss);
     const visibleLearnedTotal = filterLearnedKnowledgeForRole(learnedEntries, isBoss).length;
@@ -1384,16 +1375,22 @@ export async function POST(req: NextRequest) {
 
     const wantCpp2Card =
       !ephemeralAttachment &&
+      !isConceptualDiscussion &&
+      (wantsFileExplicitly || /\bassignment\s*(?:2|two|unit\s*2)\s*(?:pdf|solved\s*paper)/i.test(rawQuery)) &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign2Req || !isAssign3Req) &&
-      (wantsFileExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'));
+      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf')) &&
+      (!isOngoingFollowUp || wantsPdfOrRepeatExplicitly);
     const wantCpp3Card =
       !ephemeralAttachment &&
+      !isConceptualDiscussion &&
+      (wantsFileExplicitly || /\bassignment\s*(?:3|three|unit\s*3)\s*(?:pdf|solved\s*paper)/i.test(rawQuery)) &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign3Req || !isAssign2Req) &&
-      (wantsFileExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'));
+      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf')) &&
+      (!isOngoingFollowUp || wantsPdfOrRepeatExplicitly);
     const cppPdfBlock = `${wantCpp2Card ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${wantCpp3Card ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`;
 
     let geminiError: string | undefined;

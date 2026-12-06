@@ -25,6 +25,7 @@ export interface TileUploadItem {
   fileName: string;
   diskFileName?: string;
   fileUrl: string;
+  blobUrl?: string;
   dataUrl?: string;
   fileType: 'image' | 'pdf' | 'doc' | 'code' | 'archive' | 'other';
   mimeType: string;
@@ -58,7 +59,7 @@ if (!g.__SHINIGAMI_UPLOADS__) g.__SHINIGAMI_UPLOADS__ = [];
 if (!g.__SHINIGAMI_UPLOAD_REV__) g.__SHINIGAMI_UPLOAD_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_UPLOAD_IDS__) g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = [];
 const UPLOAD_META_KV_KEY = 'ika_shinigami_uploads_meta_v2';
-const UPLOAD_META_TTL_MS = 120_000;
+const UPLOAD_META_TTL_MS = 10_000;
 
 const SEED_DATA_FILE = path.join(process.cwd(), 'data', 'uploads.json');
 const DATA_FILE = isVercelEnv
@@ -155,7 +156,7 @@ export async function getUploadsMetaFastAsync(): Promise<{
     }
   }
 
-  const snap = await getStoredUploadsAsync();
+  const snap = await getStoredUploadsAsync(provider === 'vercel-blob' || provider === 'github-branch');
   return {
     revision: snap.revision,
     count: snap.uploads.length,
@@ -410,18 +411,25 @@ export function matchUploadedFiles<
       const textL = (item.extractedText || '').toLowerCase();
 
       let score = 0;
+      let matchedTokens = 0;
       for (const tok of queryTokens) {
-        if (tokenMatchesText(titleL, tok)) score += 35;
-        if (tokenMatchesText(kwL, tok)) score += 26;
-        if (tokenMatchesText(sumL, tok)) score += 22;
-        if (tokenMatchesText(descL, tok)) score += 18;
-        if (tokenMatchesText(fileL, tok)) score += 18;
-        if (tokenMatchesText(badgeL, tok)) score += 14;
-        if (tokenMatchesText(textL, tok)) score += 12;
+        let matchedThisTok = false;
+        if (tokenMatchesText(titleL, tok)) { score += 35; matchedThisTok = true; }
+        if (tokenMatchesText(kwL, tok)) { score += 26; matchedThisTok = true; }
+        if (tokenMatchesText(sumL, tok)) { score += 22; matchedThisTok = true; }
+        if (tokenMatchesText(descL, tok)) { score += 18; matchedThisTok = true; }
+        if (tokenMatchesText(fileL, tok)) { score += 18; matchedThisTok = true; }
+        if (tokenMatchesText(badgeL, tok)) { score += 14; matchedThisTok = true; }
+        if (tokenMatchesText(textL, tok)) { score += 12; matchedThisTok = true; }
+        if (matchedThisTok) matchedTokens += 1;
       }
-      return { item, score };
+      return { item, score, matchedTokens };
     })
-    .filter((x) => x.score >= 22)
+    .filter((x) => {
+      if (x.score < 34) return false;
+      if (queryTokens.length >= 2 && x.matchedTokens < 2 && x.score < 48) return false;
+      return true;
+    })
     .sort((a, b) => b.score - a.score);
 
   if (scored.length === 0 && isListAllFilesIntent) {

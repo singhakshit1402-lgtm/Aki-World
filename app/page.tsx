@@ -2978,10 +2978,25 @@ function UploadedFileChatCard({
       </div>
 
       {item?.fileType === 'image' && (() => {
-        const imgSrc = item.dataUrl || item.fileUrl || fallbackEndpoint;
+        const imgSrc =
+          item.dataUrl ||
+          (item.fileUrl && !item.fileUrl.includes('.private.blob.vercel-storage.com')
+            ? item.fileUrl
+            : fallbackEndpoint);
         return isSafeHrefOrSrc(imgSrc) ? (
           <div className="rounded-xl overflow-hidden border border-white/15 bg-black/50 max-w-[280px]">
-            <img src={imgSrc} alt={item.title || item.fileName} className="w-full h-auto max-h-48 object-cover" />
+            <img
+              src={imgSrc}
+              alt={item.title || item.fileName}
+              className="w-full h-auto max-h-48 object-cover"
+              onError={(e) => {
+                const imgEl = e.currentTarget;
+                if (imgEl.dataset.proxyTried !== '1' && !imgEl.src.includes(fallbackEndpoint)) {
+                  imgEl.dataset.proxyTried = '1';
+                  imgEl.src = fallbackEndpoint;
+                }
+              }}
+            />
           </div>
         ) : null;
       })()}
@@ -4161,7 +4176,7 @@ export default function CampusAIChat() {
         }
       } catch {}
 
-      await syncUploadsFromServer(tileUploadRevRef.current === 0);
+      await syncUploadsFromServer(true);
     };
 
     void bootUploads();
@@ -7122,22 +7137,37 @@ export default function CampusAIChat() {
       Array.from(priorAssistantStr.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
     );
     const userRequestedFileOrDownload =
-      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|document|docs|notes\s*pdf|question\s*bank|calendar|syllabus|dikhao|bhejo|summarize|summary|image|photo|show\s+all)\b/i.test(
+      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|send\s*(?:file|pdf)|share\s*(?:file|pdf)|show\s+all)\b/i.test(
         effectiveQuery
       );
+    const userRequestedRepeatPdf =
+      /\b(again|dubara|phir\s*se|re-?send|repeat)\b/i.test(effectiveQuery);
 
     const cleanSessionReply = (rawReply: string): string => {
       const redacted = redactConfidentialIdentity(rawReply);
-      if (userRequestedFileOrDownload || (priorUploadIds.size === 0 && priorPaperUrls.size === 0)) {
-        return redacted;
-      }
+      const isOngoingChat = starterMessages.some(
+        (m) =>
+          m.role === 'assistant' &&
+          !m.content.includes('Shinigami Neural Link Established') &&
+          !m.content.includes('Supreme Sovereign Protocol Activated')
+      );
       return redacted
         .split('\n')
         .filter((ln) => {
           const ufMatch = ln.trim().match(/^\[UPLOADED_FILE\|([^\]]+)\]$/);
-          if (ufMatch && priorUploadIds.has(ufMatch[1].trim())) return false;
+          if (ufMatch) {
+            const id = ufMatch[1].trim();
+            if (priorUploadIds.has(id) && !userRequestedRepeatPdf) return false;
+            if (isOngoingChat && !userRequestedFileOrDownload) return false;
+          }
           const dpMatch = ln.trim().match(/^\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]$/);
-          if (dpMatch && priorPaperUrls.has(dpMatch[1].trim())) return false;
+          if (dpMatch) {
+            const url = dpMatch[1].trim();
+            if (priorPaperUrls.has(url) && !userRequestedRepeatPdf) return false;
+            if (!userRequestedFileOrDownload && !/\b(mt1|mt2|mt-1|mt-2|paper|calendar|syllabus)\b/i.test(effectiveQuery)) {
+              return false;
+            }
+          }
           return true;
         })
         .join('\n')
@@ -7178,9 +7208,12 @@ export default function CampusAIChat() {
       } else {
         // Dynamic Live Play: keep Mood Playlists UI strictly curated, while resolving requested track dynamically via /api/song-preview!
         try {
+          const searchTitle = songCommand.requestedTitle || songCommand.requestedText;
+          const searchArtist = songCommand.requestedArtist || '';
           const params = new URLSearchParams({
-            q: songCommand.requestedText,
-            title: songCommand.requestedText,
+            q: [searchTitle, searchArtist].filter(Boolean).join(' '),
+            title: searchTitle,
+            ...(searchArtist ? { artist: searchArtist } : {}),
           });
           const liveRes = await fetch(`/api/song-preview?${params.toString()}`);
           const liveData = (await liveRes.json()) as {
@@ -10522,7 +10555,7 @@ export default function CampusAIChat() {
              ================================================================= */}
           {currentWindow === 'bunk_sgpa' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-12">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-12">
                 <ViewHeader
                   title="Safe Bunk & SGPA Predictor"
                   subtitle="ABES autonomous 75% attendance buffer & 100-mark SGPA calculator"
@@ -10599,7 +10632,7 @@ export default function CampusAIChat() {
              ================================================================= */}
           {currentWindow === 'canteen' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-12">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-12">
                 <ViewHeader
                   title="ABES Canteen & Cafe Menus"
                   subtitle="Tea Men's Cafe (Upper Canteen) & K.J Cafe (Boys Hostel)"
@@ -10721,7 +10754,7 @@ export default function CampusAIChat() {
           {/* VIEW: PLACEMENT & PACKAGES REALITY */}
           {currentWindow === 'placement' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title="Campus Placement & Packages"
                   subtitle="Click any topic card to discuss that roadmap with AI"
@@ -10784,7 +10817,7 @@ export default function CampusAIChat() {
           {/* VIEW: FACULTY DOSSIERS (SECTION-ISOLATED: CSE-8 ONLY FOR CSE-8, CSE-2 ONLY FOR CSE-2, BOSS TOGGLE) */}
           {currentWindow === 'faculty' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title={isCSE8 ? 'Section CSE-8 Faculty Dossiers' : 'Section CSE-2 Faculty Dossiers'}
                   subtitle={
@@ -11388,7 +11421,7 @@ export default function CampusAIChat() {
           {/* VIEW: SAMPLE PAPERS (ALL 10 SUBJECTS WITH ONE-CLICK SOLVED MT-2 ANSWER KEY) */}
           {currentWindow === 'papers' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+              <div className="w-full max-w-4xl laptop-campus-content-back-subtle space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title="Question Papers & Answer Keys"
                   subtitle="All 10 subjects • MT-1 & MT-2 PDFs + solved answers"
@@ -11547,7 +11580,7 @@ export default function CampusAIChat() {
           {/* VIEW: TIMETABLE + OFFICIAL ACADEMIC CALENDAR & SYLLABUS PDFs */}
           {currentWindow === 'timetable' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title={isCSE8 ? 'Section CSE-8 Timetable & Datesheet' : 'Section CSE-2 Timetable & Datesheet'}
                   subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'Classroom RJ-102 • ODD Semester 2026-27'}
@@ -11872,7 +11905,7 @@ export default function CampusAIChat() {
           {/* VIEW: GLOBAL P2P MARKETPLACE */}
           {currentWindow === 'marketplace' && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl space-y-5 animate-in fade-in duration-200 pb-10">
+              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title="P2P Student Marketplace"
                   subtitle="Synced across Laptop & Mobile — type or use form to list items"
@@ -11994,7 +12027,7 @@ export default function CampusAIChat() {
           {/* VIEW: COMING SOON MODULES (CABIN NAVIGATOR & ASSIGNMENT TRACKER) */}
         {(currentWindow === 'cabin' || currentWindow === 'assignments') && (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-            <div className="w-full max-w-4xl space-y-6 animate-in fade-in duration-200 pb-12">
+            <div className={`w-full max-w-4xl ${currentWindow === 'assignments' ? 'laptop-campus-content-back-subtle' : 'laptop-campus-content-back'} space-y-6 animate-in fade-in duration-200 pb-12`}>
               <ViewHeader
                 title={currentWindow === 'cabin' ? 'Faculty Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
                 subtitle={currentWindow === 'cabin' ? 'Campus block, floor, and cabin mapping' : 'Shared assignments, lab sheets & upcoming deadline tracker'}
@@ -12232,15 +12265,15 @@ export default function CampusAIChat() {
                 }
                 className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
               />
-              {currentWindow === 'chat' && currentUser && (
+              {currentWindow === 'chat' && isAgrimaUser && (
                 <button
                   type="button"
                   onClick={() => setShowAgrimaPixelReveal(true)}
-                  title={isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Celestial Reveal'}
+                  title="Replay Agrima Constellation"
                   className="h-8 px-2.5 mr-0.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
                 >
-                  <span>{isAgrimaUser ? '🌸' : '🌌'}</span>
-                  <span className="hidden sm:inline">{isAgrimaUser ? 'Agrima' : 'Squad'}</span>
+                  <span>🌸</span>
+                  <span className="hidden sm:inline">Agrima</span>
                 </button>
               )}
               <button

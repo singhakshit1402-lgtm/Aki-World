@@ -964,9 +964,28 @@ export type ChatSongCommandResult =
   | {
       status: 'not_found';
       requestedText: string;
+      requestedTitle?: string;
+      requestedArtist?: string;
       relatedMood: MoodPlaylist;
       suggestedSongs: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>;
     };
+
+const EXPLICIT_OR_BHOJPURI_RX =
+  /\b(bhojpuri|explicit|18\+|adult|vulgar|uncensored|item\s*song|pawan\s*singh|khesari|nirahua|ritesh\s*pandey|pramod\s*premi|antara\s*singh|shilpi\s*raj|akshara\s*singh|lollipop\s*lagelu|honey\s*singh\s*vol)\b/i;
+
+function isCleanRandomTrack(song: PlaylistSong): boolean {
+  const hay = `${song.title} ${song.artist} ${song.sourceInfo} ${song.industry} ${song.query}`;
+  return !EXPLICIT_OR_BHOJPURI_RX.test(hay);
+}
+
+function expandCommonSongAlias(titleText: string, artistText: string): string {
+  const t = titleText.toLowerCase().trim();
+  const a = artistText.toLowerCase().trim();
+  if ((t === 'lollipop' || t === 'lollypop') && (!a || a.includes('pawan'))) {
+    return 'Lollipop Lagelu';
+  }
+  return titleText;
+}
 
 function normalizeMusicText(str: string): string {
   return str
@@ -1016,9 +1035,27 @@ export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult 
     return null;
   }
 
+  // Strip command verbs first so we can cleanly detect "<Artist> ka <Song>" or "<Song> by <Artist>"
+  const leadVerbRx =
+    /^(?:pls|please|plz|bro|bhai|hey|hi|yar|yaar|ika|ok|acha|achha|sun|zara|jara|ek|koi|bhi|mast|good|best|nice)?[\s,]*(?:play|chalao|chala\s*do|bajao|baja\s*do|sunao|suna\s*do|lagao|laga\s*do|start|put\s+on)\s+/i;
+  const tailMusicRx = /\s+\b(?:song|songs|gaana|gana|music|track|tracks|anthem|tune|wala|waala|wali|waali|karo|kardo|krdo|kr|do|de|plz|please)\b/gi;
+  const phraseNoVerb = trimmed.replace(leadVerbRx, '').replace(tailMusicRx, ' ').replace(/\s+/g, ' ').trim();
+
+  let parsedArtist = '';
+  let parsedTitle = '';
+  const kaMatch = phraseNoVerb.match(/^(.{2,40}?)\s+(?:ka|ke|ki)\s+(.{2,60})$/i);
+  const byMatch = phraseNoVerb.match(/^(.{2,60}?)\s+(?:by|from)\s+(.{2,40})$/i);
+  if (kaMatch && !/\b(koi|any|random|kuch|mood|sad|romantic|party|gym|study|hindi|english|bollywood)\b/i.test(kaMatch[1])) {
+    parsedArtist = kaMatch[1].trim();
+    parsedTitle = kaMatch[2].trim();
+  } else if (byMatch) {
+    parsedTitle = byMatch[1].trim();
+    parsedArtist = byMatch[2].trim();
+  }
+
   // Strip command & filler words to isolate song / artist / genre query
   const fillerRx =
-    /\b(please|pls|plz|bro|bhai|hey|hi|yaar|yar|ika|ek|koi|bhi|acha|achha|mast|good|best|nice|the|a|an|my|of|this|that|song|songs|gaana|gana|music|track|tracks|anthem|tune|play|chalao|chala|bajao|baja|sunao|suna|lagao|laga|karo|kardo|krdo|kr|kar|do|de|by|from|singer|artist|wala|waala|waley|in|on|chat|portal|site)\b/gi;
+    /\b(please|pls|plz|bro|bhai|hey|hi|yaar|yar|ika|ek|koi|bhi|acha|achha|mast|good|best|nice|the|a|an|my|of|this|that|song|songs|gaana|gana|music|track|tracks|anthem|tune|play|chalao|chala|bajao|baja|sunao|suna|lagao|laga|karo|kardo|krdo|kr|kar|do|de|ka|ke|ki|by|from|singer|artist|wala|waala|wali|waali|waley|in|on|chat|portal|site)\b/gi;
   const targetNorm = normalizeMusicText(trimmed.replace(fillerRx, ' '));
 
   const allEntries = STUDENT_MOOD_PLAYLISTS.flatMap((mood) =>
@@ -1030,11 +1067,13 @@ export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult 
       hayNorm: normalizeMusicText(`${s.title} ${s.artist} ${s.sourceInfo} ${s.query}`),
     }))
   );
+  const cleanRandomEntries = allEntries.filter((e) => isCleanRandomTrack(e.song));
 
-  // 1. Generic "play a song" / "random song bajao" -> play random song from playlists
+  // 1. Generic "play a song" / "random song bajao" -> play clean non-Bhojpuri non-explicit song
   if (!targetNorm || /^(any|random|kuch|kuchh|anything|some|mix|vibe|shuffle)+$/.test(targetNorm)) {
-    const picked = allEntries[Math.floor(Math.random() * allEntries.length)];
-    const queue = [picked.song, ...shuffleTracks(picked.mood.songs.filter((x) => x.id !== picked.song.id)).map((s) => ({ ...s, moodName: picked.mood.name, moodIcon: picked.mood.icon }))];
+    const pool = cleanRandomEntries.length > 0 ? cleanRandomEntries : allEntries;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const queue = [picked.song, ...shuffleTracks(picked.mood.songs.filter((x) => x.id !== picked.song.id && isCleanRandomTrack(x))).map((s) => ({ ...s, moodName: picked.mood.name, moodIcon: picked.mood.icon }))];
     return { status: 'play', mode: 'random', song: picked.song, queue, mood: picked.mood };
   }
 
@@ -1103,15 +1142,17 @@ export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult 
 
   if (isBareGenreRequest && matchedMoodRule) {
     const targetMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === matchedMoodRule.moodId) || STUDENT_MOOD_PLAYLISTS[0];
-    const pickedRaw = targetMood.songs[Math.floor(Math.random() * targetMood.songs.length)];
+    const cleanMoodSongs = targetMood.songs.filter(isCleanRandomTrack);
+    const moodPool = cleanMoodSongs.length > 0 ? cleanMoodSongs : targetMood.songs;
+    const pickedRaw = moodPool[Math.floor(Math.random() * moodPool.length)];
     const picked = { ...pickedRaw, moodName: targetMood.name, moodIcon: targetMood.icon };
-    const queue = [picked, ...shuffleTracks(targetMood.songs.filter((x) => x.id !== picked.id)).map((s) => ({ ...s, moodName: targetMood.name, moodIcon: targetMood.icon }))];
+    const queue = [picked, ...shuffleTracks(moodPool.filter((x) => x.id !== picked.id)).map((s) => ({ ...s, moodName: targetMood.name, moodIcon: targetMood.icon }))];
     return { status: 'play', mode: 'genre', song: picked, queue, mood: targetMood };
   }
 
   if (isBareGenreRequest && industryMatch) {
-    const indEntries = allEntries.filter((e) => e.song.industry === industryMatch);
-    const picked = indEntries[Math.floor(Math.random() * indEntries.length)] || allEntries[0];
+    const indEntries = cleanRandomEntries.filter((e) => e.song.industry === industryMatch);
+    const picked = indEntries[Math.floor(Math.random() * indEntries.length)] || cleanRandomEntries[0] || allEntries[0];
     const queue = [picked.song, ...shuffleTracks(indEntries.filter((e) => e.song.id !== picked.song.id).map((e) => e.song))];
     return { status: 'play', mode: 'genre', song: picked.song, queue, mood: picked.mood };
   }
@@ -1130,7 +1171,7 @@ export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult 
       relatedMood = artistHintEntry.mood;
     } else if (/\b(eminem|kanye|drake|weeknd|rap|hip\s*hop|phonk|workout|rock|imagine|coldplay|billie)\b/i.test(targetNorm)) {
       relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'beast');
-    } else if (/\b(badshah|honey|diljit|ap\s*dhillon|karan\s*aujla|punjabi|despacito|pop|dua|ed\s*sheeran)\b/i.test(targetNorm)) {
+    } else if (/\b(badshah|honey|diljit|ap\s*dhillon|karan\s*aujla|punjabi|despacito|pop|dua|ed\s*sheeran|pawan|khesari|bhojpuri|lollipop)\b/i.test(targetNorm)) {
       relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'party');
     } else if (/\b(darshan|jubin|kk|mohit|sonu|shreya|tulsi|pritam|vishal|anuv|aditya|atiff?|atif)\b/i.test(targetNorm)) {
       relatedMood = STUDENT_MOOD_PLAYLISTS.find((m) => m.id === 'romantic');
@@ -1142,15 +1183,23 @@ export function resolveChatSongCommand(rawQuery: string): ChatSongCommandResult 
   }
 
   const finalMood = relatedMood || STUDENT_MOOD_PLAYLISTS[0];
-  const suggestedSongs = finalMood.songs.slice(0, 5).map((s) => ({
+  const cleanSuggested = finalMood.songs.filter(isCleanRandomTrack);
+  const suggestedSongs = (cleanSuggested.length > 0 ? cleanSuggested : finalMood.songs).slice(0, 5).map((s) => ({
     ...s,
     moodName: finalMood.name,
     moodIcon: finalMood.icon,
   }));
 
+  const cleanRequestedText = targetNorm.replace(/\b\w/g, (c) => c.toUpperCase());
+  const cleanParsedArtist = normalizeMusicText(parsedArtist).replace(/\b\w/g, (c) => c.toUpperCase());
+  const cleanParsedTitleRaw = normalizeMusicText(parsedTitle).replace(/\b\w/g, (c) => c.toUpperCase());
+  const resolvedTitle = expandCommonSongAlias(cleanParsedTitleRaw || cleanRequestedText, cleanParsedArtist);
+
   return {
     status: 'not_found',
-    requestedText: targetNorm.replace(/\b\w/g, (c) => c.toUpperCase()),
+    requestedText: cleanRequestedText,
+    requestedTitle: resolvedTitle,
+    requestedArtist: cleanParsedArtist || undefined,
     relatedMood: finalMood,
     suggestedSongs,
   };
@@ -1283,7 +1332,7 @@ export default function StudentMoodPlaylists({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-      <div className="w-full max-w-5xl space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-12">
+      <div className="w-full max-w-5xl laptop-campus-content-back space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-12">
         {/* TOP NAVIGATION HEADER */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">

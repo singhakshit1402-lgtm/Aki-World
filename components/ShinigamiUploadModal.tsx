@@ -54,7 +54,7 @@ function normalizeTileId(raw?: string): string {
 }
 
 async function optimizeImageFileIfNeeded(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size <= 900 * 1024) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size <= 160 * 1024) {
     return file;
   }
   return new Promise((resolve) => {
@@ -62,7 +62,7 @@ async function optimizeImageFileIfNeeded(file: File): Promise<File> {
     const img = new Image();
     img.onload = () => {
       try {
-        const maxDim = 1600;
+        const maxDim = 1280;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -87,7 +87,7 @@ async function optimizeImageFileIfNeeded(file: File): Promise<File> {
             }
           },
           'image/jpeg',
-          0.86
+          0.8
         );
       } catch {
         URL.revokeObjectURL(url);

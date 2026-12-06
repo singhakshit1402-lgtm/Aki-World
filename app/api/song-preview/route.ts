@@ -229,34 +229,63 @@ const BROWSER_HEADERS = {
 };
 
 function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desiredTitle: string, desiredArtist: string): number {
-  const t = rawTitle.toLowerCase();
-  const a = rawSub.toLowerCase();
-  const col = rawAlbum.toLowerCase();
-  const wantT = desiredTitle.toLowerCase().trim();
-  const wantA = desiredArtist.toLowerCase().trim();
+  const norm = (s: string) => s.toLowerCase().replace(/lollypop/g, 'lollipop').replace(/paaro/g, 'paro').replace(/jaaniye/g, 'janiye');
+  const t = norm(rawTitle);
+  const a = norm(rawSub);
+  const col = norm(rawAlbum);
+  const combinedHay = `${t} ${a} ${col}`;
+  const wantT = norm(desiredTitle).trim();
+  const wantA = norm(desiredArtist).trim();
 
   let score = 0;
   if (wantT) {
-    if (t === wantT) score += 75;
-    else if (t.startsWith(wantT) || t.includes(wantT)) score += 48;
+    if (t === wantT) score += 85;
+    else if (t.startsWith(wantT) || t.includes(wantT)) score += 55;
     else {
       const words = wantT.split(/\s+/).filter((w) => w.length > 2);
-      const matched = words.filter((w) => t.includes(w)).length;
-      if (words.length > 0 && matched === 0) score -= 45;
-      else score += matched * 14;
+      const matchedInTitle = words.filter((w) => t.includes(w)).length;
+      const matchedAnywhere = words.filter((w) => combinedHay.includes(w)).length;
+      if (words.length > 0 && matchedAnywhere === 0) score -= 50;
+      else if (words.length > 0 && matchedInTitle === 0) score -= 18;
+      else {
+        score += matchedInTitle * 24 + (matchedAnywhere - matchedInTitle) * 14;
+        if (matchedAnywhere === words.length) score += 18;
+      }
     }
   }
 
   if (wantA) {
     const artistTokens = wantA.split(/[\s,&ft.]+/).filter((w) => w.length > 2);
     const matchedArtist = artistTokens.filter((w) => a.includes(w) || t.includes(w)).length;
-    score += matchedArtist * 16;
+    if (artistTokens.length > 0 && matchedArtist === 0) {
+      score -= 48;
+    } else {
+      score += matchedArtist * 28;
+      if (matchedArtist === artistTokens.length) score += 15;
+    }
   }
 
-  const penalizedVariants = ['remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental', 'cover', '8d', 'mashup', 'unplugged'];
+  const penalizedVariants = [
+    'remix',
+    'lofi',
+    'lo-fi',
+    'slowed',
+    'reverb',
+    'karaoke',
+    'instrumental',
+    'cover',
+    '8d',
+    'mashup',
+    'unplugged',
+    'ringtone',
+    'status',
+    'bgm',
+    'dj mix',
+    'reaction',
+  ];
   for (const bad of penalizedVariants) {
     if ((t.includes(bad) || col.includes(bad)) && !wantT.includes(bad)) {
-      score -= 35;
+      score -= 42;
     }
   }
   return score;
@@ -278,7 +307,7 @@ interface JioSaavnSongRaw {
 async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
   if (!term) return null;
   try {
-    const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=6`;
+    const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=10`;
     const res = await fetch(url, {
       headers: { ...BROWSER_HEADERS, Referer: 'https://www.jiosaavn.com/' },
       cache: 'no-store',
@@ -356,35 +385,45 @@ function extractYouTubeDurationFromHtml(html: string, vid: string): number {
 async function searchYouTubeAudioTrack(term: string, title: string, artist: string): Promise<ResolvedTrackPayload | null> {
   try {
     const cleanQ = sanitizeQueryWords(`${title} ${artist}`.trim() || term);
-    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanQ} official audio`)}`;
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanQ} official audio song`)}`;
     const res = await fetch(searchUrl, { headers: BROWSER_HEADERS, cache: 'no-store' });
     if (!res.ok) return null;
     const html = await res.text();
-    const ids = [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]))].slice(0, 5);
+    const ids = [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]))].slice(0, 6);
 
+    const candidatePayloads: Array<{ score: number; vid: string; oj: { title?: string; thumbnail_url?: string; author_name?: string }; duration: number }> = [];
     for (const vid of ids) {
       const oe = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${vid}&format=json`);
       if (!oe.ok) continue;
       const oj = (await oe.json()) as { title?: string; thumbnail_url?: string; author_name?: string };
       const vidTitle = (oj.title || '').toLowerCase();
-      if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('slowed')) continue;
+      if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('trailer') || vidTitle.includes('reaction')) continue;
 
       const parsedDuration = extractYouTubeDurationFromHtml(html, vid);
-      const peakStartSec = computePeakStart(title || cleanQ, parsedDuration);
-      return {
-        youtubeVideoId: vid,
-        artworkUrl: oj.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-        trackName: title || oj.title || cleanQ,
-        artistName: artist || oj.author_name || 'Verified Audio',
-        collectionName: 'Full Audio Stream',
-        itunesUrl: `https://www.youtube.com/watch?v=${vid}`,
-        durationSec: parsedDuration,
-        peakStartSec,
-        clipDurationSec: Math.min(TARGET_CLIP_SEC, Math.max(45, parsedDuration - peakStartSec)),
-        sourceProvider: 'youtube',
-      };
+      if (parsedDuration < 45) continue;
+      const matchScore =
+        scoreNameMatch(oj.title || '', oj.author_name || '', '', title || cleanQ, artist) +
+        (vidTitle.includes('official') || vidTitle.includes('audio') ? 10 : 0);
+      candidatePayloads.push({ score: matchScore, vid, oj, duration: parsedDuration });
     }
-    return null;
+
+    candidatePayloads.sort((a, b) => b.score - a.score);
+    const best = candidatePayloads[0];
+    if (!best || best.score < 5) return null;
+
+    const peakStartSec = computePeakStart(title || cleanQ, best.duration);
+    return {
+      youtubeVideoId: best.vid,
+      artworkUrl: best.oj.thumbnail_url || `https://i.ytimg.com/vi/${best.vid}/hqdefault.jpg`,
+      trackName: title || best.oj.title || cleanQ,
+      artistName: artist || best.oj.author_name || 'Verified Audio',
+      collectionName: 'Full Audio Stream',
+      itunesUrl: `https://www.youtube.com/watch?v=${best.vid}`,
+      durationSec: best.duration,
+      peakStartSec,
+      clipDurationSec: Math.min(TARGET_CLIP_SEC, Math.max(45, best.duration - peakStartSec)),
+      sourceProvider: 'youtube',
+    };
   } catch {
     return null;
   }
@@ -419,7 +458,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Missing query parameter' }, { status: 400 });
   }
 
-  const cacheKey = `${searchTerm.toLowerCase()}::${title.toLowerCase()}`;
+  const cacheKey = `${searchTerm.toLowerCase()}::${title.toLowerCase()}::${artist.toLowerCase()}`;
   const cached = previewCache.get(cacheKey);
   if (cached) {
     return NextResponse.json(

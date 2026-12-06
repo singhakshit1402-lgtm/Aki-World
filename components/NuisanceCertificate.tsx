@@ -1242,7 +1242,7 @@ export default function NuisanceCertificate({
 
   return (
     <div className="flex-1 overflow-y-auto p-3 sm:p-6 flex justify-center w-full">
-      <div className="w-full max-w-5xl space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-20">
+      <div className="w-full max-w-5xl laptop-campus-content-back space-y-5 animate-in fade-in zoom-in-95 duration-200 pb-20">
         
         {/* TOP BAR */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3 flex-wrap gap-2">

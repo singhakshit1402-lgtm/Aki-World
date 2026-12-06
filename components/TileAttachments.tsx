@@ -93,14 +93,18 @@ export default function TileAttachments({
       }
     }
 
-    // 2. Direct server/external URL
-    if (item.fileUrl && !item.fileUrl.startsWith('data:')) {
+    // 2. Direct public server/external URL (skip private Vercel Blob URLs directly — proxy them instead)
+    const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
+    if (
+      item.fileUrl &&
+      !item.fileUrl.startsWith('data:') &&
+      !item.fileUrl.includes('.private.blob.vercel-storage.com')
+    ) {
       window.open(item.fileUrl, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    // 3. Fallback server streaming endpoint
-    const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
+    // 3. Fallback server streaming endpoint (proxies Vercel Blob securely with Bearer token)
     window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
   };
 
@@ -203,16 +207,29 @@ export default function TileAttachments({
             >
               <div>
                 {/* Image preview banner */}
-                {item.fileType === 'image' && (
+                {item.fileType === 'image' && (() => {
+                  const proxyUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
+                  const primarySrc =
+                    item.dataUrl ||
+                    (item.fileUrl && !item.fileUrl.includes('.private.blob.vercel-storage.com')
+                      ? item.fileUrl
+                      : proxyUrl);
+                  return (
                   <div
                     onClick={(e) => openFileInNewTab(item, e)}
                     className="relative w-full h-36 rounded-xl overflow-hidden bg-black/80 mb-2.5 cursor-pointer group-hover:scale-[1.02] transition"
                   >
                     <img
-                      src={item.dataUrl || item.fileUrl}
+                      src={primarySrc}
                       alt={item.title}
                       className="w-full h-full object-cover"
-                      loading="lazy"
+                      onError={(e) => {
+                        const imgEl = e.currentTarget;
+                        if (imgEl.dataset.proxyTried !== '1' && !primarySrc.endsWith(proxyUrl)) {
+                          imgEl.dataset.proxyTried = '1';
+                          imgEl.src = proxyUrl;
+                        }
+                      }}
                     />
                     <div className="absolute inset-0 bg-black/40 group-hover:bg-transparent transition flex items-center justify-center">
                       <span className="opacity-0 group-hover:opacity-100 px-2.5 py-1 rounded-lg bg-black/80 text-[10px] text-white font-bold backdrop-blur-sm transition flex items-center gap-1 border border-white/20">
@@ -220,7 +237,8 @@ export default function TileAttachments({
                       </span>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* Non-image document / PDF preview box */}
                 {item.fileType !== 'image' && (
@@ -298,7 +316,7 @@ export default function TileAttachments({
                 </button>
 
                 <a
-                  href={item.dataUrl || item.fileUrl}
+                  href={item.dataUrl || `/api/upload?fileId=${encodeURIComponent(item.id)}&download=1`}
                   download={item.fileName}
                   onClick={(e) => e.stopPropagation()}
                   title="Direct Download"

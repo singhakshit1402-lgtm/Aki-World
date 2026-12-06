@@ -67,14 +67,15 @@ function markKvExhaustedIfLimitError(status: number, bodyText?: string): boolean
 }
 
 export function detectActiveStorageProvider(): { provider: CloudStorageProvider; persistent: boolean } {
-  if (getKvConfig() && !isKvTemporarilyExhausted()) return { provider: 'upstash-kv', persistent: true };
+  // Prioritize Vercel Blob when configured (immune to Upstash 10GB free-tier limit & supports ETag 304)
   if (getVercelBlobToken()) return { provider: 'vercel-blob', persistent: true };
+  if (getKvConfig() && !isKvTemporarilyExhausted()) return { provider: 'upstash-kv', persistent: true };
   if (getGitHubStorageConfig()) return { provider: 'github-branch', persistent: true };
   if (!isVercelEnv) return { provider: 'local-disk', persistent: true };
   return { provider: 'ephemeral-tmp', persistent: false };
 }
 
-/** Uploads a binary file directly to Vercel Blob when BLOB_READ_WRITE_TOKEN is available, keeping Redis tiny. */
+/** Uploads a binary file directly to Vercel Blob when BLOB_READ_WRITE_TOKEN is available, keeping JSON small. */
 export async function uploadBinaryToVercelBlob(
   blobPath: string,
   buffer: Buffer,
@@ -96,6 +97,38 @@ export async function uploadBinaryToVercelBlob(
     if (!res.ok) return null;
     const data = (await res.json()) as { url?: string };
     return data?.url || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Proxies a binary file from Vercel Blob (supports both Public and Private Blob stores cleanly). */
+export async function fetchVercelBlobBinary(
+  targetUrl: string
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  if (!targetUrl || !targetUrl.startsWith('https://')) return null;
+  const blobToken = getVercelBlobToken();
+  const isBlobHost = targetUrl.includes('.blob.vercel-storage.com');
+  const attemptFetch = async (withAuth: boolean) => {
+    const headers: Record<string, string> = {};
+    if (withAuth && blobToken) {
+      headers.Authorization = `Bearer ${blobToken}`;
+    }
+    return fetch(targetUrl, { headers, cache: 'no-store' });
+  };
+
+  try {
+    // Public *.public.blob.vercel-storage.com URLs reject/ignore Bearer or succeed directly; private stores need Bearer.
+    let res = await attemptFetch(isBlobHost && !targetUrl.includes('.public.blob.vercel-storage.com'));
+    if (!res.ok && isBlobHost && blobToken) {
+      res = await attemptFetch(targetUrl.includes('.public.blob.vercel-storage.com'));
+    }
+    if (!res.ok) return null;
+    const arr = await res.arrayBuffer();
+    return {
+      buffer: Buffer.from(arr),
+      contentType: res.headers.get('content-type') || 'application/octet-stream',
+    };
   } catch {
     return null;
   }
@@ -218,38 +251,13 @@ async function readGitHubJsonFile<T>(manifestPath: string): Promise<{ data: T; s
   }
 }
 
-/** Reads a JSON snapshot cleanly with automatic failover from Upstash KV -> Vercel Blob -> GitHub branch. */
+/** Reads a JSON snapshot cleanly with automatic failover across Vercel Blob -> Upstash KV -> GitHub branch. */
 export async function readCloudJson<T>(opts: {
   kvKey: string;
   blobPath: string;
   githubPath: string;
 }): Promise<T | null> {
   const { provider } = detectActiveStorageProvider();
-
-  if (provider === 'upstash-kv') {
-    const kv = getKvConfig();
-    if (kv) {
-      try {
-        const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
-          headers: { Authorization: `Bearer ${kv.token}` },
-          cache: 'no-store',
-        });
-        if (!res.ok) {
-          const errTxt = await res.text().catch(() => '');
-          markKvExhaustedIfLimitError(res.status, errTxt);
-        } else {
-          const body = (await res.json()) as { result?: string | T | null; error?: string };
-          if (body?.error && markKvExhaustedIfLimitError(429, body.error)) {
-            // Fall through to Blob / GitHub backup automatically
-          } else if (body?.result) {
-            return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
-          } else {
-            return null;
-          }
-        }
-      } catch {}
-    }
-  }
 
   const blobToken = getVercelBlobToken();
   if (provider === 'vercel-blob' || blobToken) {
@@ -258,11 +266,21 @@ export async function readCloudJson<T>(opts: {
         const blobCache = gCloud.__BLOB_READ_CACHE__!;
         const cachedEntry = blobCache[opts.blobPath];
 
-        // Avoid expensive Blob `list` (Advanced Op) by hitting the cached public URL with ETag conditional GET
+        const buildBlobHeaders = (url: string, etag?: string) => {
+          const h: Record<string, string> = {};
+          if (etag) h['If-None-Match'] = etag;
+          if (!url.includes('.public.blob.vercel-storage.com')) {
+            h.Authorization = `Bearer ${blobToken}`;
+          }
+          return h;
+        };
+
+        // Avoid expensive Blob `list` (Advanced Op) by hitting the cached URL with ETag conditional GET
         if (cachedEntry?.url) {
-          const condHeaders: Record<string, string> = {};
-          if (cachedEntry.etag) condHeaders['If-None-Match'] = cachedEntry.etag;
-          const cachedRes = await fetch(cachedEntry.url, { headers: condHeaders, cache: 'no-store' });
+          const cachedRes = await fetch(cachedEntry.url, {
+            headers: buildBlobHeaders(cachedEntry.url, cachedEntry.etag),
+            cache: 'no-store',
+          });
           if (cachedRes.status === 304 && cachedEntry.data !== undefined) {
             return cachedEntry.data as T;
           }
@@ -272,7 +290,7 @@ export async function readCloudJson<T>(opts: {
             blobCache[opts.blobPath] = { url: cachedEntry.url, etag: nextEtag, data: parsed };
             return parsed;
           }
-          if (cachedRes.status === 404) {
+          if (cachedRes.status === 404 || cachedRes.status === 401 || cachedRes.status === 403) {
             delete blobCache[opts.blobPath];
           }
         }
@@ -288,7 +306,16 @@ export async function readCloudJson<T>(opts: {
           const listData = (await listRes.json()) as { blobs?: Array<{ url?: string }> };
           const blobUrl = listData?.blobs?.[0]?.url;
           if (blobUrl) {
-            const fileRes = await fetch(blobUrl, { cache: 'no-store' });
+            let fileRes = await fetch(blobUrl, {
+              headers: buildBlobHeaders(blobUrl),
+              cache: 'no-store',
+            });
+            if (!fileRes.ok && blobUrl.includes('.blob.vercel-storage.com')) {
+              fileRes = await fetch(blobUrl, {
+                headers: { Authorization: `Bearer ${blobToken}` },
+                cache: 'no-store',
+              });
+            }
             if (fileRes.ok) {
               const parsed = (await fileRes.json()) as T;
               blobCache[opts.blobPath] = {
@@ -302,6 +329,27 @@ export async function readCloudJson<T>(opts: {
         }
       } catch {}
     }
+  }
+
+  const kv = getKvConfig();
+  if (kv && !isKvTemporarilyExhausted()) {
+    try {
+      const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => '');
+        markKvExhaustedIfLimitError(res.status, errTxt);
+      } else {
+        const body = (await res.json()) as { result?: string | T | null; error?: string };
+        if (body?.error && markKvExhaustedIfLimitError(429, body.error)) {
+          // Fall through to GitHub backup
+        } else if (body?.result) {
+          return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
+        }
+      }
+    } catch {}
   }
 
   if (provider === 'github-branch' || getGitHubStorageConfig()) {

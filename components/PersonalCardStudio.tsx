@@ -804,7 +804,7 @@ export default function PersonalCardStudio({ currentUser, onBackToOverview, isBo
 
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-8 flex justify-center w-full">
-      <div className="w-full max-w-5xl space-y-7 animate-in fade-in zoom-in-95 duration-200 pb-20">
+      <div className="w-full max-w-5xl laptop-campus-content-back space-y-7 animate-in fade-in zoom-in-95 duration-200 pb-20">
         
         {/* HEADER & TOP BAR */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">

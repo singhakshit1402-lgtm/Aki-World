@@ -10,7 +10,7 @@ import {
   getUploadsMetaFastAsync,
   saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
-import { uploadBinaryToVercelBlob } from '@/lib/cloudJsonStore';
+import { uploadBinaryToVercelBlob, fetchVercelBlobBinary } from '@/lib/cloudJsonStore';
 import { analyzeUploadedFileWithGemini } from '@/lib/geminiService';
 import {
   deleteLearnedFactsAsync,
@@ -60,15 +60,18 @@ export async function GET(req: NextRequest) {
     const isMetaOnly = searchParams.get('meta') === '1';
 
     if (fileId) {
-      const { uploads: all } = await getStoredUploadsAsync();
-      const item = all.find((u) => u.id === fileId);
+      let { uploads: all } = await getStoredUploadsAsync();
+      let item = all.find((u) => u.id === fileId);
+      if (!item) {
+        ({ uploads: all } = await getStoredUploadsAsync(true));
+        item = all.find((u) => u.id === fileId);
+      }
       if (!item) {
         return new NextResponse('File not found', { status: 404 });
       }
 
-      if (!item.dataUrl && item.fileUrl && item.fileUrl.startsWith('https://')) {
-        return NextResponse.redirect(item.fileUrl);
-      }
+      const wantDownload = searchParams.get('download') === '1';
+      const disp = `${wantDownload ? 'attachment' : 'inline'}; filename="${encodeURIComponent(item.fileName)}"`;
 
       if (item.dataUrl) {
         const parts = item.dataUrl.split(',');
@@ -77,10 +80,28 @@ export async function GET(req: NextRequest) {
           return new NextResponse(buffer, {
             headers: {
               'Content-Type': item.mimeType || 'application/octet-stream',
-              'Content-Disposition': `inline; filename="${encodeURIComponent(item.fileName)}"`,
-              'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+              'Content-Disposition': disp,
+              'Cache-Control': 'public, max-age=86400, s-maxage=86400',
             },
           });
+        }
+      }
+
+      const remoteUrl =
+        item.blobUrl || (item.fileUrl && item.fileUrl.startsWith('https://') ? item.fileUrl : '');
+      if (remoteUrl) {
+        const proxied = await fetchVercelBlobBinary(remoteUrl);
+        if (proxied) {
+          return new NextResponse(new Uint8Array(proxied.buffer), {
+            headers: {
+              'Content-Type': item.mimeType || proxied.contentType || 'application/octet-stream',
+              'Content-Disposition': disp,
+              'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+            },
+          });
+        }
+        if (!remoteUrl.includes('.private.blob.vercel-storage.com')) {
+          return NextResponse.redirect(remoteUrl);
         }
       }
 
@@ -93,7 +114,7 @@ export async function GET(req: NextRequest) {
             return new NextResponse(buffer, {
               headers: {
                 'Content-Type': item.mimeType || 'application/octet-stream',
-                'Content-Disposition': `inline; filename="${encodeURIComponent(item.fileName)}"`,
+                'Content-Disposition': disp,
               },
             });
           }
@@ -115,7 +136,7 @@ export async function GET(req: NextRequest) {
     }
 
     const tileFilter = searchParams.get('tile');
-    const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync();
+    const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync(true);
 
     if (tileFilter && tileFilter !== 'all') {
       const filtered = all.filter((item) => item.tile === tileFilter || item.tile === 'all');
@@ -235,6 +256,10 @@ export async function POST(req: NextRequest) {
         tile,
       });
 
+      const stableProxyUrl = `/api/upload?fileId=${encodeURIComponent(uploadId)}`;
+      const isCompactInlineImage = fileType === 'image' && buffer.length <= 280 * 1024;
+      const isPrivateBlob = Boolean(blobUrl && blobUrl.includes('.private.blob.vercel-storage.com'));
+
       const newItem: TileUploadItem = {
         id: uploadId,
         tile,
@@ -246,8 +271,9 @@ export async function POST(req: NextRequest) {
         extractedText: extractedText || undefined,
         fileName: file.name,
         diskFileName: uniqueFileName,
-        fileUrl: blobUrl || `/api/upload?fileId=${encodeURIComponent(uploadId)}`,
-        ...(blobUrl ? {} : { dataUrl }),
+        fileUrl: blobUrl && !isPrivateBlob ? blobUrl : stableProxyUrl,
+        ...(blobUrl ? { blobUrl } : {}),
+        ...(isCompactInlineImage || !blobUrl ? { dataUrl } : {}),
         fileType,
         mimeType: mime,
         fileSize: file.size,
