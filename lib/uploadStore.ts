@@ -59,7 +59,7 @@ if (!g.__SHINIGAMI_UPLOADS__) g.__SHINIGAMI_UPLOADS__ = [];
 if (!g.__SHINIGAMI_UPLOAD_REV__) g.__SHINIGAMI_UPLOAD_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_UPLOAD_IDS__) g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = [];
 const UPLOAD_META_KV_KEY = 'ika_shinigami_uploads_meta_v2';
-const UPLOAD_META_TTL_MS = 10_000;
+const UPLOAD_META_TTL_MS = 3_000;
 
 const SEED_DATA_FILE = path.join(process.cwd(), 'data', 'uploads.json');
 const DATA_FILE = isVercelEnv
@@ -296,7 +296,7 @@ export async function saveStoredUploadsAsync(
   };
 
   const { provider, persistent } = detectActiveStorageProvider();
-  await writeCloudJson(
+  const cloudSaved = await writeCloudJson(
     {
       ...UPLOAD_CLOUD_OPTS,
       commitMessage: `chore(storage): sync ${cleanItems.length} campus upload(s)`,
@@ -310,7 +310,11 @@ export async function saveStoredUploadsAsync(
     });
   }
 
-  return { revision: nextRev, provider, persistentStorage: persistent };
+  return {
+    revision: nextRev,
+    provider,
+    persistentStorage: cloudSaved || (!isVercelEnv && provider === 'local-disk' ? persistent : false),
+  };
 }
 
 export function extractPlainTextSnippet(buffer: Buffer, fileName: string, mime: string): string {

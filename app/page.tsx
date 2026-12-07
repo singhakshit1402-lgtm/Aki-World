@@ -4074,6 +4074,7 @@ export default function CampusAIChat() {
           if (metaRes.ok) {
             const meta = (await metaRes.json()) as {
               revision?: number;
+              count?: number;
               persistentStorage?: boolean;
               storageProvider?: string;
             };
@@ -4083,7 +4084,12 @@ export default function CampusAIChat() {
             if (typeof meta.storageProvider === 'string') {
               setActiveStorageProvider(meta.storageProvider);
             }
-            if (typeof meta.revision === 'number' && meta.revision === tileUploadRevRef.current) {
+            if (
+              typeof meta.revision === 'number' &&
+              meta.revision === tileUploadRevRef.current &&
+              typeof meta.count === 'number' &&
+              meta.count === tileUploadsRef.current.length
+            ) {
               return;
             }
           }
@@ -4102,7 +4108,7 @@ export default function CampusAIChat() {
             setActiveStorageProvider(data.storageProvider);
           }
           if (typeof data.revision === 'number') {
-            tileUploadRevRef.current = Math.max(tileUploadRevRef.current, data.revision);
+            tileUploadRevRef.current = data.revision;
             try {
               localStorage.setItem('ika_uploads_rev_v1', String(tileUploadRevRef.current));
             } catch {}
@@ -4180,11 +4186,18 @@ export default function CampusAIChat() {
     };
 
     void bootUploads();
+    let lastVisibleSyncMs = Date.now();
     const pollId = window.setInterval(() => {
-      if (!document.hidden) void syncUploadsFromServer(false);
-    }, 120000);
+      if (!document.hidden) {
+        lastVisibleSyncMs = Date.now();
+        void syncUploadsFromServer(false);
+      }
+    }, 45000);
     const onVisible = () => {
-      if (!document.hidden) void syncUploadsFromServer(false);
+      if (!document.hidden && Date.now() - lastVisibleSyncMs > 10000) {
+        lastVisibleSyncMs = Date.now();
+        void syncUploadsFromServer(false);
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
@@ -4264,7 +4277,10 @@ export default function CampusAIChat() {
     meta?: { revision?: number; persistentStorage?: boolean; storageProvider?: string }
   ) => {
     if (typeof meta?.revision === 'number') {
-      tileUploadRevRef.current = Math.max(tileUploadRevRef.current, meta.revision);
+      tileUploadRevRef.current = meta.revision;
+      try {
+        localStorage.setItem('ika_uploads_rev_v1', String(tileUploadRevRef.current));
+      } catch {}
     }
     if (typeof meta?.persistentStorage === 'boolean') {
       setIsServerUploadPersistent(meta.persistentStorage);
@@ -10428,7 +10444,7 @@ export default function CampusAIChat() {
                           <div>• <code>GEMINI_API_KEY</code> — Free key from <strong>aistudio.google.com/apikey</strong> (no credit card)</div>
                         )}
                         {!isServerUploadPersistent && (
-                          <div>• Any 1 free cloud store: <strong>Upstash Redis KV</strong> (<code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code>), <strong>Vercel Blob</strong> (<code>BLOB_READ_WRITE_TOKEN</code>), or <code>GITHUB_STORAGE_TOKEN</code></div>
+                          <div>• Any 1 free cloud store: <strong>Vercel Blob</strong> (<code>BLOB_STORE_ID</code> OIDC or <code>BLOB_READ_WRITE_TOKEN</code>), <strong>Upstash Redis KV</strong> (<code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code>), or <code>GITHUB_STORAGE_TOKEN</code></div>
                         )}
                       </div>
                     )}

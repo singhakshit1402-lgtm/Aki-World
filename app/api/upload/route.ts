@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
       .map((k) => k.trim())
       .filter(Boolean);
 
-    const { uploads: currentList } = await getStoredUploadsAsync();
+    const { uploads: currentList } = await getStoredUploadsAsync(true);
     const newItems: TileUploadItem[] = [];
     const factsToLearn: Array<{
       sourceType: 'upload';
@@ -344,7 +344,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Missing file ID or tile parameter' }, { status: 400 });
     }
 
-    const { uploads: currentList } = await getStoredUploadsAsync();
+    const { uploads: currentList } = await getStoredUploadsAsync(true);
 
     if (clearTile) {
       const targetsToRemove =
