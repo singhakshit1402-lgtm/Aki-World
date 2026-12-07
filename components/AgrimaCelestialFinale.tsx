@@ -45,6 +45,8 @@ interface Petal {
   tone: string;
 }
 
+let cachedSquadImgEl: HTMLImageElement | null = null;
+
 type RevealStage = 'sphere' | 'image' | 'name' | 'heart' | 'crowned';
 
 export default function AgrimaCelestialFinale({
@@ -169,7 +171,8 @@ export default function AgrimaCelestialFinale({
       '244, 63, 94',
     ];
 
-    let squadImg: HTMLImageElement | null = null;
+    let squadImg: HTMLImageElement | null =
+      cachedSquadImgEl && cachedSquadImgEl.complete && cachedSquadImgEl.naturalWidth > 0 ? cachedSquadImgEl : null;
     let squadBox = { w: 320, h: 240 };
 
     const sampleTextCoords = (withCrown: boolean, viewW: number, viewH: number) => {
@@ -325,14 +328,28 @@ export default function AgrimaCelestialFinale({
       });
     };
 
-    const imgLoader = new Image();
-    imgLoader.src = '/squad-group.jpg';
-    imgLoader.onload = () => {
+    const imgLoader = cachedSquadImgEl || new Image();
+    cachedSquadImgEl = imgLoader;
+    if (!imgLoader.src) imgLoader.src = '/squad-group.jpg';
+    const applyLoadedSquadTargets = () => {
       squadImg = imgLoader;
-      if (!disposed) {
-        sampleAllTargets(window.innerWidth, window.innerHeight);
+      if (!disposed && particles.length > 0) {
+        const freshTargets = sampleSquadImageCoords(particles.length, window.innerWidth, window.innerHeight);
+        for (let idx = 0; idx < particles.length; idx++) {
+          const iPt = freshTargets[idx % freshTargets.length];
+          if (iPt) {
+            particles[idx].ix = iPt.x;
+            particles[idx].iy = iPt.y;
+            particles[idx].iColor = iPt.color;
+          }
+        }
       }
     };
+    if (imgLoader.complete && imgLoader.naturalWidth > 0) {
+      squadImg = imgLoader;
+    } else {
+      imgLoader.onload = applyLoadedSquadTargets;
+    }
 
     const handleResize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -706,7 +723,7 @@ export default function AgrimaCelestialFinale({
         const dt = now - prev.time;
         const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
 
-        if (dt > 25 && dt < 420 && dist < 120) {
+        if (dt > 15 && dt < 650 && dist < 160) {
           lastTapRef.current = { time: 0, x: 0, y: 0 };
           scatterExitRef.current = { startedAt: now, ox: e.clientX, oy: e.clientY };
           setIsScatteringOut(true);
@@ -719,6 +736,18 @@ export default function AgrimaCelestialFinale({
           lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
           triggerBurst(e.clientX, e.clientY, 20);
         }
+      }}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        if (scatterExitRef.current) return;
+        lastTapRef.current = { time: 0, x: 0, y: 0 };
+        scatterExitRef.current = { startedAt: performance.now(), ox: e.clientX, oy: e.clientY };
+        setIsScatteringOut(true);
+        triggerBurst(e.clientX, e.clientY, 36);
+        if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = window.setTimeout(() => {
+          onComplete();
+        }, 540);
       }}
       onPointerMove={(e) => {
         pointerRef.current = {

@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { NextRequest, NextResponse, after } from 'next/server';
+
+export const maxDuration = 60;
 import {
   getPushSubscriberCount,
   sendAnnouncementPushToAllDevices,
@@ -30,6 +32,7 @@ import {
 import {
   getFullWebsiteKnowledgeDigest,
   searchWebsiteKnowledgeLocal,
+  solveCoreEngineeringFallback,
 } from '@/lib/websiteKnowledgeBase';
 import { redactConfidentialIdentity, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
 import { readCloudJson, writeCloudJson } from '@/lib/cloudJsonStore';
@@ -153,13 +156,14 @@ interface ShinigamiMatrixStore {
   activeUsers: Record<string, ActiveStudentState>;
   directChats: DirectChatMessage[];
   kickedUsers: string[];
-  forcedCommands: Record<string, string>;
+  forcedCommands: Record<string, string | { command: string; id: number }>;
+  forcedCommandAll?: { command: string; id: number; triggeredAt: number } | null;
   stealthCloak: boolean;
   puppetTargets: Record<string, boolean>;
   pendingIntercepts: Record<string, PendingIntercept>;
   heartAttackTimers: Record<string, { expiresAt: number; reason: string }>;
   gaslightTargets: Record<string, boolean>;
-  audioStingerQueue: Record<string, string>;
+  audioStingerQueue: Record<string, string | { sound: string; id: number }>;
   audioStingerAll?: { sound: string; id: number; triggeredAt: number } | null;
   cursedSpoofs: Record<string, CursedSpoofState>;
   evaporateTargets: Record<string, boolean>;
@@ -195,6 +199,7 @@ if (!g.__SHINIGAMI_MATRIX__) {
     directChats: [],
     kickedUsers: [],
     forcedCommands: {},
+    forcedCommandAll: null,
     stealthCloak: false,
     puppetTargets: {},
     pendingIntercepts: {},
@@ -251,6 +256,7 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (loaded.studentCards && typeof loaded.studentCards === 'object') MATRIX.studentCards = loaded.studentCards;
   if (Array.isArray(loaded.kickedUsers)) MATRIX.kickedUsers = loaded.kickedUsers;
   if (loaded.forcedCommands && typeof loaded.forcedCommands === 'object') MATRIX.forcedCommands = loaded.forcedCommands;
+  if ('forcedCommandAll' in loaded) MATRIX.forcedCommandAll = loaded.forcedCommandAll || null;
   if (loaded.pendingIntercepts && typeof loaded.pendingIntercepts === 'object') {
     Object.entries(loaded.pendingIntercepts).forEach(([k, v]) => {
       const local = MATRIX.pendingIntercepts[k];
@@ -307,6 +313,7 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
     audioStingerAll: MATRIX.audioStingerAll || null,
     pendingIntercepts: MATRIX.pendingIntercepts,
     forcedCommands: MATRIX.forcedCommands,
+    forcedCommandAll: MATRIX.forcedCommandAll || null,
     kickedUsers: MATRIX.kickedUsers,
     directChats: MATRIX.directChats.slice(-80),
     activeUsers: recentUsers,
@@ -329,7 +336,7 @@ function persistMatrixToDisk(): void {
 
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 8000) {
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 2500) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
@@ -523,10 +530,28 @@ const ALL_SERVER_JOKES = build250ServerJokes();
 // ============================================================================
 // MAIN POST HANDLER
 // ============================================================================
+const FORCE_RELOAD_ACTIONS = new Set([
+  'TRIGGER_AUDIO_STINGER',
+  'FORCE_USER_COMMAND',
+  'TRIGGER_HEART_ATTACK_TIMER',
+  'CANCEL_HEART_ATTACK_TIMER',
+  'TOGGLE_GASLIGHT_500',
+  'TOGGLE_EVAPORATE_CURSE',
+  'TOGGLE_PUPPET_MODE',
+  'SUBMIT_PUPPET_REPLY',
+  'SET_BROADCAST',
+  'SET_REALM_FREEZE',
+  'SET_BLOCK_ALL_AT_ONCE',
+  'SET_STEALTH_CLOAK',
+  'ADD_BAN',
+  'REMOVE_BAN',
+  'KICK_USER',
+]);
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    await ensureMatrixCloudLoaded();
+    await ensureMatrixCloudLoaded(FORCE_RELOAD_ACTIONS.has(String(body?.action || '')));
 
     const user = body.user || null;
     const rawEmail = (user?.email || '').toLowerCase().trim();
@@ -621,27 +646,47 @@ export async function POST(req: NextRequest) {
         pollConsumedMutation = true;
       }
 
-      const forcedCommand =
-        !isBoss && currentAdm ? MATRIX.forcedCommands[currentAdm] || MATRIX.forcedCommands['ALL'] || '' : '';
-      if (forcedCommand && currentAdm && MATRIX.forcedCommands[currentAdm]) {
-        delete MATRIX.forcedCommands[currentAdm];
-        pollConsumedMutation = true;
+      let forcedCommand = '';
+      let forcedCommandId = 0;
+      if (!isBoss && currentAdm) {
+        const directForced = MATRIX.forcedCommands[currentAdm];
+        if (directForced) {
+          if (typeof directForced === 'string') {
+            forcedCommand = directForced;
+            forcedCommandId = now;
+          } else {
+            forcedCommand = directForced.command;
+            forcedCommandId = directForced.id || now;
+          }
+          delete MATRIX.forcedCommands[currentAdm];
+          pollConsumedMutation = true;
+        } else if (MATRIX.forcedCommandAll && now - MATRIX.forcedCommandAll.triggeredAt < 45000) {
+          forcedCommand = MATRIX.forcedCommandAll.command;
+          forcedCommandId = MATRIX.forcedCommandAll.id;
+        }
       }
 
       let audioStinger = '';
       let audioStingerId = 0;
       if (!isBoss && currentAdm) {
-        if (MATRIX.audioStingerQueue[currentAdm]) {
-          audioStinger = MATRIX.audioStingerQueue[currentAdm];
-          audioStingerId = now;
+        const directStinger = MATRIX.audioStingerQueue[currentAdm];
+        if (directStinger) {
+          if (typeof directStinger === 'string') {
+            audioStinger = directStinger;
+            audioStingerId = now;
+          } else {
+            audioStinger = directStinger.sound;
+            audioStingerId = directStinger.id || now;
+          }
           delete MATRIX.audioStingerQueue[currentAdm];
           pollConsumedMutation = true;
-        } else if (MATRIX.audioStingerAll && now - MATRIX.audioStingerAll.triggeredAt < 18000) {
+        } else if (MATRIX.audioStingerAll && now - MATRIX.audioStingerAll.triggeredAt < 45000) {
           audioStinger = MATRIX.audioStingerAll.sound;
           audioStingerId = MATRIX.audioStingerAll.id;
         } else if (MATRIX.audioStingerQueue['ALL']) {
-          audioStinger = MATRIX.audioStingerQueue['ALL'];
-          audioStingerId = now;
+          const allItem = MATRIX.audioStingerQueue['ALL'];
+          audioStinger = typeof allItem === 'string' ? allItem : allItem.sound;
+          audioStingerId = typeof allItem === 'string' ? now : allItem.id;
         }
       }
       if (pollConsumedMutation) {
@@ -675,6 +720,7 @@ export async function POST(req: NextRequest) {
         directMessages,
         isKicked,
         forcedCommand,
+        forcedCommandId,
         audioStinger,
         audioStingerId,
         myHeartAttackTimer,
@@ -1020,14 +1066,14 @@ export async function POST(req: NextRequest) {
     if (body.action === 'TRIGGER_AUDIO_STINGER' && body.targetAdmissionNo) {
       const target = body.targetAdmissionNo.toUpperCase().trim();
       const sound = body.sound || 'ryuk_laugh';
+      const stingerNow = Date.now();
       if (target === 'ALL') {
-        const stingerNow = Date.now();
         MATRIX.audioStingerAll = { sound, id: stingerNow, triggeredAt: stingerNow };
       } else {
-        MATRIX.audioStingerQueue[target] = sound;
+        MATRIX.audioStingerQueue[target] = { sound, id: stingerNow };
       }
       await persistMatrixEverywhere();
-      return NextResponse.json({ success: true, sound, target });
+      return NextResponse.json({ success: true, sound, target, id: stingerNow });
     }
 
     if (body.action === 'SET_CURSED_SPOOF' && body.targetAdmissionNo) {
@@ -1110,9 +1156,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'FORCE_USER_COMMAND' && body.targetAdmissionNo && body.command) {
-      MATRIX.forcedCommands[body.targetAdmissionNo.toUpperCase().trim()] = body.command;
+      const target = body.targetAdmissionNo.toUpperCase().trim();
+      const cmdNow = Date.now();
+      if (target === 'ALL') {
+        MATRIX.forcedCommandAll = { command: body.command, id: cmdNow, triggeredAt: cmdNow };
+      } else {
+        MATRIX.forcedCommands[target] = { command: body.command, id: cmdNow };
+      }
       await persistMatrixEverywhere();
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, command: body.command, target, id: cmdNow });
     }
 
     if (body.action === 'ADD_MARKETPLACE_ITEM' && body.item) {
@@ -1498,6 +1550,26 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Smart Non-Gemini Core Engineering Fallback (Q-Factor, KCL/KVL, Transformer, Meissner) when Gemini is unavailable
+    const coreFallback = !/\b(paper|pyq|sample|pdf|syllabus|faculty|teacher|canteen|hostel|timetable|schedule|upload|file)\b/i.test(rawQuery)
+      ? solveCoreEngineeringFallback(rawQuery)
+      : null;
+    if (coreFallback) {
+      return NextResponse.json({
+        reply: formatRoleReply(
+          coreFallback.reply,
+          coreFallback.suggestionA,
+          coreFallback.suggestionB
+        ),
+        geminiActive: false,
+        geminiConfigured: geminiActive,
+        geminiError,
+        learnedCount: visibleLearnedTotal,
+        coreFallbackUsed: true,
+        useLocalFallback: false,
+      });
+    }
+
     // Smart Non-Gemini Fallback against extracted Learned Knowledge or Full Website Knowledge Base
     const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2, isBoss);
     if (siteHits.length > 0) {
@@ -1535,7 +1607,7 @@ export async function POST(req: NextRequest) {
       geminiActive: false,
       geminiConfigured: geminiActive,
       geminiError,
-      learnedCount: learnedEntries.length,
+      learnedCount: visibleLearnedTotal,
       useLocalFallback: true,
     });
   } catch {

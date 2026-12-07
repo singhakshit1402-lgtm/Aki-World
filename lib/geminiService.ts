@@ -42,20 +42,20 @@ export interface EphemeralChatAttachment {
   extractedText?: string;
 }
 
-// Active free-tier Gemini models verified live against generativelanguage.googleapis.com
+// Active free-tier Gemini models ordered by live verified latency (drop broken/stalling models)
 const CHAT_GEMINI_MODELS = [
-  'gemini-3-flash-preview',
-  'gemini-3.1-flash-lite',
-  'gemini-3.1-flash-lite-preview',
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+  'gemini-3.8-flash',
 ];
 
 const FAST_EXTRACT_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
 ];
 
 export function getGeminiApiKey(): string {
@@ -110,20 +110,28 @@ async function callGeminiGenerateContent(
   }
 
   const models = opts?.fast ? FAST_EXTRACT_MODELS : CHAT_GEMINI_MODELS;
-  const timeoutMs = opts?.timeoutMs ?? 12000;
-  let lastError = '';
+  const timeoutMs = opts?.timeoutMs ?? 9500;
+  const attemptErrors: string[] = [];
+  let retriedPrimary = false;
 
-  for (const model of models) {
+  for (let idx = 0; idx < models.length; idx++) {
+    const model = models[idx];
+    const isPrimary = idx === 0;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const perCallTimeout = isPrimary ? Math.max(timeoutMs, 15000) : Math.max(Math.min(timeoutMs, 11000), 8000);
+    const timer = setTimeout(() => controller.abort(), perCallTimeout);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig: Record<string, unknown> = {
-        temperature: opts?.fast ? 0.30 : 0.48,
+        temperature: opts?.fast ? 0.30 : 0.45,
         maxOutputTokens: opts?.fast ? 1100 : 2400,
       };
-      // Only Gemini 3 / 3.1 models accept thinkingLevel; 3.5-lite / flash-lite-latest reject thinkingConfig with 400
-      if (opts?.thinkingLevel && (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))) {
+      // Only full non-lite thinking-capable Gemini 3/3.1 models accept thinkingConfig safely
+      if (
+        opts?.thinkingLevel &&
+        !model.includes('lite') &&
+        (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))
+      ) {
         generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
       }
 
@@ -148,13 +156,19 @@ async function callGeminiGenerateContent(
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
-        lastError = `${model} HTTP ${res.status}: ${errBody.slice(0, 180)}`;
+        attemptErrors.push(`${model}[${res.status}]: ${errBody.slice(0, 120)}`);
+        if (isPrimary && !retriedPrimary && (res.status === 429 || res.status >= 500)) {
+          retriedPrimary = true;
+          await new Promise((r) => setTimeout(r, 700));
+          idx = -1;
+        }
         continue;
       }
 
       const data = (await res.json()) as {
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          finishReason?: string;
         }>;
       };
       const text = data?.candidates?.[0]?.content?.parts
@@ -163,13 +177,18 @@ async function callGeminiGenerateContent(
         .join('')
         .trim();
       if (text) return { text, modelUsed: model };
-      lastError = `${model} returned empty candidate.`;
+      attemptErrors.push(`${model}[empty:${data?.candidates?.[0]?.finishReason || 'none'}]`);
     } catch (err) {
       clearTimeout(timer);
-      lastError = err instanceof Error ? err.message : 'Network error';
+      attemptErrors.push(`${model}[err]: ${err instanceof Error ? err.message : 'Network error'}`);
+      if (isPrimary && !retriedPrimary) {
+        retriedPrimary = true;
+        await new Promise((r) => setTimeout(r, 700));
+        idx = -1;
+      }
     }
   }
-  return { text: null, errorDetail: lastError || 'Gemini request failed.' };
+  return { text: null, errorDetail: attemptErrors.join(' | ') || 'Gemini request failed.' };
 }
 
 /**
@@ -482,10 +501,9 @@ User: ${params.isBoss ? 'Supreme Boss ikA (Anonymous Creator & Admin)' : `${para
 - COMPLETE EVERY INPUT 100%: Never leave a user question half-answered, vague, or overly short. If they ask for a solved question, derivation, code, numerical, syllabus topic, exam strategy, or photo/file explanation — solve EVERY sub-part completely with intuition ("Asli matlab kya hai?"), worked steps, common exam mistakes to avoid ⚠️, and an engaging wrap-up!
 
 === STRICT HUMAN-READABLE FORMULAS & STEP-BY-STEP CALCULATIONS RULE (CRITICAL!) ===
-- NEVER output raw LaTeX delimiters or backslash math commands like \`$...\`, \`$$...$$\`, \`\\frac{a}{b}\`, \`\\cdot\`, \`\\times\`, \`\\sqrt{}\`, \`\\vec{}\`, \`\\epsilon_0\`, \`\\mu_0\`, \`\\oint\`, \`\\left(\`, or \`\\right)\` — students see those literally!
-- ALWAYS write 100% clean **human-readable Unicode math**:
-  • Operations & symbols: \`×\` (multiply), \`÷\` (divide), \`±\`, \`≈\`, \`≠\`, \`≤\`, \`≥\`, \`→\`, \`⇒\`, \`√(...)\`, \`π\`, \`θ\`, \`φ\`, \`λ\`, \`ω\`, \`Ω\`, \`Δ\`, \`ρ\`, \`σ\`, \`μ₀\`, \`ε₀\`, \`∮\`, \`∫\`, \`∑\`
-  • Powers & subscripts: \`²\`, \`³\`, \`⁻¹\`, \`₀\`, \`₁\`, \`₂\`, \`max\`, \`min\` (e.g. \`E = m·c²\`, \`I = (V₁ − V₂) / R\`, \`v = √(2·g·h)\`)
+- NEVER output ANY raw LaTeX delimiters (\`$\`, \`$$\`, \`\\(\`, \`\\)\`, \`\\[\`, \`\\]\`) — not even around single variables like \`$Q$\`, \`$Q$-factor\`, \`$R$\`, \`$L$\`, \`$C$\`, \`$\\omega_0$\`! Students see \`$\` literally on screen!
+- NEVER output backslash math commands like \`\\frac{a}{b}\`, \`\\cdot\`, \`\\times\`, \`\\sqrt{}\`, \`\\vec{}\`, \`\\epsilon_0\`, \`\\mu_0\`, \`\\oint\`, \`\\omega\`, \`\\pi\`, \`\\left(\`, or \`\\right)\`!
+- ALWAYS write 100% clean **human-readable Unicode math**: \`Q-factor\`, \`ω₀\`, \`f₀\`, \`R\`, \`L\`, \`C\`, \`V\`, \`I\`, \`×\`, \`÷\`, \`±\`, \`≈\`, \`≠\`, \`≤\`, \`≥\`, \`→\`, \`⇒\`, \`√(...)\`, \`π\`, \`θ\`, \`φ\`, \`λ\`, \`ω\`, \`Ω\`, \`Δ\`, \`ρ\`, \`σ\`, \`μ₀\`, \`ε₀\`, \`∮\`, \`∫\`, \`∑\`, powers \`²\`, \`³\`, \`⁻¹\`, subscripts \`₀\`, \`₁\`, \`₂\` (e.g. \`Q = R · √(C / L)\`, \`f₀ = 1 / (2·π·√(L·C))\`, \`E = m·c²\`).
 - Highlight main formulas inside a \`>\` quote line OR clean fenced \`\`\` box.
 - For EVERY numerical or solved question, ALWAYS show these clear sections:
   • **📌 Given Data:** (list values + units cleanly)
@@ -494,7 +512,7 @@ User: ${params.isBoss ? 'Supreme Boss ikA (Anonymous Creator & Admin)' : `${para
   • **✅ Final Answer:** (bold value + unit!)
 
 CRITICAL INSTRUCTIONS & CAPABILITIES:
-1. QUERY ISOLATION & NO REPETITION RULE: Focus 100% on answering ONLY the user's LATEST question/attachment independently without repeating earlier file summaries, portal lists, or greetings already shown in this chat. Only reference older context when the user explicitly follows up on it (e.g. "explain this more", "iska example do", "next question").
+1. QUERY ISOLATION & ACCURACY RULE (TOP PRIORITY!): Answer ONLY the user's LATEST question accurately and completely! If the user asks ANY engineering, electrical, physics, maths, coding, science, or general question (for example: "quality factor of parallel resonant frequency"), focus 100% on solving/explaining THAT exact topic cleanly — NEVER hijack or distract the reply with unrelated campus PDFs, C++ assignments, or portal lists! Reference older chat messages ONLY when the user explicitly follows up on them (e.g. "explain this more", "iska example do", "next question").
 2. PHOTO / CAMERA / FILE EXPLAINER RULE: If the user attaches a photo, screenshot, handwritten note, circuit, code, or PDF directly in chat (\`ATTACHED USER PHOTO / FILE\`), inspect EVERY visible question, equation, diagram, and line directly! Explain it clearly from top to bottom in detailed, interactive Hinglish + emojis + human-readable calculations, and solve all visible problems completely without asking them to retype.
 3. ${privacyInstruction}
 4. ${identityLockInstruction}
@@ -519,25 +537,33 @@ ${learnedBlock}
 ${catalogBlock}
 ${matchedDetailsBlock}`;
 
-  const priorTurns = params.history
-    .slice(-5, -1)
-    .map((m) => {
-      const cleaned = (m.content || '')
-        .replace(/\[SUGGESTIONS\|[^\]]*\]/g, '')
-        .replace(/\[UPLOADED_FILE\|[^\]]*\]/g, '')
-        .replace(/\[DOWNLOAD_PAPER\|[^\]]*\]/g, '')
-        .trim();
-      return {
-        role: m.role === 'assistant' ? 'model' : 'user',
-        text: cleaned,
-      };
-    })
-    .filter(
-      (m) =>
-        m.text.length > 0 &&
-        !m.text.includes('Shinigami Neural Link Established') &&
-        !m.text.includes('Supreme Sovereign Protocol Activated')
+  const isExplicitFollowUp =
+    params.userQuery.trim().length < 28 ||
+    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is\s+(?:it|that)|step\s*by\s*step)\b/i.test(
+      params.userQuery
     );
+
+  const priorTurns = isExplicitFollowUp
+    ? params.history
+        .slice(-5, -1)
+        .map((m) => {
+          const cleaned = (m.content || '')
+            .replace(/\[SUGGESTIONS\|[^\]]*\]/g, '')
+            .replace(/\[UPLOADED_FILE\|[^\]]*\]/g, '')
+            .replace(/\[DOWNLOAD_PAPER\|[^\]]*\]/g, '')
+            .trim();
+          return {
+            role: m.role === 'assistant' ? 'model' : 'user',
+            text: cleaned,
+          };
+        })
+        .filter(
+          (m) =>
+            m.text.length > 0 &&
+            !m.text.includes('Shinigami Neural Link Established') &&
+            !m.text.includes('Supreme Sovereign Protocol Activated')
+        )
+    : [];
 
   const trimmedHistory: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
   for (const turn of priorTurns) {

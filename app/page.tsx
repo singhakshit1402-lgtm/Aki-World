@@ -3036,7 +3036,8 @@ function humanizeMathExpression(input: string): string {
     .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
     .replace(/\\\[([\s\S]*?)\\\]/g, '$1')
     .replace(/\\\(([\s\S]*?)\\\)/g, '$1')
-    .replace(/(^|[\s(>=\-])\$([^$\n]+?)\$(?=[\s).,;:<]|$)/g, '$1$2');
+    .replace(/(^|[\s(>=\-"'“‘/])\$([^$\n]+?)\$(?=[\s).,;:<'"”’\-/+*?!]|$)/g, '$1$2')
+    .replace(/\$([a-zA-Z\\][^$\n]{0,60}?)\$/g, '$1');
 
   // Unwrap \text{}, \mathrm{}, \mathbf{}, \textbf{}, \left / \right
   out = out
@@ -3791,6 +3792,13 @@ export default function CampusAIChat() {
   const lastSuggestionClickedRef = useRef<string>('');
   const lastStingerTimestampRef = useRef<number>(0);
   const lastStingerIdRef = useRef<number>(0);
+  const lastForcedCommandIdRef = useRef<number>(0);
+  const horrorTimersRef = useRef<number[]>([]);
+  const activeChatReqSeqRef = useRef<number>(0);
+  const [horrorEventNonce, setHorrorEventNonce] = useState<number>(0);
+  const [shinigamiActionStatus, setShinigamiActionStatus] = useState<string>('');
+  const evaporationStageRef = useRef<'none' | 'dissolving' | 'void'>(evaporationStage);
+  const error500StageRef = useRef<'idle' | 'breach' | 'haunted'>(error500Stage);
   const lastSeenBroadcastTextRef = useRef<string>('');
   const lastSeenBroadcastIdRef = useRef<number>(0);
   const pendingPostIntroBroadcastRef = useRef<string>('');
@@ -4375,26 +4383,57 @@ export default function CampusAIChat() {
     []
   );
 
+  useEffect(() => {
+    evaporationStageRef.current = evaporationStage;
+  }, [evaporationStage]);
+
+  useEffect(() => {
+    error500StageRef.current = error500Stage;
+  }, [error500Stage]);
+
+  // Preload Squad constellation image quietly after login so one-click Squad/Agrima reveal never snaps particles
+  useEffect(() => {
+    if (!currentUser || typeof window === 'undefined') return;
+    const img = new Image();
+    img.src = '/squad-group.jpg';
+  }, [currentUser]);
+
+  const showShinigamiFeedback = useCallback((msg: string) => {
+    setShinigamiActionStatus(msg);
+    window.setTimeout(() => {
+      setShinigamiActionStatus((prev) => (prev === msg ? '' : prev));
+    }, 3500);
+  }, []);
+
   // Trigger Full Horror Visual + Audio Sequence (21s Ryuk Laugh / 11s Death Bell / 20s Thunder Storm)
   const launchHorrorExperience = useCallback((stingerType: 'ryuk_laugh' | 'bell' | 'thunder') => {
+    horrorTimersRef.current.forEach((id) => window.clearTimeout(id));
+    horrorTimersRef.current = [];
     playHorrorAudioStinger(stingerType);
     setRyukDiffusing(false);
+    setHorrorEventNonce((n) => n + 1);
     setActiveHorrorEvent(stingerType);
 
     if (stingerType === 'ryuk_laugh') {
-      setTimeout(() => setRyukDiffusing(true), 18000);
-      setTimeout(() => {
-        setActiveHorrorEvent(null);
-        setRyukDiffusing(false);
-      }, 21000);
+      horrorTimersRef.current.push(
+        window.setTimeout(() => setRyukDiffusing(true), 18000),
+        window.setTimeout(() => {
+          setActiveHorrorEvent(null);
+          setRyukDiffusing(false);
+        }, 21000)
+      );
     } else if (stingerType === 'bell') {
-      setTimeout(() => {
-        setActiveHorrorEvent(null);
-      }, 11000);
+      horrorTimersRef.current.push(
+        window.setTimeout(() => {
+          setActiveHorrorEvent(null);
+        }, 11000)
+      );
     } else if (stingerType === 'thunder') {
-      setTimeout(() => {
-        setActiveHorrorEvent(null);
-      }, 20000);
+      horrorTimersRef.current.push(
+        window.setTimeout(() => {
+          setActiveHorrorEvent(null);
+        }, 20000)
+      );
     }
   }, []);
 
@@ -4510,9 +4549,17 @@ export default function CampusAIChat() {
       } else if (data.type === 'BLOCK_ALL') {
         setBlockAllAtOnce(!!data.value);
       } else if (data.type === 'FORCE_INTRO') {
+        setShowAgrimaPixelReveal(false);
+        setShowWebsiteAudioPrompt(false);
+        setIsSidebarOpen(false);
+        setIsRequestBoxModalOpen(false);
         triggerMovieWhiteFlash();
         setBossIntroTime(0);
         setCurrentWindow('boss_intro');
+        if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+          audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+        }
       }
     };
 
@@ -4756,16 +4803,26 @@ export default function CampusAIChat() {
           setCurrentWindow('home');
         }
         if (data.forcedCommand && !isBoss) {
-          if (data.forcedCommand === 'boss_intro') {
-            triggerMovieWhiteFlash();
-            setBossIntroTime(0);
-            setCurrentWindow('boss_intro');
-            if (audioRef.current) {
-              audioRef.current.currentTime = 0;
-              audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+          const incomingCmdId = typeof data.forcedCommandId === 'number' ? data.forcedCommandId : 0;
+          const isNewForcedCmd =
+            incomingCmdId === 0 || incomingCmdId !== lastForcedCommandIdRef.current;
+          if (isNewForcedCmd) {
+            if (incomingCmdId > 0) lastForcedCommandIdRef.current = incomingCmdId;
+            if (data.forcedCommand === 'boss_intro') {
+              setShowAgrimaPixelReveal(false);
+              setShowWebsiteAudioPrompt(false);
+              setIsSidebarOpen(false);
+              setIsRequestBoxModalOpen(false);
+              triggerMovieWhiteFlash();
+              setBossIntroTime(0);
+              setCurrentWindow('boss_intro');
+              if (audioRef.current) {
+                audioRef.current.currentTime = 0;
+                audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+              }
+            } else {
+              setCurrentWindow(data.forcedCommand as WindowView);
             }
-          } else {
-            setCurrentWindow(data.forcedCommand as WindowView);
           }
         }
       }
@@ -4781,34 +4838,48 @@ export default function CampusAIChat() {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
       }
-    }, isBoss ? 10000 : 15000);
-    return () => clearInterval(interval);
+    }, isBoss ? 8000 : 9000);
+    const onVisibleSync = () => {
+      if (!document.hidden) syncWithServer();
+    };
+    document.addEventListener('visibilitychange', onVisibleSync);
+    window.addEventListener('focus', onVisibleSync);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibleSync);
+      window.removeEventListener('focus', onVisibleSync);
+    };
   }, [syncWithServer, isBoss]);
 
   // Trigger Dissolve-to-Ash Animation on ALL tiles after going inside; Overview ('home') stays clean!
   useEffect(() => {
     if (!myEvaporateCurse || isBoss) {
+      evaporationStageRef.current = 'none';
       setEvaporationStage('none');
       try { localStorage.removeItem('shinigami_my_evaporate'); } catch {}
       return;
     }
     try { localStorage.setItem('shinigami_my_evaporate', 'true'); } catch {}
     if (currentWindow === 'home') {
+      evaporationStageRef.current = 'none';
       setEvaporationStage('none');
       return;
     }
-    if (evaporationStage === 'void') return;
+    if (evaporationStageRef.current === 'void' || evaporationStageRef.current === 'dissolving') return;
+    evaporationStageRef.current = 'dissolving';
     setEvaporationStage('dissolving');
     playHorrorAudioStinger('bell');
     const timer = setTimeout(() => {
+      evaporationStageRef.current = 'void';
       setEvaporationStage('void');
     }, 1150);
     return () => clearTimeout(timer);
-  }, [currentWindow, myEvaporateCurse, isBoss, evaporationStage]);
+  }, [currentWindow, myEvaporateCurse, isBoss]);
 
   // PHASE 1 -> PHASE 2: Error 500 Breach & Haunted; immediately resumes 'haunted' on page refresh!
   useEffect(() => {
     if (!myGaslight500 || isBoss) {
+      error500StageRef.current = 'idle';
       setError500Stage('idle');
       setPanicProgress(0);
       try {
@@ -4822,11 +4893,13 @@ export default function CampusAIChat() {
       localStorage.setItem('shinigami_my_gaslight500', 'true');
     } catch {}
 
-    if (error500Stage === 'haunted') {
+    if (error500StageRef.current === 'haunted') {
       try { localStorage.setItem('shinigami_error500_stage', 'haunted'); } catch {}
       return;
     }
+    if (error500StageRef.current === 'breach') return;
 
+    error500StageRef.current = 'breach';
     setError500Stage('breach');
     setPanicProgress(0);
     try { localStorage.setItem('shinigami_error500_stage', 'breach'); } catch {}
@@ -4837,6 +4910,7 @@ export default function CampusAIChat() {
         if (prev >= 100) {
           clearInterval(fillInterval);
           setTimeout(() => {
+            error500StageRef.current = 'haunted';
             setError500Stage('haunted');
             try { localStorage.setItem('shinigami_error500_stage', 'haunted'); } catch {}
           }, 600);
@@ -4847,7 +4921,7 @@ export default function CampusAIChat() {
     }, 150);
 
     return () => clearInterval(fillInterval);
-  }, [myGaslight500, isBoss, error500Stage]);
+  }, [myGaslight500, isBoss]);
 
   // Persistent Horror Siren & Heartbeat Pulse while user navigates in 'haunted' mode (uses singleton AudioContext!)
   useEffect(() => {
@@ -6265,6 +6339,9 @@ export default function CampusAIChat() {
   };
 
   const handleTriggerHeartAttack = async (targetAdm: string, hasTimer?: boolean) => {
+    showShinigamiFeedback(
+      hasTimer ? `Cancelled 40s Heart Attack for ${targetAdm}` : `💓 Armed 40s Heart Attack on ${targetAdm}!`
+    );
     await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6279,6 +6356,7 @@ export default function CampusAIChat() {
   };
 
   const handleToggleGaslight500 = async (targetAdm: string) => {
+    showShinigamiFeedback(`🚨 Toggled Error 500 Panic on ${targetAdm}!`);
     broadcastLocalEffect({ type: 'GASLIGHT_500', target: targetAdm.toUpperCase().trim() });
     await fetch('/api/chat', {
       method: 'POST',
@@ -6289,6 +6367,7 @@ export default function CampusAIChat() {
   };
 
   const handleToggleEvaporateCurse = async (targetAdm: string) => {
+    showShinigamiFeedback(`🌫️ Toggled Evaporate Curse on ${targetAdm}!`);
     broadcastLocalEffect({ type: 'EVAPORATE', target: targetAdm.toUpperCase().trim() });
     await fetch('/api/chat', {
       method: 'POST',
@@ -6324,6 +6403,8 @@ export default function CampusAIChat() {
   };
 
   const handleTriggerAudioStinger = async (targetAdm: string, sound: 'ryuk_laugh' | 'bell' | 'thunder', previewOnBoss = false) => {
+    const label = sound === 'ryuk_laugh' ? '👹 Ryuk Laugh' : sound === 'bell' ? '🔔 Death Bell' : '⚡ Thunder Storm';
+    showShinigamiFeedback(`${label} fired for ${targetAdm}!`);
     if (previewOnBoss) {
       launchHorrorExperience(sound);
     }
@@ -6552,6 +6633,7 @@ export default function CampusAIChat() {
   };
 
   const handleForceStudentCommand = async (targetAdm: string, command: string) => {
+    showShinigamiFeedback(`🎬 Forced "${command}" triggered for ${targetAdm}!`);
     if (command === 'boss_intro') {
       broadcastLocalEffect({ type: 'FORCE_INTRO', target: targetAdm.toUpperCase().trim() });
     }
@@ -7140,6 +7222,7 @@ export default function CampusAIChat() {
     setInput('');
     latestInputRef.current = '';
     setActiveThinkingQuery(activeAttachment ? `${activeAttachment.name} ${effectiveQuery}` : effectiveQuery);
+    const myReqSeq = ++activeChatReqSeqRef.current;
     setIsLoading(true);
 
     const priorAssistantStr = starterMessages
@@ -7358,6 +7441,7 @@ export default function CampusAIChat() {
           draftKeystrokes: '',
         }),
       });
+      if (myReqSeq !== activeChatReqSeqRef.current) return;
       const data = (await res.json()) as {
         reply?: string;
         error?: string;
@@ -7429,6 +7513,7 @@ export default function CampusAIChat() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || isPreparingAttachment) return;
     sendQuery(input, false);
   };
 
@@ -7947,6 +8032,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'ryuk_laugh' && (
         <div
+          key={`horror-ryuk-${horrorEventNonce}`}
           className={`fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center overflow-hidden transition-all duration-[2500ms] ${
             ryukDiffusing ? 'opacity-0 scale-150 blur-3xl -translate-y-24' : 'opacity-100 scale-100 blur-0'
           }`}
@@ -8022,6 +8108,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'bell' && (
         <div
+          key={`horror-bell-${horrorEventNonce}`}
           className="fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center bg-black/95 overflow-hidden"
           style={{ animation: 'violentShake 0.16s infinite' }}
         >
@@ -8049,6 +8136,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'thunder' && (
         <div
+          key={`horror-thunder-${horrorEventNonce}`}
           className="fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center overflow-hidden"
           style={{ animation: 'lightningStrobe 0.45s infinite, violentShake 0.08s infinite' }}
         >
@@ -9818,21 +9906,31 @@ export default function CampusAIChat() {
                   </div>
 
                   {/* GLOBAL HORROR STINGER BAR */}
-                  <div className="p-4 rounded-2xl bg-black/70 border border-red-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs font-bold text-red-300 flex items-center gap-2">
-                      <span>👹</span> Global Horror Stingers (Fires on All Connected Screens + Preview on Yours):
+                  <div className="p-4 rounded-2xl bg-black/70 border border-red-500/30 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="text-xs font-bold text-red-300 flex items-center gap-2">
+                        <span>👹</span> Global Horror Stingers (Fires on All Connected Screens + Preview on Yours):
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'ryuk_laugh', true)} className="px-3 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/40 text-xs font-bold cursor-pointer">
+                          👹 21s Ryuk Laugh + Letter Strike (All)
+                        </button>
+                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'bell', true)} className="px-3 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold cursor-pointer">
+                          🔔 11s Death Bell Judgment (All)
+                        </button>
+                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'thunder', true)} className="px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-xs font-bold cursor-pointer">
+                          ⚡ 20s Lightning + Flying Letters (All)
+                        </button>
+                        <button type="button" onClick={() => handleForceStudentCommand('ALL', 'boss_intro')} className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/40 text-xs font-bold cursor-pointer">
+                          🎬 30s Intro (All)
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button onClick={() => handleTriggerAudioStinger('ALL', 'ryuk_laugh', true)} className="px-3 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/40 text-xs font-bold cursor-pointer">
-                        👹 21s Ryuk Laugh + Letter Strike (All)
-                      </button>
-                      <button onClick={() => handleTriggerAudioStinger('ALL', 'bell', true)} className="px-3 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold cursor-pointer">
-                        🔔 11s Death Bell Judgment (All)
-                      </button>
-                      <button onClick={() => handleTriggerAudioStinger('ALL', 'thunder', true)} className="px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-xs font-bold cursor-pointer">
-                        ⚡ 20s Lightning + Flying Letters (All)
-                      </button>
-                    </div>
+                    {shinigamiActionStatus && (
+                      <div role="status" aria-live="polite" className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono text-[11px] font-bold">
+                        ⚡ {shinigamiActionStatus}
+                      </div>
+                    )}
                   </div>
 
                   {/* PUPPET MASTER AI INTERCEPTION QUEUE (WITH LIVE TICKING COUNTDOWN TIMER) */}

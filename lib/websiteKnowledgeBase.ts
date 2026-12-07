@@ -201,17 +201,29 @@ export function getFullWebsiteKnowledgeDigest(
   return `${sectionsText}\n\n### [Verified Student Rosters & Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
 }
 
-/** Fast offline keyword retriever across all static website knowledge chunks + student roster. */
+const LOCAL_SEARCH_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'about', 'from', 'into', 'that', 'this', 'what', 'which',
+  'when', 'where', 'why', 'how', 'who', 'explain', 'define', 'definition', 'meaning',
+  'formula', 'calculate', 'find', 'solve', 'question', 'topic', 'value', 'factor',
+  'quality', 'parallel', 'series', 'frequency', 'resonant', 'resonance', 'circuit',
+  'unit', 'kya', 'hai', 'hota', 'kaise', 'batao', 'samjhao', 'dikhao', 'bare', 'mein',
+]);
+
+/** Fast offline keyword retriever strictly scoped to campus sections (never hijacks general science/engineering queries). */
 export function searchWebsiteKnowledgeLocal(
   query: string,
   limit = 3,
   isBoss = false
 ): KnowledgeSection[] {
   const qLower = query.toLowerCase().trim();
-  const tokens = qLower
-    .replace(/[^a-z0-9\s.+_-]/g, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
+  const tokens = Array.from(
+    new Set(
+      qLower
+        .replace(/[^a-z0-9\s.+_-]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 2 && !LOCAL_SEARCH_STOPWORDS.has(t))
+    )
+  );
   if (!tokens.length) return [];
 
   const allSections: KnowledgeSection[] = [
@@ -231,15 +243,152 @@ export function searchWebsiteKnowledgeLocal(
       const tagsL = sec.tags.join(' ').toLowerCase();
       const contentL = cleanContent.toLowerCase();
       let score = 0;
+      let directHeaderHits = 0;
+      let contentHits = 0;
       for (const tok of tokens) {
-        if (titleL.includes(tok)) score += 10;
-        if (tagsL.includes(tok)) score += 8;
-        if (contentL.includes(tok)) score += 4;
+        if (titleL.includes(tok)) {
+          score += 10;
+          directHeaderHits++;
+        }
+        if (tagsL.includes(tok)) {
+          score += 8;
+          directHeaderHits++;
+        }
+        if (contentL.includes(tok)) {
+          score += 4;
+          contentHits++;
+        }
       }
-      return { sec: { ...sec, content: cleanContent }, score };
+      const isStrongPortalMatch =
+        (directHeaderHits >= 1 && score >= 12) || contentHits >= 3;
+      return { sec: { ...sec, content: cleanContent }, score, isStrongPortalMatch };
     })
-    .filter((item) => item.score >= 8)
+    .filter((item) => item.isStrongPortalMatch)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((item) => item.sec);
+}
+
+export interface CoreEngineeringFallbackResult {
+  title: string;
+  reply: string;
+  suggestionA: string;
+  suggestionB: string;
+}
+
+/**
+ * Guaranteed clean Hinglish + Unicode math solver for core B.Tech 1st-year engineering concepts.
+ * Executed ONLY as an emergency safety net when live Gemini is temporarily unavailable (503 / key unset).
+ */
+export function solveCoreEngineeringFallback(query: string): CoreEngineeringFallbackResult | null {
+  const q = query.toLowerCase();
+
+  // 1. Quality Factor & Parallel / Series RLC Resonance (tolerates spelling variants like paralel / resonent)
+  if (
+    /(q[-\s]?factor|quality\s+factor|reson[ae]n[ct]|rlc|tank\s+circuit)/i.test(q) &&
+    !/spotify|song|gaana|playlist/i.test(q)
+  ) {
+    const isSpecificallySeries = /\bseries\b/.test(q) && !/\bparal+el\b/.test(q);
+    return {
+      title: isSpecificallySeries ? 'Series RLC Resonance & Q-Factor' : 'Parallel RLC Resonance & Q-Factor',
+      reply: `⚡ **Quality Factor (Q-Factor) in Parallel vs Series RLC Resonant Circuit**
+
+**1️⃣ Quality Factor (Q) hota kya hai?** 🤔
+Simple Hinglish mein: **Q-factor** batata hai ki circuit kitna **sharp / selective** hai aur energy kitni efficiently store karta hai bina waste kiye!
+* Formula of meaning: \`Q = 2·π × (Maximum Energy Stored) / (Energy Dissipated per Cycle)\`
+
+---
+
+**2️⃣ Parallel RLC Resonant Circuit (Tank Circuit) — Main Formula** 🎯
+Jab **R, L, C parallel** mein lage hon (ideal tank circuit with parallel damping resistor **R**):
+
+• **Resonant Frequency:**
+  * Angular frequency: **ω₀ = 1 / √(L · C)** rad/s
+  * Linear frequency: **f₀ = 1 / (2 · π · √(L · C))** Hz
+• **Quality Factor (Q) of Parallel RLC:**
+  * **Q = R · √(C / L)**
+  * Ya reactance form mein: **Q = R / (ω₀ · L) = ω₀ · R · C**
+  *(Note ⚠️: Parallel circuit mein **R numerator (upar)** hota hai! Jitna zyada **R**, utna high **Q** aur utni sharp resonance peak!)*
+• **Bandwidth (Δf / BW):**
+  * **Δf = f₀ / Q** Hz
+  * Angular bandwidth: **Δω = ω₀ / Q = 1 / (R · C)** rad/s
+• **Current Magnification at Resonance:**
+  * Resonance par total line current minimum hota hai (**I_total = V / R**), lekin inductor aur capacitor ke andar circulating current **Q times** amplify ho jata hai: **I_L = I_C = Q · I_total** 🔥
+
+---
+
+**3️⃣ Quick Comparison: Series RLC Circuit (Exam Trap Avoid!)** ⚡
+• **Q (Series RLC) = (1 / R) · √(L / C) = (ω₀ · L) / R = 1 / (ω₀ · R · C)**
+• Yahan **R denominator (neeche)** hota hai aur **Voltage Magnification** milta hai (**V_L = V_C = Q · V_in**).
+
+**4️⃣ Quick Numerical Example (Exam Ready ✍️):**
+Suppose Parallel RLC has \`R = 1 kΩ (1000 Ω)\`, \`L = 1 mH (10⁻³ H)\`, \`C = 10 μF (10⁻⁵ F)\`:
+1. **√(L · C)** = √(10⁻³ × 10⁻⁵) = √(10⁻⁸) = \`10⁻⁴ s\`
+2. **ω₀** = 1 / 10⁻⁴ = \`10,000 rad/s\` ⇒ **f₀** = 10,000 / (2 × 3.1416) ≈ **1591.5 Hz**
+3. **Q-Factor (Parallel)** = R · √(C / L) = 1000 × √(10⁻⁵ / 10⁻³) = 1000 × √(0.01) = 1000 × 0.1 = **100** ✅
+4. **Bandwidth Δf** = 1591.5 / 100 ≈ **15.9 Hz** 🎯`,
+      suggestionA: 'Series vs Parallel RLC Bandwidth numerically solve karo',
+      suggestionB: "Kirchhoff's KCL & KVL rules samjhao ⚡",
+    };
+  }
+
+  // 2. Kirchhoff's Laws (KCL & KVL)
+  if (/(kirchhoff|kcl|kvl|nodal\s+analysis|mesh\s+analysis)/i.test(q)) {
+    return {
+      title: "Kirchhoff's Laws (KCL & KVL)",
+      reply: `⚡ **Kirchhoff's Circuit Laws (BEE Unit-1 Core)**
+
+**1️⃣ KCL — Kirchhoff's Current Law (Conservation of Charge):**
+• Kisi bhi **node / junction** par aane wali currents ka sum = jaane wali currents ka sum:
+  * **Σ I_in = Σ I_out** ya **Σ I = 0**
+
+**2️⃣ KVL — Kirchhoff's Voltage Law (Conservation of Energy):**
+• Kisi bhi **closed loop / mesh** ke andar saare voltages (EMF + IR drops) ka algebraic sum zero hota hai:
+  * **Σ V = 0** (e.g. \`V_source - I·R₁ - I·R₂ = 0\`)
+
+**Exam Pro Tip 💡:** Current entry side par **+ sign** aur exit par **- sign** lagao, kabhi sign mistake nahi hogi!`,
+      suggestionA: 'Quality factor of parallel resonant circuit',
+      suggestionB: 'Single phase transformer EMF equation batao 🔌',
+    };
+  }
+
+  // 3. Transformer EMF Equation & Losses
+  if (/transformer|emf\s+equation|hysteresis|eddy\s+current/i.test(q)) {
+    return {
+      title: 'Single-Phase Transformer EMF & Losses',
+      reply: `🔌 **Single-Phase Transformer — Key Formulas (BEE)**
+
+• **Induced EMF Equation:**
+  * Primary: **E₁ = 4.44 · f · N₁ · Φ_max** Volts
+  * Secondary: **E₂ = 4.44 · f · N₂ · Φ_max** Volts
+  *(where \`f\` = frequency in Hz, \`N\` = turns, \`Φ_max = B_max · A\` in Weber)*
+• **Turns / Voltage Ratio:**
+  * **K = V₂ / V₁ = E₂ / E₁ = N₂ / N₁ = I₁ / I₂**
+• **Losses in Transformer:**
+  1. **Core / Iron Loss (Constant Loss):** Hysteresis loss (\`∝ f · B_max¹·⁶\`) + Eddy Current loss (\`∝ f² · B_max² · t²\`)
+  2. **Copper Loss (Variable Loss):** **P_cu = I² · R** (load ke square ke proportional)
+• **Maximum Efficiency Condition:** Jab **Iron Loss = Copper Loss** ho! 🎯`,
+      suggestionA: 'Quality factor of parallel resonant circuit',
+      suggestionB: 'Solved BEE MT2 Paper dikhao 📄',
+    };
+  }
+
+  // 4. Superconductors & Meissner Effect
+  if (/superconduct|meissner|cooper\s+pair|type[-\s]?1\s+type[-\s]?2/i.test(q)) {
+    return {
+      title: 'Superconductors & Meissner Effect',
+      reply: `🧲 **Superconductors & Meissner Effect (Engineering Physics)**
+
+• **Superconductivity:** Critical temperature (**T_c**) se neeche kuch materials ka **electrical resistance R → 0** ho jata hai (e.g. Mercury at \`4.2 K\`).
+• **Meissner Effect (Perfect Diamagnetism):**
+  * Jab superconductor ko \`T < T_c\` par cool karte hain external magnetic field mein, toh wo saari magnetic flux lines ko andar se **bahar expel** kar deta hai (**B = 0** inside bulk, magnetic susceptibility **χ = -1**)!
+• **Type-I vs Type-II:**
+  * **Type-I (Soft):** Single critical field **H_c**, sudden transition (e.g. Pb, Hg).
+  * **Type-II (Hard):** Two critical fields **H_c1** & **H_c2** with mixed/vortex state in between — MRI magnets mein use hota hai! ⚡`,
+      suggestionA: 'BCS Theory & Cooper pairs explain karo',
+      suggestionB: 'Solved Physics MT2 Paper dikhao 📄',
+    };
+  }
+
+  return null;
 }
