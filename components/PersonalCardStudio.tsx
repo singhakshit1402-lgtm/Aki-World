@@ -369,13 +369,20 @@ export default function PersonalCardStudio({ currentUser, onBackToOverview, isBo
       (8 - customStats.sleepHours) * 20
   );
 
-  // Play subtle synth sound on interaction
+  // Play subtle synth sound on interaction (reuses one AudioContext to prevent hardware context limit errors)
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const playFx = useCallback((freq = 520, duration = 0.08) => {
     try {
       if (typeof window === 'undefined') return;
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -446,6 +453,7 @@ export default function PersonalCardStudio({ currentUser, onBackToOverview, isBo
         formData.append('description', `Roll #${currentUser?.rollNo || '?'} • ${currentUser?.admissionNo} • Section ${currentUser?.section || 'CSE-2'}`);
         formData.append('badge', 'Soul Card');
         formData.append('uploader', currentUser?.name || 'Student');
+        if (currentUser?.email) formData.append('uploaderEmail', currentUser.email);
 
         await fetch('/api/upload', { method: 'POST', body: formData });
         setStatusMsg({ text: '📸 Photo saved & synced to ikA World Matrix!', type: 'success' });

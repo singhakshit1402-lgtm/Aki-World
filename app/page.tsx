@@ -1744,10 +1744,16 @@ Arre **${buddy}**, agar 75% attendance ki boundary line par lad rahe ho, toh dhy
   }
 
   // 16. BOYS TALK: "Single laundo ke liye motivation" / "GF kab banegi"
+  const isRomanticSingleQuery =
+    /\b(i\s*am\s*single|still\s*single|forever\s*single|single\s*(?:hu|hoon|life|reh|raha|rahi|status|boy|girl|ladka|ladki))\b/.test(clean) ||
+    (/\bsingle\b/.test(clean) &&
+      !/(phase|circuit|frequency|linked|thread|precision|crystal|mode|layer|stage|coil|resonant|resonance|transformer|diode|induction|pass|cycle|byte|bit|inheritance|quote|variable|line|array|pointer|value|character|digit|number)/.test(clean) &&
+      /\b(bhai|bro|yaar|ladki|bandi|pyaar|life|dil|crush|mingle|akela|kismat)\b/.test(clean));
+
   if (
-    clean.includes('single') ||
+    isRomanticSingleQuery ||
     clean.includes('girlfriend') ||
-    clean.includes('gf') ||
+    /\bgf\b/.test(clean) ||
     clean.includes('bhav nahi') ||
     clean.includes('pyaar me dhokha')
   ) {
@@ -1947,11 +1953,16 @@ function matchSingleOmniTopic(
     };
   }
 
-  // 5. ALL PROGRAMMING LANGUAGES, AI & CYBERSECURITY
+  // 5. ALL PROGRAMMING LANGUAGES, AI & CYBERSECURITY (Only explicit overview/roadmap requests; specific coding/bug Qs go to Gemini!)
   if (
-    clean.includes('programming language') || clean.includes('all languages') ||
-    /\b(java|javascript|typescript|rust|golang|sql|html|react|nextjs)\b/.test(clean) ||
-    clean.includes('cybersecurity') || clean.includes('ethical hacking') || clean.includes('kali linux')
+    clean.includes('programming language') ||
+    clean.includes('all languages') ||
+    ((/\b(java|javascript|typescript|rust|golang|sql|html|react|nextjs)\b/.test(clean) ||
+      clean.includes('cybersecurity') ||
+      clean.includes('ethical hacking') ||
+      clean.includes('kali linux')) &&
+      /\b(overview|roadmap|sikhao|seekhna|cheat\s*sheet|kya\s*hai|what\s*is)\b/.test(clean) &&
+      !/\b(error|bug|code|program|write|implement|query|join|hook|difference|vs|example|solve|syntax|class|function|loop|api)\b/.test(clean))
   ) {
     return {
       text: `💻🚀 **ALL PROGRAMMING LANGUAGES, AI & CYBERSECURITY CHEAT-SHEET!** ⚡🧠\n\nYeh lo **${buddy}**, duniya ki top programming languages aur tech domains ka crisp breakdown:\n\n• ⚙️ **C / C++ (25CS101):** Fast, hardware-close & memory-efficient (Pointers + STL). **Use:** Competitive Programming (DSA), Game Engines, OS kernels.\n• 🐍 **Python (25AI101):** English jaisa simple syntax, huge libraries (NumPy, PyTorch). **Use:** Artificial Intelligence, Machine Learning, Data Science & Automation.\n• ☕ **Java:** *"Write Once, Run Anywhere"* (JVM + strict OOPs). **Use:** Enterprise Backends (Spring Boot), Android Apps & Placement Interviews.\n• 🌐 **JavaScript & TypeScript:** Web ki dhadkan! **Use:** Full-Stack Web Apps (**React, Next.js, Node.js** — jaise **Boss ikA** ne yeh portal TypeScript + Next.js me banaya hai!).\n• 🦀 **Rust & Go (Golang):** Memory-safe systems programming (Rust) aur ultra-fast cloud microservices/Docker (Go).\n• 🗄️ **SQL & Databases:** PostgreSQL, MySQL & MongoDB.\n• 🛡️ **Cybersecurity & Ethical Hacking:** Kali Linux, Networking (TCP/IP), Penetration Testing, Cryptography & OSINT!\n\nKis language ya tech stack ka roadmap chahiye, **${first}**? 👇🔥`,
@@ -1959,9 +1970,15 @@ function matchSingleOmniTopic(
     };
   }
 
-  // 6. BASICS OF ELECTRICAL, EVS, PHYSICS, ELECTRONICS & MECHANICAL
+  // 6. BASICS OF ELECTRICAL, EVS, PHYSICS, ELECTRONICS & MECHANICAL (Only broad overview capsules; specific topic Qs like Q-factor go to Gemini!)
+  const wantsSubjectOverviewCapsule =
+    (/\b(quick\s*capsule|basics?\s*of|overview|syllabus\s*summary|samjhao\s*poora)\b/.test(clean) ||
+      clean.includes('batao me about') ||
+      /^(?:tell\s+me\s+about|explain)\s+(?:the\s+)?(?:basics\s+of\s+)?(?:electrical|bee|evs|environment|physics|electronics|mechanical)(?:\s+engineering)?$/.test(clean)) &&
+    !/\b(quality\s*factor|q\s*factor|resonanc|resonan|bandwidth|theorem|numerical|derive|derivation|formula|problem|circuit|kvl|kcl|norton|thevenin|transformer|fermi|diode|mosfet|carnot|otto|diesel|kmap|k-map|flip\s*flop)\b/.test(clean);
+
   if (
-    (clean.includes('basic') || clean.includes('concept') || clean.includes('samjhao') || clean.includes('batao me about') || clean.includes('tell me about') || clean.includes('explain')) &&
+    wantsSubjectOverviewCapsule &&
     (clean.includes('electrical') || /\bbee\b/.test(clean) || /\bevs\b/.test(clean) || clean.includes('environment') || clean.includes('physics') || clean.includes('electronics') || clean.includes('mechanical'))
   ) {
     if (clean.includes('electrical') || clean.includes('bee')) {
@@ -2107,10 +2124,16 @@ function matchSingleOmniTopic(
   }
 
   // 15. 100+ MULTI-GENRE CAMPUS SHAYARI ENGINE, LOVE/CRUSH, PAISA/BROKE, ROAST & RIDDLES
+  const isOmniSingleBanter =
+    /\b(i\s*am\s*single|still\s*single|forever\s*single|single\s*(?:hu|hoon|life|reh|raha|rahi|status|boy|girl|ladka|ladki))\b/.test(clean) ||
+    (/\bsingle\b/.test(clean) &&
+      !/(phase|circuit|frequency|linked|thread|precision|crystal|mode|layer|stage|coil|resonant|resonance|transformer|diode|induction|pass|cycle|byte|bit|inheritance|quote|variable|line|array|pointer|value|character|digit|number)/.test(clean) &&
+      /\b(bhai|bro|yaar|ladki|bandi|pyaar|life|dil|crush|mingle|akela|kismat)\b/.test(clean));
+
   if (
     /\b(gf|bf)\b/.test(clean) || clean.includes('girlfriend') ||
     clean.includes('boyfriend') || clean.includes('crush') || clean.includes('bandi') ||
-    clean.includes('single') || clean.includes('pyaar') || clean.includes('mohabbat') ||
+    isOmniSingleBanter || clean.includes('pyaar') || clean.includes('mohabbat') ||
     clean.includes('dil toot') || clean.includes('breakup') || clean.includes('shadi')
   ) {
     const isBreakup = clean.includes('dil toot') || clean.includes('breakup') || clean.includes('dhokha') || clean.includes('sad') || clean.includes('chhod diya');
@@ -2527,12 +2550,12 @@ function getOmniBrainHinglishReply(
     const c = clause.toLowerCase();
 
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
-    if (c.includes('vimal') || c.includes('srivastava') || c.includes('getting it')) return { text: LOCAL_FACULTY_DOSSIERS.vimal, nextSugg: 'Prof. Kartika Maheshwari ke baare me batao' };
+    if (c.includes('vimal') || c.includes('srivastava') || (c.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(c))) return { text: LOCAL_FACULTY_DOSSIERS.vimal, nextSugg: 'Prof. Kartika Maheshwari ke baare me batao' };
 
     // CSE-8 Faculty Dossiers
-    if (c.includes('mayank kushwaha') || c.includes('myk')) return { text: CSE8_FACULTY_DOSSIERS.mayank_kushwaha, nextSugg: 'Dr. Bhanumati Panda ke baare me batao' };
+    if (c.includes('mayank kushwaha') || /\bmyk\b/.test(c)) return { text: CSE8_FACULTY_DOSSIERS.mayank_kushwaha, nextSugg: 'Dr. Bhanumati Panda ke baare me batao' };
     if (c.includes('bhanumati') || (/\bbp\b/i.test(c) && !c.includes('paper'))) return { text: CSE8_FACULTY_DOSSIERS.bhanumati_panda, nextSugg: 'Mr. Shahbaz Alam ke baare me batao' };
-    if (c.includes('shahbaz') || (c.includes('sa') && c.includes('faculty'))) return { text: CSE8_FACULTY_DOSSIERS.shahbaz_alam, nextSugg: 'Mr. Aditya Vats ke baare me batao' };
+    if (c.includes('shahbaz') || (/\bsa\b/.test(c) && c.includes('faculty'))) return { text: CSE8_FACULTY_DOSSIERS.shahbaz_alam, nextSugg: 'Mr. Aditya Vats ke baare me batao' };
     if (!c.includes('vimal') && !c.includes('srivastava') && (c.includes('aditya vats') || /\bav\b/i.test(c))) return { text: CSE8_FACULTY_DOSSIERS.aditya_vats, nextSugg: 'Dr. Shruti Singh ke baare me batao' };
     if (c.includes('shruti singh') || (c.includes('shruti') && !c.includes('shweta'))) return { text: CSE8_FACULTY_DOSSIERS.shruti_singh, nextSugg: 'Dr. Shweta Sharma ke baare me batao' };
     if (c.includes('shweta sharma') || c.includes('ssh')) return { text: CSE8_FACULTY_DOSSIERS.shweta_sharma, nextSugg: 'Mr. Rohit Pratap Singh ke baare me batao' };
@@ -2622,6 +2645,7 @@ function InChatRollingCertificate({
 
   const [isShuffling, setIsShuffling] = useState(false);
   const [shuffleEmoji, setShuffleEmoji] = useState('🎰');
+  const shuffleAudioCtxRef = useRef<AudioContext | null>(null);
 
   const profile: NuisanceProfile =
     ALL_NUISANCE_ARCHETYPES[activeArchetypeId] ||
@@ -2650,7 +2674,11 @@ function InChatRollingCertificate({
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
-        const ctx = new AudioCtx();
+        if (!shuffleAudioCtxRef.current || shuffleAudioCtxRef.current.state === 'closed') {
+          shuffleAudioCtxRef.current = new AudioCtx();
+        }
+        const ctx = shuffleAudioCtxRef.current;
+        if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
@@ -3036,8 +3064,7 @@ function humanizeMathExpression(input: string): string {
     .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
     .replace(/\\\[([\s\S]*?)\\\]/g, '$1')
     .replace(/\\\(([\s\S]*?)\\\)/g, '$1')
-    .replace(/(^|[\s(>=\-"'“‘/])\$([^$\n]+?)\$(?=[\s).,;:<'"”’\-/+*?!]|$)/g, '$1$2')
-    .replace(/\$([a-zA-Z\\][^$\n]{0,60}?)\$/g, '$1');
+    .replace(/\$(?!\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lpa|cr|m|million|rs|usd)?)(?=[\s).,;:!?]|$))([^$\n]{1,220}?)\$/gi, '$1');
 
   // Unwrap \text{}, \mathrm{}, \mathbf{}, \textbf{}, \left / \right
   out = out
@@ -3603,7 +3630,9 @@ export default function CampusAIChat() {
 
   // HORROR STINGER VISUAL STATE ('ryuk_laugh' | 'bell' | 'thunder' | null)
   const [activeHorrorEvent, setActiveHorrorEvent] = useState<HorrorStingerType>(null);
+  const [horrorEventNonce, setHorrorEventNonce] = useState<number>(0);
   const [ryukDiffusing, setRyukDiffusing] = useState<boolean>(false);
+  const [shinigamiActionStatus, setShinigamiActionStatus] = useState<string>('');
 
   // Puppet Master AI Interception States
   const [pendingIntercepts, setPendingIntercepts] = useState<PendingIntercept[]>([]);
@@ -3792,13 +3821,10 @@ export default function CampusAIChat() {
   const lastSuggestionClickedRef = useRef<string>('');
   const lastStingerTimestampRef = useRef<number>(0);
   const lastStingerIdRef = useRef<number>(0);
-  const lastForcedCommandIdRef = useRef<number>(0);
+  const lastForcedCommandIdRef = useRef<string>('');
   const horrorTimersRef = useRef<number[]>([]);
   const activeChatReqSeqRef = useRef<number>(0);
-  const [horrorEventNonce, setHorrorEventNonce] = useState<number>(0);
-  const [shinigamiActionStatus, setShinigamiActionStatus] = useState<string>('');
-  const evaporationStageRef = useRef<'none' | 'dissolving' | 'void'>(evaporationStage);
-  const error500StageRef = useRef<'idle' | 'breach' | 'haunted'>(error500Stage);
+  const exitingIntroRef = useRef<boolean>(false);
   const lastSeenBroadcastTextRef = useRef<string>('');
   const lastSeenBroadcastIdRef = useRef<number>(0);
   const pendingPostIntroBroadcastRef = useRef<string>('');
@@ -4200,9 +4226,9 @@ export default function CampusAIChat() {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
-    }, 45000);
+    }, 15000);
     const onVisible = () => {
-      if (!document.hidden && Date.now() - lastVisibleSyncMs > 10000) {
+      if (!document.hidden && Date.now() - lastVisibleSyncMs > 1500) {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
@@ -4309,6 +4335,13 @@ export default function CampusAIChat() {
     setTileUploads(combined);
     await saveUploadsToDb(combined);
     persistCompactUploadsToStorage(combined);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('shinigami_matrix_bus');
+        bc.postMessage({ type: 'UPLOADS_CHANGED', target: 'ALL', ts: Date.now() });
+        bc.close();
+      }
+    } catch {}
   };
 
   const handleOpenUploadModal = (tileId: string) => {
@@ -4383,26 +4416,19 @@ export default function CampusAIChat() {
     []
   );
 
+  // Preload constellation squad photo once so single-click reveal starts instantaneously
   useEffect(() => {
-    evaporationStageRef.current = evaporationStage;
-  }, [evaporationStage]);
-
-  useEffect(() => {
-    error500StageRef.current = error500Stage;
-  }, [error500Stage]);
-
-  // Preload Squad constellation image quietly after login so one-click Squad/Agrima reveal never snaps particles
-  useEffect(() => {
-    if (!currentUser || typeof window === 'undefined') return;
-    const img = new Image();
+    if (typeof window === 'undefined') return;
+    const img = new window.Image();
     img.src = '/squad-group.jpg';
-  }, [currentUser]);
+  }, []);
 
-  const showShinigamiFeedback = useCallback((msg: string) => {
-    setShinigamiActionStatus(msg);
-    window.setTimeout(() => {
-      setShinigamiActionStatus((prev) => (prev === msg ? '' : prev));
-    }, 3500);
+  // Clean up active horror timers on unmount
+  useEffect(() => {
+    return () => {
+      horrorTimersRef.current.forEach((id) => window.clearTimeout(id));
+      horrorTimersRef.current = [];
+    };
   }, []);
 
   // Trigger Full Horror Visual + Audio Sequence (21s Ryuk Laugh / 11s Death Bell / 20s Thunder Storm)
@@ -4415,25 +4441,22 @@ export default function CampusAIChat() {
     setActiveHorrorEvent(stingerType);
 
     if (stingerType === 'ryuk_laugh') {
-      horrorTimersRef.current.push(
-        window.setTimeout(() => setRyukDiffusing(true), 18000),
-        window.setTimeout(() => {
-          setActiveHorrorEvent(null);
-          setRyukDiffusing(false);
-        }, 21000)
-      );
+      const t1 = window.setTimeout(() => setRyukDiffusing(true), 18000);
+      const t2 = window.setTimeout(() => {
+        setActiveHorrorEvent(null);
+        setRyukDiffusing(false);
+      }, 21000);
+      horrorTimersRef.current.push(t1, t2);
     } else if (stingerType === 'bell') {
-      horrorTimersRef.current.push(
-        window.setTimeout(() => {
-          setActiveHorrorEvent(null);
-        }, 11000)
-      );
+      const t1 = window.setTimeout(() => {
+        setActiveHorrorEvent(null);
+      }, 11000);
+      horrorTimersRef.current.push(t1);
     } else if (stingerType === 'thunder') {
-      horrorTimersRef.current.push(
-        window.setTimeout(() => {
-          setActiveHorrorEvent(null);
-        }, 20000)
-      );
+      const t1 = window.setTimeout(() => {
+        setActiveHorrorEvent(null);
+      }, 20000);
+      horrorTimersRef.current.push(t1);
     }
   }, []);
 
@@ -4498,6 +4521,11 @@ export default function CampusAIChat() {
         return;
       }
 
+      if (data.type === 'UPLOADS_CHANGED') {
+        void syncUploadsFromServer(true);
+        return;
+      }
+
       if (data.type === 'DEATH_NOTE_BAN' && data.ban) {
         setBannedList((prev) => [data.ban, ...prev.filter((b) => b.target.toLowerCase() !== data.target.toLowerCase())]);
         return;
@@ -4549,10 +4577,10 @@ export default function CampusAIChat() {
       } else if (data.type === 'BLOCK_ALL') {
         setBlockAllAtOnce(!!data.value);
       } else if (data.type === 'FORCE_INTRO') {
+        exitingIntroRef.current = false;
         setShowAgrimaPixelReveal(false);
         setShowWebsiteAudioPrompt(false);
         setIsSidebarOpen(false);
-        setIsRequestBoxModalOpen(false);
         triggerMovieWhiteFlash();
         setBossIntroTime(0);
         setCurrentWindow('boss_intro');
@@ -4582,7 +4610,7 @@ export default function CampusAIChat() {
       window.removeEventListener('storage', onStorage);
       if (bc) bc.close();
     };
-  }, [currentUser, currentWindow, isBoss, launchHorrorExperience, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
+  }, [currentUser, currentWindow, isBoss, launchHorrorExperience, syncUploadsFromServer, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
   // REAL-TIME AUTO-SYNC ENGINE
   const syncWithServer = useCallback(async (newItem?: MarketplaceItem) => {
@@ -4803,16 +4831,14 @@ export default function CampusAIChat() {
           setCurrentWindow('home');
         }
         if (data.forcedCommand && !isBoss) {
-          const incomingCmdId = typeof data.forcedCommandId === 'number' ? data.forcedCommandId : 0;
-          const isNewForcedCmd =
-            incomingCmdId === 0 || incomingCmdId !== lastForcedCommandIdRef.current;
-          if (isNewForcedCmd) {
-            if (incomingCmdId > 0) lastForcedCommandIdRef.current = incomingCmdId;
+          const cmdKey = String(data.forcedCommandId || data.forcedCommand);
+          if (cmdKey !== lastForcedCommandIdRef.current) {
+            lastForcedCommandIdRef.current = cmdKey;
             if (data.forcedCommand === 'boss_intro') {
+              exitingIntroRef.current = false;
               setShowAgrimaPixelReveal(false);
               setShowWebsiteAudioPrompt(false);
               setIsSidebarOpen(false);
-              setIsRequestBoxModalOpen(false);
               triggerMovieWhiteFlash();
               setBossIntroTime(0);
               setCurrentWindow('boss_intro');
@@ -4839,47 +4865,44 @@ export default function CampusAIChat() {
         syncWithServer();
       }
     }, isBoss ? 8000 : 9000);
-    const onVisibleSync = () => {
-      if (!document.hidden) syncWithServer();
+    const onFocusOrVisible = () => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        syncWithServer();
+      }
     };
-    document.addEventListener('visibilitychange', onVisibleSync);
-    window.addEventListener('focus', onVisibleSync);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('focus', onFocusOrVisible);
     return () => {
       clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibleSync);
-      window.removeEventListener('focus', onVisibleSync);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
     };
   }, [syncWithServer, isBoss]);
 
   // Trigger Dissolve-to-Ash Animation on ALL tiles after going inside; Overview ('home') stays clean!
   useEffect(() => {
     if (!myEvaporateCurse || isBoss) {
-      evaporationStageRef.current = 'none';
       setEvaporationStage('none');
       try { localStorage.removeItem('shinigami_my_evaporate'); } catch {}
       return;
     }
     try { localStorage.setItem('shinigami_my_evaporate', 'true'); } catch {}
     if (currentWindow === 'home') {
-      evaporationStageRef.current = 'none';
       setEvaporationStage('none');
       return;
     }
-    if (evaporationStageRef.current === 'void' || evaporationStageRef.current === 'dissolving') return;
-    evaporationStageRef.current = 'dissolving';
+    if (evaporationStage === 'void') return;
     setEvaporationStage('dissolving');
     playHorrorAudioStinger('bell');
     const timer = setTimeout(() => {
-      evaporationStageRef.current = 'void';
       setEvaporationStage('void');
     }, 1150);
     return () => clearTimeout(timer);
-  }, [currentWindow, myEvaporateCurse, isBoss]);
+  }, [currentWindow, myEvaporateCurse, isBoss, evaporationStage]);
 
   // PHASE 1 -> PHASE 2: Error 500 Breach & Haunted; immediately resumes 'haunted' on page refresh!
   useEffect(() => {
     if (!myGaslight500 || isBoss) {
-      error500StageRef.current = 'idle';
       setError500Stage('idle');
       setPanicProgress(0);
       try {
@@ -4893,13 +4916,11 @@ export default function CampusAIChat() {
       localStorage.setItem('shinigami_my_gaslight500', 'true');
     } catch {}
 
-    if (error500StageRef.current === 'haunted') {
+    if (error500Stage === 'haunted') {
       try { localStorage.setItem('shinigami_error500_stage', 'haunted'); } catch {}
       return;
     }
-    if (error500StageRef.current === 'breach') return;
 
-    error500StageRef.current = 'breach';
     setError500Stage('breach');
     setPanicProgress(0);
     try { localStorage.setItem('shinigami_error500_stage', 'breach'); } catch {}
@@ -4910,7 +4931,6 @@ export default function CampusAIChat() {
         if (prev >= 100) {
           clearInterval(fillInterval);
           setTimeout(() => {
-            error500StageRef.current = 'haunted';
             setError500Stage('haunted');
             try { localStorage.setItem('shinigami_error500_stage', 'haunted'); } catch {}
           }, 600);
@@ -4921,7 +4941,7 @@ export default function CampusAIChat() {
     }, 150);
 
     return () => clearInterval(fillInterval);
-  }, [myGaslight500, isBoss]);
+  }, [myGaslight500, isBoss, error500Stage]);
 
   // Persistent Horror Siren & Heartbeat Pulse while user navigates in 'haunted' mode (uses singleton AudioContext!)
   useEffect(() => {
@@ -5918,8 +5938,21 @@ export default function CampusAIChat() {
         ];
   }, [currentUser, isBoss]);
 
+  const launchSphereConstellation = useCallback((showAudioPromptAfter = false) => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setIsSidebarOpen(false);
+    if (showAudioPromptAfter) {
+      pendingAudioPromptAfterAgrimaRef.current = true;
+    }
+    setShowAgrimaPixelReveal(true);
+  }, []);
+
   // Exit Intro -> Launch Celestial Squad Reveal (custom 5-stage for Agrima, Sphere->Image->Name for everyone), then audio prompt!
   const exitIntroSequence = useCallback(() => {
+    if (exitingIntroRef.current) return;
+    exitingIntroRef.current = true;
     const isAgrima = Boolean(
       currentUser?.gender === 'F' &&
       currentUser?.name?.toLowerCase().split(/\s+/).includes('agrima')
@@ -5927,9 +5960,9 @@ export default function CampusAIChat() {
     triggerMovieWhiteFlash();
     setTimeout(() => {
       setCurrentWindow('home');
+      exitingIntroRef.current = false;
       if (currentUser) {
-        pendingAudioPromptAfterAgrimaRef.current = true;
-        setShowAgrimaPixelReveal(true);
+        launchSphereConstellation(true);
       } else {
         setShowWebsiteAudioPrompt(true);
       }
@@ -5941,7 +5974,7 @@ export default function CampusAIChat() {
         }, isAgrima ? 1200 : 850);
       }
     }, 200);
-  }, [currentUser, sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
+  }, [currentUser, launchSphereConstellation, sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
   const getNextTwoSuggestions = useCallback((currentQuery: string, preferredFirst?: string): string => {
     const normCurrent = currentQuery.toLowerCase().trim();
@@ -6040,6 +6073,7 @@ export default function CampusAIChat() {
     setCurrentUser(user);
     loadUserSessions(user);
     syncMarketplaceFromStorage();
+    exitingIntroRef.current = false;
     setBossIntroTime(0);
     // Queue active broadcast so it flies in with Bell sound right after intro!
     const currentSavedBroadcast = localStorage.getItem(BOSS_BROADCAST_KEY) || sovereignBroadcast;
@@ -6133,9 +6167,10 @@ export default function CampusAIChat() {
   }, [currentWindow, activeSessionId, currentUser, sessions, isBoss]);
 
   useEffect(() => {
+    if (currentWindow !== 'home' || !showAllHubModules) return;
     const timer = setInterval(() => setTickerIndex((prev) => (prev + 1) % tickerItems.length), 3500);
     return () => clearInterval(timer);
-  }, [tickerItems.length]);
+  }, [currentWindow, showAllHubModules, tickerItems.length]);
 
   useEffect(() => {
     const now = new Date();
@@ -6339,9 +6374,6 @@ export default function CampusAIChat() {
   };
 
   const handleTriggerHeartAttack = async (targetAdm: string, hasTimer?: boolean) => {
-    showShinigamiFeedback(
-      hasTimer ? `Cancelled 40s Heart Attack for ${targetAdm}` : `💓 Armed 40s Heart Attack on ${targetAdm}!`
-    );
     await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6356,7 +6388,6 @@ export default function CampusAIChat() {
   };
 
   const handleToggleGaslight500 = async (targetAdm: string) => {
-    showShinigamiFeedback(`🚨 Toggled Error 500 Panic on ${targetAdm}!`);
     broadcastLocalEffect({ type: 'GASLIGHT_500', target: targetAdm.toUpperCase().trim() });
     await fetch('/api/chat', {
       method: 'POST',
@@ -6367,7 +6398,6 @@ export default function CampusAIChat() {
   };
 
   const handleToggleEvaporateCurse = async (targetAdm: string) => {
-    showShinigamiFeedback(`🌫️ Toggled Evaporate Curse on ${targetAdm}!`);
     broadcastLocalEffect({ type: 'EVAPORATE', target: targetAdm.toUpperCase().trim() });
     await fetch('/api/chat', {
       method: 'POST',
@@ -6403,17 +6433,20 @@ export default function CampusAIChat() {
   };
 
   const handleTriggerAudioStinger = async (targetAdm: string, sound: 'ryuk_laugh' | 'bell' | 'thunder', previewOnBoss = false) => {
-    const label = sound === 'ryuk_laugh' ? '👹 Ryuk Laugh' : sound === 'bell' ? '🔔 Death Bell' : '⚡ Thunder Storm';
-    showShinigamiFeedback(`${label} fired for ${targetAdm}!`);
     if (previewOnBoss) {
       launchHorrorExperience(sound);
     }
-    broadcastLocalEffect({ type: 'STINGER', target: targetAdm.toUpperCase().trim(), sound });
-    await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'TRIGGER_AUDIO_STINGER', targetAdmissionNo: targetAdm, sound, user: currentUser }),
-    });
+    const cleanTarget = targetAdm.toUpperCase().trim();
+    broadcastLocalEffect({ type: 'STINGER', target: cleanTarget, sound });
+    try {
+      await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'TRIGGER_AUDIO_STINGER', targetAdmissionNo: targetAdm, sound, user: currentUser }),
+      });
+      setShinigamiActionStatus(`⚡ Triggered ${sound.replace('_', ' ').toUpperCase()} for ${cleanTarget}!`);
+      window.setTimeout(() => setShinigamiActionStatus(''), 4000);
+    } catch {}
   };
 
   const handleToggleCursedSpoof = async (targetAdm: string, currentlySpoofed: boolean) => {
@@ -6633,15 +6666,19 @@ export default function CampusAIChat() {
   };
 
   const handleForceStudentCommand = async (targetAdm: string, command: string) => {
-    showShinigamiFeedback(`🎬 Forced "${command}" triggered for ${targetAdm}!`);
+    const cleanTarget = targetAdm.toUpperCase().trim();
     if (command === 'boss_intro') {
-      broadcastLocalEffect({ type: 'FORCE_INTRO', target: targetAdm.toUpperCase().trim() });
+      broadcastLocalEffect({ type: 'FORCE_INTRO', target: cleanTarget });
     }
-    await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'FORCE_USER_COMMAND', targetAdmissionNo: targetAdm, command, user: currentUser }),
-    });
+    try {
+      await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'FORCE_USER_COMMAND', targetAdmissionNo: targetAdm, command, user: currentUser }),
+      });
+      setShinigamiActionStatus(`🎬 Dispatched "${command}" command to ${cleanTarget}!`);
+      window.setTimeout(() => setShinigamiActionStatus(''), 4000);
+    } catch {}
   };
 
   const handleCreateNewChat = () => {
@@ -6753,12 +6790,19 @@ export default function CampusAIChat() {
   }, [currentUser, isBoss, syncMarketplaceFromStorage, syncWithServer]);
 
   const handleDeleteMarketplaceItem = async (itemId: string) => {
-    setMarketplaceItems((prev) => prev.filter((item) => item.id !== itemId));
+    setMarketplaceItems((prev) => {
+      const next = prev.filter((item) => item.id !== itemId);
+      try {
+        localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
     await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'DELETE_MARKETPLACE_ITEM', id: itemId, user: currentUser }),
     });
+    void syncWithServer();
   };
 
   const handleDirectSellSubmit = (e: React.FormEvent) => {
@@ -6915,7 +6959,7 @@ export default function CampusAIChat() {
       }
       if (isNormalAkshit) {
         return wrapRoleReply(
-          `Arre **Akshit Singh** mere bhai 😎🔥, tumhe kaise bhool sakta hu! Yeh dekho apni official Section CSE-2 Student Kundli:\n\n• 🌟 **Full Name:** **Akshit Singh**\n• 🪪 **Admission No:** \`2026B01010274\`\n• 🔢 **Class Roll No:** **53**\n• 🧪 **Lab Group:** **Group G2**\n• 🏠 **Residency:** **Day Scholar**\n• 🎉 **Special Status:** Star Engineer of Section CSE-2! 🚀`,
+          `Arre **Akshit Singh** mere bhai 😎🔥, tumhe kaise bhool sakta hu! Yeh dekho apni official Section CSE-2 Student Kundli:\n\n• 🌟 **Full Name:** **Akshit Singh**\n• 🪪 **Admission No:** \`2026B01010274\`\n• 🔢 **Class Roll No:** **${currentUser?.rollNo || 56}**\n• 🧪 **Lab Group:** **Group G2**\n• 🏠 **Residency:** **Day Scholar**\n• 🎉 **Special Status:** Star Engineer of Section CSE-2! 🚀`,
           'Tum kaise ho?'
         );
       }
@@ -6953,12 +6997,12 @@ export default function CampusAIChat() {
     }
 
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
-    if (clean.includes('vimal') || clean.includes('srivastava') || clean.includes('getting it')) return wrapRoleReply(LOCAL_FACULTY_DOSSIERS.vimal, 'Prof. Kartika Maheshwari ke baare me batao');
+    if (clean.includes('vimal') || clean.includes('srivastava') || (clean.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(clean))) return wrapRoleReply(LOCAL_FACULTY_DOSSIERS.vimal, 'Prof. Kartika Maheshwari ke baare me batao');
 
     // CSE-8 Faculty Dossiers
-    if (clean.includes('mayank kushwaha') || clean.includes('myk')) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.mayank_kushwaha, 'Dr. Bhanumati Panda ke baare me batao');
+    if (clean.includes('mayank kushwaha') || /\bmyk\b/.test(clean)) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.mayank_kushwaha, 'Dr. Bhanumati Panda ke baare me batao');
     if (clean.includes('bhanumati') || (/\bbp\b/i.test(clean) && !clean.includes('paper'))) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.bhanumati_panda, 'Mr. Shahbaz Alam ke baare me batao');
-    if (clean.includes('shahbaz') || (clean.includes('sa') && clean.includes('faculty'))) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.shahbaz_alam, 'Mr. Aditya Vats ke baare me batao');
+    if (clean.includes('shahbaz') || (/\bsa\b/.test(clean) && clean.includes('faculty'))) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.shahbaz_alam, 'Mr. Aditya Vats ke baare me batao');
     if (!clean.includes('vimal') && !clean.includes('srivastava') && (clean.includes('aditya vats') || /\bav\b/i.test(clean))) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.aditya_vats, 'Dr. Shruti Singh ke baare me batao');
     if (clean.includes('shruti singh') || (clean.includes('shruti') && !clean.includes('shweta'))) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.shruti_singh, 'Dr. Shweta Sharma ke baare me batao');
     if (clean.includes('shweta sharma') || clean.includes('ssh')) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.shweta_sharma, 'Mr. Rohit Pratap Singh ke baare me batao');
@@ -6979,7 +7023,13 @@ export default function CampusAIChat() {
       return wrapRoleReply(`### 🎓 Complete Section CSE-2 Faculty Directory\n\n${Object.values(LOCAL_FACULTY_DOSSIERS).join('\n\n---\n\n')}`, 'Kya 50 LPA ka package lagta hai?');
     }
 
-    if (clean.includes('50 lpa') || clean.includes('60 lpa') || clean.includes('package lagta') || clean.includes('placement')) {
+    if (
+      clean.includes('50 lpa') ||
+      clean.includes('60 lpa') ||
+      clean.includes('package lagta') ||
+      /\b(abes|campus|college|company|fresher|off\s*campus|on\s*campus|highest)\s+placements?\b/.test(clean) ||
+      /^placements?$/.test(clean)
+    ) {
       return wrapRoleReply(
         `### 💰 ABES Placement & 50 LPA Reality Check 🎯\n\n• **Top 0.2% (40–60 LPA):** Atlassian (59.9 LPA), Microsoft, Google—95% off-campus ya national hackathons se lagte hain!\n• **6.0 – 9.0 LPA (15–20% batch):** TCS Digital/Prime, Nucleus, Nagarro.\n• **3.5 – 5.0 LPA (60–65% batch):** Bulk recruiters (TCS Ninja, Infosys, Cognizant).\n• **Sweet Spot CGPA:** **7.5 – 8.0+** rakho aur **300+ LeetCode problems** lagao! 🚀`,
         'CGPA kitni matter karti hai?'
@@ -7000,7 +7050,12 @@ export default function CampusAIChat() {
       );
     }
 
-    if (clean.includes('850') || clean.includes('neend') || clean.includes('sleep') || clean.includes('subah')) {
+    if (
+      (clean.includes('neend') ||
+        /\b(850|subah)\b/.test(clean) ||
+        (/\bsleep\b/.test(clean) && /(bunk|class|college|raat|utha|sone|timetable|hostel)/.test(clean))) &&
+      !/(python|java|thread|code|function|method|os|cpu|process|async|await|mode|timer)/.test(clean)
+    ) {
       return wrapRoleReply(`😴🛌 **8:50 AM Lecture & Safe Bunk Rule!**\n\nAutonomous rule ke hisaab se **75% attendance mandatory** hai! Sidebar me **🛡️🧮 Bunk & SGPA Suite** khol ke apna exact buffer check kar lo! ☕⚡`, 'Boys hostel waali canteen ka menu dikhao 🍔');
     }
 
@@ -7025,7 +7080,16 @@ export default function CampusAIChat() {
       return wrapRoleReply(`${cards.join('\n\n---\n\n')}\n\n💡 **Exam Tip:** Type **"Solve full ${matchedPaper.short} MT2 paper"** to view the complete solved answer key! 🎯`, `Solve full ${matchedPaper.short} MT2 paper`);
     }
 
-    if (clean.includes('marketplace') || clean.includes('kya bik raha') || clean.includes('connect me with the seller') || clean.includes('buy') || clean.includes('khareedna') || clean.includes('chahiye') || clean.includes('drafter') || clean.includes('calculator') || clean.includes('grewal') || (clean.includes('book') && !clean.includes('notebook of code'))) {
+    const isExplicitMarketplaceQuery =
+      clean.includes('marketplace') ||
+      clean.includes('kya bik raha') ||
+      clean.includes('connect me with the seller') ||
+      /\bp2p\b/.test(clean) ||
+      (/(second\s*hand|used|bechna|sell|khareed|khareedna|buy)/.test(clean) &&
+        /\b(drafter|calculator|fx-?991|grewal|bs\s*grewal|apron|lab\s*coat|semester\s*book|textbook|campus)\b/.test(clean)) ||
+      (/\b(drafter|fx-?991|grewal)\b/.test(clean) && /(price|kitne|seller|chahiye|available)/.test(clean));
+
+    if (isExplicitMarketplaceQuery) {
       const latestMarket = syncMarketplaceFromStorage();
       const matchedItems = latestMarket.filter((item) => {
         const titleWords = item.title.toLowerCase().split(/\s+/);
@@ -7164,11 +7228,12 @@ export default function CampusAIChat() {
       (activeAttachment
         ? 'Is attached photo/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath samjhao aur agar koi question hai toh poora solve karo.'
         : '');
-    if (!effectiveQuery) return;
+    if (!effectiveQuery || isLoading) return;
     const openedFromOverview = currentWindow === 'home';
     if (!openedFromOverview && !activeSession) return;
     if (activeAttachment) setChatAttachment(null);
 
+    const reqSeq = ++activeChatReqSeqRef.current;
     unlockMobileAudio();
     const useFreshSession = openedFromOverview || !activeSession;
     const targetSessionId = useFreshSession ? `session-${Date.now()}` : activeSession.id;
@@ -7222,7 +7287,6 @@ export default function CampusAIChat() {
     setInput('');
     latestInputRef.current = '';
     setActiveThinkingQuery(activeAttachment ? `${activeAttachment.name} ${effectiveQuery}` : effectiveQuery);
-    const myReqSeq = ++activeChatReqSeqRef.current;
     setIsLoading(true);
 
     const priorAssistantStr = starterMessages
@@ -7417,31 +7481,39 @@ export default function CampusAIChat() {
         totalUploadsCount: tileUploadsRef.current.length,
       };
 
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
-          user: currentUser,
-          currentWindow: 'chat',
-          uploadedContext,
-          liveSiteSnapshot,
-          ...(activeAttachment
-            ? {
-                chatAttachment: {
-                  name: activeAttachment.name,
-                  mimeType: activeAttachment.mimeType,
-                  dataBase64: activeAttachment.dataBase64,
-                  extractedText: activeAttachment.extractedText,
-                },
-              }
-            : {}),
-          lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${effectiveQuery.slice(0, 50)}` : effectiveQuery.slice(0, 60),
-          lastSuggestion: isFromSuggestion ? effectiveQuery.slice(0, 60) : lastSuggestionClickedRef.current,
-          draftKeystrokes: '',
-        }),
-      });
-      if (myReqSeq !== activeChatReqSeqRef.current) return;
+      const controller = new AbortController();
+      const fetchTimeout = window.setTimeout(() => controller.abort(), 45000);
+      let res: Response;
+      try {
+        res = await fetch('/api/chat', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
+            user: currentUser,
+            currentWindow: 'chat',
+            uploadedContext,
+            liveSiteSnapshot,
+            ...(activeAttachment
+              ? {
+                  chatAttachment: {
+                    name: activeAttachment.name,
+                    mimeType: activeAttachment.mimeType,
+                    dataBase64: activeAttachment.dataBase64,
+                    extractedText: activeAttachment.extractedText,
+                  },
+                }
+              : {}),
+            lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${effectiveQuery.slice(0, 50)}` : effectiveQuery.slice(0, 60),
+            lastSuggestion: isFromSuggestion ? effectiveQuery.slice(0, 60) : lastSuggestionClickedRef.current,
+            draftKeystrokes: '',
+          }),
+        });
+      } finally {
+        window.clearTimeout(fetchTimeout);
+      }
+      if (reqSeq !== activeChatReqSeqRef.current) return;
       const data = (await res.json()) as {
         reply?: string;
         error?: string;
@@ -7452,6 +7524,7 @@ export default function CampusAIChat() {
         modelUsed?: string;
         learnedCount?: number;
         learnedSaved?: number;
+        coreFallbackUsed?: boolean;
         useLocalFallback?: boolean;
       };
 
@@ -7484,6 +7557,8 @@ export default function CampusAIChat() {
         replyText = data.reply || 'Uploaded file match found.';
       } else if (data.learnedSaved && data.learnedSaved > 0 && data.reply) {
         replyText = data.reply;
+      } else if (data.coreFallbackUsed && data.reply) {
+        replyText = data.reply;
       } else {
         const localFallback = getSmartLocalReply(queryText);
         replyText = localFallback || data.reply || data.error || 'System anomaly detected.';
@@ -7513,7 +7588,6 @@ export default function CampusAIChat() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading || isPreparingAttachment) return;
     sendQuery(input, false);
   };
 
@@ -7759,6 +7833,7 @@ export default function CampusAIChat() {
           isAgrimaMode={isAgrimaUser}
           onComplete={() => {
             setShowAgrimaPixelReveal(false);
+            setCurrentWindow('home');
             if (pendingAudioPromptAfterAgrimaRef.current) {
               pendingAudioPromptAfterAgrimaRef.current = false;
               setShowWebsiteAudioPrompt(true);
@@ -8032,7 +8107,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'ryuk_laugh' && (
         <div
-          key={`horror-ryuk-${horrorEventNonce}`}
+          key={`ryuk-${horrorEventNonce}`}
           className={`fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center overflow-hidden transition-all duration-[2500ms] ${
             ryukDiffusing ? 'opacity-0 scale-150 blur-3xl -translate-y-24' : 'opacity-100 scale-100 blur-0'
           }`}
@@ -8108,7 +8183,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'bell' && (
         <div
-          key={`horror-bell-${horrorEventNonce}`}
+          key={`bell-${horrorEventNonce}`}
           className="fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center bg-black/95 overflow-hidden"
           style={{ animation: 'violentShake 0.16s infinite' }}
         >
@@ -8136,7 +8211,7 @@ export default function CampusAIChat() {
          ===================================================================== */}
       {activeHorrorEvent === 'thunder' && (
         <div
-          key={`horror-thunder-${horrorEventNonce}`}
+          key={`thunder-${horrorEventNonce}`}
           className="fixed inset-0 z-[9998] pointer-events-none flex flex-col items-center justify-center overflow-hidden"
           style={{ animation: 'lightningStrobe 0.45s infinite, violentShake 0.08s infinite' }}
         >
@@ -9096,7 +9171,7 @@ export default function CampusAIChat() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t border-white/[0.06]">
+            <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t border-white/[0.06] flex-wrap">
               <button
                 type="button"
                 onClick={() => {
@@ -9104,14 +9179,26 @@ export default function CampusAIChat() {
                   if (isRequestBoxUnlocked) setIsRequestBoxModalOpen(true);
                   else setShowEarlyCodePrompt(true);
                 }}
-                className="text-[11px] text-slate-300 hover:text-white cursor-pointer flex items-center gap-1.5"
+                className="text-[11px] text-slate-300 hover:text-white cursor-pointer flex items-center gap-1"
               >
                 <span>⛩️</span> Request Box
               </button>
+              {currentUser && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => launchSphereConstellation(false)}
+                  className="text-[11px] text-pink-300 hover:text-pink-100 cursor-pointer flex items-center gap-1"
+                >
+                  <span>{isAgrimaUser ? '🌸' : '🌌'}</span>
+                  <span>{isAgrimaUser ? 'Agrima Reveal' : 'Sphere Reveal'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setIsSidebarOpen(false);
+                  exitingIntroRef.current = false;
                   triggerMovieWhiteFlash();
                   setBossIntroTime(0);
                   if (songAudioRef.current && !songAudioRef.current.paused) songAudioRef.current.pause();
@@ -9545,7 +9632,9 @@ export default function CampusAIChat() {
                         {currentUser && (
                           <button
                             type="button"
-                            onClick={() => setShowAgrimaPixelReveal(true)}
+                            data-testid="trigger-sphere-btn"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => launchSphereConstellation(false)}
                             title={isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Celestial Reveal'}
                             className="h-7 px-2.5 rounded-full bg-pink-500/25 hover:bg-pink-500/40 border border-pink-300/60 text-[11px] font-semibold text-pink-50 shadow-[0_0_14px_-3px_rgba(244,114,182,0.55)] transition cursor-pointer active:scale-95 flex items-center gap-1"
                           >
@@ -9813,7 +9902,11 @@ export default function CampusAIChat() {
                       <button
                         type="button"
                         aria-expanded={showHomeFilesDropdown}
-                        onClick={() => setShowHomeFilesDropdown((p) => !p)}
+                        onClick={() => {
+                          const nextOpen = !showHomeFilesDropdown;
+                          setShowHomeFilesDropdown(nextOpen);
+                          if (nextOpen) void syncUploadsFromServer(true);
+                        }}
                         className="px-4 py-1.5 rounded-full bg-black/50 hover:bg-white/[0.12] backdrop-blur-md border border-white/15 hover:border-white/35 text-xs font-medium text-slate-200 hover:text-white transition cursor-pointer flex items-center gap-2"
                       >
                         <span>📁</span>
@@ -9912,23 +10005,23 @@ export default function CampusAIChat() {
                         <span>👹</span> Global Horror Stingers (Fires on All Connected Screens + Preview on Yours):
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'ryuk_laugh', true)} className="px-3 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/40 text-xs font-bold cursor-pointer">
+                        <button onClick={() => handleTriggerAudioStinger('ALL', 'ryuk_laugh', true)} className="px-3 py-1.5 rounded-xl bg-red-600/25 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/40 text-xs font-bold cursor-pointer">
                           👹 21s Ryuk Laugh + Letter Strike (All)
                         </button>
-                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'bell', true)} className="px-3 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold cursor-pointer">
+                        <button onClick={() => handleTriggerAudioStinger('ALL', 'bell', true)} className="px-3 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold cursor-pointer">
                           🔔 11s Death Bell Judgment (All)
                         </button>
-                        <button type="button" onClick={() => handleTriggerAudioStinger('ALL', 'thunder', true)} className="px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-xs font-bold cursor-pointer">
+                        <button onClick={() => handleTriggerAudioStinger('ALL', 'thunder', true)} className="px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-xs font-bold cursor-pointer">
                           ⚡ 20s Lightning + Flying Letters (All)
                         </button>
-                        <button type="button" onClick={() => handleForceStudentCommand('ALL', 'boss_intro')} className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/40 text-xs font-bold cursor-pointer">
+                        <button onClick={() => handleForceStudentCommand('ALL', 'boss_intro')} className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/40 text-xs font-bold cursor-pointer">
                           🎬 30s Intro (All)
                         </button>
                       </div>
                     </div>
                     {shinigamiActionStatus && (
-                      <div role="status" aria-live="polite" className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono text-[11px] font-bold">
-                        ⚡ {shinigamiActionStatus}
+                      <div role="status" aria-live="polite" className="text-[11px] font-mono text-emerald-300 bg-emerald-950/40 border border-emerald-500/35 rounded-lg px-3 py-1.5">
+                        {shinigamiActionStatus}
                       </div>
                     )}
                   </div>
@@ -12382,7 +12475,8 @@ export default function CampusAIChat() {
               {currentWindow === 'chat' && isAgrimaUser && (
                 <button
                   type="button"
-                  onClick={() => setShowAgrimaPixelReveal(true)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => launchSphereConstellation(false)}
                   title="Replay Agrima Constellation"
                   className="h-8 px-2.5 mr-0.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/50 text-[11px] font-semibold text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
                 >

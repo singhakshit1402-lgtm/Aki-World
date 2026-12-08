@@ -74,6 +74,19 @@ export default function TileAttachments({
     }
     if (typeof window === 'undefined') return;
 
+    const triggerSafeOpen = (url: string) => {
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    };
+
     // 1. Base64 Data URL -> Blob URL (Opens instantly in native browser PDF/Image viewer)
     if (item.dataUrl) {
       try {
@@ -86,7 +99,7 @@ export default function TileAttachments({
         }
         const blob = new Blob([byteNumbers.buffer as ArrayBuffer], { type: mime });
         const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        triggerSafeOpen(blobUrl);
         return;
       } catch {
         // Fallback
@@ -100,12 +113,12 @@ export default function TileAttachments({
       !item.fileUrl.startsWith('data:') &&
       !item.fileUrl.includes('.private.blob.vercel-storage.com')
     ) {
-      window.open(item.fileUrl, '_blank', 'noopener,noreferrer');
+      triggerSafeOpen(item.fileUrl);
       return;
     }
 
     // 3. Fallback server streaming endpoint (proxies Vercel Blob securely with Bearer token)
-    window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+    triggerSafeOpen(fallbackUrl);
   };
 
   if (tileItems.length === 0 && !isBoss) {
@@ -372,7 +385,13 @@ export default function TileAttachments({
                   <span>↗</span> Open in New Tab
                 </button>
                 <a
-                  href={selectedPreviewImage.dataUrl || selectedPreviewImage.fileUrl}
+                  href={
+                    selectedPreviewImage.dataUrl ||
+                    (selectedPreviewImage.fileUrl &&
+                    !selectedPreviewImage.fileUrl.includes('.private.blob.vercel-storage.com')
+                      ? selectedPreviewImage.fileUrl
+                      : `/api/upload?fileId=${encodeURIComponent(selectedPreviewImage.id)}&download=1`)
+                  }
                   download={selectedPreviewImage.fileName}
                   className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
                 >
@@ -389,7 +408,13 @@ export default function TileAttachments({
 
             <div className="p-4 overflow-auto flex items-center justify-center bg-black/90 max-h-[75vh]">
               <img
-                src={selectedPreviewImage.dataUrl || selectedPreviewImage.fileUrl}
+                src={
+                  selectedPreviewImage.dataUrl ||
+                  (selectedPreviewImage.fileUrl &&
+                  !selectedPreviewImage.fileUrl.includes('.private.blob.vercel-storage.com')
+                    ? selectedPreviewImage.fileUrl
+                    : `/api/upload?fileId=${encodeURIComponent(selectedPreviewImage.id)}`)
+                }
                 alt={selectedPreviewImage.title}
                 className="max-w-full max-h-[70vh] object-contain rounded-xl"
               />

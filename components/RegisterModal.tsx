@@ -97,7 +97,7 @@ export default function RegisterModal({ onSuccess }: { onSuccess: (user: Student
 
     if (isBoss) {
       foundAdmNo = '2026B01010274';
-      foundEntry = CSE2_ROSTER[foundAdmNo] || { rollNo: 7, name: 'AKSHIT SINGH', group: 'G1', gender: 'M', residency: 'Day Scholar' };
+      foundEntry = CSE2_ROSTER[foundAdmNo] || { rollNo: 56, name: 'AKSHIT SINGH', group: 'G2', gender: 'M', residency: 'Day Scholar' };
       detectedSection = 'CSE-2';
     } else {
       if (!namePart || !admPart) {

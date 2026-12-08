@@ -330,12 +330,17 @@ export function extractPlainTextSnippet(buffer: Buffer, fileName: string, mime: 
   }
 
   if (ext === '.pdf' || mime === 'application/pdf') {
-    const latin = buffer.toString('latin1');
+    const latin = buffer.toString('latin1').replace(/stream[\s\S]*?endstream/g, ' ');
     const chunks: string[] = [];
-    const litMatches = latin.matchAll(/\(([^()\\]{3,80})\)/g);
+    const litMatches = latin.matchAll(/\(([^()\\]{4,100})\)/g);
     for (const m of litMatches) {
       const cleaned = m[1].replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
-      if (cleaned.length >= 3 && /[a-zA-Z]{2,}/.test(cleaned)) {
+      if (
+        cleaned.length >= 4 &&
+        /[a-zA-Z]{3,}/.test(cleaned) &&
+        !/^(?:Chromium|Skia\/PDF|Identity-H|Font|Catalog|Pages|ProcSet|Google\s*Docs)/i.test(cleaned) &&
+        cleaned.replace(/[a-zA-Z0-9\s.,:;?!'()-]/g, '').length <= Math.max(1, Math.floor(cleaned.length * 0.12))
+      ) {
         chunks.push(cleaned);
       }
       if (chunks.join(' ').length > 3500) break;

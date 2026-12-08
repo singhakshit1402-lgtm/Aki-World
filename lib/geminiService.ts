@@ -42,20 +42,20 @@ export interface EphemeralChatAttachment {
   extractedText?: string;
 }
 
-// Active free-tier Gemini models ordered by live verified latency (drop broken/stalling models)
+// Active free-tier Gemini models ordered by live verified availability & latency
 const CHAT_GEMINI_MODELS = [
+  'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
   'gemini-3.6-flash',
   'gemini-3.5-flash',
-  'gemini-flash-latest',
-  'gemini-3.8-flash',
+  'gemini-3-flash-preview',
 ];
 
 const FAST_EXTRACT_MODELS = [
+  'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
   'gemini-3.6-flash',
   'gemini-3.5-flash',
-  'gemini-flash-latest',
 ];
 
 export function getGeminiApiKey(): string {
@@ -117,14 +117,18 @@ async function callGeminiGenerateContent(
   for (let idx = 0; idx < models.length; idx++) {
     const model = models[idx];
     const isPrimary = idx === 0;
+    const isSecondary = idx === 1;
     const controller = new AbortController();
-    const perCallTimeout = isPrimary ? Math.max(timeoutMs, 15000) : Math.max(Math.min(timeoutMs, 11000), 8000);
+    // Allow generous time (22s) for our two healthy models so rich Hinglish answers never get cut off prematurely,
+    // while failing fast (9s) across secondary backups.
+    const perCallTimeout =
+      isPrimary || isSecondary ? Math.max(timeoutMs, 22000) : Math.max(Math.min(timeoutMs, 10000), 8000);
     const timer = setTimeout(() => controller.abort(), perCallTimeout);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig: Record<string, unknown> = {
         temperature: opts?.fast ? 0.30 : 0.45,
-        maxOutputTokens: opts?.fast ? 1100 : 2400,
+        maxOutputTokens: opts?.fast ? 1000 : 1650,
       };
       // Only full non-lite thinking-capable Gemini 3/3.1 models accept thinkingConfig safely
       if (
@@ -157,9 +161,9 @@ async function callGeminiGenerateContent(
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
         attemptErrors.push(`${model}[${res.status}]: ${errBody.slice(0, 120)}`);
-        if (isPrimary && !retriedPrimary && (res.status === 429 || res.status >= 500)) {
+        if (isPrimary && !retriedPrimary && res.status === 503) {
           retriedPrimary = true;
-          await new Promise((r) => setTimeout(r, 700));
+          await new Promise((r) => setTimeout(r, 500));
           idx = -1;
         }
         continue;
@@ -181,11 +185,6 @@ async function callGeminiGenerateContent(
     } catch (err) {
       clearTimeout(timer);
       attemptErrors.push(`${model}[err]: ${err instanceof Error ? err.message : 'Network error'}`);
-      if (isPrimary && !retriedPrimary) {
-        retriedPrimary = true;
-        await new Promise((r) => setTimeout(r, 700));
-        idx = -1;
-      }
     }
   }
   return { text: null, errorDetail: attemptErrors.join(' | ') || 'Gemini request failed.' };
@@ -537,11 +536,11 @@ ${learnedBlock}
 ${catalogBlock}
 ${matchedDetailsBlock}`;
 
+  const qTrim = params.userQuery.trim();
   const isExplicitFollowUp =
-    params.userQuery.trim().length < 28 ||
-    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is\s+(?:it|that)|step\s*by\s*step)\b/i.test(
-      params.userQuery
-    );
+    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is\s+(?:it|that))\b/i.test(
+      qTrim
+    ) || (qTrim.length <= 10 && qTrim.split(/\s+/).length <= 1);
 
   const priorTurns = isExplicitFollowUp
     ? params.history

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-export const maxDuration = 60;
 import fs from 'fs';
 import path from 'path';
+
+export const maxDuration = 60;
 import {
   type TileUploadItem,
   UPLOADS_DIR,
@@ -171,19 +171,24 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
 
     const uploaderEmail = formData.get('uploaderEmail') as string | null;
-    if (!isBossUploadAuthorized(req, uploaderEmail)) {
-      return NextResponse.json(
-        { success: false, error: 'Forbidden: File upload sirf God / Supreme Boss ikA ke liye allowed hai!' },
-        { status: 403 }
-      );
-    }
+    const rawTile = ((formData.get('tile') as string) || 'home').trim();
+    const tile = rawTile === 'card_studio' ? 'personal_cards' : rawTile;
 
     const rawFiles = formData.getAll('files') as File[];
     const singleFile = formData.get('file') as File | null;
     const allFiles: File[] = rawFiles.length > 0 ? rawFiles : singleFile ? [singleFile] : [];
 
-    const rawTile = ((formData.get('tile') as string) || 'home').trim();
-    const tile = rawTile === 'card_studio' ? 'personal_cards' : rawTile;
+    const isPersonalCardPhotoUpload =
+      tile === 'personal_cards' &&
+      allFiles.length > 0 &&
+      allFiles.every((f) => f && f.type.startsWith('image/') && f.size <= 2_500_000);
+
+    if (!isBossUploadAuthorized(req, uploaderEmail) && !isPersonalCardPhotoUpload) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: File upload sirf God / Supreme Boss ikA ke liye allowed hai!' },
+        { status: 403 }
+      );
+    }
     const title = (formData.get('title') as string) || '';
     const description = (formData.get('description') as string) || '';
     const rawKeywords = (formData.get('keywords') as string) || '';

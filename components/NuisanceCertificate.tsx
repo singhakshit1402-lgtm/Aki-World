@@ -628,7 +628,8 @@ export default function NuisanceCertificate({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sound effects generator
+  // Sound effects generator (singleton AudioContext avoids 6-context hardware cap)
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const playFx = useCallback((freq = 520, duration = 0.08) => {
     try {
       if (typeof window === 'undefined') return;
@@ -636,7 +637,13 @@ export default function NuisanceCertificate({
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';

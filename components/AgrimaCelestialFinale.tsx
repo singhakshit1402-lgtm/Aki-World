@@ -66,12 +66,16 @@ export default function AgrimaCelestialFinale({
     Array<{ x: number; y: number; vx: number; vy: number; life: number; size: number; color: string }>
   >([]);
   const scatterExitRef = useRef<{ startedAt: number; ox: number; oy: number } | null>(null);
-  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const exitTimerRef = useRef<number | null>(null);
+  const animCompleteRef = useRef<boolean>(false);
+  const lastSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [stage, setStage] = useState<RevealStage>('sphere');
   const [replayNonce, setReplayNonce] = useState<number>(0);
   const [isScatteringOut, setIsScatteringOut] = useState<boolean>(false);
+  const [isAnimationComplete, setIsAnimationComplete] = useState<boolean>(false);
+
+  const completionDelaySec = isAgrimaMode ? 12.1 : 7.1;
 
   const firstName = (userName.split(' ')[0] || (isAgrimaMode ? 'AGRIMA' : 'FRIEND')).toUpperCase();
 
@@ -287,6 +291,7 @@ export default function AgrimaCelestialFinale({
       const cyScreen = viewH * 0.44;
       const heartScale = Math.min(viewW, viewH) * 0.0118;
 
+      const prevParticles = particles;
       particles = Array.from({ length: count }).map((_, idx) => {
         const k = idx + 0.5;
         const ySph = 1 - (k / count) * 2;
@@ -296,6 +301,7 @@ export default function AgrimaCelestialFinale({
         const cPt = pickedCrown[idx % pickedCrown.length] || { x: 0, y: 0 };
         const nPt = plainCoords.length > 0 ? plainCoords[Math.floor((idx * plainCoords.length) / count) % plainCoords.length] : cPt;
         const iPt = imgTargets[idx % imgTargets.length];
+        const prev = prevParticles[idx];
 
         // Heart parametric curve with concentric inner glow distribution
         const u = ((idx % Math.max(1, Math.floor(count * 0.75))) / Math.max(1, Math.floor(count * 0.75))) * Math.PI * 2;
@@ -316,10 +322,10 @@ export default function AgrimaCelestialFinale({
           hy: hyRaw * heartScale * shell - 6,
           tx: cPt.x,
           ty: cPt.y,
-          x: cxScreen,
-          y: cyScreen,
-          vx: 0,
-          vy: 0,
+          x: prev ? prev.x : cxScreen,
+          y: prev ? prev.y : cyScreen,
+          vx: prev ? prev.vx : 0,
+          vy: prev ? prev.vy : 0,
           color: palette[idx % palette.length],
           size: idx % 9 === 0 ? 2.8 : 1.7 + (idx % 3) * 0.4,
           delay: Math.min(0.55, Math.abs(cPt.x) / Math.max(120, viewW * 0.36) + (idx % 11) * 0.012),
@@ -351,10 +357,14 @@ export default function AgrimaCelestialFinale({
       imgLoader.onload = applyLoadedSquadTargets;
     }
 
-    const handleResize = () => {
+    const handleResize = (forceInit = false) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = window.innerWidth;
       const h = window.innerHeight;
+      if (!forceInit && Math.abs(w - lastSizeRef.current.w) < 8 && Math.abs(h - lastSizeRef.current.h) < 16) {
+        return;
+      }
+      lastSizeRef.current = { w, h };
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = `${w}px`;
@@ -363,11 +373,13 @@ export default function AgrimaCelestialFinale({
       sampleAllTargets(w, h);
     };
 
-    handleResize();
-    window.addEventListener('resize', handleResize);
+    const onWindowResize = () => handleResize(false);
+    handleResize(true);
+    window.addEventListener('resize', onWindowResize);
 
     const startMs = performance.now();
     let prevStage: RevealStage = 'sphere';
+    animCompleteRef.current = false;
 
     const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
@@ -400,6 +412,10 @@ export default function AgrimaCelestialFinale({
       if (curStage !== prevStage) {
         prevStage = curStage;
         setStage(curStage);
+      }
+      if (!animCompleteRef.current && t >= completionDelaySec) {
+        animCompleteRef.current = true;
+        setIsAnimationComplete(true);
       }
 
       const grad = ctx.createRadialGradient(cx, cy, 15, cx, cy, Math.max(w, h) * 0.75);
@@ -696,9 +712,25 @@ export default function AgrimaCelestialFinale({
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', onWindowResize);
     };
-  }, [firstName, isAgrimaMode, replayNonce]);
+  }, [firstName, isAgrimaMode, replayNonce, completionDelaySec]);
+
+  const handleEnterOverview = useCallback(
+    (ox?: number, oy?: number) => {
+      if (scatterExitRef.current) return;
+      const burstX = ox ?? (typeof window !== 'undefined' ? window.innerWidth * 0.5 : 400);
+      const burstY = oy ?? (typeof window !== 'undefined' ? window.innerHeight * 0.5 : 300);
+      scatterExitRef.current = { startedAt: performance.now(), ox: burstX, oy: burstY };
+      setIsScatteringOut(true);
+      triggerBurst(burstX, burstY, 36);
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = window.setTimeout(() => {
+        onComplete();
+      }, 540);
+    },
+    [onComplete, triggerBurst]
+  );
 
   return (
     <div
@@ -718,36 +750,7 @@ export default function AgrimaCelestialFinale({
           active: true,
         };
 
-        const now = performance.now();
-        const prev = lastTapRef.current;
-        const dt = now - prev.time;
-        const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
-
-        if (dt > 15 && dt < 650 && dist < 160) {
-          lastTapRef.current = { time: 0, x: 0, y: 0 };
-          scatterExitRef.current = { startedAt: now, ox: e.clientX, oy: e.clientY };
-          setIsScatteringOut(true);
-          triggerBurst(e.clientX, e.clientY, 36);
-          if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
-          exitTimerRef.current = window.setTimeout(() => {
-            onComplete();
-          }, 540);
-        } else {
-          lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
-          triggerBurst(e.clientX, e.clientY, 20);
-        }
-      }}
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
-        if (scatterExitRef.current) return;
-        lastTapRef.current = { time: 0, x: 0, y: 0 };
-        scatterExitRef.current = { startedAt: performance.now(), ox: e.clientX, oy: e.clientY };
-        setIsScatteringOut(true);
-        triggerBurst(e.clientX, e.clientY, 36);
-        if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
-        exitTimerRef.current = window.setTimeout(() => {
-          onComplete();
-        }, 540);
+        triggerBurst(e.clientX, e.clientY, 22);
       }}
       onPointerMove={(e) => {
         pointerRef.current = {
@@ -770,7 +773,7 @@ export default function AgrimaCelestialFinale({
     >
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
-      {/* TOP PROTOCOL HEADER (CLEAN, NO EXIT/SKIP BUTTONS) */}
+      {/* TOP PROTOCOL HEADER (CLEAN, NO EXIT/SKIP BUTTONS WHILE ANIMATING) */}
       <div className="relative z-10 w-full max-w-2xl px-5 pt-5 flex items-center justify-center text-[11px] font-mono">
         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-950/65 border border-pink-400/45 text-pink-200 uppercase tracking-widest">
           <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
@@ -786,7 +789,7 @@ export default function AgrimaCelestialFinale({
         </span>
       </div>
 
-      {/* BOTTOM INTERACTIVE HINT & REPLAY (DOUBLE-TAP SCATTERS INTO OVERVIEW) */}
+      {/* BOTTOM STAGE TITLE, INTERACTIVE RIPPLE HINT, REPLAY & POST-COMPLETION ENTER OVERVIEW BUTTON */}
       <div className="relative z-10 w-full max-w-lg px-5 pb-7 text-center space-y-3">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-black font-serif tracking-wide bg-gradient-to-r from-pink-300 via-white to-amber-200 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(244,114,182,0.5)]">
@@ -801,17 +804,36 @@ export default function AgrimaCelestialFinale({
               : `Illuminating ${userName.split(' ')[0]}'s Constellation...`}
           </h2>
           <p className="text-xs text-pink-100/85">
-            Tap once for crystal stardust ripples • Tap twice rapidly to scatter into Overview ✨
+            {isAnimationComplete
+              ? 'Constellation complete ✨ Click Enter Overview below to launch the portal!'
+              : 'Tap anywhere for crystal stardust ripples while the constellation completes ✨'}
           </p>
         </div>
 
-        <div className="flex items-center justify-center">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {isAnimationComplete && (
+            <button
+              type="button"
+              data-testid="enter-overview-btn"
+              onClick={(e) => handleEnterOverview(e.clientX || undefined, e.clientY || undefined)}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-400 hover:from-pink-400 hover:to-amber-300 text-black font-extrabold text-xs sm:text-sm tracking-wide shadow-[0_0_26px_rgba(244,114,182,0.65)] cursor-pointer transition active:scale-95 animate-in fade-in zoom-in-95 duration-300 flex items-center gap-1.5"
+            >
+              <span>✨</span>
+              <span>Enter Overview →</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
+              if (exitTimerRef.current !== null) {
+                window.clearTimeout(exitTimerRef.current);
+                exitTimerRef.current = null;
+              }
               playCrystalChime();
               scatterExitRef.current = null;
+              animCompleteRef.current = false;
               setIsScatteringOut(false);
+              setIsAnimationComplete(false);
               setStage('sphere');
               setReplayNonce((n) => n + 1);
             }}
