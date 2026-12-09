@@ -9,6 +9,7 @@ interface TileAttachmentsProps {
   uploads: TileUploadItem[];
   isBoss: boolean;
   userSection?: string;
+  includeAllPortalTiles?: boolean;
   onDelete?: (id: string) => void;
   onOpenUploadModal?: (tileId: string) => void;
 }
@@ -19,6 +20,7 @@ export default function TileAttachments({
   uploads,
   isBoss,
   userSection,
+  includeAllPortalTiles = false,
   onDelete,
   onOpenUploadModal,
 }: TileAttachmentsProps) {
@@ -26,7 +28,7 @@ export default function TileAttachments({
   const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8'>('all');
 
   const tileItems = uploads.filter((u) => {
-    const matchesTile = u.tile === tileId || u.tile === 'all';
+    const matchesTile = includeAllPortalTiles ? u.tile !== 'personal_cards' : u.tile === tileId || u.tile === 'all';
 
     if (!matchesTile) return false;
 

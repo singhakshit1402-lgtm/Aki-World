@@ -1383,12 +1383,21 @@ export async function POST(req: NextRequest) {
       user?.section,
       isBoss
     );
-    const isConceptualDiscussion =
-      !wantsFileExplicitly &&
-      /\b(explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|solve|numerical|calculate|formula|code|program|syntax|doubt|concept)\b/i.test(
+    const hasResourceTopicIntent =
+      /\b(assignment|assign|asignment|assignments|notes|question\s*bank|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
         rawQuery
       );
-    const isOngoingFollowUp = priorAssistantText.length > 80;
+    const isSpecificQuestionOrTheory =
+      !wantsFileExplicitly &&
+      (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|derivation|difference|meaning|numerical|calculate|formula|code\s+(?:and|or)\s+concept|concept\s+samjhao|quality\s*factor|resonanc|meissner)\b/i.test(
+        rawQuery
+      ) ||
+        (/\b(solve|program|code|write)\b/i.test(rawQuery) && !hasResourceTopicIntent));
+    const isExplicitContinuation =
+      priorAssistantText.length > 80 &&
+      /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is|step\s*by\s*step)\b/i.test(
+        rawQuery
+      );
     const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
     const ephemeralAttachment: EphemeralChatAttachment | undefined =
       rawAttachment && typeof rawAttachment === 'object' && rawAttachment.name
@@ -1406,15 +1415,21 @@ export async function POST(req: NextRequest) {
           }
         : undefined;
 
-    // Strict Zero-Spam File Rule: only attach file/PDF cards when relevant & never repeat already-shown PDFs unless explicitly asked again
+    // Smart PDF Rule:
+    // 1. Show matching PDFs/uploads ONCE when user asks for a related assignment/notes/file topic (even without typing literal "pdf").
+    // 2. NEVER repeat already-shown PDFs in continued chat turns, and NEVER attach on pure theory/code sub-questions — UNLESS user explicitly asks for the file/PDF again!
     const matchedFiles = ephemeralAttachment
       ? []
-      : isConceptualDiscussion
-      ? []
-      : isOngoingFollowUp && !wantsFileExplicitly
-      ? []
       : wantsFileExplicitly
-      ? rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id))
+      ? (rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id)).length > 0
+          ? rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id))
+          : wantsPdfOrRepeatExplicitly
+          ? rawMatchedFiles.slice(0, 2)
+          : [])
+      : isSpecificQuestionOrTheory || isExplicitContinuation
+      ? []
+      : hasResourceTopicIntent
+      ? rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 2)
       : [];
 
     const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 16, isBoss);
@@ -1425,24 +1440,27 @@ export async function POST(req: NextRequest) {
         ? `\n\n${matchedFiles.map((f) => `[UPLOADED_FILE|${f.id}]`).join('\n')}`
         : '';
 
+    const matchedFileNames = new Set(matchedFiles.map((f) => (f.fileName || '').toLowerCase()));
     const wantCpp2Card =
       !ephemeralAttachment &&
-      !isConceptualDiscussion &&
-      (wantsFileExplicitly || /\bassignment\s*(?:2|two|unit\s*2)\s*(?:pdf|solved\s*paper)/i.test(rawQuery)) &&
+      !isSpecificQuestionOrTheory &&
+      !isExplicitContinuation &&
+      !matchedFileNames.has('cpp_assignment_2.pdf') &&
+      (wantsFileExplicitly || (hasResourceTopicIntent && isAssign2Req)) &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign2Req || !isAssign3Req) &&
-      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf')) &&
-      (!isOngoingFollowUp || wantsPdfOrRepeatExplicitly);
+      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'));
     const wantCpp3Card =
       !ephemeralAttachment &&
-      !isConceptualDiscussion &&
-      (wantsFileExplicitly || /\bassignment\s*(?:3|three|unit\s*3)\s*(?:pdf|solved\s*paper)/i.test(rawQuery)) &&
+      !isSpecificQuestionOrTheory &&
+      !isExplicitContinuation &&
+      !matchedFileNames.has('cpp_assignment_3.pdf') &&
+      (wantsFileExplicitly || (hasResourceTopicIntent && isAssign3Req)) &&
       hasCppWord &&
       hasAssignWord &&
       (isAssign3Req || !isAssign2Req) &&
-      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf')) &&
-      (!isOngoingFollowUp || wantsPdfOrRepeatExplicitly);
+      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'));
     const cppPdfBlock = `${wantCpp2Card ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${wantCpp3Card ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`;
 
     let geminiError: string | undefined;
@@ -1600,7 +1618,7 @@ export async function POST(req: NextRequest) {
           geminiActive
             ? `⚠️ **Gemini API temporarily failed** (${geminiError || 'rate limit/network'}) — running offline Portal Knowledge Brain.`
             : `⚡ **Offline Portal Brain Active** (\`GEMINI_API_KEY\` abhi server env me set nahi hai).\n\nTopic ***"${rawQuery.trim()}"*** hamare offline campus dataset me nahi mila. Agar \`GEMINI_API_KEY\` set ho jaye toh Gemini har world/study topic + poori website data + uploaded files se answer aur continuous learning karega!`
-        }\n\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes ka naam likho!\n• 🍔 **Canteen Menus, Timetables, Solved MT-2 Papers, Faculty & Bunks:** Seedhe poochho!`,
+        }\n\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes ka naam likho!\n• 🍔 **Canteen Menus, Live Timetables, Academic Calendar & Past Solved Papers:** Seedhe poochho!`,
         'Show all uploaded files 📂',
         'Boys hostel waali canteen ka menu dikhao 🍔'
       ),

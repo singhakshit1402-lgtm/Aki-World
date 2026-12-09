@@ -56,6 +56,19 @@ import {
 } from '@/lib/clientPush';
 import { getNextShayari } from '@/lib/shayariBank';
 import { redactConfidentialIdentity } from '@/lib/studentRosters';
+import {
+  OFFICIAL_ACADEMIC_HOLIDAYS,
+  INITIAL_ACADEMIC_PULSE,
+  CSE2_PERIOD_TIMINGS,
+  CSE8_PERIOD_TIMINGS,
+  CSE2_WEEKLY_SCHEDULE,
+  CSE8_WEEKLY_SCHEDULE,
+  getLiveClassStatus,
+  getLiveAcademicPulse,
+  buildAcademicRollerSlides,
+  type AcademicRollerSlide,
+  type LiveAcademicPulse,
+} from '@/lib/academicLive';
 
 export interface StudentUser {
   name: string;
@@ -225,21 +238,7 @@ const DEFAULT_MARKETPLACE: MarketplaceItem[] = [
   { id: 'm4', title: 'Engineering Graphics Drawing Kit + Roller Scale', price: '₹180', tag: 'Kit', seller: 'Hostel Block A', contact: '9123456780', icon: '✏️', seized: false },
 ];
 
-const ACADEMIC_HOLIDAYS: AcademicHoliday[] = [
-  { name: 'Shravan Shivratri 🔱', month: 7, startDay: 11, endDay: 11, year: 2026 },
-  { name: 'Independence Day 🇮🇳', month: 7, startDay: 15, endDay: 15, year: 2026 },
-  { name: 'Eid-e-Milad 🌙', month: 7, startDay: 26, endDay: 26, year: 2026 },
-  { name: 'Raksha Bandhan 🧵', month: 7, startDay: 28, endDay: 28, year: 2026 },
-  { name: 'Janmashtami 🪈', month: 8, startDay: 4, endDay: 4, year: 2026 },
-  { name: 'Gandhi Jayanti 🇮🇳', month: 9, startDay: 2, endDay: 2, year: 2026 },
-  { name: 'Maha Navmi 🪔', month: 9, startDay: 19, endDay: 19, year: 2026 },
-  { name: 'Dussehra 🏹', month: 9, startDay: 20, endDay: 20, year: 2026 },
-  { name: 'Diwali Holidays 🪔', month: 10, startDay: 6, endDay: 13, year: 2026 },
-  { name: 'Guru Nanak Jayanti 🙏', month: 10, startDay: 24, endDay: 24, year: 2026 },
-  { name: 'Christmas Day 🎄', month: 11, startDay: 25, endDay: 25, year: 2026 },
-  { name: 'New Year Day 🎉', month: 0, startDay: 1, endDay: 1, year: 2027 },
-  { name: 'Republic Day 🇮🇳', month: 0, startDay: 26, endDay: 26, year: 2027 },
-];
+const ACADEMIC_HOLIDAYS: AcademicHoliday[] = OFFICIAL_ACADEMIC_HOLIDAYS;
 
 const FLOATING_PARTICLES = [
   { left: '6%', delay: '0s', duration: '11s', size: 'text-sm' },
@@ -2377,11 +2376,24 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
 
   if (
     (isCSE8Target && (isTimetableIntent || q.includes('live') || q.includes('today') || q.includes('aaj ka') || q.includes('kab hai'))) ||
-    (userSection === 'CSE-8' && isTimetableIntent && !isCSE2Target && !q.includes('mt2') && !q.includes('mt-2') && !q.includes('exam date') && !q.includes('datesheet'))
+    (userSection === 'CSE-8' && isTimetableIntent && !isCSE2Target && !q.includes('exam date') && !q.includes('datesheet'))
   ) {
+    const live = getLiveClassStatus(true);
     return {
-      text: `📅⏰ **OFFICIAL SECTION CSE-8 WEEKLY TIME TABLE (ODD SEMESTER 2026–27)** 🏛️\n*(w.e.f. 28.10.2026 • ABES Engineering College, Ghaziabad)*\n📍 **Classrooms:** **RJ-204** (Monday) • **RJ-205** (Tuesday) • **RJ-207** (Wednesday, Thursday & Friday)\n\n| Day & Room | P-I (08:50-09:40) | P-II (09:40-10:30) | P-III (10:40-11:30) | P-IV (11:30-12:20) | P-V (12:20-01:10) | Lunch (01:10-02:00) | P-VII & VIII (02:00-03:40) | P-IX (03:40-04:30) |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| **Mon** *(RJ-204)* | ⚙️ ME-BMEA *(MYK)* | ⚙️ ME-BMEA *(MYK)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | 💻 CS-PC++ *(SA)* | 🥪 Lunch | 🔬 **CS-PC++ Lab [25CS151]**<br>G1: SA (KCLG-05) • G2: MML (KCLG-06) | 🗣️ HU-SS *(AV)* |\n| **Tue** *(RJ-205)* | ⚙️ ME-BMEA *(MYK)* | 📐 AS-FLAS *(BP)* | 🗣️ HU-SS *(AV)* | 💻 CS-PC++ *(SA)* | 📐 AS-FLAS-T *(BP)* | 🥪 Lunch | 🔬 **G1:** ME-DM Lab (MYK, VB)<br>**G2:** HU-PC Lab (SS, KC-510) | 🤝 Mentor-Mentee *(MYK/BP)* |\n| **Wed** *(RJ-207)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | ⚙️ ME-BMEA *(MYK)* | 💡 HU-DT *(SSH)* | 💡 HU-DT *(SSH)* | 🥪 Lunch | 🌐 **VA-WDW-I [25VA151]** *(KC-509 Lab)*<br>Rohit Pratap Singh (RPS) | 📚 Library / Sports |\n| **Thu** *(RJ-207)* | 🗣️ HU-SS *(AV)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | ⚙️ ME-BMEA *(MYK)* | ⚙️ ME-BMEA-T *(MYK)* | 🥪 Lunch | 🔬 **G1:** HU-PC Lab (SS, KC-510)<br>**G2:** ME-DM Lab (MYK, VB) | 🏆 VA-FSA *(BH-115/216)* |\n| **Fri** *(RJ-207)* | 💻 CS-PC++ *(SA)* | 📐 AS-FLAS *(BP)* | 💡 HU-DT *(SSH)* | ⚙️ ME-BMEA *(MYK)* | 🗣️ HU-SS *(AV)* | 🥪 Lunch | 🌐 **VA-WDW-I [25VA151]** *(KC-509 Lab)*<br>Rohit Pratap Singh (RPS) | 🎭 Club Activity *(RJ-207)* |\n\n---\n\n### 👨‍🏫 Official Section CSE-8 Faculty Roster:\n• ⚙️ **MYK:** Mr. Mayank Kushwaha *(Class Mentor-1 • ME-BMEA & DM Lab)*\n• 📐 **BP:** Dr. Bhanumati Panda *(Class Mentor-2 • AS-FLAS)*\n• 💻 **SA:** Mr. Shahbaz Alam *(CS-PC++ & Lab)*\n• 🗣️ **AV:** Dr. Aditya Vats *(HU-SS Soft Skills)*\n• 💡 **SSH:** Dr. Shweta Sharma *(HU-DT Design Thinking)*\n• 🗣️ **SS:** Dr. Shruti Sharma *(HU-PC Lab)*\n• 🌐 **RPS:** Rohit Pratap Singh *(VA-WDW-I Web Dev Lab)*\n\n[DOWNLOAD_PAPER|📅 Official ABES Section CSE-8 Time Table (PDF)|/cse8.pdf]`,
+      text: `📅⏰ **OFFICIAL SECTION CSE-8 WEEKLY TIME TABLE (ODD SEMESTER 2026–27)** 🏛️\n*(w.e.f. 28.10.2026 • ABES Engineering College, Ghaziabad)*\n📍 **Classrooms:** **RJ-204** (Mon) • **RJ-205** (Tue) • **RJ-207** (Wed–Fri)\n🔴 **Right Now (${live.status}):** ${live.text}${live.room ? ` (${live.room})` : ''}\n\n| Day & Room | P-I (08:50-09:40) | P-II (09:40-10:30) | P-III (10:40-11:30) | P-IV (11:30-12:20) | P-V (12:20-01:10) | Lunch (01:10-02:00) | P-VII & VIII (02:00-03:40) | P-IX (03:40-04:30) |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| **Mon** *(RJ-204)* | ⚙️ ME-BMEA *(MYK)* | ⚙️ ME-BMEA *(MYK)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | 💻 CS-PC++ *(SA)* | 🥪 Lunch | 🔬 **CS-PC++ Lab [25CS151]**<br>G1: SA (KCLG-05) • G2: MML (KCLG-06) | 🗣️ HU-SS *(AV)* |\n| **Tue** *(RJ-205)* | ⚙️ ME-BMEA *(MYK)* | 📐 AS-FLAS *(BP)* | 🗣️ HU-SS *(AV)* | 💻 CS-PC++ *(SA)* | 📐 AS-FLAS-T *(BP)* | 🥪 Lunch | 🔬 **G1:** ME-DM Lab (MYK, VB)<br>**G2:** HU-PC Lab (SS, KC-510) | 🤝 Mentor-Mentee *(MYK/BP)* |\n| **Wed** *(RJ-207)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | ⚙️ ME-BMEA *(MYK)* | 💡 HU-DT *(SSH)* | 💡 HU-DT *(SSH)* | 🥪 Lunch | 🌐 **VA-WDW-I [25VA151]** *(KC-509 Lab)*<br>Rohit Pratap Singh (RPS) | 📚 Library / Sports |\n| **Thu** *(RJ-207)* | 🗣️ HU-SS *(AV)* | 📐 AS-FLAS *(BP)* | 💻 CS-PC++ *(SA)* | ⚙️ ME-BMEA *(MYK)* | ⚙️ ME-BMEA-T *(MYK)* | 🥪 Lunch | 🔬 **G1:** HU-PC Lab (SS, KC-510)<br>**G2:** ME-DM Lab (MYK, VB) | 🏆 VA-FSA *(BH-115/216)* |\n| **Fri** *(RJ-207)* | 💻 CS-PC++ *(SA)* | 📐 AS-FLAS *(BP)* | 💡 HU-DT *(SSH)* | ⚙️ ME-BMEA *(MYK)* | 🗣️ HU-SS *(AV)* | 🥪 Lunch | 🌐 **VA-WDW-I [25VA151]** *(KC-509 Lab)*<br>Rohit Pratap Singh (RPS) | 🎭 Club Activity *(RJ-207)* |\n\n---\n\n### 👨‍🏫 Official Section CSE-8 Faculty Roster:\n• ⚙️ **MYK:** Mr. Mayank Kushwaha *(Class Mentor-1 • ME-BMEA & DM Lab)*\n• 📐 **BP:** Dr. Bhanumati Panda *(Class Mentor-2 • AS-FLAS)*\n• 💻 **SA:** Mr. Shahbaz Alam *(CS-PC++ & Lab)*\n• 🗣️ **AV:** Mr. Aditya Vats *(HU-SS Soft Skills)*\n• 💡 **SSH:** Dr. Shweta Sharma *(HU-DT Design Thinking)*\n• 🗣️ **SS / SRS:** Dr. Shruti Singh *(HU-PC Lab KC-510)*\n• 🌐 **RPS:** Rohit Pratap Singh *(VA-WDW-I Web Dev Lab)*\n\n[DOWNLOAD_PAPER|📅 Official ABES Section CSE-8 Time Table (PDF)|/cse8.pdf]`,
       nextSugg: 'Mr. Mayank Kushwaha ke baare me batao',
+    };
+  }
+
+  // 0B. SPECIFIC SECTION CSE-2 OFFICIAL WEEKLY TIMETABLE (PERIOD-BY-PERIOD SINGLE SUBJECTS, EVS STANDALONE)
+  if (
+    (isCSE2Target && (isTimetableIntent || q.includes('live') || q.includes('today') || q.includes('aaj ka') || q.includes('kab hai'))) ||
+    (!isCSE8Target && userSection !== 'CSE-8' && isTimetableIntent && !q.includes('exam date') && !q.includes('datesheet'))
+  ) {
+    const live = getLiveClassStatus(false);
+    return {
+      text: `📅⏰ **OFFICIAL SECTION CSE-2 WEEKLY TIME TABLE (ODD SEMESTER 2026–27)** 🏛️\n📍 **Main Room:** **RJ-102** (Lunch: \`12:20 – 01:10 PM\` • Morning Break: \`10:30 – 10:40 AM\`)\n🔴 **Right Now (${live.status}):** ${live.text}${live.room ? ` (${live.room})` : ''}\n\n| Day | P-I (08:50-09:40) | P-II (09:40-10:30) | P-III (10:40-11:30) | P-IV (11:30-12:20) | Lunch (12:20-01:10) | P-VI (01:10-02:00) | P-VII (02:00-02:50) | P-VIII (02:50-03:40) | P-IX (03:40-04:30) |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| **Mon** | 🤖 Ess. of AI | ⚛️ Physics | 📐 Maths FLAS | ⚡ Electrical BEE | 🥪 Lunch | 💻 Prog in C++ *(RJ-101)* | 📐 Maths-T *(RJ-101)* | 🔬 Physics Lab *(KC-310)* | 🔬 Physics Lab *(KC-310)* |\n| **Tue** | 🌐 Web Design | 📐 Maths FLAS | 🤖 Ess. of AI | 🌿 **EVS** | 🥪 Lunch | 💻 C++ Lab *(KCLG)* | 💻 C++ Lab *(KCLG)* | ⚛️ Physics *(RJ-101)* | ⚡ Electrical BEE *(RJ-101)* |\n| **Wed** | ⚡ Electrical BEE | 💻 Prog in C++ | 📐 Maths FLAS | ⚛️ Physics | 🥪 Lunch | 🔌 Basic Elec Lab *(RJ-Bsmt)* | 🔌 Basic Elec Lab *(RJ-Bsmt)* | 🤝 Mentor-Mentee | 🤝 Mentor-Mentee |\n| **Thu** | 📐 Maths FLAS | ⚡ Electrical BEE | ✏️ CAD Lab *(RJ-109)* | ✏️ CAD Lab *(RJ-109)* | 🥪 Lunch | ⚛️ Physics | 🌿 **EVS** | 💻 Prog in C++ | 📐 Maths FLAS |\n| **Fri** | 💻 Prog in C++ | ⚛️ Physics | 🌐 Web Workshop *(KCLG)* | 🌐 Web Workshop *(KCLG)* | 🥪 Lunch | 📐 Maths FLAS | 🌿 **EVS** | ⚡ Electrical BEE | 🤖 Ess. of AI |\n\n💡 *Notice: Har subject apni single 50-minute slot mein chalta hai — **EVS [25AS103] (Dr. Divyanshi Sharma)** single standalone lectures hain Tue, Thu & Fri ko.*`,
+      nextSugg: 'B.Tech 1st Sem ka full Academic Calendar dikhao 📅',
     };
   }
 
@@ -2415,29 +2427,30 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
     q.includes('aktu vs autonomy') || q.includes('re-test') || q.includes('retest');
 
   if (isCalendarQuery) {
-    // 1. SPECIFIC MT-2 TIMETABLE & DATESHEET (TYPED FIRST IN TEXT, ZERO IMAGES)
-    const isMT2DatesheetQuery =
-      q.includes('timetable') ||
-      q.includes('time table') ||
-      q.includes('schedule') ||
+    const pulse = getLiveAcademicPulse();
+    const isUpcomingExamQuery =
       q.includes('datesheet') ||
       q.includes('date sheet') ||
-      q.includes('mt2') ||
-      q.includes('mt-2') ||
       q.includes('exam date') ||
       q.includes('kab hai exam') ||
-      q.includes('exam kab se');
+      q.includes('exam kab se') ||
+      /\bpue\b/.test(q) ||
+      q.includes('end sem') ||
+      q.includes('end term') ||
+      q.includes('practical assessment') ||
+      q.includes('make-up') ||
+      q.includes('makeup');
 
-    if (isMT2DatesheetQuery) {
+    if (isUpcomingExamQuery) {
       return {
-        text: `📅⚡ **OFFICIAL MT-2 EXAMINATION DATESHEET (SECTION CSE-2)** 🏛️\n⏰ **Exam Timing:** \`3:00 PM to 4:15 PM\` (Daily)\n📍 **Venue:** ABES Engineering College (Autonomous Exam Hall)\n\n| Date | Day | Subject & Code | Time |\n| :--- | :--- | :--- | :--- |\n| **30/11/26** | **Monday** | 📐 **Maths (FLAS)** \`[25AS102]\` | **3:00 PM – 4:15 PM** |\n| **01/12/26** | **Tuesday** | 💻 **C++ / Programming in C++** \`[25CS101]\` | **3:00 PM – 4:15 PM** |\n| **02/12/26** | **Wednesday** | 🤖 **A.I / Artificial Intelligence** \`[25CS102]\` | **3:00 PM – 4:15 PM** |\n| **03/12/26** | **Thursday** | ⚛️ **Physics / Applied Physics** \`[25AS101]\` | **3:00 PM – 4:15 PM** |\n| **04/12/26** | **Friday** | 🌿 **EVS / Environmental Studies** \`[25AS103]\` | **3:00 PM – 4:15 PM** |\n| **07/12/26** | **Monday** | ⚡ **BEE / Basics of Electrical Engg** \`[25EL101]\` | **3:00 PM – 4:15 PM** |\n\n💡 *Exam Guidelines:* 1 hr 15 min duration (15 Marks weightage). Reporting time 2:50 PM. Carry college ID Card & blue/black pen!\n\n---\n\n📅 **Full Semester Timeline:**\n• **Induction / Classes Began:** \`10/09/2026\`\n• **MT-1 Exam:** \`12/10/2026 to 16/10/2026\`\n• **🔥 MT-2 Exam:** \`30/11/2026 to 07/12/2026\` (3:00 PM - 4:15 PM)\n• **🔬 Practical Assessment-II:** \`14-18/12/2026\`\n• **📝 Make-up / PUE Exam:** \`21-28/12/2026\`\n• **🏁 End Term / End Sem (Tentative):** \`04 Jan - 25 Jan 2027\`\n\n${CALENDAR_PDF_TAG}`,
-        nextSugg: 'Solve full Maths MT2 paper',
+        text: `📅⚡ **LIVE ABES ACADEMIC EXAMS & EVALUATION SCHEDULE (${pulse.istDateStr})** 🏛️\n🔥 **Active Status:** ${pulse.headline}\n⏳ **Countdowns:** Practical II in **${pulse.countdowns.pa2}d** • Make-up/PUE in **${pulse.countdowns.pue}d** • End-Sem in **${pulse.countdowns.endSem}d**\n\n• ✅ **MT-1 Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Exam:** \`30/11/2026 – 07/12/2026\` *(Completed • Past Question Papers & Solved Keys available in **Solved Papers**!)*\n• 🔬 **Practical Assessment-II:** \`14/12/2026 – 18/12/2026\`\n• 📝 **Make-up / PUE Theory Exam:** \`21/12/2026 – 28/12/2026\` *(Eval: 04/01/2027)*\n• 🏁 **End Term / End Sem Exam (Tentative):** \`04 Jan – 25 Jan 2027\`\n\n${CALENDAR_PDF_TAG}`,
+        nextSugg: 'Solve full Physics MT2 paper',
       };
     }
 
     if (q.includes('holiday') || q.includes('chhutti') || q.includes('vacation') || q.includes('diwali') || q.includes('guru nanak') || q.includes('christmas') || q.includes('dussehra')) {
       return {
-        text: `📅🎉 **ABES OFFICIAL HOLIDAY LIST — ODD SEMESTER 2026–27** *(Revised 26.10.2026)* 🏛️\n\n• **11-08-2026 (Tue):** Shravan Shivratri 🔱\n• **15-08-2026 (Sat):** Independence Day 🇮🇳\n• **26-08-2026 (Wed):** Eid-e-Milad / Milad-un-Nabi 🌙\n• **28-08-2026 (Fri):** Raksha Bandhan 🧵\n• **04-09-2026 (Fri):** Janmashtami 🪈\n• **02-10-2026 (Fri):** Gandhi Jayanti 🇮🇳\n• **19-10-2026 (Mon) & 20-10-2026 (Tue):** Maha Navmi & Dussehra 🏹\n• **06-11-2026 to 13-11-2026 (Fri–Fri):** Diwali Holidays (8 Days) 🪔\n• **24-11-2026 (Tue):** Guru Nanak Jayanti 🙏\n• **25-12-2026 (Fri):** Christmas Day 🎄 *(Falls inside 21–28 Dec Make-up/PUE window)*\n• **01-01-2027 (Fri):** New Year Day 🎉\n• **26-01-2027 (Tue):** Republic Day 🇮🇳\n\n${CALENDAR_PDF_TAG}`,
+        text: `📅🎉 **ABES OFFICIAL HOLIDAY LIST — ODD SEMESTER 2026–27** *(Revised 26.10.2026)* 🏛️\n${pulse.upcomingHoliday ? `\n🌟 **Next Upcoming Holiday:** ${pulse.upcomingHoliday}\n` : ''}\n• **25-12-2026 (Fri):** Christmas Day 🎄 *(Upcoming — inside Make-up/PUE window)*\n• **01-01-2027 (Fri):** New Year Day 🎉 *(Upcoming)*\n• **26-01-2027 (Tue):** Republic Day 🇮🇳 *(Upcoming)*\n• **Completed Holidays (Aug–Nov 2026):** Shravan Shivratri (11 Aug), Independence Day (15 Aug), Eid-e-Milad (26 Aug), Raksha Bandhan (28 Aug), Janmashtami (4 Sep), Gandhi Jayanti (2 Oct), Dussehra (19–20 Oct), Diwali Break (6–13 Nov), Guru Nanak Jayanti (24 Nov)\n\n${CALENDAR_PDF_TAG}`,
         nextSugg: 'B.Tech 1st Sem ka full Academic Calendar dikhao 📅',
       };
     }
@@ -2464,7 +2477,7 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
     }
 
     return {
-      text: `📅👑 **ABES OFFICIAL ACADEMIC CALENDAR 2026–27 — 1st SEMESTER (B.Tech / M.Tech / BCA / MCA)**\n*(w.e.f. 16-07-2026 | Revised on 26-10-2026 | Tentative)*\n\n• **Induction / Commencement of Classes:** \`10/09/2026\` (Thursday)\n• **Assessment 1 & 2:** Third week of Sept & First week of Oct\n• **MT-1 / ST-1 Theory Exam:** \`12/10/2026 to 16/10/2026\` (Eval: \`21/10/2026\`)\n• **Practical Assessment-I:** \`22-28/10/2026\`\n• **Assessment 3 & 4:** Third week of Oct & Third week of Nov\n• **🔥 MT-2 / ST-2 Theory Exam:** \`30/11/2026 to 04/12/2026\` (Mon–Fri) | **Eval:** \`11/12/2026\`\n• **Assessment 5:** Second week of Dec\n• **🔬 Practical Assessment-II:** \`14-18/12/2026\`\n• **📝 Make-up / PUE Theory Exam:** \`21-28/12/2026\` | **Eval:** \`04/01/2027\`\n• **🏁 End Term / End Sem Theory & Practical Viva (Tentative*):** \`04 Jan - 25 Jan (2027)*\`\n• **🚀 Even Semester Start:** \`January 2027 (Tentative)\`\n\n${CALENDAR_PDF_TAG}`,
+      text: `📅👑 **ABES OFFICIAL ACADEMIC CALENDAR 2026–27 — 1st SEMESTER (LIVE ON ${pulse.istDateStr})**\n🔥 **Right Now:** ${pulse.headline}\n⏳ **Upcoming:** ${pulse.subline}\n\n• ✅ **Induction & Classes Began:** \`10/09/2026\`\n• ✅ **MT-1 Theory Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Theory Exam:** \`30/11/2026 – 07/12/2026\` *(Completed)*\n• 🔬 **Practical Assessment-II:** \`14–18/12/2026\` *(in ${pulse.countdowns.pa2}d)*\n• 📝 **Make-up / PUE Theory Exam:** \`21–28/12/2026\` *(in ${pulse.countdowns.pue}d)*\n• 🏁 **End Term / End Sem Exams (Tentative*):** \`04 Jan – 25 Jan 2027\` *(in ${pulse.countdowns.endSem}d)*\n\n${CALENDAR_PDF_TAG}`,
       nextSugg: 'Official Holiday List dikhao 🎉',
     };
   }
@@ -2941,11 +2954,33 @@ function UploadedFileChatCard({
       }
     }
 
-    if (target?.fileUrl && isSafeHrefOrSrc(target.fileUrl)) {
-      window.open(target.fileUrl, '_blank', 'noopener,noreferrer');
+    const openUrlSafe = (url: string, isDownload: boolean) => {
+      if (typeof window === 'undefined') return;
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = url;
+        if (isDownload) a.download = target?.fileName || `${fileId}`;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    };
+
+    const resolvedUrl =
+      target?.fileUrl &&
+      !target.fileUrl.includes('.private.blob.vercel-storage.com') &&
+      isSafeHrefOrSrc(target.fileUrl)
+        ? target.fileUrl
+        : null;
+
+    if (!download && resolvedUrl) {
+      openUrlSafe(resolvedUrl, false);
       return;
     }
-    window.open(download ? `${fallbackEndpoint}&download=1` : fallbackEndpoint, '_blank', 'noopener,noreferrer');
+    openUrlSafe(download ? `${fallbackEndpoint}&download=1` : fallbackEndpoint, download);
   };
 
   const icon =
@@ -3738,17 +3773,15 @@ export default function CampusAIChat() {
   const [vimalPhotoTab, setVimalPhotoTab] = useState<'formal' | 'chill'>('formal');
   const [shailjaPhotoTab, setShailjaPhotoTab] = useState<'campus' | 'aesthetic'>('campus');
 
-  // Ticker State
-  const [tickerIndex, setTickerIndex] = useState(0);
-  const tickerItems = [
-    '🎉 Current: Diwali Holidays (Nov 6 - Nov 13)',
-    '⏳ Upcoming: MT-2 Exams (Nov 30 - Dec 4)',
-    '🏁 Future: End Sem Exams (Jan 4, 2027)',
-    '✅ Completed: MT-1 Exams (Oct 16)',
-  ];
+  const [academicPulse, setAcademicPulse] = useState<LiveAcademicPulse>(INITIAL_ACADEMIC_PULSE);
+  const [rollerIndex, setRollerIndex] = useState(0);
+  const [isRollerPaused, setIsRollerPaused] = useState(false);
 
-  const [currentClassInfo, setCurrentClassInfo] = useState({ status: 'Live', text: 'Loading schedule...', room: '' });
-  const [countdowns, setCountdowns] = useState({ mt2: 0, pue: 0, endSem: 0 });
+  const [currentClassInfo, setCurrentClassInfo] = useState<{ status: string; text: string; room: string }>({
+    status: 'Live',
+    text: 'Loading schedule...',
+    room: '',
+  });
   const [whisperIndex, setWhisperIndex] = useState(0);
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
@@ -6124,11 +6157,31 @@ export default function CampusAIChat() {
     }
   }, [currentWindow, exitIntroSequence]);
 
+  const visibleAllUploads = useMemo(() => {
+    return tileUploads.filter(
+      (u) =>
+        u?.id &&
+        u.tile !== 'personal_cards' &&
+        (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
+    );
+  }, [tileUploads, isBoss, currentUser?.section]);
+
+  const rollerSlides = useMemo(
+    () =>
+      buildAcademicRollerSlides({
+        pulse: academicPulse,
+        liveClass: currentClassInfo,
+        section: isCSE8 ? 'CSE-8' : 'CSE-2',
+        visibleUploads: visibleAllUploads,
+      }),
+    [academicPulse, currentClassInfo, isCSE8, visibleAllUploads]
+  );
+
   const buildHorrorIntroMessage = (firstName: string, bossMode: boolean) => {
     if (bossMode) {
       return `👑⚡ *Supreme Sovereign Protocol Activated (1402 Override)...* 🩸🍎\n\n> *"All hail the Creator and God of this New World — **Boss ikA**!"* 🔥🌌\n\nPranaam **Boss ikA**! Aapka Live Keystroke & Suggestion Radar, 28s Puppet Master Hijack, Flying Broadcast Decree, Void Evaporation Curse, aur Canteen Hub 100% precision pe chal raha hai.\n\nHukum kijiye Mere Boss, aaj kya pesh kiya jaye? 👇👑\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Main kaun hu?]`;
     }
-    return `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${firstName}**."* 👁️⚡\n\nMain hu **ikA** — iss CSE-2 digital empire ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${firstName}**, aaj konsa raaz kholna hai? All 10 Solved MT-2 Papers, Hostel & College Canteen Menus, Faculty Dossiers, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Ye website kya hai? 🤔]`;
+    return `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${firstName}**."* 👁️⚡\n\nMain hu **ikA** — iss CSE-2 digital empire ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${firstName}**, aaj kya explore karna hai? Latest Uploaded Notes & Assignments, End-Sem/PUE Past Solved Papers, Live Timetable, Faculty Dossiers, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|Show all uploaded files 📂|C++ Assignment 2 & 3 Solved 💻]`;
   };
 
   useEffect(() => {
@@ -6167,115 +6220,23 @@ export default function CampusAIChat() {
   }, [currentWindow, activeSessionId, currentUser, sessions, isBoss]);
 
   useEffect(() => {
-    if (currentWindow !== 'home' || !showAllHubModules) return;
-    const timer = setInterval(() => setTickerIndex((prev) => (prev + 1) % tickerItems.length), 3500);
-    return () => clearInterval(timer);
-  }, [currentWindow, showAllHubModules, tickerItems.length]);
+    if (currentWindow !== 'home' || isRollerPaused || rollerSlides.length <= 1) return;
+    const timer = window.setInterval(
+      () => setRollerIndex((prev) => (prev + 1) % rollerSlides.length),
+      4200
+    );
+    return () => window.clearInterval(timer);
+  }, [currentWindow, isRollerPaused, rollerSlides.length]);
 
   useEffect(() => {
-    const now = new Date();
-    const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-    const year = ist.getFullYear();
-    const month = ist.getMonth();
-    const date = ist.getDate();
-    const day = ist.getDay();
-    const currentMins = ist.getHours() * 60 + ist.getMinutes();
-
-    const currentHoliday = ACADEMIC_HOLIDAYS.find((h) => {
-      const matchYear = h.year ? h.year === year : year === 2026 || year === 2027;
-      return matchYear && h.month === month && date >= h.startDay && date <= h.endDay;
-    });
-
-    let classData = { status: 'Live', text: 'Academic Hours Active', room: isCSE8 ? 'RJ-204' : 'RJ-102' };
-    if (currentHoliday) classData = { status: 'Holiday', text: `Holiday: ${currentHoliday.name}`, room: 'Campus Closed' };
-    else if (day === 0 || day === 6) classData = { status: 'Weekend', text: 'No lectures scheduled today 🎉', room: '' };
-    else if (currentMins < 8 * 60 + 50) classData = { status: 'Upcoming', text: 'First lecture starts at 08:50 AM', room: isCSE8 ? (day === 1 ? 'RJ-204' : day === 2 ? 'RJ-205' : 'RJ-207') : 'RJ-102' };
-    else if (currentMins >= 16 * 60 + 30) classData = { status: 'Over', text: 'All lectures concluded for today 📚', room: '' };
-    else if (isCSE8) {
-      // SECTION CSE-8 OFFICIAL TIMETABLE (w.e.f. 28.10.2026)
-      if (currentMins >= 13 * 60 + 10 && currentMins < 14 * 60) {
-        classData = { status: 'Break', text: 'Lunch Break (01:10 - 02:00 PM)', room: 'Cafeteria / Ground' };
-      } else if (day === 1) { // Monday (RJ-204)
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-204' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-204' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'AS-FLAS (Dr. Bhanumati Panda)', room: 'RJ-204' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-204' };
-        else if (currentMins < 13 * 60 + 10) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-204' };
-        else if (currentMins < 15 * 60 + 40) classData = { status: 'Live', text: 'CS-PC++ Lab (G1: KCLG-05 / G2: KCLG-06)', room: 'KC Ground' };
-        else classData = { status: 'Live', text: 'HU-SS (Mr. Aditya Vats)', room: 'RJ-204' };
-      } else if (day === 2) { // Tuesday (RJ-205)
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-205' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'AS-FLAS (Dr. Bhanumati Panda)', room: 'RJ-205' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'HU-SS (Mr. Aditya Vats)', room: 'RJ-205' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-205' };
-        else if (currentMins < 13 * 60 + 10) classData = { status: 'Live', text: 'AS-FLAS Tutorial (Dr. Bhanumati Panda)', room: 'RJ-205' };
-        else if (currentMins < 15 * 60 + 40) classData = { status: 'Live', text: 'G1: ME-DM Lab (VB) / G2: HU-PC Lab (KC-510)', room: 'VB / KC-510' };
-        else classData = { status: 'Live', text: 'Mentor-Mentee (MYK / BP)', room: 'RJ-205' };
-      } else if (day === 3) { // Wednesday (RJ-207)
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'AS-FLAS (Dr. Bhanumati Panda)', room: 'RJ-207' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-207' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-207' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'HU-DT (Dr. Shweta Sharma)', room: 'RJ-207' };
-        else if (currentMins < 13 * 60 + 10) classData = { status: 'Live', text: 'HU-DT (Dr. Shweta Sharma)', room: 'RJ-207' };
-        else if (currentMins < 15 * 60 + 40) classData = { status: 'Live', text: 'Web Designing Workshop I (Mr. Rohit Pratap)', room: 'KC-509' };
-        else classData = { status: 'Live', text: 'Library / Sports Session', room: 'Campus Ground' };
-      } else if (day === 4) { // Thursday (RJ-207)
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'HU-SS (Mr. Aditya Vats)', room: 'RJ-207' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'AS-FLAS (Dr. Bhanumati Panda)', room: 'RJ-207' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-207' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-207' };
-        else if (currentMins < 13 * 60 + 10) classData = { status: 'Live', text: 'ME-BMEA Tutorial (Mr. Mayank Kushwaha)', room: 'RJ-207' };
-        else if (currentMins < 15 * 60 + 40) classData = { status: 'Live', text: 'G1: HU-PC Lab (KC-510) / G2: ME-DM Lab (VB)', room: 'KC-510 / VB' };
-        else classData = { status: 'Live', text: 'VA-FSA (BH-115/216)', room: 'BH Block' };
-      } else if (day === 5) { // Friday (RJ-207)
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'CS-PC++ (Mr. Shahbaz Alam)', room: 'RJ-207' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'AS-FLAS (Dr. Bhanumati Panda)', room: 'RJ-207' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'HU-DT (Dr. Shweta Sharma)', room: 'RJ-207' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'ME-BMEA (Mr. Mayank Kushwaha)', room: 'RJ-207' };
-        else if (currentMins < 13 * 60 + 10) classData = { status: 'Live', text: 'HU-SS (Mr. Aditya Vats)', room: 'RJ-207' };
-        else if (currentMins < 15 * 60 + 40) classData = { status: 'Live', text: 'Web Designing Workshop I (Mr. Rohit Pratap)', room: 'KC-509' };
-        else classData = { status: 'Live', text: 'Remedial / Club Activity', room: 'RJ-207' };
-      }
-    } else {
-      // SECTION CSE-2 SCHEDULE (Lunch 12:20 - 01:10 PM)
-      if (currentMins >= 12 * 60 + 20 && currentMins < 13 * 60 + 10) classData = { status: 'Break', text: 'Lunch Break (12:20 - 01:10 PM)', room: 'Cafeteria / Ground' };
-      else if (day === 1) {
-        if (currentMins < 9 * 60 + 40) classData = { status: 'Live', text: 'Essentials of AI (Mr. Rahul Singh)', room: 'RJ-102' };
-        else if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'Applied Physics (Dr. Kartika M.)', room: 'RJ-102' };
-        else if (currentMins < 11 * 60 + 30) classData = { status: 'Live', text: 'Maths / FLAS (Dr. Vimal S.)', room: 'RJ-102' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'Electrical BEE (Dr. Prerna M.)', room: 'RJ-102' };
-        else if (currentMins < 14 * 60 + 50) classData = { status: 'Live', text: 'Prog in C & Maths Tutorial', room: 'RJ-101' };
-        else classData = { status: 'Live', text: 'Applied Physics Lab (KC-310)', room: 'KC Block 3rd Flr' };
-      } else if (day === 2) {
-        if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'Web Design & Maths FLAS', room: 'RJ-102' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'Essentials of AI & EVS', room: 'RJ-102' };
-        else if (currentMins < 14 * 60 + 50) classData = { status: 'Live', text: 'C++ Lab (Groups 1 & 2)', room: 'KCLG Lab' };
-        else classData = { status: 'Live', text: 'Applied Physics & Electrical BEE', room: 'RJ-101' };
-      } else if (day === 3) {
-        if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'Electrical BEE & Prog in C', room: 'RJ-102' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'Maths FLAS & Physics', room: 'RJ-102' };
-        else if (currentMins < 14 * 60 + 50) classData = { status: 'Live', text: 'Basic Electrical Engg Lab', room: 'RJ-Basement' };
-        else classData = { status: 'Live', text: 'Mentor-Mentee Counseling', room: 'RJ-Basement' };
-      } else if (day === 4) {
-        if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'Maths FLAS & Electrical BEE', room: 'RJ-102' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'CAD Lab', room: 'RJ-109 (1st Flr)' };
-        else if (currentMins < 14 * 60 + 50) classData = { status: 'Live', text: 'Applied Physics & EVS', room: 'RJ-102' };
-        else classData = { status: 'Live', text: 'Programming in C & Maths', room: 'RJ-102' };
-      } else if (day === 5) {
-        if (currentMins < 10 * 60 + 30) classData = { status: 'Live', text: 'Prog in C & Applied Physics', room: 'RJ-102' };
-        else if (currentMins < 12 * 60 + 20) classData = { status: 'Live', text: 'Web Designing Workshop I', room: 'KCLG-03/04' };
-        else if (currentMins < 14 * 60 + 50) classData = { status: 'Live', text: 'Maths FLAS & EVS', room: 'RJ-102' };
-        else classData = { status: 'Live', text: 'Electrical BEE & AI', room: 'RJ-102' };
-      }
-    }
-
-    setCurrentClassInfo(classData);
-    const diffDays = (target: Date) => Math.max(0, Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-    setCountdowns({
-      mt2: diffDays(new Date('2026-11-30T09:00:00')),
-      pue: diffDays(new Date('2026-12-21T09:00:00')),
-      endSem: diffDays(new Date('2027-01-04T09:00:00')),
-    });
+    const refreshScheduleAndPulse = () => {
+      const nextPulse = getLiveAcademicPulse();
+      setAcademicPulse(nextPulse);
+      setCurrentClassInfo(getLiveClassStatus(isCSE8));
+    };
+    refreshScheduleAndPulse();
+    const timer = window.setInterval(refreshScheduleAndPulse, 60000);
+    return () => window.clearInterval(timer);
   }, [isCSE8]);
 
   const attendanceStats = useMemo(() => {
@@ -7308,12 +7269,12 @@ export default function CampusAIChat() {
 
     const cleanSessionReply = (rawReply: string): string => {
       const redacted = redactConfidentialIdentity(rawReply);
-      const isOngoingChat = starterMessages.some(
-        (m) =>
-          m.role === 'assistant' &&
-          !m.content.includes('Shinigami Neural Link Established') &&
-          !m.content.includes('Supreme Sovereign Protocol Activated')
-      );
+      const isSpecificTheoryOrSubQ =
+        !userRequestedFileOrDownload &&
+        (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|numerical|calculate|formula|quality\s*factor|resonanc|meissner)\b/i.test(
+          effectiveQuery
+        ) ||
+          /\b(solve|program|code)\b/i.test(effectiveQuery));
       return redacted
         .split('\n')
         .filter((ln) => {
@@ -7321,13 +7282,17 @@ export default function CampusAIChat() {
           if (ufMatch) {
             const id = ufMatch[1].trim();
             if (priorUploadIds.has(id) && !userRequestedRepeatPdf) return false;
-            if (isOngoingChat && !userRequestedFileOrDownload) return false;
+            if (isSpecificTheoryOrSubQ && !userRequestedFileOrDownload) return false;
           }
           const dpMatch = ln.trim().match(/^\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]$/);
           if (dpMatch) {
             const url = dpMatch[1].trim();
             if (priorPaperUrls.has(url) && !userRequestedRepeatPdf) return false;
-            if (!userRequestedFileOrDownload && !/\b(mt1|mt2|mt-1|mt-2|paper|calendar|syllabus)\b/i.test(effectiveQuery)) {
+            if (!userRequestedFileOrDownload && isSpecificTheoryOrSubQ) return false;
+            if (
+              !userRequestedFileOrDownload &&
+              !/\b(mt1|mt2|mt-1|mt-2|paper|calendar|syllabus|assignment)\b/i.test(effectiveQuery)
+            ) {
               return false;
             }
           }
@@ -7585,6 +7550,44 @@ export default function CampusAIChat() {
     }
   };
   sendQueryRef.current = sendQuery;
+
+  const handleRollerAction = useCallback(
+    (slide: AcademicRollerSlide) => {
+      if (slide.actionType === 'view') {
+        setCurrentWindow(slide.target as WindowView);
+      } else if (slide.actionType === 'camera') {
+        chatCameraInputRef.current?.click();
+      } else if (slide.actionType === 'chat') {
+        void sendQueryRef.current?.(slide.target, true);
+      } else if (slide.actionType === 'open_upload') {
+        const matched = tileUploadsRef.current.find((u) => u.id === slide.target);
+        setShowHomeFilesDropdown(true);
+        void syncUploadsFromServer(true);
+        if (matched && typeof window !== 'undefined') {
+          const endpoint =
+            matched.fileUrl &&
+            !matched.fileUrl.includes('.private.blob.vercel-storage.com') &&
+            isSafeHrefOrSrc(matched.fileUrl)
+              ? matched.fileUrl
+              : `/api/upload?fileId=${encodeURIComponent(matched.id)}`;
+          if (matched.dataUrl) {
+            try {
+              const parts = matched.dataUrl.split(',');
+              const mime = parts[0].match(/:(.*?);/)?.[1] || matched.mimeType || 'application/octet-stream';
+              const byteChars = atob(parts[1]);
+              const byteNums = new Uint8Array(byteChars.length);
+              for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+              const blobUrl = URL.createObjectURL(new Blob([byteNums.buffer as ArrayBuffer], { type: mime }));
+              window.open(blobUrl, '_blank', 'noopener,noreferrer');
+              return;
+            } catch {}
+          }
+          window.open(endpoint, '_blank', 'noopener,noreferrer');
+        }
+      }
+    },
+    [syncUploadsFromServer]
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -9017,7 +9020,7 @@ export default function CampusAIChat() {
               {sidebarDropdowns.academics && (
                 <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
                   <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'home' ? activeNavClass : inactiveNavClass}`}><span>🏠</span> Home Overview</button>
-                  <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? activeNavClass : inactiveNavClass}`}><span>⏰</span> Timetable &amp; Datesheet</button>
+                  <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? activeNavClass : inactiveNavClass}`}><span>⏰</span> Timetable &amp; Calendar</button>
                   <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? activeNavClass : inactiveNavClass}`}><span>📄</span> Solved Sample Papers</button>
                   <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? activeNavClass : inactiveNavClass}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
                   <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'faculty' ? activeNavClass : inactiveNavClass}`}><span>👩‍🏫</span> Faculty Dossiers</button>
@@ -9668,11 +9671,35 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setCurrentWindow('assignments')}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                  >
+                    <span>📝</span>
+                    <span>Assignment Tracker</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
                     className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🛡️</span>
-                    <span>Safe Bunk</span>
+                    <span>Safe Bunk &amp; SGPA</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('faculty')}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                  >
+                    <span>👩‍🏫</span>
+                    <span>Faculty Guide</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentWindow('whatsapp')}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                  >
+                    <span>💬</span>
+                    <span>WhatsApp Templates</span>
                   </button>
                   <button
                     type="button"
@@ -9681,14 +9708,6 @@ export default function CampusAIChat() {
                   >
                     <span>🎧</span>
                     <span>Mood Playlists</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentWindow('assignments')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  >
-                    <span>📝</span>
-                    <span>Assignment Tracker</span>
                   </button>
                   <button
                     type="button"
@@ -9704,6 +9723,76 @@ export default function CampusAIChat() {
                     <span>{showAllHubModules ? 'Hide All Apps' : 'All Apps (12)'}</span>
                   </button>
                 </div>
+
+                {/* 3B. LIVE ROTATING ACADEMIC HELP & UPLOADED FILES ROLLER (ALWAYS NOTICEABLE ON OVERVIEW) */}
+                {rollerSlides.length > 0 && (() => {
+                  const safeIdx = rollerIndex % rollerSlides.length;
+                  const slide = rollerSlides[safeIdx];
+                  const isUploadSlide = slide.actionType === 'open_upload';
+                  return (
+                    <div
+                      data-testid="academic-roller"
+                      onMouseEnter={() => setIsRollerPaused(true)}
+                      onMouseLeave={() => setIsRollerPaused(false)}
+                      className="w-full max-w-2xl rounded-2xl bg-black/65 hover:bg-black/75 backdrop-blur-md border border-white/20 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.85)] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="text-lg sm:text-xl flex-shrink-0">{slide.icon}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase ${
+                                isUploadSlide
+                                  ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
+                                  : 'bg-white/10 text-sky-200 border border-white/15'
+                              }`}
+                            >
+                              {slide.tag}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {safeIdx + 1}/{rollerSlides.length}
+                            </span>
+                            <span className="text-xs font-semibold text-white truncate">
+                              {slide.title}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 truncate mt-0.5">{slide.subtitle}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          aria-label="Previous academic highlight"
+                          onClick={() =>
+                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
+                          }
+                          className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-white/[0.20] text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
+                        >
+                          ‹
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Next academic highlight"
+                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
+                          className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-white/[0.20] text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
+                        >
+                          ›
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRollerAction(slide)}
+                          className={`ml-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold transition cursor-pointer whitespace-nowrap active:scale-95 ${
+                            isUploadSlide
+                              ? 'bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/50'
+                              : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                          }`}
+                        >
+                          {slide.ctaLabel}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* ZERO-CLUTTER SLASH COMMAND POPOVER (APPEARS ONLY WHEN TYPING "/") */}
                 {input.trimStart().startsWith('/') && (
@@ -9734,7 +9823,7 @@ export default function CampusAIChat() {
                         </div>
                         <div className="mt-2">
                           <h3 className="text-xs sm:text-sm font-bold text-white">Time Table</h3>
-                          <p className="text-[10px] text-slate-300 truncate">{tickerItems[tickerIndex]}</p>
+                          <p className="text-[10px] text-slate-300 truncate">{academicPulse.headline}</p>
                         </div>
                       </button>
 
@@ -9887,40 +9976,54 @@ export default function CampusAIChat() {
                   </div>
                 )}
 
-                {/* 5. FIRST-SCREEN FILES DROPDOWN (COLLAPSED BY DEFAULT, CLEAN EMPTY STATE UNTIL UPLOADED) */}
+                {/* 5. NOTICEABLE SHARED & UPLOADED FILES ACROSS PORTAL (HIGHLIGHTED SO EVERYONE SEES THEM) */}
                 {(() => {
-                  const homeDropdownFiles = tileUploads.filter(
-                    (u) =>
-                      (u.tile === 'home' || u.tile === 'all') &&
-                      (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
-                  );
-                  if (homeDropdownFiles.length === 0 && !(isBoss && showAllHubModules)) {
+                  const customRecentCount = visibleAllUploads.filter((u) => !u.id.startsWith('up-seed-')).length;
+                  if (visibleAllUploads.length === 0 && !isBoss) {
                     return null;
                   }
+                  const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
                   return (
                     <div className="w-full max-w-4xl flex flex-col items-center pt-1 space-y-2.5">
-                      <button
-                        type="button"
-                        aria-expanded={showHomeFilesDropdown}
-                        onClick={() => {
-                          const nextOpen = !showHomeFilesDropdown;
-                          setShowHomeFilesDropdown(nextOpen);
-                          if (nextOpen) void syncUploadsFromServer(true);
-                        }}
-                        className="px-4 py-1.5 rounded-full bg-black/50 hover:bg-white/[0.12] backdrop-blur-md border border-white/15 hover:border-white/35 text-xs font-medium text-slate-200 hover:text-white transition cursor-pointer flex items-center gap-2"
-                      >
-                        <span>📁</span>
-                        <span>Shared Files ({homeDropdownFiles.length})</span>
-                        <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={showHomeFilesDropdown}
+                          onClick={() => {
+                            const nextOpen = !showHomeFilesDropdown;
+                            setShowHomeFilesDropdown(nextOpen);
+                            if (nextOpen) void syncUploadsFromServer(true);
+                          }}
+                          className="px-4 py-1.5 rounded-full bg-black/60 hover:bg-white/[0.14] backdrop-blur-md border border-emerald-400/35 hover:border-emerald-300/65 text-xs font-semibold text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2 shadow-[0_0_18px_-6px_rgba(16,185,129,0.45)]"
+                        >
+                          <span>📁</span>
+                          <span>Shared Files ({visibleAllUploads.length})</span>
+                          {customRecentCount > 0 && latestCustom && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-[10px] font-mono text-emerald-200 truncate max-w-[140px]">
+                              New: {latestCustom.title}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
+                        </button>
+                        {isBoss && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenUploadModal('home')}
+                            className="px-3 py-1.5 rounded-full bg-red-600/25 hover:bg-red-600/45 border border-red-400/50 text-xs font-semibold text-red-100 cursor-pointer transition"
+                          >
+                            ＋ Upload File
+                          </button>
+                        )}
+                      </div>
                       {showHomeFilesDropdown && (
                         <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
                           <TileAttachments
                             tileId="home"
-                            tileName="Home Notices & Shared Files"
+                            tileName="All Uploaded Notes, Assignments & Shared Files"
                             uploads={tileUploads}
                             isBoss={isBoss}
                             userSection={currentUser?.section}
+                            includeAllPortalTiles
                             onDelete={isBoss ? handleDeleteUpload : undefined}
                             onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
                           />
@@ -11789,8 +11892,8 @@ export default function CampusAIChat() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
               <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
-                  title={isCSE8 ? 'Section CSE-8 Timetable & Datesheet' : 'Section CSE-2 Timetable & Datesheet'}
-                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'Classroom RJ-102 • ODD Semester 2026-27'}
+                  title={isCSE8 ? 'Section CSE-8 Weekly Timetable & Calendar' : 'Section CSE-2 Weekly Timetable & Calendar'}
+                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'Classroom RJ-102 • Period-by-Period Single Slots • ODD Sem 2026-27'}
                   onBack={() => setCurrentWindow('home')}
                   rightSlot={
                     isBoss ? (
@@ -11828,211 +11931,105 @@ export default function CampusAIChat() {
                 />
                 <div className="glossy-panel p-4 rounded-2xl border border-white/15 flex flex-col md:flex-row gap-4 justify-between items-center">
                   <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-white">Semester Milestones</div>
-                    <p className="text-[11px] text-slate-300">Classes • MT-1 • MT-2 (Nov 30–Dec 4) • End Sem (Jan)</p>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs font-medium w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /><span className="text-[10px] text-slate-300">Sep 10</span></div>
-                    <div className="h-px w-6 bg-white/15" />
-                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /><span className="text-[10px] text-slate-300">MT-1</span></div>
-                    <div className="h-px w-6 bg-sky-400/50" />
-                    <div className="px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/35 text-center">
-                      <span className="text-sky-200 font-semibold block text-[11px]">MT-2</span>
-                      <span className="text-[10px] text-sky-300 font-mono">Nov 30</span>
+                    <div className="text-xs font-semibold text-white">
+                      Live Semester Milestones ({academicPulse.istDateStr})
                     </div>
-                    <div className="h-px w-6 bg-white/15" />
-                    <div className="flex flex-col items-center gap-1 opacity-60"><span className="w-2.5 h-2.5 rounded-full bg-slate-500" /><span className="text-[10px] text-slate-300">End Sem</span></div>
+                    <p className="text-[11px] text-slate-300">{academicPulse.headline}</p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-medium w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+                    {academicPulse.milestones.map((ms, idx) => (
+                      <React.Fragment key={ms.id}>
+                        {idx > 0 && <div className="h-px w-4 bg-white/15 flex-shrink-0" />}
+                        {ms.state === 'active' || (ms.id === 'pa2' && academicPulse.countdowns.pa2 <= 10 && ms.state === 'upcoming') ? (
+                          <div className="px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/45 text-center flex-shrink-0">
+                            <span className="text-sky-100 font-semibold block text-[11px]">{ms.label}</span>
+                            <span className="text-[10px] text-sky-300 font-mono">
+                              {ms.state === 'active' ? 'LIVE' : `${ms.dateLabel} (${ms.daysLeft}d)`}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className={`flex flex-col items-center gap-0.5 flex-shrink-0 ${ms.state === 'completed' ? 'opacity-65' : 'opacity-85'}`}>
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full ${
+                                ms.state === 'completed' ? 'bg-emerald-400' : 'bg-amber-400/75'
+                              }`}
+                            />
+                            <span className="text-[10px] text-slate-200 whitespace-nowrap">{ms.label}</span>
+                            <span className="text-[9px] font-mono text-slate-400 whitespace-nowrap">{ms.dateLabel}</span>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    ))}
                   </div>
                 </div>
 
-                {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED) */}
-                {isCSE8 ? (
-                  /* SECTION CSE-8 OFFICIAL TIME TABLE (w.e.f. 28.10.2026) */
-                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/15">
-                    <table className="w-full text-left text-xs text-gray-300 min-w-[760px]">
-                      <thead className="bg-white/[0.04] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
-                        <tr>
-                          <th className="p-3">Day</th>
-                          <th className="p-2.5">I<br /><span className="text-[9px] text-gray-500 font-mono">08:50-09:40</span></th>
-                          <th className="p-2.5">II<br /><span className="text-[9px] text-gray-500 font-mono">09:40-10:30</span></th>
-                          <th className="p-2.5">III<br /><span className="text-[9px] text-gray-500 font-mono">10:40-11:30</span></th>
-                          <th className="p-2.5">IV<br /><span className="text-[9px] text-gray-500 font-mono">11:30-12:20</span></th>
-                          <th className="p-2.5">V<br /><span className="text-[9px] text-gray-500 font-mono">12:20-01:10</span></th>
-                          <th className="p-2.5 text-center bg-white/[0.02]">Lunch<br /><span className="text-[9px] text-gray-500 font-mono">01:10-02:00</span></th>
-                          <th className="p-2.5">VII<br /><span className="text-[9px] text-gray-500 font-mono">02:00-02:50</span></th>
-                          <th className="p-2.5">VIII<br /><span className="text-[9px] text-gray-500 font-mono">02:50-03:40</span></th>
-                          <th className="p-2.5">IX<br /><span className="text-[9px] text-gray-500 font-mono">03:40-04:30</span></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.06] font-mono text-[11px]">
-                        <tr>
-                          <td className="p-3 font-sans font-semibold text-white">Mon<br /><span className="text-[9px] font-mono text-gray-400">RJ-204</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-blue-400">AS-FLAS<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]">Lunch</td>
-                          <td colSpan={2} className="p-2.5 text-cyan-300 bg-cyan-950/20 text-center border-x border-cyan-500/20">
-                            <strong>CS-PC++ Lab (25CS151)</strong><br />
-                            <span className="text-[9px] text-gray-300">G1: SA (KCLG-05) • G2: MML (KCLG-06)</span>
-                          </td>
-                          <td className="p-2.5 text-purple-300">HU-SS<br /><span className="text-[9px] text-gray-400">AV (RJ-204)</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-3 font-sans font-semibold text-white">Tue<br /><span className="text-[9px] font-mono text-gray-400">RJ-205</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-blue-400">AS-FLAS<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-purple-300">HU-SS<br /><span className="text-[9px] text-gray-400">AV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-blue-300">AS-FLAS-T<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]">Lunch</td>
-                          <td colSpan={2} className="p-2.5 text-amber-300 bg-amber-950/20 text-center border-x border-amber-500/20">
-                            <strong>G1: ME-DM Lab (MYK, VB Block)</strong><br />
-                            <strong>G2: HU-PC Lab (SS, KC-510)</strong>
-                          </td>
-                          <td className="p-2.5 text-pink-300">Mentor-Mentee<br /><span className="text-[9px] text-gray-400">MYK / BP (RJ-205)</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-3 font-sans font-semibold text-white">Wed<br /><span className="text-[9px] font-mono text-gray-400">RJ-207</span></td>
-                          <td className="p-2.5 text-blue-400">AS-FLAS<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-rose-400">HU-DT<br /><span className="text-[9px] text-gray-400">SSH</span></td>
-                          <td className="p-2.5 text-rose-400">HU-DT<br /><span className="text-[9px] text-gray-400">SSH</span></td>
-                          <td className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]">Lunch</td>
-                          <td colSpan={2} className="p-2.5 text-indigo-300 bg-indigo-950/20 text-center border-x border-indigo-500/20">
-                            <strong>VA-WDW-I (25VA151)</strong><br />
-                            <span className="text-[9px] text-gray-300">RPS (KC-509 Computer Lab)</span>
-                          </td>
-                          <td className="p-2.5 text-gray-400">Lib / Sports<br /><span className="text-[9px] text-gray-500">Campus</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-3 font-sans font-semibold text-white">Thu<br /><span className="text-[9px] font-mono text-gray-400">RJ-207</span></td>
-                          <td className="p-2.5 text-purple-300">HU-SS<br /><span className="text-[9px] text-gray-400">AV</span></td>
-                          <td className="p-2.5 text-blue-400">AS-FLAS<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-amber-300">ME-BMEA-T<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]">Lunch</td>
-                          <td colSpan={2} className="p-2.5 text-teal-300 bg-teal-950/20 text-center border-x border-teal-500/20">
-                            <strong>G1: HU-PC Lab (SS, KC-510)</strong><br />
-                            <strong>G2: ME-DM Lab (MYK, VB Block)</strong>
-                          </td>
-                          <td className="p-2.5 text-yellow-300">VA-FSA<br /><span className="text-[9px] text-gray-400">BH-115/216</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-3 font-sans font-semibold text-white">Fri<br /><span className="text-[9px] font-mono text-gray-400">RJ-207</span></td>
-                          <td className="p-2.5 text-emerald-400">CS-PC++<br /><span className="text-[9px] text-gray-400">SA</span></td>
-                          <td className="p-2.5 text-blue-400">AS-FLAS<br /><span className="text-[9px] text-gray-400">BP</span></td>
-                          <td className="p-2.5 text-rose-400">HU-DT<br /><span className="text-[9px] text-gray-400">SSH</span></td>
-                          <td className="p-2.5 text-amber-400">ME-BMEA<br /><span className="text-[9px] text-gray-400">MYK</span></td>
-                          <td className="p-2.5 text-purple-300">HU-SS<br /><span className="text-[9px] text-gray-400">AV</span></td>
-                          <td className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]">Lunch</td>
-                          <td colSpan={2} className="p-2.5 text-indigo-300 bg-indigo-950/20 text-center border-x border-indigo-500/20">
-                            <strong>VA-WDW-I (25VA151)</strong><br />
-                            <span className="text-[9px] text-gray-300">RPS (KC-509 Computer Lab)</span>
-                          </td>
-                          <td className="p-2.5 text-gray-400">Club Activity<br /><span className="text-[9px] text-gray-500">RJ-207</span></td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  /* SECTION CSE-2 TIME TABLE */
-                  <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/15">
-                    <table className="w-full text-left text-xs text-gray-300">
-                      <thead className="bg-white/[0.04] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
-                        <tr><th className="p-3.5">Day</th><th className="p-3.5">08:50 - 10:30 AM</th><th className="p-3.5">10:40 - 12:20 PM</th><th className="p-3.5">12:20 - 01:10</th><th className="p-3.5">01:10 - 02:50 PM</th><th className="p-3.5">02:50 - 04:30 PM</th></tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.06] font-mono text-[11px]">
-                        <tr><td className="p-3.5 font-sans font-semibold text-white">Mon</td><td className="p-3.5 text-cyan-400">Ess. of AI &amp; Physics</td><td className="p-3.5 text-blue-400">Maths &amp; Electrical</td><td className="p-3.5 text-gray-500 italic">Lunch</td><td className="p-3.5 text-purple-400">Prog in C &amp; Maths</td><td className="p-3.5 text-emerald-400">Physics Lab (KC-310)</td></tr>
-                        <tr><td className="p-3.5 font-sans font-semibold text-white">Tue</td><td className="p-3.5 text-orange-400">Web Design &amp; Maths</td><td className="p-3.5 text-cyan-400">Ess. of AI &amp; EVS</td><td className="p-3.5 text-gray-500 italic">Lunch</td><td className="p-3.5 text-purple-400">Prog in C++ Lab</td><td className="p-3.5 text-emerald-400">Physics &amp; Electrical</td></tr>
-                        <tr><td className="p-3.5 font-sans font-semibold text-white">Wed</td><td className="p-3.5 text-blue-400">Electrical &amp; Prog in C</td><td className="p-3.5 text-blue-400">Maths &amp; Physics</td><td className="p-3.5 text-gray-500 italic">Lunch</td><td className="p-3.5 text-yellow-400">Basic Elec Lab</td><td className="p-3.5 text-pink-400">Mentor-Mentee</td></tr>
-                        <tr><td className="p-3.5 font-sans font-semibold text-white">Thu</td><td className="p-3.5 text-blue-400">Maths &amp; Electrical</td><td className="p-3.5 text-red-400">CAD Lab (RJ-109)</td><td className="p-3.5 text-gray-500 italic">Lunch</td><td className="p-3.5 text-emerald-400">Physics &amp; EVS</td><td className="p-3.5 text-purple-400">Prog in C &amp; Maths</td></tr>
-                        <tr><td className="p-3.5 font-sans font-semibold text-white">Fri</td><td className="p-3.5 text-purple-400">Prog in C &amp; Physics</td><td className="p-3.5 text-orange-400">Web Design Workshop</td><td className="p-3.5 text-gray-500 italic">Lunch</td><td className="p-3.5 text-blue-400">Maths &amp; EVS</td><td className="p-3.5 text-cyan-400">Electrical &amp; Ess. of AI</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {/* OFFICIAL MT-2 EXAMINATION DATESHEET (FOR CSE-2 & CSE-8) */}
-                <div className="glossy-panel p-5 rounded-2xl border border-white/15 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-sm sm:text-base font-bold text-white">
-                          📅 ABES {isCSE8 ? 'Section CSE-8' : 'Section CSE-2'} — MT-2 Exam Datesheet
-                        </h4>
-                      </div>
-                      <p className="text-xs text-slate-300 mt-1">
-                        <strong>Timing:</strong> <span className="text-amber-200 font-mono">3:00 PM – 4:15 PM</span> (Daily) • Autonomous Exam Hall
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => sendQuery(isCSE8 ? 'CSE-8 MT2 examination datesheet dikhao' : 'MT2 examination datesheet dikhao', true)}
-                      className="glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium text-slate-200 hover:text-white transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-                    >
-                      Ask AI ↗
-                    </button>
-                  </div>
-
-                    <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/45">
-                      <table className="w-full text-left text-xs text-gray-300">
-                        <thead className="bg-white/[0.05] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
+                {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED, EVERY SUBJECT IN ITS OWN SINGLE PERIOD) */}
+                {(() => {
+                  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
+                  const rows = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
+                  return (
+                    <div className="glossy-panel overflow-x-auto rounded-2xl border border-white/15">
+                      <table className="w-full text-left text-xs text-gray-300 min-w-[780px]">
+                        <thead className="bg-white/[0.04] text-gray-400 uppercase text-[10px] font-semibold border-b border-white/10">
                           <tr>
-                            <th className="p-3">Date</th>
                             <th className="p-3">Day</th>
-                            <th className="p-3">Subject &amp; Course Code</th>
-                            <th className="p-3 text-right">Exam Timing</th>
+                            {timings.map((t) => (
+                              <th
+                                key={t.id}
+                                className={`p-2.5 ${t.isLunch ? 'text-center bg-white/[0.02]' : ''}`}
+                              >
+                                {t.label}
+                                <br />
+                                <span className="text-[9px] text-gray-500 font-mono">{t.timeText}</span>
+                              </th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.06] font-mono text-[11px]">
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">30/11/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Monday</td>
-                            <td className="p-3 text-cyan-300 font-bold">📐 Maths (FLAS) <span className="text-gray-400 font-normal">[25AS102]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">01/12/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Tuesday</td>
-                            <td className="p-3 text-emerald-300 font-bold">💻 C++ / Programming in C++ <span className="text-gray-400 font-normal">[25CS101]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">02/12/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Wednesday</td>
-                            <td className="p-3 text-purple-300 font-bold">🤖 A.I / Artificial Intelligence <span className="text-gray-400 font-normal">[25CS102]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">03/12/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Thursday</td>
-                            <td className="p-3 text-blue-300 font-bold">⚛️ Physics / Applied Physics <span className="text-gray-400 font-normal">[25AS101]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">04/12/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Friday</td>
-                            <td className="p-3 text-teal-300 font-bold">🌿 EVS / Environmental Studies <span className="text-gray-400 font-normal">[25AS103]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
-                          <tr className="hover:bg-white/[0.02]">
-                            <td className="p-3 font-bold text-white">07/12/26</td>
-                            <td className="p-3 text-gray-300 font-sans">Monday</td>
-                            <td className="p-3 text-yellow-300 font-bold">⚡ BEE / Basics of Electrical Engg <span className="text-gray-400 font-normal">[25EL101]</span></td>
-                            <td className="p-3 text-right text-amber-300 font-bold">3:00 PM – 4:15 PM</td>
-                          </tr>
+                          {rows.map((dayRow) => (
+                            <tr key={dayRow.dayShort}>
+                              <td className="p-3 font-sans font-semibold text-white whitespace-nowrap">
+                                {dayRow.dayShort}
+                                <br />
+                                <span className="text-[9px] font-mono text-gray-400">{dayRow.defaultRoom}</span>
+                              </td>
+                              {dayRow.slots.map((slot, sIdx) => {
+                                if (slot.shortLabel === 'Lunch') {
+                                  return (
+                                    <td
+                                      key={sIdx}
+                                      className="p-2.5 text-center text-gray-500 italic bg-white/[0.02]"
+                                    >
+                                      Lunch
+                                    </td>
+                                  );
+                                }
+                                return (
+                                  <td
+                                    key={sIdx}
+                                    colSpan={slot.colSpan || 1}
+                                    className={`p-2.5 ${slot.toneClass}`}
+                                  >
+                                    <span className={slot.colSpan ? 'font-bold' : ''}>{slot.shortLabel}</span>
+                                    {slot.faculty && (
+                                      <>
+                                        <br />
+                                        <span className="text-[9px] text-gray-400">
+                                          {slot.faculty}
+                                          {slot.room && slot.room !== dayRow.defaultRoom ? ` • ${slot.room}` : ''}
+                                        </span>
+                                      </>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-between text-[11px] text-gray-400 pt-1">
-                      <span>💡 <strong>Pattern:</strong> 1 hr 15 mins (15 Marks) • Autonomous Mid Term 2</span>
-                      <span className="text-red-400">Strictly carry physical College ID card &amp; admit badge!</span>
-                    </div>
-                  </div>
+                  );
+                })()}
 
                 {/* OFFICIAL PDF DOCUMENTS UNDER TIMETABLE (VIEW & DOWNLOAD) */}
                 <div className="glossy-panel p-5 rounded-2xl border border-white/15 space-y-4">

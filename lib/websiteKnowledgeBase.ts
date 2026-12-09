@@ -9,6 +9,7 @@ import {
   getStudentRosterDigest,
   redactPrivateStudentForNonBoss,
 } from '@/lib/studentRosters';
+import { getLiveAcademicPulse, getLiveClassStatus } from '@/lib/academicLive';
 
 export interface KnowledgeSection {
   id: string;
@@ -27,8 +28,8 @@ Creator / Supreme Architect: Boss ikA (Identity strictly classified & anonymous 
 Special Guest: Agrima — receives the custom Pink Sakura aura theme and constellation finale reveal.
 Female users automatically get the warm Pink/Sakura UI combination; 4 themes exist: Auto Sky (Day -> Sunset -> Blood-Moon Death Note horror clouds + meteor shower), Sakura Pink, Crimson Red, Cyber Blue, Aureate Gold.
 Key Portal Apps (12 modules):
-1. Time Table (live current class radar + weekly tables for CSE-2 and CSE-8 + MT-2 datesheet).
-2. Solved Papers (all 10 B.Tech Sem-1 subjects: MT-1, MT-2 papers & step-by-step solved keys).
+1. Time Table (live current class radar + period-by-period weekly tables for CSE-2 and CSE-8 + live Practical II / PUE / End-Sem milestones).
+2. Solved Papers (all 10 B.Tech Sem-1 subjects: MT-1, MT-2 past question papers & step-by-step solved keys for PUE/End-Sem prep).
 3. Safe Bunk & SGPA Suite (Autonomous 75% attendance rule calculator + 100-mark SGPA grading calculator).
 4. Assignment Tracker (C++ Assignment 2 & 3 [25CS101], BEE Unit-2 solved numericals & question bank + shared section uploads).
 5. Faculty Dossiers (verified profiles, qualifications, teaching vibes, cabins, and classroom survival tips for CSE-2 & CSE-8).
@@ -43,14 +44,16 @@ Request Box Rules: Unlocks after 120s active time or Boss secret access code; mi
   },
   {
     id: 'timetable-cse2',
-    title: 'Section CSE-2 Official Timetable & Labs',
-    tags: ['cse-2', 'cse2', 'timetable', 'schedule', 'rj-102', 'rj-101', 'kc-310', 'kclg', 'lunch', 'classes', 'lectures'],
-    content: `Section CSE-2 Classroom: RJ-102 (occasionally RJ-101). Lunch Break: 12:20 PM – 01:10 PM. Day runs 08:50 AM to 04:30 PM.
-- Monday: 08:50 Essentials of AI (Mr. Rahul Singh, RJ-102) -> 09:40 Applied Physics (Dr. Kartika Maheshwari, RJ-102) -> 10:40 Maths/FLAS (Prof. Vimal Srivastava, RJ-102) -> 11:30 Electrical BEE (Dr. Prerana Mohapatra, RJ-102) -> 12:20 Lunch -> 01:10 Prog in C & Maths Tutorial (RJ-101) -> 02:50 Applied Physics Lab (KC-310, KC Block 3rd Floor).
-- Tuesday: 08:50–10:30 Web Design & Maths FLAS (RJ-102) -> 10:40–12:20 Essentials of AI & EVS -> 01:10–02:50 C++ Lab Groups 1 & 2 (KCLG Lab) -> 02:50+ Applied Physics & Electrical BEE (RJ-101).
-- Wednesday: 08:50–10:30 Electrical BEE & Prog in C (RJ-102) -> 10:40–12:20 Maths FLAS & Physics -> 01:10–02:50 Basic Electrical Engg Lab (RJ-Basement) -> 02:50+ Mentor-Mentee Counseling (RJ-Basement).
-- Thursday: 08:50–10:30 Maths FLAS & Electrical BEE (RJ-102) -> 10:40–12:20 CAD Lab (RJ-109, 1st Floor) -> 01:10–02:50 Applied Physics & EVS (RJ-102) -> 02:50+ Programming in C & Maths.
-- Friday: 08:50–10:30 Prog in C & Applied Physics (RJ-102) -> 10:40–12:20 Web Designing Workshop I (KCLG-03/04) -> 01:10–02:50 Maths FLAS & EVS (RJ-102) -> 02:50+ Electrical BEE & AI.`,
+    title: 'Section CSE-2 Official Timetable & Labs (Single Subject Per Period)',
+    tags: ['cse-2', 'cse2', 'timetable', 'schedule', 'rj-102', 'rj-101', 'kc-310', 'kclg', 'lunch', 'classes', 'lectures', 'evs'],
+    content: `Section CSE-2 Classrooms: RJ-102 (primary), RJ-101 (select lectures). Morning Break: 10:30–10:40 AM | Lunch Break: 12:20–01:10 PM | Timings: 08:50 AM – 04:30 PM.
+Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11:30-12:20 | Lunch 12:20-01:10 | P-VI 01:10-02:00 | P-VII 02:00-02:50 | P-VIII 02:50-03:40 | P-IX 03:40-04:30.
+NOTE: Every subject runs in its own single 50-minute period (EVS [25AS103] by Dr. Divyanshi Sharma is always a standalone single lecture, never combined as EVS & BEE).
+- Monday: P-I Ess. of AI (Mr. Rahul Singh, RJ-102) | P-II Applied Physics (Dr. Kartika Maheshwari, RJ-102) | P-III Maths/FLAS (Prof. Vimal Srivastava, RJ-102) | P-IV Electrical BEE (Dr. Prerana Mohapatra, RJ-102) | Lunch 12:20-01:10 | P-VI Prog in C++ (Ms. Shailja Varshney, RJ-101) | P-VII Maths Tutorial (Prof. Vimal, RJ-101) | P-VIII & IX Applied Physics Lab (KC-310).
+- Tuesday: P-I Web Design Workshop (RJ-102) | P-II Maths/FLAS (Prof. Vimal, RJ-102) | P-III Ess. of AI (Mr. Rahul Singh, RJ-102) | P-IV EVS (Dr. Divyanshi Sharma, RJ-102) | Lunch | P-VI & VII Prog in C++ Lab G1 & G2 (KCLG) | P-VIII Applied Physics (Dr. Kartika, RJ-101) | P-IX Electrical BEE (Dr. Prerana, RJ-101).
+- Wednesday: P-I Electrical BEE (Dr. Prerana, RJ-102) | P-II Prog in C++ (Ms. Shailja, RJ-102) | P-III Maths/FLAS (Prof. Vimal, RJ-102) | P-IV Applied Physics (Dr. Kartika, RJ-102) | Lunch | P-VI & VII Basic Electrical Lab (RJ-Basement) | P-VIII & IX Mentor-Mentee Counseling (Dr. Prerana / Dr. Divyanshi, RJ-Basement).
+- Thursday: P-I Maths/FLAS (Prof. Vimal, RJ-102) | P-II Electrical BEE (Dr. Prerana, RJ-102) | P-III & IV CAD Lab (RJ-109) | Lunch | P-VI Applied Physics (Dr. Kartika, RJ-102) | P-VII EVS (Dr. Divyanshi Sharma, RJ-102) | P-VIII Prog in C++ (Ms. Shailja, RJ-102) | P-IX Maths/FLAS (Prof. Vimal, RJ-102).
+- Friday: P-I Prog in C++ (Ms. Shailja, RJ-102) | P-II Applied Physics (Dr. Kartika, RJ-102) | P-III & IV Web Design Workshop I (KCLG-03/04) | Lunch | P-VI Maths/FLAS (Prof. Vimal, RJ-102) | P-VII EVS (Dr. Divyanshi Sharma, RJ-102) | P-VIII Electrical BEE (Dr. Prerana, RJ-102) | P-IX Ess. of AI (Mr. Rahul Singh, RJ-102).`,
   },
   {
     id: 'timetable-cse8',
@@ -66,18 +69,13 @@ Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11
   },
   {
     id: 'calendar-exams-syllabus',
-    title: 'Academic Calendar 2026-27, MT-2 Datesheet, Holidays & 105-Page Syllabus',
-    tags: ['calendar', 'datesheet', 'mt1', 'mt2', 'mt-2', 'exam', 'holiday', 'diwali', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'pue'],
-    content: `Official PDFs: Academic Calendar (/abes_calendar.pdf) & 105-Page Syllabus (/abes_syllabus.pdf).
-MT-2 Exam Datesheet (3:00 PM – 4:15 PM, reporting 2:50 PM, 15 Marks weightage):
-- 30/11/26 (Mon): Maths / FLAS [25AS102]
-- 01/12/26 (Tue): Programming in C++ [25CS101]
-- 02/12/26 (Wed): Essentials of AI [25CS102 / 25AI101]
-- 03/12/26 (Thu): Applied Physics [25AS101]
-- 04/12/26 (Fri): EVS [25AS103]
-- 07/12/26 (Mon): Electrical BEE [25EL101]
-Full Sem Milestones: Induction 10/09/2026 -> MT-1 12-16/10/2026 -> MT-2 30/11-07/12/2026 -> Practical Assessment-II 14-18/12/2026 -> Make-up/PUE 21-28/12/2026 -> End Sem 04-25 Jan 2027 (Tentative).
-Holidays: Shravan Shivratri (11 Aug), Independence Day (15 Aug), Eid-e-Milad (26 Aug), Raksha Bandhan (28 Aug), Janmashtami (4 Sep), Gandhi Jayanti (2 Oct), Maha Navmi & Dussehra (19-20 Oct), Diwali Holidays (6-13 Nov), Guru Nanak Jayanti (24 Nov), Christmas (25 Dec), New Year (1 Jan 2027), Republic Day (26 Jan 2027).
+    title: 'Academic Calendar 2026-27, Upcoming PUE / End-Sem & 105-Page Syllabus',
+    tags: ['calendar', 'datesheet', 'exam', 'holiday', 'christmas', 'new year', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'pue', 'practical'],
+    content: `Official PDFs: Academic Calendar (/academic_calendar.pdf) & 105-Page Syllabus (/btech_syllabus.pdf).
+Current & Upcoming Semester Milestones (ODD Sem 2026-27):
+- Completed: Induction (10/09/2026), MT-1 Theory (12–16/10/2026), Practical Assessment-I (22–28/10/2026), Diwali Break (6–13/11/2026), MT-2 Theory (30/11–07/12/2026).
+- Current / Next Up: Assessment-5 & Lab Prep -> Practical Assessment-II (14–18/12/2026) -> Make-up / PUE Theory Exam (21–28/12/2026) -> End Term / End Sem Theory & Practical (04–25 Jan 2027, Tentative).
+Upcoming Holidays: Christmas Day (25 Dec 2026), New Year Day (1 Jan 2027), Republic Day (26 Jan 2027). (Earlier Aug–Nov holidays already completed.)
 Autonomous Evaluation Scheme (23 Credits/sem, 1200 Marks total):
 - Theory (100 Marks): CIA = 30M (5 CO Quizzes x 4M = 20M + Attendance = 10M) + MT-1 = 15M (CO1:10 + CO2:5) + MT-2 = 15M (CO2:5 + CO3:10) + End Term = 40M (CO1-3: 4M each, CO4-5: 14M each).
 - Lab (100 Marks): PA1 = 20M + PA2 = 20M + Attendance = 10M + External Lab & Viva = 50M (25+25).
@@ -184,6 +182,15 @@ export function getFullWebsiteKnowledgeDigest(
   isBoss = false,
   userQuery = ''
 ): string {
+  const isCSE8 = userSection.toUpperCase() === 'CSE-8';
+  const pulse = getLiveAcademicPulse();
+  const liveClass = getLiveClassStatus(isCSE8);
+  const liveHeader = `### [REAL-TIME ACADEMIC STATUS RIGHT NOW (${pulse.istDateStr}, ${pulse.dayName} IST)]
+- Current Academic Phase: ${pulse.headline}
+- Upcoming Milestones: ${pulse.subline}
+${pulse.upcomingHoliday ? `- Next Holiday: ${pulse.upcomingHoliday}\n` : ''}- ${userSection} Class Right Now: [${liveClass.status}] ${liveClass.text}${liveClass.room ? ` (${liveClass.room})` : ''}
+- Note: MT-1 & MT-2 exams are already COMPLETED (keep solved question papers strictly as study reference for Practical Assessment-II, PUE & End-Sem).`;
+
   const sectionsText = WEBSITE_KNOWLEDGE_SECTIONS.map((s) => {
     const cleanContent = redactPrivateStudentForNonBoss(s.content, isBoss);
     return `### [${s.title}]\n${cleanContent}`;
@@ -198,7 +205,7 @@ export function getFullWebsiteKnowledgeDigest(
   const rosterDigest = needsFullRoster
     ? getStudentRosterDigest(isBoss)
     : getCompactRosterSummary(isBoss);
-  return `${sectionsText}\n\n### [Verified Student Rosters & Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
+  return `${liveHeader}\n\n${sectionsText}\n\n### [Verified Student Rosters & Counts]\n${rosterDigest}\n\nActive User Default Section Context: ${userSection}.`;
 }
 
 const LOCAL_SEARCH_STOPWORDS = new Set([

@@ -366,7 +366,25 @@ const SEARCH_STOP_WORDS = new Set([
   'unit', 'chapter', 'discuss', 'discussion', 'kaise', 'kyon', 'wala', 'wali',
 ]);
 
-const SHORT_ALLOWED_TOKENS = new Set(['ai', 'ml', 'os', 'db', 'cn', 'c#', 'js', 'py', 'go', 'c+']);
+const SHORT_ALLOWED_TOKENS = new Set(['ai', 'ml', 'os', 'db', 'cn', 'c#', 'js', 'py', 'go', 'c+', 'ee', 'ds', 'dt']);
+
+function extractSearchTokens(qLower: string): string[] {
+  const base = qLower
+    .replace(/\bc\+\+/g, 'cpp ')
+    .replace(/[^a-z0-9\s+#.-]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => (w.length >= 3 || SHORT_ALLOWED_TOKENS.has(w)) && !SEARCH_STOP_WORDS.has(w));
+
+  const tokens = new Set<string>(base);
+  // Preserve explicit unit/assignment/number compounds (e.g. "unit 3", "assignment 2", "mt-2")
+  for (const m of qLower.matchAll(/\b(?:unit|assignment|assign|module|ch|chapter|no\.?)\s*[-#:]?\s*(\d{1,2})\b/gi)) {
+    tokens.add(m[1]);
+    tokens.add(`unit-${m[1]}`);
+    tokens.add(`unit ${m[1]}`);
+  }
+  return Array.from(tokens);
+}
 
 function tokenMatchesText(text: string, tok: string): boolean {
   if (!text || !tok) return false;
@@ -397,11 +415,7 @@ export function matchUploadedFiles<
       qLower
     );
 
-  const queryTokens = qLower
-    .replace(/[^a-z0-9\s+#.-]/g, ' ')
-    .split(/\s+/)
-    .map((w) => w.trim())
-    .filter((w) => (w.length >= 3 || SHORT_ALLOWED_TOKENS.has(w)) && !SEARCH_STOP_WORDS.has(w));
+  const queryTokens = extractSearchTokens(qLower);
 
   if (isListAllFilesIntent && queryTokens.length === 0) {
     return visible.slice(0, 6);
