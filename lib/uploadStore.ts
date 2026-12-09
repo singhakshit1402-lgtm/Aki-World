@@ -458,5 +458,11 @@ export function matchUploadedFiles<
   if (scored.length === 0 && isListAllFilesIntent) {
     return visible.slice(0, 6);
   }
-  return scored.slice(0, 5).map((x) => x.item);
+  if (scored.length === 0) return [];
+  const topScore = scored[0].score;
+  const topMatched = scored[0].matchedTokens;
+  return scored
+    .filter((x) => x.score >= Math.max(34, Math.floor(topScore * 0.65)) && x.matchedTokens >= Math.max(1, topMatched - 1))
+    .slice(0, 5)
+    .map((x) => x.item);
 }
