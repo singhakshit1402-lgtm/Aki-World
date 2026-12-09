@@ -4172,6 +4172,19 @@ export default function CampusAIChat() {
     } catch {}
   }, []);
 
+  const broadcastUploadsChanged = useCallback(() => {
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('shinigami_matrix_bus');
+        bc.postMessage({ type: 'UPLOADS_CHANGED', target: 'ALL', ts: Date.now() });
+        bc.close();
+      }
+    } catch {}
+    try {
+      localStorage.setItem('ika_uploads_bus_v1', String(Date.now()));
+    } catch {}
+  }, []);
+
   const syncUploadsFromServer = useCallback(
     async (forceFull = false) => {
       try {
@@ -4181,6 +4194,7 @@ export default function CampusAIChat() {
             const meta = (await metaRes.json()) as {
               revision?: number;
               count?: number;
+              topId?: string | null;
               persistentStorage?: boolean;
               storageProvider?: string;
             };
@@ -4190,11 +4204,13 @@ export default function CampusAIChat() {
             if (typeof meta.storageProvider === 'string') {
               setActiveStorageProvider(meta.storageProvider);
             }
+            const topMatches = !meta.topId || tileUploadsRef.current[0]?.id === meta.topId;
             if (
               typeof meta.revision === 'number' &&
               meta.revision === tileUploadRevRef.current &&
               typeof meta.count === 'number' &&
-              meta.count === tileUploadsRef.current.length
+              meta.count === tileUploadsRef.current.length &&
+              topMatches
             ) {
               return;
             }
@@ -4298,9 +4314,9 @@ export default function CampusAIChat() {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
-    }, 15000);
+    }, 8000);
     const onVisible = () => {
-      if (!document.hidden && Date.now() - lastVisibleSyncMs > 1500) {
+      if (!document.hidden && Date.now() - lastVisibleSyncMs > 1200) {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
@@ -4342,6 +4358,7 @@ export default function CampusAIChat() {
           persistCompactUploadsToStorage(data.uploads);
         }
       }
+      broadcastUploadsChanged();
     } catch {}
   };
 
@@ -4374,6 +4391,7 @@ export default function CampusAIChat() {
         await replaceUploadsInDb(data.uploads);
         persistCompactUploadsToStorage(data.uploads);
       }
+      broadcastUploadsChanged();
     } catch {}
   };
 
@@ -4407,13 +4425,9 @@ export default function CampusAIChat() {
     setTileUploads(combined);
     await saveUploadsToDb(combined);
     persistCompactUploadsToStorage(combined);
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const bc = new BroadcastChannel('shinigami_matrix_bus');
-        bc.postMessage({ type: 'UPLOADS_CHANGED', target: 'ALL', ts: Date.now() });
-        bc.close();
-      }
-    } catch {}
+    setRollerIndex(0);
+    setIsRollerPaused(false);
+    broadcastUploadsChanged();
   };
 
   const handleOpenUploadModal = (tileId: string) => {
@@ -4668,6 +4682,8 @@ export default function CampusAIChat() {
         try {
           handleIncomingEffect(JSON.parse(e.newValue));
         } catch {}
+      } else if (e.key === 'ika_uploads_bus_v1') {
+        void syncUploadsFromServer(true);
       }
     };
     window.addEventListener('storage', onStorage);
@@ -6216,6 +6232,24 @@ export default function CampusAIChat() {
     [academicPulse, currentClassInfo, isCSE8, visibleAllUploads]
   );
 
+  const prevRollerUploadSigRef = useRef<string | null>(null);
+  useEffect(() => {
+    const curIds = visibleAllUploads.map((u) => u.id);
+    const sig = curIds.join('|');
+    if (prevRollerUploadSigRef.current !== null && prevRollerUploadSigRef.current !== sig) {
+      const prevSet = new Set(prevRollerUploadSigRef.current.split('|').filter(Boolean));
+      const hasAddedCustom = visibleAllUploads.some(
+        (u) => !u.id.startsWith('up-seed-') && !prevSet.has(u.id)
+      );
+      if (hasAddedCustom) {
+        setRollerIndex(0);
+      } else {
+        setRollerIndex((prev) => (rollerSlides.length > 0 ? prev % rollerSlides.length : 0));
+      }
+    }
+    prevRollerUploadSigRef.current = sig;
+  }, [visibleAllUploads, rollerSlides.length]);
+
   const buildHorrorIntroMessage = (firstName: string, bossMode: boolean) => {
     if (bossMode) {
       return `👑⚡ *Supreme Sovereign Protocol Activated (1402 Override)...* 🩸🍎\n\n> *"All hail the Creator and God of this New World — **Boss ikA**!"* 🔥🌌\n\nPranaam **Boss ikA**! Aapka Live Keystroke & Suggestion Radar, 28s Puppet Master Hijack, Flying Broadcast Decree, Void Evaporation Curse, aur Canteen Hub 100% precision pe chal raha hai.\n\nHukum kijiye Mere Boss, aaj kya pesh kiya jaye? 👇👑\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Main kaun hu?]`;
@@ -6259,10 +6293,14 @@ export default function CampusAIChat() {
   }, [currentWindow, activeSessionId, currentUser, sessions, isBoss]);
 
   useEffect(() => {
-    if (currentWindow !== 'home' || isRollerPaused || rollerSlides.length <= 1) return;
+    if (currentWindow !== 'home' || rollerSlides.length <= 1) return;
+    if (isRollerPaused) {
+      const resumeTimer = window.setTimeout(() => setIsRollerPaused(false), 7000);
+      return () => window.clearTimeout(resumeTimer);
+    }
     const timer = window.setInterval(
       () => setRollerIndex((prev) => (prev + 1) % rollerSlides.length),
-      4200
+      3800
     );
     return () => window.clearInterval(timer);
   }, [currentWindow, isRollerPaused, rollerSlides.length]);
@@ -9631,9 +9669,13 @@ export default function CampusAIChat() {
                   return (
                     <div
                       data-testid="academic-roller"
-                      onMouseEnter={() => setIsRollerPaused(true)}
-                      onMouseLeave={() => setIsRollerPaused(false)}
-                      className={`w-full max-w-2xl mx-auto rounded-2xl backdrop-blur-xl border px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-3.5 text-left transition-all duration-300 ${rollerThemeClass}`}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === 'mouse') setIsRollerPaused(true);
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType === 'mouse') setIsRollerPaused(false);
+                      }}
+                      className={`relative overflow-hidden w-full max-w-2xl mx-auto rounded-2xl backdrop-blur-xl border px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-3.5 text-left transition-all duration-300 ${rollerThemeClass}`}
                     >
                       <button
                         type="button"
@@ -9655,6 +9697,9 @@ export default function CampusAIChat() {
                             </span>
                             <span className="text-[10px] font-mono text-slate-300">
                               {safeIdx + 1}/{rollerSlides.length}
+                            </span>
+                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.07] text-emerald-300/90 border border-white/10">
+                              AUTO
                             </span>
                             <span className="sm:hidden text-[10px] font-semibold text-sky-300 ml-auto">
                               {slide.ctaLabel}
@@ -9699,6 +9744,20 @@ export default function CampusAIChat() {
                           ›
                         </button>
                       </div>
+                      {rollerSlides.length > 1 && (
+                        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/10 overflow-hidden pointer-events-none">
+                          <div
+                            key={`${slide.id}-${safeIdx}`}
+                            className={`h-full origin-left ${
+                              isUploadSlide ? 'bg-emerald-400' : isAlertSlide ? 'bg-amber-400' : 'bg-sky-400'
+                            }`}
+                            style={{
+                              animation: 'rollerProgress 3.8s linear forwards',
+                              animationPlayState: isRollerPaused ? 'paused' : 'running',
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

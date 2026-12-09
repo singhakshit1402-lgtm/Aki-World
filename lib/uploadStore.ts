@@ -106,19 +106,23 @@ function loadDeletedIds(): Set<string> {
 export async function getUploadsMetaFastAsync(): Promise<{
   revision: number;
   count: number;
+  topId: string | null;
   provider: CloudStorageProvider;
   persistentStorage: boolean;
 }> {
   const { provider, persistent } = detectActiveStorageProvider();
   const now = Date.now();
   if (
+    provider === 'local-disk' &&
     g.__SHINIGAMI_UPLOADS_LOADED__ &&
     g.__SHINIGAMI_UPLOAD_META_TS__ &&
     now - g.__SHINIGAMI_UPLOAD_META_TS__ < UPLOAD_META_TTL_MS
   ) {
+    const curList = g.__SHINIGAMI_UPLOADS__ || [];
     return {
       revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
-      count: (g.__SHINIGAMI_UPLOADS__ || []).length,
+      count: curList.length,
+      topId: curList[0]?.id || null,
       provider,
       persistentStorage: persistent,
     };
@@ -129,37 +133,33 @@ export async function getUploadsMetaFastAsync(): Promise<{
     if (meta && typeof meta.revision === 'number') {
       g.__SHINIGAMI_UPLOAD_META_TS__ = now;
       if (g.__SHINIGAMI_UPLOADS_LOADED__ && meta.revision === (g.__SHINIGAMI_UPLOAD_REV__ || 1)) {
+        const curList = g.__SHINIGAMI_UPLOADS__ || [];
         return {
           revision: meta.revision,
           count: meta.count,
+          topId: curList[0]?.id || null,
           provider,
           persistentStorage: persistent,
         };
       }
-      if (!g.__SHINIGAMI_UPLOADS_LOADED__) {
-        const snap = await getStoredUploadsAsync(true);
-        return {
-          revision: snap.revision,
-          count: snap.uploads.length,
-          provider,
-          persistentStorage: persistent,
-        };
-      }
-      // Cloud revision changed from another device -> refresh snapshot cleanly
       const snap = await getStoredUploadsAsync(true);
       return {
         revision: snap.revision,
         count: snap.uploads.length,
+        topId: snap.uploads[0]?.id || null,
         provider,
         persistentStorage: persistent,
       };
     }
   }
 
-  const snap = await getStoredUploadsAsync(provider === 'vercel-blob' || provider === 'github-branch');
+  const snap = await getStoredUploadsAsync(
+    provider === 'vercel-blob' || provider === 'github-branch'
+  );
   return {
     revision: snap.revision,
     count: snap.uploads.length,
+    topId: snap.uploads[0]?.id || null,
     provider: snap.provider,
     persistentStorage: snap.persistentStorage,
   };
@@ -211,6 +211,8 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
 
   const mergedMap = new Map<string, TileUploadItem>();
 
+  const hasAuthoritativeRemote = Boolean(remoteSnap && Array.isArray(remoteSnap.uploads));
+
   try {
     if (fs.existsSync(SEED_DATA_FILE)) {
       const seedParsed = JSON.parse(fs.readFileSync(SEED_DATA_FILE, 'utf8'));
@@ -222,21 +224,23 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
     }
   } catch {}
 
-  try {
-    if (fs.existsSync(DATA_FILE) && DATA_FILE !== SEED_DATA_FILE) {
-      const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-      if (Array.isArray(parsed)) {
-        parsed.forEach((item: TileUploadItem) => {
-          if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
-        });
+  if (!hasAuthoritativeRemote) {
+    try {
+      if (fs.existsSync(DATA_FILE) && DATA_FILE !== SEED_DATA_FILE) {
+        const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+        if (Array.isArray(parsed)) {
+          parsed.forEach((item: TileUploadItem) => {
+            if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+          });
+        }
       }
-    }
-  } catch {}
+    } catch {}
 
-  if (Array.isArray(g.__SHINIGAMI_UPLOADS__)) {
-    g.__SHINIGAMI_UPLOADS__.forEach((item: TileUploadItem) => {
-      if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
-    });
+    if (Array.isArray(g.__SHINIGAMI_UPLOADS__)) {
+      g.__SHINIGAMI_UPLOADS__.forEach((item: TileUploadItem) => {
+        if (item?.id && !deleted.has(item.id)) mergedMap.set(item.id, item);
+      });
+    }
   }
 
   if (remoteSnap?.uploads) {
@@ -248,7 +252,9 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
   const uploads = Array.from(mergedMap.values()).sort(
     (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
   );
-  const revision = Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, remoteSnap?.revision || 1);
+  const revision = hasAuthoritativeRemote && typeof remoteSnap?.revision === 'number'
+    ? remoteSnap.revision
+    : Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, remoteSnap?.revision || 1);
   g.__SHINIGAMI_UPLOADS__ = uploads;
   g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
   g.__SHINIGAMI_UPLOAD_REV__ = revision;

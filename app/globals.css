@@ -283,3 +283,12 @@ body {
   animation: eqBounce 0.68s ease-in-out 0.32s infinite;
   transform-origin: bottom;
 }
+
+@keyframes rollerProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}

@@ -448,7 +448,7 @@ export async function writeCloudJson<T>(
           allowOverwrite: true,
           addRandomSuffix: false,
           contentType: 'application/json',
-          cacheControlMaxAge: 60,
+          cacheControlMaxAge: 0,
           ...authOpts,
         })
       );

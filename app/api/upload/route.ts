@@ -132,6 +132,7 @@ export async function GET(req: NextRequest) {
         success: true,
         revision: meta.revision,
         count: meta.count,
+        topId: meta.topId,
         persistentStorage: meta.persistentStorage,
         storageProvider: meta.provider,
       });

@@ -341,6 +341,7 @@ export interface AcademicMilestoneStatus {
 }
 
 export interface LiveAcademicPulse {
+  istYmd: string;
   istDateStr: string;
   dayName: string;
   headline: string;
@@ -357,6 +358,7 @@ export interface LiveAcademicPulse {
 }
 
 export const INITIAL_ACADEMIC_PULSE: LiveAcademicPulse = {
+  istYmd: '',
   istDateStr: 'Live',
   dayName: 'Academic Hub',
   headline: 'Practical II, PUE & End-Sem Prep Active',
@@ -458,6 +460,7 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
   const nextExamDays = activeNow ? 0 : nextUp ? nextUp.daysLeft : 0;
 
   return {
+    istYmd: ymd,
     istDateStr: ist.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     dayName,
     headline,
@@ -732,10 +735,16 @@ export interface RollerUploadSummary {
   fileName: string;
   badge?: string;
   uploadedAt?: string;
+  uploadedAtMs?: number;
   targetSection?: string;
 }
 
-/** Builds live rotating Academic Help + Newly Uploaded Files slides for the Overview roller. */
+function getIstYmdFromDate(d: Date): string {
+  const ist = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  return `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, '0')}-${String(ist.getDate()).padStart(2, '0')}`;
+}
+
+/** Builds live daily-updated Academic Help + Uploaded Files slides (updates automatically on upload/delete & day change). */
 export function buildAcademicRollerSlides(params: {
   pulse: LiveAcademicPulse;
   liveClass: LiveClassStatus;
@@ -744,33 +753,40 @@ export function buildAcademicRollerSlides(params: {
 }): AcademicRollerSlide[] {
   const { pulse, liveClass, section, visibleUploads } = params;
   const slides: AcademicRollerSlide[] = [];
+  const todayIstYmd = pulse.istYmd || 'live';
   const customUploads = visibleUploads.filter((u) => !u.id.startsWith('up-seed-'));
   const seedUploads = visibleUploads.filter((u) => u.id.startsWith('up-seed-'));
 
-  // 1. Prioritize newly uploaded shared files so everyone sees them first above the logo
-  customUploads.slice(0, 3).forEach((u) => {
+  // 1. Live Active Shared Uploads (ALL current non-seed uploads; deleted items vanish immediately!)
+  customUploads.slice(0, 20).forEach((u) => {
+    const uploadedToday =
+      Boolean(pulse.istYmd) &&
+      typeof u.uploadedAtMs === 'number' &&
+      u.uploadedAtMs > 0 &&
+      getIstYmdFromDate(new Date(u.uploadedAtMs)) === pulse.istYmd;
     slides.push({
       id: `upload-${u.id}`,
-      tag: 'NEW UPLOAD',
+      tag: uploadedToday ? 'TODAY UPLOAD' : 'NEW UPLOAD',
       icon: '📂',
       title: `${u.title}${u.badge ? ` (${u.badge})` : ''}`,
-      subtitle: `${u.fileName} • Shared with ${section} — tap to open or explain with AI`,
+      subtitle: `${u.fileName}${u.uploadedAt ? ` • ${u.uploadedAt}` : ''} • Tap to open or ask AI`,
       ctaLabel: 'Open File ↗',
       actionType: 'open_upload',
       target: u.id,
     });
   });
 
-  // 2. Live Class & Updated Timetable (TM-07 w.e.f. 08.12.2026 for CSE-2)
+  // 2. Live Class & Today's Daily Date / Schedule (updates daily at 00:00 IST)
+  const shortDayLabel = `${pulse.dayName.slice(0, 3).toUpperCase()} • ${pulse.istDateStr.split(' ').slice(0, 2).join(' ')}`;
   slides.push({
-    id: 'live-class',
+    id: `live-class-${todayIstYmd}`,
     tag: 'LIVE CLASS',
     icon: '⏰',
-    title: `${section}: ${liveClass.text}${liveClass.room ? ` • ${liveClass.room}` : ''}`,
+    title: `${section} (${shortDayLabel}): ${liveClass.text}${liveClass.room ? ` • ${liveClass.room}` : ''}`,
     subtitle:
       section === 'CSE-8'
-        ? 'Updated CSE-8 weekly schedule (w.e.f. 28.10.2026) • Period-by-period'
-        : 'New CSE-2 Timetable (TM-07 • w.e.f. 08.12.2026) • PDF & single slots inside',
+        ? `${pulse.dayName} schedule (w.e.f. 28.10.2026) • Updates every day automatically`
+        : `${pulse.dayName} schedule (TM-07 • w.e.f. 08.12.2026) • Single slots & PDF`,
     ctaLabel: 'Time Table ↗',
     actionType: 'view',
     target: 'timetable',
@@ -789,20 +805,20 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
-  // 4. Live Academic Countdown / Assessment Phase
+  // 4. Daily Academic Countdown / Assessment Phase (refreshes every day!)
   slides.push({
-    id: 'academic-pulse',
-    tag: 'SEMESTER',
+    id: `academic-pulse-${todayIstYmd}`,
+    tag: 'DAILY PULSE',
     icon: '📅',
-    title: pulse.headline,
+    title: `${pulse.dayName}, ${pulse.istDateStr}: ${pulse.headline}`,
     subtitle: pulse.upcomingHoliday ? `${pulse.subline} • Next Holiday: ${pulse.upcomingHoliday}` : pulse.subline,
     ctaLabel: 'Calendar & Dates ↗',
     actionType: 'view',
     target: 'timetable',
   });
 
-  // 5. Key Seed Study PDFs (Assignments / Question Banks)
-  seedUploads.slice(0, 3).forEach((u) => {
+  // 5. Key Active Seed Study PDFs (only those not deleted!)
+  seedUploads.slice(0, 4).forEach((u) => {
     slides.push({
       id: `upload-${u.id}`,
       tag: 'STUDY PDF',
