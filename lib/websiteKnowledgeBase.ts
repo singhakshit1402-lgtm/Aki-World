@@ -44,16 +44,17 @@ Request Box Rules: Unlocks after 120s active time or Boss secret access code; mi
   },
   {
     id: 'timetable-cse2',
-    title: 'Section CSE-2 Official Timetable & Labs (Single Subject Per Period)',
-    tags: ['cse-2', 'cse2', 'timetable', 'schedule', 'rj-102', 'rj-101', 'kc-310', 'kclg', 'lunch', 'classes', 'lectures', 'evs'],
-    content: `Section CSE-2 Classrooms: RJ-102 (primary), RJ-101 (select lectures). Morning Break: 10:30–10:40 AM | Lunch Break: 12:20–01:10 PM | Timings: 08:50 AM – 04:30 PM.
+    title: 'Section CSE-2 Official Timetable & Labs (TM-07 w.e.f. 08.12.2026)',
+    tags: ['cse-2', 'cse2', 'timetable', 'schedule', 'tm-07', 'rj-102', 'rj-101', 'rj-106', 'kc-310', 'kclg', 'lunch', 'classes', 'lectures', 'evs'],
+    content: `Section CSE-2 Official Timetable (TM-07, w.e.f. 08.12.2026, PDF: /cse2.pdf, ODD Sem 2026-27). Main Rooms: RJ-102 & RJ-101 | Morning Break: 10:30–10:40 AM | Lunch Break: 12:20–01:10 PM | College Hours: 08:50 AM – 04:30 PM.
 Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11:30-12:20 | Lunch 12:20-01:10 | P-VI 01:10-02:00 | P-VII 02:00-02:50 | P-VIII 02:50-03:40 | P-IX 03:40-04:30.
+Class Mentors: Mentor-1 Dr. Prerna Mohapatra (PRM), Mentor-2 Dr. Divyanshi Sharma (DSH), Mentor-3 Mr. Rahul Singh (RS). Coordinator: Dr. Vivek Saxena | HOD: Dr. Jaya Singh.
 NOTE: Every subject runs in its own single 50-minute period (EVS [25AS103] by Dr. Divyanshi Sharma is always a standalone single lecture, never combined as EVS & BEE).
-- Monday: P-I Ess. of AI (Mr. Rahul Singh, RJ-102) | P-II Applied Physics (Dr. Kartika Maheshwari, RJ-102) | P-III Maths/FLAS (Prof. Vimal Srivastava, RJ-102) | P-IV Electrical BEE (Dr. Prerana Mohapatra, RJ-102) | Lunch 12:20-01:10 | P-VI Prog in C++ (Ms. Shailja Varshney, RJ-101) | P-VII Maths Tutorial (Prof. Vimal, RJ-101) | P-VIII & IX Applied Physics Lab (KC-310).
-- Tuesday: P-I Web Design Workshop (RJ-102) | P-II Maths/FLAS (Prof. Vimal, RJ-102) | P-III Ess. of AI (Mr. Rahul Singh, RJ-102) | P-IV EVS (Dr. Divyanshi Sharma, RJ-102) | Lunch | P-VI & VII Prog in C++ Lab G1 & G2 (KCLG) | P-VIII Applied Physics (Dr. Kartika, RJ-101) | P-IX Electrical BEE (Dr. Prerana, RJ-101).
-- Wednesday: P-I Electrical BEE (Dr. Prerana, RJ-102) | P-II Prog in C++ (Ms. Shailja, RJ-102) | P-III Maths/FLAS (Prof. Vimal, RJ-102) | P-IV Applied Physics (Dr. Kartika, RJ-102) | Lunch | P-VI & VII Basic Electrical Lab (RJ-Basement) | P-VIII & IX Mentor-Mentee Counseling (Dr. Prerana / Dr. Divyanshi, RJ-Basement).
-- Thursday: P-I Maths/FLAS (Prof. Vimal, RJ-102) | P-II Electrical BEE (Dr. Prerana, RJ-102) | P-III & IV CAD Lab (RJ-109) | Lunch | P-VI Applied Physics (Dr. Kartika, RJ-102) | P-VII EVS (Dr. Divyanshi Sharma, RJ-102) | P-VIII Prog in C++ (Ms. Shailja, RJ-102) | P-IX Maths/FLAS (Prof. Vimal, RJ-102).
-- Friday: P-I Prog in C++ (Ms. Shailja, RJ-102) | P-II Applied Physics (Dr. Kartika, RJ-102) | P-III & IV Web Design Workshop I (KCLG-03/04) | Lunch | P-VI Maths/FLAS (Prof. Vimal, RJ-102) | P-VII EVS (Dr. Divyanshi Sharma, RJ-102) | P-VIII Electrical BEE (Dr. Prerana, RJ-102) | P-IX Ess. of AI (Mr. Rahul Singh, RJ-102).`,
+- Monday: P-I Ess. of AI 25AI101 (RS, RJ-102) | P-II Applied Physics 25AS101 (KM, RJ-102) | P-III Maths/FLAS 25AS102 (VSV, RJ-102) | P-IV Electrical BEE 25EL101 (PRM, RJ-102) | Lunch 12:20-01:10 | P-VI Maths/FLAS 25AS102 (VSV, APG, RJ-101) | P-VII Prog in C++ 25CS101 (SHV, RJ-101) | P-VIII & IX Physics Lab 25AS151 (KM, SK, KC-310).
+- Tuesday: P-I Maths/FLAS 25AS102 (VSV, RJ-102) | P-II Web Designing Workshop I 25VA101 (SHM, RJ-102) | P-III EVS 25AS103 (DSH, RJ-102) | P-IV Ess. of AI 25AI101 (RS, RJ-102) | Lunch | P-VI & VII Prog in C++ Lab 25CS151 (SHV, RJ-106) | P-VIII Electrical BEE 25EL101 (PRM, RJ-101) | P-IX Applied Physics 25AS101 (KM, RJ-101).
+- Wednesday: P-I Prog in C++ 25CS101 (SHV, RJ-102) | P-II Electrical BEE 25EL101 (PRM, RJ-102) | P-III Maths/FLAS 25AS102 (VSV, RJ-102) | P-IV Applied Physics 25AS101 (KM, RJ-102) | Lunch | P-VI & VII Basic Electrical Engg. Lab 25EL151 (PRM, DPK, RJ-Basement) | P-VIII & IX Mentor-Mentee (PRM, DSH, RS, RJ-Basement).
+- Thursday: P-I Electrical BEE 25EL101 (PRM, RJ-102) | P-II Maths/FLAS 25AS102 (VSV, RJ-102) | P-III & IV CAD Lab 25ME152 (DTS, ASX, RJ-109) | Lunch | P-VI EVS 25AS103 (DSH, RJ-102) | P-VII Applied Physics 25AS101 (KM, RJ-102) | P-VIII Maths/FLAS 25AS102 (VSV, RJ-102) | P-IX Prog in C++ 25CS102 (SHV, RJ-102).
+- Friday: P-I Applied Physics 25AS101 (KM, RJ-102) | P-II Prog in C++ 25CS101 (SHV, RJ-102) | P-III & IV Web Designing Workshop I 25VA151 (G1: SHM in KCLG-03 • G2: SYS in KCLG-04) | Lunch | P-VI Maths/FLAS 25AS102 (VSV, RJ-102) | P-VII EVS 25AS103 (DSH, RJ-102) | P-VIII Ess. of AI 25AI101 (RS, RJ-102) | P-IX Electrical BEE 25EL101 (PRM, RJ-102).`,
   },
   {
     id: 'timetable-cse8',
@@ -91,8 +92,9 @@ Safe Bunk Rule: 75% minimum attendance required (Safe Bunks = floor((Attended / 
 3. Prof. Shivam Mittal — Assistant Professor. M.Tech CSE ABES (2024-26, 8.6 grade), B.Tech CSE ABESIT (2020-24, 7.6 grade), Ex-Auditor Cleartrip. ABES alumnus — impossible to fool with proxy/excuses! Known for lean physique & campus loyalty lore.
 4. Prof. Vimal Srivastava (VSV) — Mathematics Professor (25AS102 FLAS). Ph.D. & M.Sc. Math, GATE & UGC NET qualified, 21+ yrs exp (ABES/ABESIT). Famous catchphrase: "Are you getting it?!" Zero compromise on full derivation steps; witty humor between derivations.
 5. Dr. Kartika Maheshwari (KM) — Senior Assistant Professor (Applied Physics 25AS101). Ph.D. Material Science DTU (2017), M.Sc. Physics RKD (2006-08), 15+ yrs at ABES (since Jul 2009), drives Tata Tigor. Gives full marks for neat ray/quantum diagrams, full derivations, and SI units.
-6. Ms. Shailja Varshney (SHV) — Assistant Professor (CSE/C++). M.Tech CSE AMU (8.8 CGPA), B.Tech Mangalayatan (88%), joined ABES Mar 2025. Teaches strictly line-by-line from PPT slides; write exact textbook definitions in exams for full marks.
-7. Mr. Rahul Singh (RS) — Assistant Professor (Essentials of AI 25AI101). Teaches Python, A*, BFS, DFS, knowledge representation & autonomous AI agents.`,
+6. Ms. Shailja Varshney (SHV) — Assistant Professor (CSE/C++ 25CS101 & Lab RJ-106). M.Tech CSE AMU (8.8 CGPA), B.Tech Mangalayatan (88%), joined ABES Mar 2025. Teaches strictly line-by-line from PPT slides; write exact textbook definitions in exams for full marks.
+7. Mr. Rahul Singh (RS) — Assistant Professor & CSE-2 Class Mentor-3 (Essentials of AI 25AI101). Teaches Python, A*, BFS, DFS, knowledge representation & autonomous AI agents.
+8. Supporting Lab Faculty: Prof. Satyendra Kumar (SK — Physics Lab KC-310), Prof. Preeti Kumari (DPK — BEE Lab RJ-Basement), Dr. Tanvi Saxena (DTS) & Mr. Ankit Saxena (ASX — CAD Lab RJ-109), Ms. Shreya Sahani (SYS — Web Designing Workshop G2 KCLG-04), Prof. APG (Maths Mon VI RJ-101).`,
   },
   {
     id: 'faculty-cse8',
@@ -169,7 +171,7 @@ Seeded P2P Marketplace Listings:
 - Live listing command in chat: "I want to sell my [Item] for [Price] no. - [10-digit phone]".
 
 Campus Rooms & Labs Map:
-- Ramanujan Block (RJ): RJ-102/RJ-101 (CSE-2), RJ-204/RJ-205/RJ-207 (CSE-8), RJ-109 (CAD Lab), RJ-Basement (BEE Lab & Mentoring).
+- Ramanujan Block (RJ): RJ-102/RJ-101 (CSE-2), RJ-106 (CSE-2 C++ Lab 25CS151), RJ-204/RJ-205/RJ-207 (CSE-8), RJ-109 (CAD Lab 25ME152), RJ-Basement (BEE Lab 25EL151 & Mentor-Mentee).
 - Kalpana Chawla Block (KC): KCLG-03/04/05/06 (C++ / Web Ground Labs), KC-310 (Physics Lab), KC-509 (Web Designing Workshop), KC-510 (Professional Communication Lab).
 - Bhabha Block (BH): BH-115 & BH-216 (Basic Electronics Labs).
 - Vishwakarma Block (VB): Digital Manufacturing Workshop Lab.`,

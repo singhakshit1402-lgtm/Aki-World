@@ -204,3 +204,60 @@ export async function showDeviceAnnouncementNotification(
     return false;
   }
 }
+
+const shownClassBellTags = new Set<string>();
+
+/**
+ * Fires a device notification (with mobile vibration pattern) for scheduled class bells
+ * (10 min before 1st class, 10 min before after-lunch lecture, and 04:30 PM class over).
+ */
+export async function showClassScheduleNotification(params: {
+  title: string;
+  body: string;
+  tag: string;
+  vibrate?: number[];
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const cleanTag = params.tag.trim();
+  if (!cleanTag || shownClassBellTags.has(cleanTag)) return false;
+  shownClassBellTags.add(cleanTag);
+  if (shownClassBellTags.size > 40) {
+    const first = shownClassBellTags.values().next().value;
+    if (first) shownClassBellTags.delete(first);
+  }
+
+  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+    body: params.body,
+    icon: '/favicon.ico',
+    badge: '/favicon.ico',
+    tag: cleanTag,
+    renotify: true,
+    vibrate: params.vibrate || [220, 110, 220, 110, 320],
+    data: { url: '/' },
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      if (reg) {
+        await reg.showNotification(params.title, options);
+        return true;
+      }
+    }
+  } catch {
+    // Fall back to direct Notification API
+  }
+
+  try {
+    const notif = new Notification(params.title, options);
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}

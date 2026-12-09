@@ -48,11 +48,17 @@ import {
   unlockMobileAudioSafe,
   playHorrorAudioStingerSafe,
   playPanicBeepSafe,
+  playClassBellSoundSafe,
+  triggerDeviceVibration,
 } from '@/lib/portalFixes';
 import {
   registerAnnouncementServiceWorker,
   syncExistingPushSubscription,
   showDeviceAnnouncementNotification,
+  getBrowserNotificationStatus,
+  subscribeDeviceForAnnouncements,
+  showClassScheduleNotification,
+  type NotificationStatus,
 } from '@/lib/clientPush';
 import { getNextShayari } from '@/lib/shayariBank';
 import { redactConfidentialIdentity } from '@/lib/studentRosters';
@@ -66,7 +72,12 @@ import {
   getLiveClassStatus,
   getLiveAcademicPulse,
   buildAcademicRollerSlides,
+  evaluateClassBellEvent,
+  buildPreviewClassBellEvent,
+  getClassAlertWindows,
   type AcademicRollerSlide,
+  type ClassBellEvent,
+  type ClassBellKind,
   type LiveAcademicPulse,
 } from '@/lib/academicLive';
 
@@ -563,7 +574,7 @@ Kindness personified! 🌷 Ma'am lecture hall me aati hain toh aadha exam anxiet
   rahul: `![Mr. Rahul Singh](/rahul_singh.jpeg)
     
 ✨ **MEET MR. RAHUL SINGH (RS)** ✨
-*Assistant Professor (Artificial Intelligence) | ABES Engineering College* 🤖🐍
+*Assistant Professor & CSE-2 Class Mentor-3 (AI) | ABES Engineering College* 🤖🐍
 
 > *"AI human developers ko replace nahi karega, par AI smartly use karne wale engineer sabse aage rahenge."* 🧠⚡
 
@@ -2392,7 +2403,23 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
   ) {
     const live = getLiveClassStatus(false);
     return {
-      text: `📅⏰ **OFFICIAL SECTION CSE-2 WEEKLY TIME TABLE (ODD SEMESTER 2026–27)** 🏛️\n📍 **Main Room:** **RJ-102** (Lunch: \`12:20 – 01:10 PM\` • Morning Break: \`10:30 – 10:40 AM\`)\n🔴 **Right Now (${live.status}):** ${live.text}${live.room ? ` (${live.room})` : ''}\n\n| Day | P-I (08:50-09:40) | P-II (09:40-10:30) | P-III (10:40-11:30) | P-IV (11:30-12:20) | Lunch (12:20-01:10) | P-VI (01:10-02:00) | P-VII (02:00-02:50) | P-VIII (02:50-03:40) | P-IX (03:40-04:30) |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| **Mon** | 🤖 Ess. of AI | ⚛️ Physics | 📐 Maths FLAS | ⚡ Electrical BEE | 🥪 Lunch | 💻 Prog in C++ *(RJ-101)* | 📐 Maths-T *(RJ-101)* | 🔬 Physics Lab *(KC-310)* | 🔬 Physics Lab *(KC-310)* |\n| **Tue** | 🌐 Web Design | 📐 Maths FLAS | 🤖 Ess. of AI | 🌿 **EVS** | 🥪 Lunch | 💻 C++ Lab *(KCLG)* | 💻 C++ Lab *(KCLG)* | ⚛️ Physics *(RJ-101)* | ⚡ Electrical BEE *(RJ-101)* |\n| **Wed** | ⚡ Electrical BEE | 💻 Prog in C++ | 📐 Maths FLAS | ⚛️ Physics | 🥪 Lunch | 🔌 Basic Elec Lab *(RJ-Bsmt)* | 🔌 Basic Elec Lab *(RJ-Bsmt)* | 🤝 Mentor-Mentee | 🤝 Mentor-Mentee |\n| **Thu** | 📐 Maths FLAS | ⚡ Electrical BEE | ✏️ CAD Lab *(RJ-109)* | ✏️ CAD Lab *(RJ-109)* | 🥪 Lunch | ⚛️ Physics | 🌿 **EVS** | 💻 Prog in C++ | 📐 Maths FLAS |\n| **Fri** | 💻 Prog in C++ | ⚛️ Physics | 🌐 Web Workshop *(KCLG)* | 🌐 Web Workshop *(KCLG)* | 🥪 Lunch | 📐 Maths FLAS | 🌿 **EVS** | ⚡ Electrical BEE | 🤖 Ess. of AI |\n\n💡 *Notice: Har subject apni single 50-minute slot mein chalta hai — **EVS [25AS103] (Dr. Divyanshi Sharma)** single standalone lectures hain Tue, Thu & Fri ko.*`,
+      text: `📅⏰ **OFFICIAL SECTION CSE-2 WEEKLY TIME TABLE (ODD SEMESTER 2026–27)** 🏛️
+*(TM-07 • w.e.f. 08.12.2026 • ABES Engineering College, Ghaziabad)*
+📍 **Main Classrooms:** **RJ-102 & RJ-101** (Lunch: \`12:20 – 01:10 PM\` • Short Break: \`10:30 – 10:40 AM\`)
+🔔 **Class Mentors:** **PRM** (Mentor-1) • **DSH** (Mentor-2) • **RS** (Mentor-3)
+🔴 **Right Now (${live.status}):** ${live.text}${live.room ? ` (${live.room})` : ''}
+
+| Day | P-I (08:50-09:40) | P-II (09:40-10:30) | P-III (10:40-11:30) | P-IV (11:30-12:20) | Lunch (12:20-01:10) | P-VI (01:10-02:00) | P-VII (02:00-02:50) | P-VIII (02:50-03:40) | P-IX (03:40-04:30) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Mon** | 🤖 Ess. of AI *(RS)* | ⚛️ Physics *(KM)* | 📐 Maths FLAS *(VSV)* | ⚡ Electrical BEE *(PRM)* | 🥪 Lunch | 📐 Maths FLAS *(VSV, APG • RJ-101)* | 💻 Prog in C++ *(SHV • RJ-101)* | 🔬 Physics Lab *(KM, SK • KC-310)* | 🔬 Physics Lab *(KM, SK • KC-310)* |
+| **Tue** | 📐 Maths FLAS *(VSV)* | 🌐 Web Design *(SHM)* | 🌿 **EVS** *(DSH)* | 🤖 Ess. of AI *(RS)* | 🥪 Lunch | 💻 C++ Lab *(SHV • RJ-106)* | 💻 C++ Lab *(SHV • RJ-106)* | ⚡ Electrical BEE *(PRM • RJ-101)* | ⚛️ Physics *(KM • RJ-101)* |
+| **Wed** | 💻 Prog in C++ *(SHV)* | ⚡ Electrical BEE *(PRM)* | 📐 Maths FLAS *(VSV)* | ⚛️ Physics *(KM)* | 🥪 Lunch | 🔌 BEE Lab *(PRM, DPK • RJ-Bsmt)* | 🔌 BEE Lab *(PRM, DPK • RJ-Bsmt)* | 🤝 Mentor-Mentee *(PRM, DSH, RS)* | 🤝 Mentor-Mentee *(PRM, DSH, RS)* |
+| **Thu** | ⚡ Electrical BEE *(PRM)* | 📐 Maths FLAS *(VSV)* | ✏️ CAD Lab *(DTS, ASX • RJ-109)* | ✏️ CAD Lab *(DTS, ASX • RJ-109)* | 🥪 Lunch | 🌿 **EVS** *(DSH)* | ⚛️ Physics *(KM)* | 📐 Maths FLAS *(VSV)* | 💻 Prog in C++ *(25CS102 • SHV)* |
+| **Fri** | ⚛️ Physics *(KM)* | 💻 Prog in C++ *(SHV)* | 🌐 Web Workshop *(G1 SHM KCLG-03 • G2 SYS KCLG-04)* | 🌐 Web Workshop *(25VA151)* | 🥪 Lunch | 📐 Maths FLAS *(VSV)* | 🌿 **EVS** *(DSH)* | 🤖 Ess. of AI *(RS)* | ⚡ Electrical BEE *(PRM)* |
+
+💡 *Notice: Har subject apni single 50-minute slot mein chalta hai — **EVS [25AS103] (Dr. Divyanshi Sharma)** single standalone lectures hain Tue P-III, Thu P-VI & Fri P-VII ko.*
+
+[DOWNLOAD_PAPER|📅 Official ABES Section CSE-2 Time Table (TM-07 PDF)|/cse2.pdf]`,
       nextSugg: 'B.Tech 1st Sem ka full Academic Calendar dikhao 📅',
     };
   }
@@ -3782,6 +3809,18 @@ export default function CampusAIChat() {
     text: 'Loading schedule...',
     room: '',
   });
+  const [classAlertsEnabled, setClassAlertsEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return localStorage.getItem('ika_class_alerts_enabled_v1') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [activeClassBellBanner, setActiveClassBellBanner] = useState<ClassBellEvent | null>(null);
+  const [notificationPermStatus, setNotificationPermStatus] = useState<NotificationStatus>('default');
+  const classBellDismissTimerRef = useRef<number | null>(null);
+  const activeClassBellBannerRef = useRef<ClassBellEvent | null>(null);
   const [whisperIndex, setWhisperIndex] = useState(0);
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
@@ -6229,15 +6268,109 @@ export default function CampusAIChat() {
   }, [currentWindow, isRollerPaused, rollerSlides.length]);
 
   useEffect(() => {
-    const refreshScheduleAndPulse = () => {
-      const nextPulse = getLiveAcademicPulse();
-      setAcademicPulse(nextPulse);
-      setCurrentClassInfo(getLiveClassStatus(isCSE8));
+    activeClassBellBannerRef.current = activeClassBellBanner;
+  }, [activeClassBellBanner]);
+
+  const fireClassBellAlert = useCallback((ev: ClassBellEvent, options?: { isPreview?: boolean }) => {
+    triggerDeviceVibration(ev.vibratePattern);
+    playClassBellSoundSafe(ev.soundKind);
+    setActiveClassBellBanner(ev);
+    if (classBellDismissTimerRef.current !== null) {
+      window.clearTimeout(classBellDismissTimerRef.current);
+      classBellDismissTimerRef.current = null;
+    }
+    const autoClearMs = ev.kind === 'day_over' || options?.isPreview ? 18000 : 10 * 60 * 1000;
+    classBellDismissTimerRef.current = window.setTimeout(() => {
+      setActiveClassBellBanner((prev) => (prev?.triggerKey === ev.triggerKey ? null : prev));
+      classBellDismissTimerRef.current = null;
+    }, autoClearMs);
+
+    const pushTag = options?.isPreview ? `${ev.triggerKey}-preview-${Date.now()}` : ev.triggerKey;
+    void showClassScheduleNotification({
+      title: ev.title,
+      body: ev.body,
+      tag: pushTag,
+      vibrate: ev.vibratePattern,
+    });
+  }, []);
+
+  const enableAndPreviewClassBells = useCallback(
+    async (previewKind?: ClassBellKind) => {
+      void unlockMobileAudioSafe();
+      setClassAlertsEnabled(true);
+      try {
+        localStorage.setItem('ika_class_alerts_enabled_v1', 'true');
+      } catch {}
+
+      const res = await subscribeDeviceForAnnouncements(currentUser);
+      setNotificationPermStatus(res.permission);
+
+      if (previewKind) {
+        const previewEv = buildPreviewClassBellEvent(isCSE8, previewKind);
+        fireClassBellAlert(previewEv, { isPreview: true });
+      } else {
+        triggerDeviceVibration([140, 70, 140]);
+        playClassBellSoundSafe('upcoming');
+      }
+    },
+    [currentUser, fireClassBellAlert, isCSE8]
+  );
+
+  const toggleClassAlertsEnabled = useCallback(() => {
+    setClassAlertsEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ika_class_alerts_enabled_v1', String(next));
+      } catch {}
+      if (!next) {
+        setActiveClassBellBanner(null);
+      } else {
+        void unlockMobileAudioSafe();
+        triggerDeviceVibration([100, 50, 100]);
+        playClassBellSoundSafe('upcoming');
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const refreshScheduleAndClassBells = () => {
+      const now = new Date();
+      setAcademicPulse(getLiveAcademicPulse(now));
+      setCurrentClassInfo(getLiveClassStatus(isCSE8, now));
+      setNotificationPermStatus(getBrowserNotificationStatus());
+
+      const istNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const currentIstMins = istNow.getHours() * 60 + istNow.getMinutes();
+
+      // Auto-clear pre-class alert once lecture starts or class-over time arrives
+      const curBanner = activeClassBellBannerRef.current;
+      if (curBanner && curBanner.kind !== 'day_over' && currentIstMins >= curBanner.expiresAtMin) {
+        setActiveClassBellBanner(null);
+      }
+
+      if (!currentUser || !classAlertsEnabled) return;
+
+      const bellEvent = evaluateClassBellEvent(isCSE8, now);
+      if (!bellEvent) return;
+
+      try {
+        if (localStorage.getItem(bellEvent.triggerKey)) return;
+        localStorage.setItem(bellEvent.triggerKey, String(Date.now()));
+      } catch {}
+
+      fireClassBellAlert(bellEvent);
     };
-    refreshScheduleAndPulse();
-    const timer = window.setInterval(refreshScheduleAndPulse, 60000);
-    return () => window.clearInterval(timer);
-  }, [isCSE8]);
+
+    refreshScheduleAndClassBells();
+    const timer = window.setInterval(refreshScheduleAndClassBells, 15000);
+    return () => {
+      window.clearInterval(timer);
+      if (classBellDismissTimerRef.current !== null) {
+        window.clearTimeout(classBellDismissTimerRef.current);
+      }
+    };
+  }, [classAlertsEnabled, currentUser, fireClassBellAlert, isCSE8]);
 
   const attendanceStats = useMemo(() => {
     if (myCursedSpoof && !isBoss) {
@@ -7559,6 +7692,9 @@ export default function CampusAIChat() {
         chatCameraInputRef.current?.click();
       } else if (slide.actionType === 'chat') {
         void sendQueryRef.current?.(slide.target, true);
+      } else if (slide.actionType === 'enable_class_alerts') {
+        void enableAndPreviewClassBells();
+        setCurrentWindow('timetable');
       } else if (slide.actionType === 'open_upload') {
         const matched = tileUploadsRef.current.find((u) => u.id === slide.target);
         setShowHomeFilesDropdown(true);
@@ -7586,7 +7722,7 @@ export default function CampusAIChat() {
         }
       }
     },
-    [syncUploadsFromServer]
+    [enableAndPreviewClassBells, syncUploadsFromServer]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -8049,6 +8185,54 @@ export default function CampusAIChat() {
 
       {/* WHITE FLASH OVERLAY */}
       <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
+
+      {/* FLOATING CLASS BELL ALERT TOAST (10m PRE-CLASS, AFTER LUNCH & 04:30 PM OVER) */}
+      {activeClassBellBanner && (
+        <div
+          data-testid="class-bell-banner"
+          className="fixed bottom-4 right-3 left-3 sm:left-auto sm:right-5 sm:w-[400px] z-[9990] animate-in slide-in-from-bottom-4 fade-in duration-300"
+        >
+          <div
+            className={`rounded-2xl border backdrop-blur-xl p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.85)] flex items-start gap-3 ${
+              activeClassBellBanner.kind === 'day_over'
+                ? 'bg-emerald-950/92 border-emerald-400/60 text-emerald-50'
+                : 'bg-[#120d05]/95 border-amber-400/65 text-amber-50'
+            }`}
+          >
+            <div
+              className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-xl flex-shrink-0"
+              style={{ animation: 'bellPendulum 0.8s ease-in-out infinite' }}
+            >
+              {activeClassBellBanner.kind === 'day_over' ? '🎉' : '🔔'}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold leading-snug">{activeClassBellBanner.title}</div>
+              <p className="text-[11px] text-slate-200 mt-0.5 leading-snug">{activeClassBellBanner.body}</p>
+              <div className="flex items-center gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentWindow('timetable');
+                    setActiveClassBellBanner(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-semibold text-white cursor-pointer transition"
+                >
+                  Open Timetable ↗
+                </button>
+                <span className="text-[10px] font-mono text-slate-300">{activeClassBellBanner.section}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss class alert"
+              onClick={() => setActiveClassBellBanner(null)}
+              className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-slate-200 hover:text-white flex items-center justify-center cursor-pointer flex-shrink-0"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* =====================================================================
           FLYING SOVEREIGN ANNOUNCEMENT OVERLAY + BELL SOUND
@@ -9427,6 +9611,98 @@ export default function CampusAIChat() {
           {currentWindow === 'home' && (
             <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col">
               <div className="w-full max-w-2xl lg:max-w-3xl m-auto flex flex-col items-center text-center space-y-4 sm:space-y-5 animate-in fade-in duration-300">
+                {/* 0. NOTICEABLE MEDIUM ACADEMIC HELP & UPLOADED FILES ROLLER (ABOVE ikA LOGO) */}
+                {rollerSlides.length > 0 && (() => {
+                  const safeIdx = rollerIndex % rollerSlides.length;
+                  const slide = rollerSlides[safeIdx];
+                  const isUploadSlide = slide.actionType === 'open_upload';
+                  const isAlertSlide = slide.tag === 'CLASS BELL';
+                  const rollerThemeClass = isUploadSlide
+                    ? 'bg-[#071813]/85 hover:bg-[#09201a]/92 border-emerald-400/55 shadow-[0_12px_36px_-10px_rgba(16,185,129,0.45)]'
+                    : isAlertSlide
+                    ? 'bg-[#191105]/85 hover:bg-[#221707]/92 border-amber-400/55 shadow-[0_12px_36px_-10px_rgba(245,158,11,0.42)]'
+                    : isPinkTheme
+                    ? 'bg-[#170913]/85 hover:bg-[#200c1b]/92 border-pink-400/55 shadow-[0_12px_36px_-10px_rgba(244,114,182,0.45)]'
+                    : isGoldTheme
+                    ? 'bg-[#171106]/85 hover:bg-[#201708]/92 border-amber-400/55 shadow-[0_12px_36px_-10px_rgba(251,191,36,0.42)]'
+                    : isCrimsonTheme
+                    ? 'bg-[#16060a]/85 hover:bg-[#1f080e]/92 border-red-400/55 shadow-[0_12px_36px_-10px_rgba(239,68,68,0.45)]'
+                    : 'bg-[#081020]/85 hover:bg-[#0b162b]/92 border-sky-400/55 shadow-[0_12px_36px_-10px_rgba(56,189,248,0.42)]';
+                  return (
+                    <div
+                      data-testid="academic-roller"
+                      onMouseEnter={() => setIsRollerPaused(true)}
+                      onMouseLeave={() => setIsRollerPaused(false)}
+                      className={`w-full max-w-2xl mx-auto rounded-2xl backdrop-blur-xl border px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-3.5 text-left transition-all duration-300 ${rollerThemeClass}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleRollerAction(slide)}
+                        className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/[0.09] border border-white/20 flex items-center justify-center text-lg sm:text-xl flex-shrink-0 shadow-inner">
+                          {slide.icon}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-white/12 text-white border border-white/20">
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                                  isUploadSlide ? 'bg-emerald-400' : isAlertSlide ? 'bg-amber-400' : 'bg-sky-400'
+                                }`}
+                              />
+                              {slide.tag}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-300">
+                              {safeIdx + 1}/{rollerSlides.length}
+                            </span>
+                            <span className="sm:hidden text-[10px] font-semibold text-sky-300 ml-auto">
+                              {slide.ctaLabel}
+                            </span>
+                          </div>
+                          <div className="text-xs sm:text-sm font-bold text-white group-hover:text-sky-100 truncate">
+                            {slide.title}
+                          </div>
+                          <div className="text-[11px] text-slate-300 truncate mt-0.5">
+                            {slide.subtitle}
+                          </div>
+                        </div>
+                      </button>
+                      <div className="flex items-center gap-1.5 flex-shrink-0 pl-2 border-l border-white/15">
+                        <button
+                          type="button"
+                          onClick={() => handleRollerAction(slide)}
+                          className={`hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer active:scale-95 ${
+                            isUploadSlide
+                              ? 'bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/50'
+                              : `${accentBg} hover:opacity-90 text-white shadow-[0_0_12px_-3px_var(--theme-glow)]`
+                          }`}
+                        >
+                          {slide.ctaLabel}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Previous academic highlight"
+                          onClick={() =>
+                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
+                          }
+                          className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.2] border border-white/15 text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
+                        >
+                          ‹
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Next academic highlight"
+                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
+                          className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.2] border border-white/15 text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
+                        >
+                          ›
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* 1. CELESTIAL ORB CREST + CENTRIC GREETING */}
                 <div className="flex flex-col items-center space-y-2.5">
                   <div
@@ -9652,65 +9928,7 @@ export default function CampusAIChat() {
                   </div>
                 </div>
 
-                {/* 3. SLEEK SLIM ACADEMIC HELP & UPLOADED FILES ROLLER (ALWAYS NOTICEABLE, ZERO CLUTTER) */}
-                {rollerSlides.length > 0 && (() => {
-                  const safeIdx = rollerIndex % rollerSlides.length;
-                  const slide = rollerSlides[safeIdx];
-                  const isUploadSlide = slide.actionType === 'open_upload';
-                  return (
-                    <div
-                      data-testid="academic-roller"
-                      onMouseEnter={() => setIsRollerPaused(true)}
-                      onMouseLeave={() => setIsRollerPaused(false)}
-                      className="w-full max-w-xl mx-auto rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 px-3 py-1.5 flex items-center justify-between gap-2 text-left transition shadow-[0_8px_24px_-8px_rgba(0,0,0,0.8)]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleRollerAction(slide)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
-                        title={slide.subtitle}
-                      >
-                        <span
-                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase flex-shrink-0 ${
-                            isUploadSlide
-                              ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
-                              : 'bg-white/10 text-sky-200 border border-white/15'
-                          }`}
-                        >
-                          {slide.icon} {slide.tag}
-                        </span>
-                        <span className="text-xs font-medium text-slate-100 group-hover:text-white truncate flex-1">
-                          {slide.title}
-                        </span>
-                        <span className="hidden sm:inline text-[10px] font-semibold text-sky-300 group-hover:text-white flex-shrink-0">
-                          {slide.ctaLabel}
-                        </span>
-                      </button>
-                      <div className="flex items-center gap-1 flex-shrink-0 pl-1 border-l border-white/10">
-                        <button
-                          type="button"
-                          aria-label="Previous academic highlight"
-                          onClick={() =>
-                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
-                          }
-                          className="w-5 h-5 rounded-full bg-white/[0.06] hover:bg-white/[0.18] text-slate-300 hover:text-white text-[11px] flex items-center justify-center cursor-pointer transition"
-                        >
-                          ‹
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Next academic highlight"
-                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
-                          className="w-5 h-5 rounded-full bg-white/[0.06] hover:bg-white/[0.18] text-slate-300 hover:text-white text-[11px] flex items-center justify-center cursor-pointer transition"
-                        >
-                          ›
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* 3B. CLEAN SINGLE-ROW TRANSLUCENT QUICK-ACTION PILLS */}
+                {/* 3. CLEAN SINGLE-ROW TRANSLUCENT QUICK-ACTION PILLS */}
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
@@ -11657,7 +11875,7 @@ export default function CampusAIChat() {
                   <div className="space-y-3 flex-1">
                     <div className="flex items-start justify-between flex-wrap gap-2">
                       <div>
-                        <div className="inline-flex px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase">Featured Faculty • Essentials of AI (25AI101)</div>
+                        <div className="inline-flex px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase">Essentials of AI (25AI101) • Class Mentor-3</div>
                         <h4 className="text-xl font-bold text-white mt-1">Mr. Rahul Singh (RS)</h4>
                         <p className="text-xs text-gray-400">Assistant Professor | Artificial Intelligence</p>
                       </div>
@@ -11851,7 +12069,7 @@ export default function CampusAIChat() {
               <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title={isCSE8 ? 'Section CSE-8 Weekly Timetable & Calendar' : 'Section CSE-2 Weekly Timetable & Calendar'}
-                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'Classroom RJ-102 • Period-by-Period Single Slots • ODD Sem 2026-27'}
+                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'RJ-101 / RJ-102 • TM-07 w.e.f. 08.12.2026 • ODD Sem 2026-27'}
                   onBack={() => setCurrentWindow('home')}
                   rightSlot={
                     isBoss ? (
@@ -11920,6 +12138,95 @@ export default function CampusAIChat() {
                     ))}
                   </div>
                 </div>
+
+                {/* SMART CLASS BELL ALERTS PANEL (10m BEFORE MORNING, AFTER LUNCH & DAY OVER) */}
+                {(() => {
+                  const bellWin = getClassAlertWindows(isCSE8);
+                  return (
+                    <div
+                      data-testid="class-bell-panel"
+                      className="glossy-panel p-4 rounded-2xl border border-amber-400/30 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div>
+                          <div className="text-xs font-bold text-white flex items-center gap-2">
+                            <span>🔔</span>
+                            <span>Smart Lecture Bell &amp; Vibrate Alerts ({isCSE8 ? 'CSE-8' : 'CSE-2'} • {bellWin.dayName})</span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 mt-0.5">
+                            Vibrates + rings chime 10 min before 1st lecture, 10 min before after-lunch lecture, and at {bellWin.overTime} when classes end.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {notificationPermStatus !== 'granted' && (
+                            <button
+                              type="button"
+                              onClick={() => void enableAndPreviewClassBells()}
+                              className="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/55 text-amber-100 text-[11px] font-bold cursor-pointer transition"
+                            >
+                              🔔 Enable Device Sound &amp; Notifs
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={toggleClassAlertsEnabled}
+                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                              classAlertsEnabled
+                                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                                : 'bg-white/10 border-white/20 text-slate-300'
+                            }`}
+                          >
+                            {classAlertsEnabled ? '✓ Alerts ON' : 'Alerts OFF'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-amber-200 font-semibold">☀️ 10m Before 1st ({bellWin.firstBellTime})</div>
+                            <div className="text-slate-300 truncate">{bellWin.firstStartTime} • {bellWin.firstSubject}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void enableAndPreviewClassBells('first_class')}
+                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
+                          >
+                            Test
+                          </button>
+                        </div>
+
+                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sky-200 font-semibold">🍱 10m After-Lunch ({bellWin.afterLunchBellTime})</div>
+                            <div className="text-slate-300 truncate">{bellWin.afterLunchStartTime} • {bellWin.afterLunchSubject}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void enableAndPreviewClassBells('after_lunch')}
+                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
+                          >
+                            Test
+                          </button>
+                        </div>
+
+                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-emerald-200 font-semibold">🎉 Classes Over ({bellWin.overTime})</div>
+                            <div className="text-slate-300 truncate">Dismissal bell &amp; auto-clear alerts</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void enableAndPreviewClassBells('day_over')}
+                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
+                          >
+                            Test
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED, EVERY SUBJECT IN ITS OWN SINGLE PERIOD) */}
                 {(() => {
@@ -12007,6 +12314,13 @@ export default function CampusAIChat() {
                       Ask AI About Schedule ↗
                     </button>
                   </div>
+
+                  {!isCSE8 && (
+                    <PaperDownloadCard
+                      title="📅 ABES Engineering College — Section CSE-2 Official Time Table (TM-07 • w.e.f. 08.12.2026)"
+                      filesCsv="/cse2.pdf"
+                    />
+                  )}
 
                   {isCSE8 && (
                     <PaperDownloadCard

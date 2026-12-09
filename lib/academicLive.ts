@@ -82,8 +82,8 @@ export const CSE8_PERIOD_TIMINGS: PeriodTiming[] = [
 ];
 
 /**
- * Cross-checked Section CSE-2 Weekly Time Table (each lecture is its own single period;
- * EVS [25AS103] always stands alone cleanly, never merged as EVS & BEE).
+ * Cross-checked Section CSE-2 Weekly Time Table (TM-07 • w.e.f. 08.12.2026 • ODD Sem 2026-27).
+ * Each lecture occupies its own single period; EVS [25AS103] always stands alone cleanly.
  */
 export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
   {
@@ -92,14 +92,14 @@ export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
     dayShort: 'Mon',
     defaultRoom: 'RJ-102',
     slots: [
-      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh', room: 'RJ-102', toneClass: 'text-cyan-300' },
-      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M.', room: 'RJ-102', toneClass: 'text-emerald-300' },
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
-      { subject: 'Electrical BEE [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M.', room: 'RJ-102', toneClass: 'text-amber-300' },
+      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh (RS)', room: 'RJ-102', toneClass: 'text-cyan-300' },
+      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M. (KM)', room: 'RJ-102', toneClass: 'text-emerald-300' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Basics of Electrical [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M. (PRM)', room: 'RJ-102', toneClass: 'text-amber-300' },
       { subject: 'Lunch Break', shortLabel: 'Lunch', faculty: '', room: 'Cafeteria', toneClass: 'text-gray-500 italic bg-white/[0.02]' },
-      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V.', room: 'RJ-101', toneClass: 'text-purple-300' },
-      { subject: 'Maths FLAS Tutorial [25AS102]', shortLabel: 'Maths-T', faculty: 'Prof. Vimal S.', room: 'RJ-101', toneClass: 'text-blue-200' },
-      { subject: 'Applied Physics Lab [25AS151]', shortLabel: 'Physics Lab', faculty: 'Dr. Kartika M.', room: 'KC-310', isLab: true, colSpan: 2, toneClass: 'text-emerald-300 bg-emerald-950/20 text-center border-x border-emerald-500/20' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'VSV, APG', room: 'RJ-101', toneClass: 'text-blue-200' },
+      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V. (SHV)', room: 'RJ-101', toneClass: 'text-purple-300' },
+      { subject: 'Physics Lab [25AS151]', shortLabel: 'Physics Lab', faculty: 'KM, SK', room: 'KC-310', isLab: true, colSpan: 2, toneClass: 'text-emerald-300 bg-emerald-950/20 text-center border-x border-emerald-500/20' },
     ],
   },
   {
@@ -108,14 +108,14 @@ export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
     dayShort: 'Tue',
     defaultRoom: 'RJ-102',
     slots: [
-      { subject: 'Web Designing Workshop I [25VA151]', shortLabel: 'Web Design', faculty: 'Workshop Team', room: 'RJ-102', toneClass: 'text-orange-300' },
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
-      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh', room: 'RJ-102', toneClass: 'text-cyan-300' },
-      { subject: 'EVS [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S.', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Web Designing Workshop I [25VA101]', shortLabel: 'Web Design', faculty: 'Mr. Shivam M. (SHM)', room: 'RJ-102', toneClass: 'text-orange-300' },
+      { subject: 'Environment & Sustainability [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S. (DSH)', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
+      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh (RS)', room: 'RJ-102', toneClass: 'text-cyan-300' },
       { subject: 'Lunch Break', shortLabel: 'Lunch', faculty: '', room: 'Cafeteria', toneClass: 'text-gray-500 italic bg-white/[0.02]' },
-      { subject: 'Programming in C++ Lab [25CS151]', shortLabel: 'C++ Lab', faculty: 'G1 & G2', room: 'KCLG Lab', isLab: true, colSpan: 2, toneClass: 'text-purple-300 bg-purple-950/20 text-center border-x border-purple-500/20' },
-      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M.', room: 'RJ-101', toneClass: 'text-emerald-300' },
-      { subject: 'Electrical BEE [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M.', room: 'RJ-101', toneClass: 'text-amber-300' },
+      { subject: 'Programming in C++ Lab [25CS151]', shortLabel: 'C++ Lab', faculty: 'Ms. Shailja V. (SHV)', room: 'RJ-106', isLab: true, colSpan: 2, toneClass: 'text-purple-300 bg-purple-950/20 text-center border-x border-purple-500/20' },
+      { subject: 'Basics of Electrical [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M. (PRM)', room: 'RJ-101', toneClass: 'text-amber-300' },
+      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M. (KM)', room: 'RJ-101', toneClass: 'text-emerald-300' },
     ],
   },
   {
@@ -124,13 +124,13 @@ export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
     dayShort: 'Wed',
     defaultRoom: 'RJ-102',
     slots: [
-      { subject: 'Electrical BEE [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M.', room: 'RJ-102', toneClass: 'text-amber-300' },
-      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V.', room: 'RJ-102', toneClass: 'text-purple-300' },
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
-      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M.', room: 'RJ-102', toneClass: 'text-emerald-300' },
+      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V. (SHV)', room: 'RJ-102', toneClass: 'text-purple-300' },
+      { subject: 'Basics of Electrical [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M. (PRM)', room: 'RJ-102', toneClass: 'text-amber-300' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M. (KM)', room: 'RJ-102', toneClass: 'text-emerald-300' },
       { subject: 'Lunch Break', shortLabel: 'Lunch', faculty: '', room: 'Cafeteria', toneClass: 'text-gray-500 italic bg-white/[0.02]' },
-      { subject: 'Basic Electrical Engg Lab [25EL151]', shortLabel: 'BEE Lab', faculty: 'Dr. Prerana M.', room: 'RJ-Basement', isLab: true, colSpan: 2, toneClass: 'text-yellow-300 bg-yellow-950/20 text-center border-x border-yellow-500/20' },
-      { subject: 'Mentor-Mentee Counseling', shortLabel: 'Mentor-Mentee', faculty: 'Dr. Prerana / Dr. Divyanshi', room: 'RJ-Basement', colSpan: 2, toneClass: 'text-pink-300 bg-pink-950/20 text-center border-x border-pink-500/20' },
+      { subject: 'Basic Electrical Engg. Lab [25EL151]', shortLabel: 'BEE Lab', faculty: 'PRM, DPK', room: 'RJ-Basement', isLab: true, colSpan: 2, toneClass: 'text-yellow-300 bg-yellow-950/20 text-center border-x border-yellow-500/20' },
+      { subject: 'Mentor-Mentee Counseling', shortLabel: 'Mentor-Mentee', faculty: 'PRM, DSH, RS', room: 'RJ-Basement', colSpan: 2, toneClass: 'text-pink-300 bg-pink-950/20 text-center border-x border-pink-500/20' },
     ],
   },
   {
@@ -139,14 +139,14 @@ export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
     dayShort: 'Thu',
     defaultRoom: 'RJ-102',
     slots: [
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
-      { subject: 'Electrical BEE [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M.', room: 'RJ-102', toneClass: 'text-amber-300' },
-      { subject: 'CAD / Engg. Graphics Lab [25ME152]', shortLabel: 'CAD Lab', faculty: 'Mech Lab', room: 'RJ-109', isLab: true, colSpan: 2, toneClass: 'text-rose-300 bg-rose-950/20 text-center border-x border-rose-500/20' },
+      { subject: 'Basics of Electrical [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M. (PRM)', room: 'RJ-102', toneClass: 'text-amber-300' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'CAD Lab [25ME152]', shortLabel: 'CAD Lab', faculty: 'DTS, ASX', room: 'RJ-109', isLab: true, colSpan: 2, toneClass: 'text-rose-300 bg-rose-950/20 text-center border-x border-rose-500/20' },
       { subject: 'Lunch Break', shortLabel: 'Lunch', faculty: '', room: 'Cafeteria', toneClass: 'text-gray-500 italic bg-white/[0.02]' },
-      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M.', room: 'RJ-102', toneClass: 'text-emerald-300' },
-      { subject: 'EVS [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S.', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
-      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V.', room: 'RJ-102', toneClass: 'text-purple-300' },
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Environment & Sustainability [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S. (DSH)', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
+      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M. (KM)', room: 'RJ-102', toneClass: 'text-emerald-300' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Programming in C++ [25CS102]', shortLabel: 'Prog in C++ (25CS102)', faculty: 'Ms. Shailja V. (SHV)', room: 'RJ-102', toneClass: 'text-purple-300' },
     ],
   },
   {
@@ -155,14 +155,14 @@ export const CSE2_WEEKLY_SCHEDULE: DayScheduleRow[] = [
     dayShort: 'Fri',
     defaultRoom: 'RJ-102',
     slots: [
-      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V.', room: 'RJ-102', toneClass: 'text-purple-300' },
-      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M.', room: 'RJ-102', toneClass: 'text-emerald-300' },
-      { subject: 'Web Designing Workshop I [25VA151]', shortLabel: 'Web Design Lab', faculty: 'Workshop', room: 'KCLG-03/04', isLab: true, colSpan: 2, toneClass: 'text-orange-300 bg-orange-950/20 text-center border-x border-orange-500/20' },
+      { subject: 'Applied Physics [25AS101]', shortLabel: 'Physics', faculty: 'Dr. Kartika M. (KM)', room: 'RJ-102', toneClass: 'text-emerald-300' },
+      { subject: 'Programming in C++ [25CS101]', shortLabel: 'Prog in C++', faculty: 'Ms. Shailja V. (SHV)', room: 'RJ-102', toneClass: 'text-purple-300' },
+      { subject: 'Web Designing Workshop I [25VA151]', shortLabel: 'Web Design Lab', faculty: 'G1: SHM • G2: SYS', room: 'KCLG-03 / KCLG-04', isLab: true, colSpan: 2, toneClass: 'text-orange-300 bg-orange-950/20 text-center border-x border-orange-500/20' },
       { subject: 'Lunch Break', shortLabel: 'Lunch', faculty: '', room: 'Cafeteria', toneClass: 'text-gray-500 italic bg-white/[0.02]' },
-      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Prof. Vimal S.', room: 'RJ-102', toneClass: 'text-blue-300' },
-      { subject: 'EVS [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S.', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
-      { subject: 'Electrical BEE [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M.', room: 'RJ-102', toneClass: 'text-amber-300' },
-      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh', room: 'RJ-102', toneClass: 'text-cyan-300' },
+      { subject: 'Maths / FLAS [25AS102]', shortLabel: 'Maths FLAS', faculty: 'Dr. Vimal S. (VSV)', room: 'RJ-102', toneClass: 'text-blue-300' },
+      { subject: 'Environment & Sustainability [25AS103]', shortLabel: 'EVS', faculty: 'Dr. Divyanshi S. (DSH)', room: 'RJ-102', toneClass: 'text-teal-300 font-semibold' },
+      { subject: 'Essentials of AI [25AI101]', shortLabel: 'Ess. of AI', faculty: 'Mr. Rahul Singh (RS)', room: 'RJ-102', toneClass: 'text-cyan-300' },
+      { subject: 'Basics of Electrical [25EL101]', shortLabel: 'Electrical BEE', faculty: 'Dr. Prerana M. (PRM)', room: 'RJ-102', toneClass: 'text-amber-300' },
     ],
   },
 ];
@@ -470,6 +470,250 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
   };
 }
 
+export type ClassBellKind = 'first_class' | 'after_lunch' | 'day_over';
+
+export interface ClassBellEvent {
+  kind: ClassBellKind;
+  ymd: string;
+  section: 'CSE-2' | 'CSE-8';
+  dayName: string;
+  title: string;
+  body: string;
+  timeLabel: string;
+  subject: string;
+  room: string;
+  faculty: string;
+  vibratePattern: number[];
+  soundKind: 'upcoming' | 'over';
+  triggerKey: string;
+  expiresAtMin: number;
+}
+
+export interface ClassAlertWindowInfo {
+  firstBellTime: string;
+  firstStartTime: string;
+  firstSubject: string;
+  afterLunchBellTime: string;
+  afterLunchStartTime: string;
+  afterLunchSubject: string;
+  overTime: string;
+  dayName: string;
+  isOverNow: boolean;
+}
+
+function formatIst12Hour(totalMin: number): string {
+  const h24 = Math.floor(totalMin / 60) % 24;
+  const m = totalMin % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+function getBellPartsForDay(dayRow: DayScheduleRow, timings: PeriodTiming[]) {
+  const expanded = expandSlotsToPeriodMap(dayRow.slots, timings);
+  const firstPeriod = expanded.find((p) => !p.timing.isLunch);
+  const lunchIdx = expanded.findIndex((p) => p.timing.isLunch);
+  const afterLunchPeriod =
+    lunchIdx >= 0 ? expanded.slice(lunchIdx + 1).find((p) => !p.timing.isLunch) : undefined;
+  const lastPeriod = [...expanded].reverse().find((p) => !p.timing.isLunch);
+  return { firstPeriod, afterLunchPeriod, lastPeriod };
+}
+
+export function getClassAlertWindows(isCSE8: boolean, now = new Date()): ClassAlertWindowInfo {
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const day = ist.getDay();
+  const currentMins = ist.getHours() * 60 + ist.getMinutes();
+  const schedule = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
+  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
+  const dayRow = schedule.find((r) => r.dayIndex === day) || schedule[0];
+  const { firstPeriod, afterLunchPeriod, lastPeriod } = getBellPartsForDay(dayRow, timings);
+
+  const firstStart = firstPeriod?.timing.startMin ?? 8 * 60 + 50;
+  const afterLunchStart = afterLunchPeriod?.timing.startMin ?? (isCSE8 ? 14 * 60 : 13 * 60 + 10);
+  const dayEnd = lastPeriod?.timing.endMin ?? 16 * 60 + 30;
+
+  return {
+    firstBellTime: formatIst12Hour(firstStart - 10),
+    firstStartTime: formatIst12Hour(firstStart),
+    firstSubject: firstPeriod
+      ? `${firstPeriod.slot.shortLabel} (${firstPeriod.slot.room})`
+      : 'Lecture I',
+    afterLunchBellTime: formatIst12Hour(afterLunchStart - 10),
+    afterLunchStartTime: formatIst12Hour(afterLunchStart),
+    afterLunchSubject: afterLunchPeriod
+      ? `${afterLunchPeriod.slot.shortLabel} (${afterLunchPeriod.slot.room})`
+      : 'After-Lunch Lecture',
+    overTime: formatIst12Hour(dayEnd),
+    dayName: dayRow.dayName,
+    isOverNow: currentMins >= dayEnd,
+  };
+}
+
+function buildBellEventObject(params: {
+  kind: ClassBellKind;
+  ymd: string;
+  section: 'CSE-2' | 'CSE-8';
+  dayName: string;
+  startOrEndMin: number;
+  minsUntil: number;
+  slot: TimetableSlot;
+}): ClassBellEvent {
+  const { kind, ymd, section, dayName, startOrEndMin, minsUntil, slot } = params;
+  const timeLabel = formatIst12Hour(startOrEndMin);
+  const facultyPart = slot.faculty ? ` (${slot.faculty})` : '';
+  const triggerKey = `ika_class_bell_${ymd}_${section}_${kind}`;
+
+  if (kind === 'day_over') {
+    return {
+      kind,
+      ymd,
+      section,
+      dayName,
+      title: `🎉 Classes Over for Today (${timeLabel})`,
+      body: `${section} ${dayName} lectures finished (${slot.shortLabel} ended). Alerts paused until tomorrow!`,
+      timeLabel,
+      subject: slot.shortLabel,
+      room: slot.room,
+      faculty: slot.faculty,
+      vibratePattern: [300, 120, 180, 120, 300],
+      soundKind: 'over',
+      triggerKey,
+      expiresAtMin: startOrEndMin + 2,
+    };
+  }
+
+  const minLabel = minsUntil <= 1 ? '1 min' : `${minsUntil} mins`;
+  return {
+    kind,
+    ymd,
+    section,
+    dayName,
+    title:
+      kind === 'first_class'
+        ? `🔔 First Class in ${minLabel} (${timeLabel})`
+        : `⏰ After-Lunch Class in ${minLabel} (${timeLabel})`,
+    body: `${slot.shortLabel}${facultyPart} • Room ${slot.room}`,
+    timeLabel,
+    subject: slot.shortLabel,
+    room: slot.room,
+    faculty: slot.faculty,
+    vibratePattern: [220, 110, 220, 110, 320],
+    soundKind: 'upcoming',
+    triggerKey,
+    expiresAtMin: startOrEndMin,
+  };
+}
+
+/**
+ * Evaluates live IST time against section timetable windows:
+ * - 10 mins before First Class (08:40–08:49 IST)
+ * - 10 mins before After-Lunch Class (01:00–01:09 PM for CSE-2, 01:50–01:59 PM for CSE-8)
+ * - Class Over Time at end of day (04:30–04:39 PM IST)
+ */
+export function evaluateClassBellEvent(isCSE8: boolean, now = new Date()): ClassBellEvent | null {
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const year = ist.getFullYear();
+  const month = ist.getMonth();
+  const date = ist.getDate();
+  const day = ist.getDay();
+  const currentMins = ist.getHours() * 60 + ist.getMinutes();
+
+  const currentHoliday = OFFICIAL_ACADEMIC_HOLIDAYS.find(
+    (h) => h.year === year && h.month === month && date >= h.startDay && date <= h.endDay
+  );
+  if (currentHoliday || day === 0 || day === 6) return null;
+
+  const section: 'CSE-2' | 'CSE-8' = isCSE8 ? 'CSE-8' : 'CSE-2';
+  const schedule = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
+  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
+  const dayRow = schedule.find((r) => r.dayIndex === day);
+  if (!dayRow) return null;
+
+  const ymd = `${year}-${String(month + 1).padStart(2, '0')}-${String(date).padStart(2, '0')}`;
+  const { firstPeriod, afterLunchPeriod, lastPeriod } = getBellPartsForDay(dayRow, timings);
+
+  if (
+    firstPeriod &&
+    currentMins >= firstPeriod.timing.startMin - 10 &&
+    currentMins < firstPeriod.timing.startMin
+  ) {
+    return buildBellEventObject({
+      kind: 'first_class',
+      ymd,
+      section,
+      dayName: dayRow.dayName,
+      startOrEndMin: firstPeriod.timing.startMin,
+      minsUntil: firstPeriod.timing.startMin - currentMins,
+      slot: firstPeriod.slot,
+    });
+  }
+
+  if (
+    afterLunchPeriod &&
+    currentMins >= afterLunchPeriod.timing.startMin - 10 &&
+    currentMins < afterLunchPeriod.timing.startMin
+  ) {
+    return buildBellEventObject({
+      kind: 'after_lunch',
+      ymd,
+      section,
+      dayName: dayRow.dayName,
+      startOrEndMin: afterLunchPeriod.timing.startMin,
+      minsUntil: afterLunchPeriod.timing.startMin - currentMins,
+      slot: afterLunchPeriod.slot,
+    });
+  }
+
+  if (
+    lastPeriod &&
+    currentMins >= lastPeriod.timing.endMin &&
+    currentMins < lastPeriod.timing.endMin + 10
+  ) {
+    return buildBellEventObject({
+      kind: 'day_over',
+      ymd,
+      section,
+      dayName: dayRow.dayName,
+      startOrEndMin: lastPeriod.timing.endMin,
+      minsUntil: 0,
+      slot: lastPeriod.slot,
+    });
+  }
+
+  return null;
+}
+
+export function buildPreviewClassBellEvent(
+  isCSE8: boolean,
+  kind: ClassBellKind,
+  now = new Date()
+): ClassBellEvent {
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const ymd = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, '0')}-${String(ist.getDate()).padStart(2, '0')}`;
+  const section: 'CSE-2' | 'CSE-8' = isCSE8 ? 'CSE-8' : 'CSE-2';
+  const schedule = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
+  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
+  const dayRow = schedule.find((r) => r.dayIndex === ist.getDay()) || schedule[0];
+  const { firstPeriod, afterLunchPeriod, lastPeriod } = getBellPartsForDay(dayRow, timings);
+
+  const period =
+    kind === 'first_class' ? firstPeriod : kind === 'after_lunch' ? afterLunchPeriod : lastPeriod;
+  const targetMin =
+    kind === 'day_over'
+      ? period?.timing.endMin ?? 16 * 60 + 30
+      : period?.timing.startMin ?? (kind === 'first_class' ? 8 * 60 + 50 : 13 * 60 + 10);
+
+  return buildBellEventObject({
+    kind,
+    ymd,
+    section,
+    dayName: dayRow.dayName,
+    startOrEndMin: targetMin,
+    minsUntil: kind === 'day_over' ? 0 : 10,
+    slot: period?.slot || dayRow.slots[0],
+  });
+}
+
 export interface AcademicRollerSlide {
   id: string;
   tag: string;
@@ -477,7 +721,7 @@ export interface AcademicRollerSlide {
   title: string;
   subtitle: string;
   ctaLabel: string;
-  actionType: 'view' | 'chat' | 'open_upload' | 'camera';
+  actionType: 'view' | 'chat' | 'open_upload' | 'camera' | 'enable_class_alerts';
   target: string;
 }
 
@@ -500,35 +744,52 @@ export function buildAcademicRollerSlides(params: {
 }): AcademicRollerSlide[] {
   const { pulse, liveClass, section, visibleUploads } = params;
   const slides: AcademicRollerSlide[] = [];
+  const customUploads = visibleUploads.filter((u) => !u.id.startsWith('up-seed-'));
+  const seedUploads = visibleUploads.filter((u) => u.id.startsWith('up-seed-'));
 
-  // 1. Live Latest Uploaded Files (prioritize recent portal uploads so everyone notices them immediately!)
-  visibleUploads.slice(0, 4).forEach((u) => {
-    const isSeed = u.id.startsWith('up-seed-');
+  // 1. Prioritize newly uploaded shared files so everyone sees them first above the logo
+  customUploads.slice(0, 3).forEach((u) => {
     slides.push({
       id: `upload-${u.id}`,
-      tag: isSeed ? 'STUDY PDF' : 'NEW UPLOAD',
+      tag: 'NEW UPLOAD',
       icon: '📂',
       title: `${u.title}${u.badge ? ` (${u.badge})` : ''}`,
-      subtitle: `${u.fileName} • Click to view/download directly or ask AI to explain!`,
+      subtitle: `${u.fileName} • Shared with ${section} — tap to open or explain with AI`,
       ctaLabel: 'Open File ↗',
       actionType: 'open_upload',
       target: u.id,
     });
   });
 
-  // 2. Live Class & Timetable
+  // 2. Live Class & Updated Timetable (TM-07 w.e.f. 08.12.2026 for CSE-2)
   slides.push({
     id: 'live-class',
     tag: 'LIVE CLASS',
     icon: '⏰',
     title: `${section}: ${liveClass.text}${liveClass.room ? ` • ${liveClass.room}` : ''}`,
-    subtitle: 'Full period-by-period weekly timetable (single slots, updated daily)',
+    subtitle:
+      section === 'CSE-8'
+        ? 'Updated CSE-8 weekly schedule (w.e.f. 28.10.2026) • Period-by-period'
+        : 'New CSE-2 Timetable (TM-07 • w.e.f. 08.12.2026) • PDF & single slots inside',
     ctaLabel: 'Time Table ↗',
     actionType: 'view',
     target: 'timetable',
   });
 
-  // 3. Live Academic Countdown / Assessment Phase
+  // 3. 10-Min Pre-Class & 04:30 PM Dismissal Sound + Vibration Bell
+  const afterLunchAlert = section === 'CSE-8' ? '01:50 PM' : '01:00 PM';
+  slides.push({
+    id: 'class-bell-alerts',
+    tag: 'CLASS BELL',
+    icon: '🔔',
+    title: `10m Before Morning (08:40 AM), After-Lunch (${afterLunchAlert}) & 04:30 PM Over Bell`,
+    subtitle: 'Sound chime + mobile vibrate before 1st class, after lunch & at 04:30 PM class over',
+    ctaLabel: 'Enable Bell 🔔',
+    actionType: 'enable_class_alerts',
+    target: 'timetable',
+  });
+
+  // 4. Live Academic Countdown / Assessment Phase
   slides.push({
     id: 'academic-pulse',
     tag: 'SEMESTER',
@@ -540,7 +801,21 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
-  // 4. AI Photo / PDF Homework Solver
+  // 5. Key Seed Study PDFs (Assignments / Question Banks)
+  seedUploads.slice(0, 3).forEach((u) => {
+    slides.push({
+      id: `upload-${u.id}`,
+      tag: 'STUDY PDF',
+      icon: '📄',
+      title: `${u.title}${u.badge ? ` (${u.badge})` : ''}`,
+      subtitle: `${u.fileName} • Verified PDF notes/assignment ready to open`,
+      ctaLabel: 'Open PDF ↗',
+      actionType: 'open_upload',
+      target: u.id,
+    });
+  });
+
+  // 6. AI Photo / PDF Homework Solver
   slides.push({
     id: 'ai-snap',
     tag: 'AI SOLVER',
@@ -552,7 +827,7 @@ export function buildAcademicRollerSlides(params: {
     target: 'camera',
   });
 
-  // 5. All 10 Solved Question Papers Archive
+  // 7. All 10 Solved Question Papers Archive
   slides.push({
     id: 'solved-papers',
     tag: 'PAST PAPERS',
@@ -564,19 +839,7 @@ export function buildAcademicRollerSlides(params: {
     target: 'papers',
   });
 
-  // 6. C++ & BEE Assignments Tracker
-  slides.push({
-    id: 'assignments',
-    tag: 'ASSIGNMENTS',
-    icon: '📝',
-    title: 'C++ Assignments 2 & 3 + BEE Unit-2 Solutions Ready',
-    subtitle: 'Complete programs, dry runs, circuit laws & downloadable assignment PDFs',
-    ctaLabel: 'Assignments ↗',
-    actionType: 'view',
-    target: 'assignments',
-  });
-
-  // 7. 75% Safe Bunk + SGPA Suite
+  // 8. 75% Safe Bunk + SGPA Suite
   slides.push({
     id: 'bunk-sgpa',
     tag: 'CALCULATOR',
@@ -586,18 +849,6 @@ export function buildAcademicRollerSlides(params: {
     ctaLabel: 'Calculate Now ↗',
     actionType: 'view',
     target: 'bunk_sgpa',
-  });
-
-  // 8. Faculty Survival Dossiers & WhatsApp Applications
-  slides.push({
-    id: 'faculty-whatsapp',
-    tag: 'CAMPUS HELP',
-    icon: '💬',
-    title: 'Faculty Exam Tips + 1-Tap Copy WhatsApp Templates (ERP / Leave)',
-    subtitle: 'Know what gets full marks in viva/copies & copy official ABES messages fast',
-    ctaLabel: 'Faculty Guide ↗',
-    actionType: 'view',
-    target: 'faculty',
   });
 
   return slides;

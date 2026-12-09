@@ -502,3 +502,51 @@ export function playHorrorAudioStingerSafe(type: string | null): void {
     // Ignore synth errors
   }
 }
+
+export function triggerDeviceVibration(pattern: number | number[] = [220, 110, 220]): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(navigator.vibrate(pattern));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Plays a clear campus bell chime via the shared Web Audio API context:
+ * - 'upcoming': crisp ascending 4-note alert (10 min before first class & after-lunch class)
+ * - 'over': gentle descending 4-note dismissal chime when classes conclude at 04:30 PM
+ */
+export function playClassBellSoundSafe(kind: 'upcoming' | 'over' = 'upcoming'): boolean {
+  try {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const notes =
+      kind === 'over'
+        ? [1046.5, 880.0, 783.99, 523.25] // C6 -> A5 -> G5 -> C5 dismissal cadence
+        : [587.33, 739.99, 880.0, 1174.66]; // D5 -> F#5 -> A5 -> D6 wake/class bell
+    const now = ctx.currentTime;
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.14;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.48);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.52);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

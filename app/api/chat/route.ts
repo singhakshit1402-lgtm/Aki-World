@@ -467,7 +467,7 @@ Sheer kindness aur academic royalty personified! 🌷 Inki class me kabhi wo ter
 • 💡 **Survival Tip:** PPT ki standard definitions ratta maar lo word-for-word—full marks pakke! 📝💯`,
 
   rahul: `✨ **MEET MR. RAHUL SINGH (RS)** ✨
-*Assistant Professor (Artificial Intelligence) | ABES Engineering College* 🤖🐍
+*Assistant Professor & CSE-2 Class Mentor-3 (AI) | ABES Engineering College* 🤖🐍
 
 > *"AI human developers ko replace nahi karega, par AI smartly use karne wale engineer sabse aage rahenge."* 🧠⚡
 
