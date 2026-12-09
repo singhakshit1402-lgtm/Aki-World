@@ -9481,7 +9481,8 @@ export default function CampusAIChat() {
                         : 'text-sky-200'
                     }`}
                   >
-                    Welcome To ikA&apos;s World • {currentUser?.section || 'CSE-2'} • {currentClassInfo.text}
+                    {currentUser?.section || 'CSE-2'} • {currentClassInfo.text} • {academicPulse.nextExamLabel}
+                    {academicPulse.nextExamDays > 0 ? ` in ${academicPulse.nextExamDays}d` : ''}
                   </p>
                 </div>
 
@@ -9651,7 +9652,65 @@ export default function CampusAIChat() {
                   </div>
                 </div>
 
-                {/* 3. CENTRIC TRANSLUCENT BRIGHT GLOWING QUICK-ACTION PILLS */}
+                {/* 3. SLEEK SLIM ACADEMIC HELP & UPLOADED FILES ROLLER (ALWAYS NOTICEABLE, ZERO CLUTTER) */}
+                {rollerSlides.length > 0 && (() => {
+                  const safeIdx = rollerIndex % rollerSlides.length;
+                  const slide = rollerSlides[safeIdx];
+                  const isUploadSlide = slide.actionType === 'open_upload';
+                  return (
+                    <div
+                      data-testid="academic-roller"
+                      onMouseEnter={() => setIsRollerPaused(true)}
+                      onMouseLeave={() => setIsRollerPaused(false)}
+                      className="w-full max-w-xl mx-auto rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 px-3 py-1.5 flex items-center justify-between gap-2 text-left transition shadow-[0_8px_24px_-8px_rgba(0,0,0,0.8)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleRollerAction(slide)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+                        title={slide.subtitle}
+                      >
+                        <span
+                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase flex-shrink-0 ${
+                            isUploadSlide
+                              ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
+                              : 'bg-white/10 text-sky-200 border border-white/15'
+                          }`}
+                        >
+                          {slide.icon} {slide.tag}
+                        </span>
+                        <span className="text-xs font-medium text-slate-100 group-hover:text-white truncate flex-1">
+                          {slide.title}
+                        </span>
+                        <span className="hidden sm:inline text-[10px] font-semibold text-sky-300 group-hover:text-white flex-shrink-0">
+                          {slide.ctaLabel}
+                        </span>
+                      </button>
+                      <div className="flex items-center gap-1 flex-shrink-0 pl-1 border-l border-white/10">
+                        <button
+                          type="button"
+                          aria-label="Previous academic highlight"
+                          onClick={() =>
+                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
+                          }
+                          className="w-5 h-5 rounded-full bg-white/[0.06] hover:bg-white/[0.18] text-slate-300 hover:text-white text-[11px] flex items-center justify-center cursor-pointer transition"
+                        >
+                          ‹
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Next academic highlight"
+                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
+                          className="w-5 h-5 rounded-full bg-white/[0.06] hover:bg-white/[0.18] text-slate-300 hover:text-white text-[11px] flex items-center justify-center cursor-pointer transition"
+                        >
+                          ›
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 3B. CLEAN SINGLE-ROW TRANSLUCENT QUICK-ACTION PILLS */}
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
@@ -9675,7 +9734,7 @@ export default function CampusAIChat() {
                     className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📝</span>
-                    <span>Assignment Tracker</span>
+                    <span>Assignments</span>
                   </button>
                   <button
                     type="button"
@@ -9683,31 +9742,7 @@ export default function CampusAIChat() {
                     className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🛡️</span>
-                    <span>Safe Bunk &amp; SGPA</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentWindow('faculty')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  >
-                    <span>👩‍🏫</span>
-                    <span>Faculty Guide</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentWindow('whatsapp')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  >
-                    <span>💬</span>
-                    <span>WhatsApp Templates</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentWindow('playlists')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  >
-                    <span>🎧</span>
-                    <span>Mood Playlists</span>
+                    <span>Bunk &amp; SGPA</span>
                   </button>
                   <button
                     type="button"
@@ -9720,79 +9755,9 @@ export default function CampusAIChat() {
                     }`}
                   >
                     <span>{showAllHubModules ? '▾' : '✨'}</span>
-                    <span>{showAllHubModules ? 'Hide All Apps' : 'All Apps (12)'}</span>
+                    <span>{showAllHubModules ? 'Hide Apps' : 'All Apps (12)'}</span>
                   </button>
                 </div>
-
-                {/* 3B. LIVE ROTATING ACADEMIC HELP & UPLOADED FILES ROLLER (ALWAYS NOTICEABLE ON OVERVIEW) */}
-                {rollerSlides.length > 0 && (() => {
-                  const safeIdx = rollerIndex % rollerSlides.length;
-                  const slide = rollerSlides[safeIdx];
-                  const isUploadSlide = slide.actionType === 'open_upload';
-                  return (
-                    <div
-                      data-testid="academic-roller"
-                      onMouseEnter={() => setIsRollerPaused(true)}
-                      onMouseLeave={() => setIsRollerPaused(false)}
-                      className="w-full max-w-2xl rounded-2xl bg-black/65 hover:bg-black/75 backdrop-blur-md border border-white/20 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.85)] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span className="text-lg sm:text-xl flex-shrink-0">{slide.icon}</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase ${
-                                isUploadSlide
-                                  ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
-                                  : 'bg-white/10 text-sky-200 border border-white/15'
-                              }`}
-                            >
-                              {slide.tag}
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-400">
-                              {safeIdx + 1}/{rollerSlides.length}
-                            </span>
-                            <span className="text-xs font-semibold text-white truncate">
-                              {slide.title}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-300 truncate mt-0.5">{slide.subtitle}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
-                          type="button"
-                          aria-label="Previous academic highlight"
-                          onClick={() =>
-                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
-                          }
-                          className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-white/[0.20] text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
-                        >
-                          ‹
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Next academic highlight"
-                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
-                          className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-white/[0.20] text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
-                        >
-                          ›
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRollerAction(slide)}
-                          className={`ml-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold transition cursor-pointer whitespace-nowrap active:scale-95 ${
-                            isUploadSlide
-                              ? 'bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/50'
-                              : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
-                          }`}
-                        >
-                          {slide.ctaLabel}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
 
                 {/* ZERO-CLUTTER SLASH COMMAND POPOVER (APPEARS ONLY WHEN TYPING "/") */}
                 {input.trimStart().startsWith('/') && (
@@ -9955,7 +9920,11 @@ export default function CampusAIChat() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      <button type="button" onClick={() => setCurrentWindow('whatsapp')} className="glossy-tile px-3 py-2 rounded-xl border border-white/12 flex items-center justify-between text-[11px] font-medium text-emerald-200 hover:text-white cursor-pointer transition">
+                        <span className="flex items-center gap-1.5 truncate"><span>💬</span> WhatsApp</span>
+                        <span className="text-[9px] font-mono text-emerald-300">COPY ↗</span>
+                      </button>
                       <button type="button" onClick={() => setCurrentWindow('canteen')} className="glossy-tile px-3 py-2 rounded-xl border border-white/12 flex items-center justify-between text-[11px] font-medium text-slate-200 hover:text-white cursor-pointer transition">
                         <span className="flex items-center gap-1.5 truncate"><span>🍔</span> Canteen</span>
                         <span className="text-[9px] font-mono text-pink-300">RATES ↗</span>
@@ -9976,45 +9945,34 @@ export default function CampusAIChat() {
                   </div>
                 )}
 
-                {/* 5. NOTICEABLE SHARED & UPLOADED FILES ACROSS PORTAL (HIGHLIGHTED SO EVERYONE SEES THEM) */}
+                {/* 5. CLEAN COLLAPSIBLE SHARED & UPLOADED FILES DRAWER */}
                 {(() => {
                   const customRecentCount = visibleAllUploads.filter((u) => !u.id.startsWith('up-seed-')).length;
-                  if (visibleAllUploads.length === 0 && !isBoss) {
+                  if (visibleAllUploads.length === 0 && !(isBoss && showAllHubModules)) {
                     return null;
                   }
                   const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
                   return (
-                    <div className="w-full max-w-4xl flex flex-col items-center pt-1 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          aria-expanded={showHomeFilesDropdown}
-                          onClick={() => {
-                            const nextOpen = !showHomeFilesDropdown;
-                            setShowHomeFilesDropdown(nextOpen);
-                            if (nextOpen) void syncUploadsFromServer(true);
-                          }}
-                          className="px-4 py-1.5 rounded-full bg-black/60 hover:bg-white/[0.14] backdrop-blur-md border border-emerald-400/35 hover:border-emerald-300/65 text-xs font-semibold text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2 shadow-[0_0_18px_-6px_rgba(16,185,129,0.45)]"
-                        >
-                          <span>📁</span>
-                          <span>Shared Files ({visibleAllUploads.length})</span>
-                          {customRecentCount > 0 && latestCustom && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-[10px] font-mono text-emerald-200 truncate max-w-[140px]">
-                              New: {latestCustom.title}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
-                        </button>
-                        {isBoss && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenUploadModal('home')}
-                            className="px-3 py-1.5 rounded-full bg-red-600/25 hover:bg-red-600/45 border border-red-400/50 text-xs font-semibold text-red-100 cursor-pointer transition"
-                          >
-                            ＋ Upload File
-                          </button>
+                    <div className="w-full max-w-4xl flex flex-col items-center space-y-2.5">
+                      <button
+                        type="button"
+                        aria-expanded={showHomeFilesDropdown}
+                        onClick={() => {
+                          const nextOpen = !showHomeFilesDropdown;
+                          setShowHomeFilesDropdown(nextOpen);
+                          if (nextOpen) void syncUploadsFromServer(true);
+                        }}
+                        className="px-4 py-1.5 rounded-full bg-black/50 hover:bg-white/[0.12] backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-200 hover:text-white transition cursor-pointer flex items-center gap-2"
+                      >
+                        <span>📁</span>
+                        <span>Shared Files ({visibleAllUploads.length})</span>
+                        {customRecentCount > 0 && latestCustom && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 truncate max-w-[135px]">
+                            New: {latestCustom.title}
+                          </span>
                         )}
-                      </div>
+                        <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
+                      </button>
                       {showHomeFilesDropdown && (
                         <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
                           <TileAttachments
