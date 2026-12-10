@@ -6,10 +6,12 @@ import type { SkyThemeVariant } from '@/components/CinematicSkyBackground';
 export default function RyukChatboxPerch({
   themeVariant = 'death_note',
   placement = 'overview',
+  hasMusicBar = false,
 }: {
   themeVariant?: SkyThemeVariant;
   isNightHorror?: boolean;
   placement?: 'overview' | 'chatbar';
+  hasMusicBar?: boolean;
 }) {
   const rimRgb =
     themeVariant === 'sakura_pink'
@@ -22,12 +24,15 @@ export default function RyukChatboxPerch({
 
   const posClasses =
     placement === 'chatbar'
-      ? '-top-[74px] sm:-top-[92px] right-0 sm:-right-2 w-[92px] sm:w-[116px]'
+      ? hasMusicBar
+        ? '-top-[119px] sm:-top-[135px] right-1 w-[48px] sm:w-[60px]'
+        : '-top-[46px] sm:-top-[58px] right-1 w-[48px] sm:w-[60px]'
       : '-top-[86px] sm:-top-[106px] md:-top-[116px] right-0 sm:-right-2 w-[108px] sm:w-[134px] md:w-[148px]';
 
   return (
     <div
-      className={`pointer-events-none select-none absolute z-20 ${posClasses}`}
+      data-testid={placement === 'chatbar' ? 'chat-ryuk-perch' : 'overview-ryuk-perch'}
+      className={`pointer-events-none select-none absolute z-20 transition-all duration-300 ${posClasses}`}
       aria-hidden="true"
       style={{
         animation: 'ryukDescendPerch 1.05s cubic-bezier(0.22, 1, 0.36, 1) both',

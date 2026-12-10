@@ -39,6 +39,7 @@ import StudentMoodPlaylists, {
 } from '@/components/StudentMoodPlaylists';
 import AgrimaCelestialFinale from '@/components/AgrimaCelestialFinale';
 import RyukChatboxPerch from '@/components/RyukChatboxPerch';
+import MusicSpotlightTutorial, { type MusicSpotlightStep } from '@/components/MusicSpotlightTutorial';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   trySolveMathQuerySafe,
@@ -280,6 +281,83 @@ const RYUK_STRIKE_OFFSETS = [
   { x: '60vw', y: '50vh', r: '-280deg' },
   { x: '0vw', y: '-70vh', r: '360deg' },
   { x: '0vw', y: '70vh', r: '-360deg' },
+];
+
+const MUSIC_SPOTLIGHT_STEPS: MusicSpotlightStep[] = [
+  {
+    id: 'mini-track',
+    selector: '[data-testid="mini-bar-studio-open"]',
+    scope: 'chatbar',
+    badge: 'MUSIC BAR • 1 / 4',
+    title: '🎧 Track Info & 1-Tap Studio Shortcut',
+    description:
+      'Your song streams here 100% Ad-Free in full audio. Tap the track title or cover anytime to jump into Mood Playlists, Global Search & Your 1/1 Personal Playlist Studio.',
+    tip: 'Zero Spotify limits — unlimited skips, full songs & instant chat playback.',
+  },
+  {
+    id: 'mini-controls',
+    selector: '[data-testid="mini-playback-cluster"]',
+    scope: 'chatbar',
+    badge: 'MUSIC BAR • 2 / 4',
+    title: '⏯️ Prev, Play/Pause, Next & Close',
+    description:
+      'Use ⏮ Previous, ▶/⏸ Play-Pause, ⏭ Next, and ✕ Close right above chat. Every song in your Priority Queue plays automatically before resuming the mix.',
+  },
+  {
+    id: 'mini-loop',
+    selector: '[data-testid="mini-loop-btn"]',
+    scope: 'chatbar',
+    badge: 'MUSIC BAR • 3 / 4',
+    title: '🔁 3-Mode Loop Engine (All / 1 / Off)',
+    description:
+      'Tap to cycle: 🔁 Loop All (continuous mix), 🔂 Loop 1 (locks THIS exact song on repeat forever even after it ends), or ➡️ Loop Off.',
+    tip: 'Synced automatically between the Mini Bar and Full Studio.',
+  },
+  {
+    id: 'mini-queue',
+    selector: '[data-testid="mini-queue-btn"]',
+    scope: 'chatbar',
+    badge: 'MUSIC BAR • 4 / 4',
+    title: '📋 Priority Up-Next Queue + 1/1 Playlist',
+    description:
+      'Tap 📋 to preview upcoming queued songs, jump to any track with ▶, remove (✕), or Clear. Tap "Tour 1/1 Studio →" to explore Live Global Search & Your 1 Personal Playlist!',
+  },
+  {
+    id: 'studio-my-playlist',
+    selector: '[data-testid="my-personal-playlist-tab"]',
+    scope: 'studio',
+    badge: 'STUDIO • 5 / 8',
+    title: '⭐ Your 1/1 Personal Playlist & Global Search',
+    description:
+      'Build 1 custom personal playlist of your own: rename it inline, search ANY Hindi/English/Punjabi song on the web, reorder with ↑/↓, Play All, or Shuffle!',
+  },
+  {
+    id: 'studio-loop',
+    selector: '[data-testid="music-loop-btn"]',
+    scope: 'studio',
+    badge: 'STUDIO • 6 / 8',
+    title: '🔁 Studio Loop Mode Control',
+    description:
+      'Switch between Loop All, Loop 1 Song, and Loop Off directly from the Studio deck — updates the Mini Bar live.',
+  },
+  {
+    id: 'studio-queue',
+    selector: '[data-testid="music-queue-toggle"]',
+    scope: 'studio',
+    badge: 'STUDIO • 7 / 8',
+    title: '📋 Collapsible Up-Next Queue Panel',
+    description:
+      'Open your full queue drawer to move tracks ↑/↓, Play Now (▶), or clear queued items anytime.',
+  },
+  {
+    id: 'studio-card-buttons',
+    selector: '[data-testid="first-song-actions"]',
+    scope: 'studio',
+    badge: 'STUDIO • 8 / 8',
+    title: '🎛️ 4 Power Buttons on Every Song Card',
+    description:
+      '▶ Play plays immediately, ⏭ Next cuts to #1 in your queue, + Queue adds to queue end, and + My List saves straight into your 1/1 Personal Playlist!',
+  },
 ];
 
 // ============================================================================
@@ -3853,6 +3931,10 @@ export default function CampusAIChat() {
   const [isMiniQueueOpen, setIsMiniQueueOpen] = useState<boolean>(false);
   const [musicActionToast, setMusicActionToast] = useState<string>('');
   const musicToastTimerRef = useRef<number | null>(null);
+  const [musicSpotlightOpen, setMusicSpotlightOpen] = useState<boolean>(false);
+  const [musicSpotlightStep, setMusicSpotlightStep] = useState<number>(0);
+  const [musicSpotlightSongTitle, setMusicSpotlightSongTitle] = useState<string>('');
+  const musicTutorialTimerRef = useRef<number | null>(null);
   const [userPlaylist, setUserPlaylist] = useState<UserPersonalPlaylist>({
     name: 'My Hook Playlist',
     songs: [],
@@ -5534,6 +5616,36 @@ export default function CampusAIChat() {
       localStorage.setItem(userPlaylistStorageKey, JSON.stringify(userPlaylist));
     } catch {}
   }, [userPlaylist, userPlaylistStorageKey]);
+
+  useEffect(() => {
+    return () => {
+      if (musicTutorialTimerRef.current) {
+        window.clearTimeout(musicTutorialTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerMusicSpotlightForPlay = useCallback((songTitle: string) => {
+    if (musicTutorialTimerRef.current) {
+      window.clearTimeout(musicTutorialTimerRef.current);
+    }
+    setMusicSpotlightSongTitle(songTitle);
+    musicTutorialTimerRef.current = window.setTimeout(() => {
+      setMusicSpotlightStep(0);
+      setMusicSpotlightOpen(true);
+    }, 360);
+  }, []);
+
+  const handleMusicSpotlightStepChange = useCallback((nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(MUSIC_SPOTLIGHT_STEPS.length - 1, nextIdx));
+    const targetStep = MUSIC_SPOTLIGHT_STEPS[clamped];
+    if (targetStep?.scope === 'studio') {
+      setCurrentWindow('playlists');
+    } else if (targetStep?.scope === 'chatbar') {
+      setCurrentWindow('chat');
+    }
+    setMusicSpotlightStep(clamped);
+  }, []);
 
   const startMusic = useCallback(() => {
     userMutedBgmRef.current = false;
@@ -7764,8 +7876,13 @@ export default function CampusAIChat() {
     }
 
     if (songCommand) {
+      const buttonGuideBlock = `**🎛️ Music Bar & Studio Buttons Guide:**\n• **⏮ / ▶ / ⏭ / ✕** — Track controls *(Priority Queue always plays next)*\n• **🔁 Loop All / 🔂 Loop 1 / ➡️ Off** — Tap the loop button to repeat a single song non-stop or loop the mix\n• **📋 Queue** — Open Up-Next drawer (\`▶ Play Now\`, \`✕ Remove\`, \`Clear\`)\n• **🎵 Tap Song Bar (Studio)** — Build **Your 1/1 Personal Playlist**, search **any song on the web**, reorder \`↑/↓\`, \`+ Queue\` & \`⏭ Next\` *(100% Ad-Free!)*`;
+
       if (songCommand.status === 'play') {
         void playSongOnSite(songCommand.song, songCommand.queue);
+        if (!isFromSuggestion) {
+          triggerMusicSpotlightForPlay(songCommand.song.title);
+        }
         const altPool = songCommand.mood.songs.filter((s) => s.id !== songCommand.song.id).slice(0, 2);
         const s1 = altPool[0] ? `Play ${altPool[0].title}` : 'Play random song';
         const s2 = altPool[1] ? `Play ${altPool[1].title}` : 'Play Dilruba Dilnasheen';
@@ -7780,7 +7897,7 @@ export default function CampusAIChat() {
           .slice(0, 3)
           .map((s) => `• 🎵 **${s.title}** — *${s.artist}*`)
           .join('\n');
-        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${buttonGuideBlock}\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
         setTimeout(() => {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
@@ -7815,9 +7932,12 @@ export default function CampusAIChat() {
               moodIcon: '🎧',
             };
             void playSongOnSite(dynamicSong, [dynamicSong, ...songCommand.suggestedSongs]);
+            if (!isFromSuggestion) {
+              triggerMusicSpotlightForPlay(dynamicSong.title);
+            }
             const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
             const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${buttonGuideBlock}\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
             simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
             return;
           }
@@ -13019,6 +13139,7 @@ export default function CampusAIChat() {
             <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
               <button
                 type="button"
+                data-testid="mini-bar-studio-open"
                 onClick={() => setCurrentWindow('playlists')}
                 className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
               >
@@ -13082,48 +13203,50 @@ export default function CampusAIChat() {
                   <span>📋</span>
                   <span>{upNextQueue.length}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={playPrevTrack}
-                  className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
-                  title="Previous track"
-                >
-                  ⏮
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleTrackPlayPause}
-                  disabled={isTrackLoading}
-                  className="px-2.5 h-7 rounded-lg bg-rose-500 hover:bg-rose-400 text-black font-bold text-xs flex items-center justify-center cursor-pointer"
-                  title={isTrackPlaying ? 'Pause' : 'Play'}
-                >
-                  {isTrackLoading ? '⏳' : isTrackPlaying ? '⏸' : '▶'}
-                </button>
-                <button
-                  type="button"
-                  onClick={playNextTrack}
-                  className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
-                  title="Next track"
-                >
-                  ⏭
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMiniQueueOpen(false);
-                    if (songAudioRef.current) {
-                      songAudioRef.current.pause();
-                      songAudioRef.current.currentTime = 0;
-                    }
-                    ytPlayerRef.current?.pauseVideo?.();
-                    setIsTrackPlaying(false);
-                    setPlayingTrack(null);
-                  }}
-                  className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs flex items-center justify-center cursor-pointer"
-                  title="Close player"
-                >
-                  ✕
-                </button>
+                <div data-testid="mini-playback-cluster" className="flex items-center gap-1 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={playPrevTrack}
+                    className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
+                    title="Previous track"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleTrackPlayPause}
+                    disabled={isTrackLoading}
+                    className="px-2.5 h-7 rounded-lg bg-rose-500 hover:bg-rose-400 text-black font-bold text-xs flex items-center justify-center cursor-pointer"
+                    title={isTrackPlaying ? 'Pause' : 'Play'}
+                  >
+                    {isTrackLoading ? '⏳' : isTrackPlaying ? '⏸' : '▶'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={playNextTrack}
+                    className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 text-xs flex items-center justify-center cursor-pointer"
+                    title="Next track"
+                  >
+                    ⏭
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMiniQueueOpen(false);
+                      if (songAudioRef.current) {
+                        songAudioRef.current.pause();
+                        songAudioRef.current.currentTime = 0;
+                      }
+                      ytPlayerRef.current?.pauseVideo?.();
+                      setIsTrackPlaying(false);
+                      setPlayingTrack(null);
+                    }}
+                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs flex items-center justify-center cursor-pointer"
+                    title="Close player"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -13157,9 +13280,9 @@ export default function CampusAIChat() {
 
         {/* LOCKED BOTTOM CHAT BAR ON INNER PAGES (HOME HAS CENTRIC ASTRA COMPOSER) */}
         {currentWindow !== 'home' && (
-          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-30 h-16 flex items-center w-full relative`}>
+          <footer className={`flex-shrink-0 ${globalBgColor} border-t border-white/[0.08] p-2.5 sm:p-3.5 z-20 h-16 flex items-center w-full relative`}>
             {input.trimStart().startsWith('/') && (
-              <div className="absolute bottom-16 left-0 right-0 px-3 pointer-events-none">
+              <div className="absolute bottom-16 left-0 right-0 px-3 pointer-events-none z-40">
                 <div className="pointer-events-auto">
                   <SlashCommandPopover
                     query={input}
@@ -13199,6 +13322,7 @@ export default function CampusAIChat() {
                 <RyukChatboxPerch
                   themeVariant={activePortalTheme}
                   placement="chatbar"
+                  hasMusicBar={Boolean(playingTrack || isTrackLoading)}
                 />
               )}
               <form onSubmit={handleSubmit} className="relative z-10 glossy-panel w-full flex items-center gap-1 border border-[var(--theme-border)] focus-within:border-[var(--theme-border-hover)] focus-within:shadow-[0_0_24px_-4px_var(--theme-glow)] rounded-2xl px-3 sm:px-3.5 py-1 shadow-xl transition">
@@ -13401,6 +13525,16 @@ export default function CampusAIChat() {
           </div>
         </div>
       )}
+
+      {/* CONDITIONAL BLACK-SHADOW MUSIC BUTTONS TUTORIAL (ONLY ON "PLAY <SONG>" COMMAND) */}
+      <MusicSpotlightTutorial
+        open={musicSpotlightOpen}
+        stepIndex={musicSpotlightStep}
+        songTitle={musicSpotlightSongTitle}
+        steps={MUSIC_SPOTLIGHT_STEPS}
+        onStepChange={handleMusicSpotlightStepChange}
+        onClose={() => setMusicSpotlightOpen(false)}
+      />
     </div>
   );
 }

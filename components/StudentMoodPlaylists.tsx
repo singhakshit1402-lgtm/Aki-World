@@ -2407,7 +2407,10 @@ export default function StudentMoodPlaylists({
 
                   {/* PLAY + PLAY NEXT + ADD QUEUE + SAVE TO 1/1 PLAYLIST + EXTERNAL LINKS */}
                   <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-white/10 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div
+                      data-testid={idx === 0 ? 'first-song-actions' : undefined}
+                      className="flex items-center gap-1.5 flex-wrap"
+                    >
                       <button
                         type="button"
                         onClick={(e) => {
