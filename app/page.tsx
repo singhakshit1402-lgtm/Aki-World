@@ -33,6 +33,9 @@ import StudentMoodPlaylists, {
   shuffleTracks,
   type PlaylistSong,
   type PlayingTrackInfo,
+  type LoopMode,
+  type QueueSong,
+  type UserPersonalPlaylist,
 } from '@/components/StudentMoodPlaylists';
 import AgrimaCelestialFinale from '@/components/AgrimaCelestialFinale';
 import RyukChatboxPerch from '@/components/RyukChatboxPerch';
@@ -3837,14 +3840,30 @@ export default function CampusAIChat() {
     destroy?: () => void;
   } | null>(null);
   const activeEngineRef = useRef<'html5' | 'youtube'>('html5');
-  const songQueueRef = useRef<Array<PlaylistSong & { moodName?: string; moodIcon?: string }>>(
+  const songQueueRef = useRef<QueueSong[]>(
     STUDENT_MOOD_PLAYLISTS[0].songs
   );
+  const [playingQueue, setPlayingQueue] = useState<QueueSong[]>(
+    STUDENT_MOOD_PLAYLISTS[0].songs
+  );
+  const [upNextQueue, setUpNextQueue] = useState<QueueSong[]>([]);
+  const upNextQueueRef = useRef<QueueSong[]>([]);
+  const [loopMode, setLoopMode] = useState<LoopMode>('all');
+  const loopModeRef = useRef<LoopMode>('all');
+  const [isMiniQueueOpen, setIsMiniQueueOpen] = useState<boolean>(false);
+  const [musicActionToast, setMusicActionToast] = useState<string>('');
+  const musicToastTimerRef = useRef<number | null>(null);
+  const [userPlaylist, setUserPlaylist] = useState<UserPersonalPlaylist>({
+    name: 'My Hook Playlist',
+    songs: [],
+  });
+  const loadedPlaylistKeyRef = useRef<string>('');
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
   const peakAutoAdvancedRef = useRef<boolean>(false);
   const playPeakModeRef = useRef<boolean>(false);
   const [playingTrack, setPlayingTrack] = useState<PlayingTrackInfo | null>(null);
+  const playingTrackRef = useRef<PlayingTrackInfo | null>(null);
   const [playPeakMode, setPlayPeakMode] = useState<boolean>(false);
   const [showAllHubModules, setShowAllHubModules] = useState<boolean>(false);
   const [showWebsiteAudioPrompt, setShowWebsiteAudioPrompt] = useState<boolean>(false);
@@ -5433,7 +5452,88 @@ export default function CampusAIChat() {
   }, []);
 
   const songFetchCacheRef = useRef<Record<string, PlayingTrackInfo>>({});
-  const playNextRef = useRef<() => void>(() => {});
+  const playNextRef = useRef<(fromAutoEnd?: boolean) => void>(() => {});
+
+  const userPlaylistStorageKey = useMemo(() => {
+    const raw = (currentUser?.admissionNo || currentUser?.email || 'GUEST')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_');
+    return `ika_user_playlist_v1_${raw}`;
+  }, [currentUser?.admissionNo, currentUser?.email]);
+
+  const showMusicActionToast = useCallback((msg: string) => {
+    setMusicActionToast(msg);
+    if (musicToastTimerRef.current !== null) {
+      window.clearTimeout(musicToastTimerRef.current);
+    }
+    musicToastTimerRef.current = window.setTimeout(() => {
+      setMusicActionToast('');
+      musicToastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    playingTrackRef.current = playingTrack;
+  }, [playingTrack]);
+
+  useEffect(() => {
+    loopModeRef.current = loopMode;
+    try {
+      localStorage.setItem('ika_music_loop_mode_v1', loopMode);
+    } catch {}
+  }, [loopMode]);
+
+  useEffect(() => {
+    upNextQueueRef.current = upNextQueue;
+    try {
+      localStorage.setItem('ika_music_upnext_v1', JSON.stringify(upNextQueue.slice(0, 60)));
+    } catch {}
+  }, [upNextQueue]);
+
+  useEffect(() => {
+    try {
+      const savedLoop = localStorage.getItem('ika_music_loop_mode_v1');
+      if (savedLoop === 'all' || savedLoop === 'one' || savedLoop === 'off') {
+        loopModeRef.current = savedLoop;
+        setLoopMode(savedLoop);
+      }
+      const savedUpNext = localStorage.getItem('ika_music_upnext_v1');
+      if (savedUpNext) {
+        const parsed = JSON.parse(savedUpNext);
+        if (Array.isArray(parsed)) {
+          upNextQueueRef.current = parsed;
+          setUpNextQueue(parsed);
+        }
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const defaultName = `${currentUser?.name?.split(' ')[0] || 'My'}'s Hook Playlist`;
+    let nextPlaylist: UserPersonalPlaylist = { name: defaultName, songs: [] };
+    try {
+      const raw = localStorage.getItem(userPlaylistStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<UserPersonalPlaylist>;
+        if (parsed && Array.isArray(parsed.songs)) {
+          nextPlaylist = {
+            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : defaultName,
+            songs: parsed.songs.slice(0, 100),
+            updatedAt: parsed.updatedAt,
+          };
+        }
+      }
+    } catch {}
+    loadedPlaylistKeyRef.current = userPlaylistStorageKey;
+    setUserPlaylist(nextPlaylist);
+  }, [userPlaylistStorageKey, currentUser?.name]);
+
+  useEffect(() => {
+    if (loadedPlaylistKeyRef.current !== userPlaylistStorageKey) return;
+    try {
+      localStorage.setItem(userPlaylistStorageKey, JSON.stringify(userPlaylist));
+    } catch {}
+  }, [userPlaylist, userPlaylistStorageKey]);
 
   const startMusic = useCallback(() => {
     userMutedBgmRef.current = false;
@@ -5593,7 +5693,7 @@ export default function CampusAIChat() {
                 setIsTrackPlaying(false);
               } else if (ev.data === states.ENDED && activeEngineRef.current === 'youtube') {
                 setIsTrackPlaying(false);
-                playNextRef.current();
+                playNextRef.current(true);
               }
             },
           },
@@ -5605,11 +5705,12 @@ export default function CampusAIChat() {
 
   const playSongOnSite = useCallback(
     async (
-      song: PlaylistSong & { moodName?: string; moodIcon?: string },
-      queue?: Array<PlaylistSong & { moodName?: string; moodIcon?: string }>
+      song: QueueSong,
+      queue?: QueueSong[]
     ) => {
       if (queue && queue.length > 0) {
         songQueueRef.current = queue;
+        setPlayingQueue(queue);
       }
       if (!userMutedBgmRef.current) {
         bgmAutoActiveRef.current = true;
@@ -5675,6 +5776,7 @@ export default function CampusAIChat() {
         }
 
         setPlayingTrack(info);
+        playingTrackRef.current = info;
         const startOffset =
           playPeakModeRef.current && (info.peakStartSec || 0) > 0 && (info.durationSec || 0) > 45
             ? info.peakStartSec || 0
@@ -5758,31 +5860,209 @@ export default function CampusAIChat() {
     }
   }, [playingTrack, isTrackPlaying]);
 
-  const playNextTrack = useCallback(() => {
-    const list = songQueueRef.current;
-    if (!list || list.length === 0) {
-      const fresh = buildAnthemShuffleQueue();
-      if (fresh.length > 0) void playSongOnSite(fresh[0], fresh);
+  const restartCurrentTrack = useCallback(() => {
+    const info = playingTrackRef.current;
+    if (!info) return;
+    const isPeak = Boolean(
+      playPeakModeRef.current && (info.peakStartSec || 0) > 0 && (info.durationSec || 0) > 45
+    );
+    const startOffset = isPeak ? info.peakStartSec || 0 : 0;
+    peakAutoAdvancedRef.current = false;
+    setTrackCurrentTime(startOffset);
+
+    if (activeEngineRef.current === 'youtube' && ytPlayerRef.current) {
+      ytPlayerRef.current.seekTo?.(startOffset, true);
+      ytPlayerRef.current.playVideo?.();
+      setIsTrackPlaying(true);
       return;
     }
-    if (!playingTrack) {
-      void playSongOnSite(list[0], list);
-      return;
+    const el = songAudioRef.current;
+    if (!el) return;
+    if (el.readyState >= 1) {
+      el.currentTime = startOffset;
     }
-    const idx = list.findIndex((s) => s.id === playingTrack.song.id);
-    if (idx < 0 || idx + 1 >= list.length) {
-      // Auto-shuffle across all tracks after queue finishes
-      const reshuffled =
-        list.length > 15
-          ? buildAnthemShuffleQueue()
-          : shuffleTracks(list);
-      if (reshuffled.length > 0) {
-        void playSongOnSite(reshuffled[0], reshuffled);
+    el.play().then(() => setIsTrackPlaying(true)).catch(() => {});
+  }, []);
+
+  const advanceOrLoopTrack = useCallback(
+    (fromAutoEnd = false) => {
+      const activeTrack = playingTrackRef.current;
+      if (fromAutoEnd && loopModeRef.current === 'one' && activeTrack) {
+        restartCurrentTrack();
+        return;
       }
-      return;
-    }
-    void playSongOnSite(list[idx + 1], list);
-  }, [playingTrack, playSongOnSite]);
+
+      if (upNextQueueRef.current.length > 0) {
+        const [nextQueued, ...rest] = upNextQueueRef.current;
+        upNextQueueRef.current = rest;
+        setUpNextQueue(rest);
+        void playSongOnSite(nextQueued);
+        return;
+      }
+
+      const list = songQueueRef.current;
+      if (!list || list.length === 0) {
+        if (fromAutoEnd && loopModeRef.current === 'off') {
+          setIsTrackPlaying(false);
+          return;
+        }
+        const fresh = buildAnthemShuffleQueue();
+        if (fresh.length > 0) void playSongOnSite(fresh[0], fresh);
+        return;
+      }
+
+      if (!activeTrack) {
+        void playSongOnSite(list[0], list);
+        return;
+      }
+
+      const idx = list.findIndex((s) => s.id === activeTrack.song.id);
+      if (idx < 0 || idx + 1 >= list.length) {
+        if (fromAutoEnd && loopModeRef.current === 'off') {
+          setIsTrackPlaying(false);
+          showMusicActionToast('Queue finished (Loop is Off)');
+          return;
+        }
+        void playSongOnSite(list[0], list);
+        return;
+      }
+      void playSongOnSite(list[idx + 1], list);
+    },
+    [playSongOnSite, restartCurrentTrack, showMusicActionToast]
+  );
+
+  const playNextTrack = useCallback(() => {
+    advanceOrLoopTrack(false);
+  }, [advanceOrLoopTrack]);
+
+  const cycleLoopMode = useCallback(() => {
+    setLoopMode((prev) => {
+      const next: LoopMode = prev === 'all' ? 'one' : prev === 'one' ? 'off' : 'all';
+      loopModeRef.current = next;
+      showMusicActionToast(
+        next === 'one'
+          ? '🔂 Loop: Repeating Current Song'
+          : next === 'all'
+          ? '🔁 Loop: Repeating Full Playlist & Queue'
+          : '➡️ Loop: Off (Stops at End)'
+      );
+      return next;
+    });
+  }, [showMusicActionToast]);
+
+  const enqueueSong = useCallback(
+    (song: QueueSong, position: 'next' | 'last' = 'last') => {
+      setUpNextQueue((prev) => {
+        const filtered = prev.filter((item) => item.id !== song.id);
+        const next = position === 'next' ? [song, ...filtered] : [...filtered, song];
+        upNextQueueRef.current = next;
+        return next;
+      });
+      showMusicActionToast(
+        position === 'next' ? `⚡ Playing Next: ${song.title}` : `📋 Added to Queue: ${song.title}`
+      );
+    },
+    [showMusicActionToast]
+  );
+
+  const removeQueuedSong = useCallback((index: number) => {
+    setUpNextQueue((prev) => {
+      const next = prev.filter((_, idx) => idx !== index);
+      upNextQueueRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const moveQueuedSong = useCallback((index: number, direction: 'up' | 'down') => {
+    setUpNextQueue((prev) => {
+      const targetIdx = direction === 'up' ? index - 1 : index + 1;
+      if (index < 0 || index >= prev.length || targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIdx, 0, moved);
+      upNextQueueRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const clearUpNextQueue = useCallback(() => {
+    upNextQueueRef.current = [];
+    setUpNextQueue([]);
+    showMusicActionToast('🧹 Up-Next Queue cleared');
+  }, [showMusicActionToast]);
+
+  const playQueuedItemNow = useCallback(
+    (index: number) => {
+      const item = upNextQueueRef.current[index];
+      if (!item) return;
+      const next = upNextQueueRef.current.filter((_, idx) => idx !== index);
+      upNextQueueRef.current = next;
+      setUpNextQueue(next);
+      void playSongOnSite(item);
+    },
+    [playSongOnSite]
+  );
+
+  const toggleSongInUserPlaylist = useCallback(
+    (song: QueueSong) => {
+      setUserPlaylist((prev) => {
+        const exists = prev.songs.some((s) => s.id === song.id);
+        const nextSongs = exists
+          ? prev.songs.filter((s) => s.id !== song.id)
+          : [song, ...prev.songs].slice(0, 100);
+        showMusicActionToast(
+          exists ? `Removed "${song.title}" from ${prev.name}` : `💖 Saved "${song.title}" to ${prev.name}`
+        );
+        return {
+          ...prev,
+          songs: nextSongs,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    },
+    [showMusicActionToast]
+  );
+
+  const renameUserPlaylist = useCallback(
+    (newName: string) => {
+      const clean = newName.trim().slice(0, 42);
+      if (!clean) return;
+      setUserPlaylist((prev) => ({
+        ...prev,
+        name: clean,
+        updatedAt: new Date().toISOString(),
+      }));
+      showMusicActionToast(`✏️ Renamed playlist to "${clean}"`);
+    },
+    [showMusicActionToast]
+  );
+
+  const moveUserPlaylistSong = useCallback((index: number, direction: 'up' | 'down') => {
+    setUserPlaylist((prev) => {
+      const targetIdx = direction === 'up' ? index - 1 : index + 1;
+      if (
+        index < 0 ||
+        index >= prev.songs.length ||
+        targetIdx < 0 ||
+        targetIdx >= prev.songs.length
+      ) {
+        return prev;
+      }
+      const nextSongs = [...prev.songs];
+      const [moved] = nextSongs.splice(index, 1);
+      nextSongs.splice(targetIdx, 0, moved);
+      return { ...prev, songs: nextSongs, updatedAt: new Date().toISOString() };
+    });
+  }, []);
+
+  const clearUserPlaylist = useCallback(() => {
+    setUserPlaylist((prev) => ({
+      ...prev,
+      songs: [],
+      updatedAt: new Date().toISOString(),
+    }));
+    showMusicActionToast('🧹 Cleared tracks in your playlist');
+  }, [showMusicActionToast]);
 
   const playAnthemMix = useCallback(
     async (forceNewMix = false) => {
@@ -5813,8 +6093,8 @@ export default function CampusAIChat() {
   }, [playingTrack, playSongOnSite]);
 
   useEffect(() => {
-    playNextRef.current = playNextTrack;
-  }, [playNextTrack]);
+    playNextRef.current = (fromAutoEnd = false) => advanceOrLoopTrack(fromAutoEnd);
+  }, [advanceOrLoopTrack]);
 
   useEffect(() => {
     const el = new Audio();
@@ -5831,7 +6111,7 @@ export default function CampusAIChat() {
         cur >= peakWindowEndRef.current
       ) {
         peakAutoAdvancedRef.current = true;
-        playNextRef.current();
+        playNextRef.current(true);
       }
     };
     const onMeta = () => {
@@ -5848,7 +6128,7 @@ export default function CampusAIChat() {
     };
     const onEnded = () => {
       setIsTrackPlaying(false);
-      playNextRef.current();
+      playNextRef.current(true);
     };
     const onPause = () => setIsTrackPlaying(false);
     const onPlay = () => setIsTrackPlaying(true);
@@ -5926,7 +6206,7 @@ export default function CampusAIChat() {
         cur >= peakWindowEndRef.current
       ) {
         peakAutoAdvancedRef.current = true;
-        playNextRef.current();
+        playNextRef.current(true);
       }
     }, 350);
     return () => window.clearInterval(iv);
@@ -10023,6 +10303,19 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
+                    data-testid="overview-my-playlist-btn"
+                    onClick={() => setCurrentWindow('playlists')}
+                    className="px-3.5 py-1.5 rounded-full bg-pink-500/20 hover:bg-pink-500/35 backdrop-blur-md border border-pink-400/50 text-xs font-semibold text-pink-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_14px_-4px_rgba(244,114,182,0.5)]"
+                  >
+                    <span>🎧</span>
+                    <span>
+                      {userPlaylist.songs.length > 0
+                        ? `My Playlist (${userPlaylist.songs.length})`
+                        : 'My Playlist'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
                     className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
@@ -12415,6 +12708,8 @@ export default function CampusAIChat() {
               trackDuration={trackDuration}
               trackVolume={trackVolume}
               playPeakMode={playPeakMode}
+              loopMode={loopMode}
+              onCycleLoopMode={cycleLoopMode}
               onTogglePeakMode={togglePlayPeakMode}
               onJumpToPeak={jumpToTrackPeak}
               onPlaySongOnSite={playSongOnSite}
@@ -12423,6 +12718,19 @@ export default function CampusAIChat() {
               onPrevTrack={playPrevTrack}
               onSeekTrack={seekTrack}
               onVolumeChange={handleTrackVolumeChange}
+              userPlaylist={userPlaylist}
+              onRenameUserPlaylist={renameUserPlaylist}
+              onToggleUserPlaylistSong={toggleSongInUserPlaylist}
+              onMoveUserPlaylistSong={moveUserPlaylistSong}
+              onClearUserPlaylist={clearUserPlaylist}
+              upNextQueue={upNextQueue}
+              playingQueue={playingQueue}
+              onEnqueueSong={enqueueSong}
+              onRemoveQueuedSong={removeQueuedSong}
+              onMoveQueuedSong={moveQueuedSong}
+              onClearUpNextQueue={clearUpNextQueue}
+              onPlayQueuedItemNow={playQueuedItemNow}
+              musicActionToast={musicActionToast}
               attachmentsSlot={
                 <TileAttachments
                   tileId="playlists"
@@ -12623,13 +12931,92 @@ export default function CampusAIChat() {
 
           return (
           <div className="flex-shrink-0 glossy-bar border-t border-white/[0.1] px-3 sm:px-6 py-1.5 z-30 relative">
+            {isMiniQueueOpen && (
+              <div
+                data-testid="mini-queue-popover"
+                className="absolute bottom-full left-3 right-3 sm:left-auto sm:right-6 sm:w-[390px] mb-2 rounded-2xl bg-[#090d18]/96 backdrop-blur-xl border border-sky-400/45 shadow-[0_16px_48px_rgba(0,0,0,0.9)] p-3.5 space-y-2.5 z-40 animate-in slide-in-from-bottom-2 fade-in duration-150"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <span>📋</span>
+                    <span>Up-Next Queue ({upNextQueue.length})</span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-sky-200">
+                      {loopMode === 'one' ? '🔂 Loop 1' : loopMode === 'all' ? '🔁 Loop All' : '➡️ Off'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {upNextQueue.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearUpNextQueue}
+                        className="text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMiniQueueOpen(false);
+                        setCurrentWindow('playlists');
+                      }}
+                      className="text-[10px] text-sky-300 hover:underline cursor-pointer"
+                    >
+                      Studio ↗
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsMiniQueueOpen(false)}
+                      className="text-xs text-slate-300 hover:text-white px-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                {upNextQueue.length === 0 ? (
+                  <p className="text-[11px] text-slate-300">
+                    Queue is empty. Playing from {playingQueue.length}-song mix — open Studio to add songs!
+                  </p>
+                ) : (
+                  <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                    {upNextQueue.map((qSong, qIdx) => (
+                      <div
+                        key={`mini-q-${qSong.id}-${qIdx}`}
+                        className="rounded-xl bg-white/[0.05] border border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-white truncate">{qSong.title}</div>
+                          <div className="text-[10px] text-slate-400 truncate">{qSong.artist}</div>
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => playQueuedItemNow(qIdx)}
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[10px] cursor-pointer"
+                          >
+                            ▶
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedSong(qIdx)}
+                            className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[10px] cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div
               className="absolute top-0 left-0 h-[2px] bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-200"
               style={{
                 width: `${playingTrack ? Math.min(100, (curDisplay / Math.max(1, targetDur)) * 100) : 20}%`,
               }}
             />
-            <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setCurrentWindow('playlists')}
@@ -12665,7 +13052,36 @@ export default function CampusAIChat() {
                 </div>
               </button>
 
-              <div className="flex items-center gap-1.5 flex-shrink-0">
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <button
+                  type="button"
+                  data-testid="mini-loop-btn"
+                  onClick={cycleLoopMode}
+                  className={`w-7 h-7 rounded-lg text-xs flex items-center justify-center cursor-pointer transition ${
+                    loopMode === 'one'
+                      ? 'bg-purple-500/35 text-purple-100 border border-purple-400/50'
+                      : loopMode === 'all'
+                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                      : 'bg-white/[0.06] text-slate-300'
+                  }`}
+                  title={loopMode === 'one' ? 'Loop 1 Song' : loopMode === 'all' ? 'Loop All' : 'Loop Off'}
+                >
+                  {loopMode === 'one' ? '🔂' : loopMode === 'all' ? '🔁' : '➡️'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="mini-queue-btn"
+                  onClick={() => setIsMiniQueueOpen((p) => !p)}
+                  className={`px-2 h-7 rounded-lg text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition ${
+                    isMiniQueueOpen || upNextQueue.length > 0
+                      ? 'bg-sky-500/25 text-sky-100 border border-sky-400/45'
+                      : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.14]'
+                  }`}
+                  title="Open Up-Next Queue"
+                >
+                  <span>📋</span>
+                  <span>{upNextQueue.length}</span>
+                </button>
                 <button
                   type="button"
                   onClick={playPrevTrack}
@@ -12694,6 +13110,7 @@ export default function CampusAIChat() {
                 <button
                   type="button"
                   onClick={() => {
+                    setIsMiniQueueOpen(false);
                     if (songAudioRef.current) {
                       songAudioRef.current.pause();
                       songAudioRef.current.currentTime = 0;

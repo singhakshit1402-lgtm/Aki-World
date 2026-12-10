@@ -831,7 +831,19 @@ export function buildAcademicRollerSlides(params: {
     });
   });
 
-  // 6. AI Photo / PDF Homework Solver
+  // 6. Zero-Ad Free Music Hook (User's 1 Playlist + Loop + Queue + Peak Drop)
+  slides.push({
+    id: 'spotify-killer-music',
+    tag: 'FREE MUSIC',
+    icon: '🎧',
+    title: 'Zero-Ad Music Studio: Make Your 1 Playlist, Loop 1/All & Up-Next Queue',
+    subtitle: 'Stream full songs & Chorus Drops free — search any song & build your own playlist',
+    ctaLabel: 'Open Studio 🎵',
+    actionType: 'view',
+    target: 'playlists',
+  });
+
+  // 7. AI Photo / PDF Homework Solver
   slides.push({
     id: 'ai-snap',
     tag: 'AI SOLVER',

@@ -304,15 +304,20 @@ interface JioSaavnSongRaw {
   };
 }
 
-async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
-  if (!term) return null;
+async function queryJioSaavnList(
+  term: string,
+  desiredTitle: string,
+  desiredArtist: string,
+  limit = 10
+): Promise<ResolvedTrackPayload[]> {
+  if (!term) return [];
   try {
-    const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=10`;
+    const url = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=${encodeURIComponent(term)}&n=${limit}`;
     const res = await fetch(url, {
       headers: { ...BROWSER_HEADERS, Referer: 'https://www.jiosaavn.com/' },
       cache: 'no-store',
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = (await res.json()) as { results?: JioSaavnSongRaw[] };
     const candidates = Array.isArray(data?.results) ? data.results : [];
 
@@ -321,44 +326,57 @@ async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArti
         const enc = item.more_info?.encrypted_media_url || '';
         const streamUrl = enc ? decryptJioSaavnUrl(enc) : '';
         if (!streamUrl.startsWith('https://')) return null;
-        const tName = decodeHtmlEntities(item.title || desiredTitle);
+        const tName = decodeHtmlEntities(item.title || desiredTitle || term);
         const primaryArtists = item.more_info?.artistMap?.primary_artists?.map((p) => p.name).filter(Boolean).join(', ');
         const aName = decodeHtmlEntities(primaryArtists || item.subtitle || desiredArtist || 'Unknown Artist');
         const colName = decodeHtmlEntities(item.more_info?.album || '');
         const durationSec = Number(item.more_info?.duration || 0) || 180;
-        if (durationSec < 60) return null;
+        if (durationSec < 45) return null;
         const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 131 ? 15 : 0);
-        return { item, streamUrl, tName, aName, colName, durationSec, score };
+        const artworkRaw = item.image || '';
+        const artworkUrl = artworkRaw
+          ? artworkRaw.replace('150x150', '500x500').replace('50x50', '500x500').replace('http://', 'https://')
+          : '';
+        const peakStartSec = computePeakStart(tName || desiredTitle || term, durationSec);
+        const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(45, durationSec - peakStartSec));
+        return {
+          score,
+          payload: {
+            previewUrl: streamUrl,
+            artworkUrl,
+            trackName: tName,
+            artistName: aName,
+            collectionName: colName,
+            itunesUrl: item.perma_url || '',
+            durationSec,
+            peakStartSec,
+            clipDurationSec,
+            sourceProvider: 'jiosaavn' as const,
+          },
+        };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
       .sort((a, b) => b.score - a.score);
 
-    const best = scored[0];
-    if (!best || best.score < 12) return null;
-
-    const artworkRaw = best.item.image || '';
-    const artworkUrl = artworkRaw
-      ? artworkRaw.replace('150x150', '500x500').replace('50x50', '500x500').replace('http://', 'https://')
-      : '';
-
-    const peakStartSec = computePeakStart(best.tName || desiredTitle, best.durationSec);
-    const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(45, best.durationSec - peakStartSec));
-
-    return {
-      previewUrl: best.streamUrl,
-      artworkUrl,
-      trackName: best.tName,
-      artistName: best.aName,
-      collectionName: best.colName,
-      itunesUrl: best.item.perma_url || '',
-      durationSec: best.durationSec,
-      peakStartSec,
-      clipDurationSec,
-      sourceProvider: 'jiosaavn',
-    };
+    return scored.map((s) => s.payload);
   } catch {
-    return null;
+    return [];
   }
+}
+
+async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
+  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10);
+  if (list.length === 0) return null;
+  const best = list[0];
+  const bestScore = scoreNameMatch(
+    best.trackName,
+    best.artistName,
+    best.collectionName,
+    desiredTitle || term,
+    desiredArtist
+  ) + (best.durationSec >= 131 ? 15 : 0);
+  if (bestScore < 12) return null;
+  return best;
 }
 
 function parseClockDuration(text: string): number {
@@ -449,6 +467,7 @@ async function queryITunes(term: string, country: string): Promise<ITunesResult[
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
+  const mode = (searchParams.get('mode') || '').trim().toLowerCase();
   const q = (searchParams.get('q') || '').trim();
   const title = (searchParams.get('title') || '').trim();
   const artist = (searchParams.get('artist') || '').trim();
@@ -456,6 +475,41 @@ export async function GET(req: NextRequest) {
   const searchTerm = q || `${title} ${artist}`.trim();
   if (!searchTerm) {
     return NextResponse.json({ ok: false, error: 'Missing query parameter' }, { status: 400 });
+  }
+
+  if (mode === 'search') {
+    try {
+      const cleanQ = sanitizeQueryWords(searchTerm);
+      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 10);
+      if (results.length === 0) {
+        const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist);
+        if (yt) results = [yt];
+      }
+      if (results.length === 0) {
+        const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
+        results = itunes
+          .filter((c) => Boolean(c.previewUrl))
+          .slice(0, 6)
+          .map((c) => ({
+            previewUrl: c.previewUrl!,
+            artworkUrl: (c.artworkUrl100 || c.artworkUrl60 || '').replace(/\d+x\d+bb/, '300x300bb'),
+            trackName: c.trackName || searchTerm,
+            artistName: c.artistName || 'Unknown Artist',
+            collectionName: c.collectionName || '',
+            itunesUrl: c.trackViewUrl || '',
+            durationSec: 30,
+            peakStartSec: 0,
+            clipDurationSec: 30,
+            sourceProvider: 'itunes' as const,
+          }));
+      }
+      return NextResponse.json(
+        { ok: true, results: results.slice(0, 8) },
+        { headers: { 'Cache-Control': 'public, max-age=1800' } }
+      );
+    } catch {
+      return NextResponse.json({ ok: false, results: [] }, { status: 502 });
+    }
   }
 
   const cacheKey = `${searchTerm.toLowerCase()}::${title.toLowerCase()}::${artist.toLowerCase()}`;

@@ -33,7 +33,7 @@ Key Portal Apps (12 modules):
 3. Safe Bunk & SGPA Suite (Autonomous 75% attendance rule calculator + 100-mark SGPA grading calculator).
 4. Assignment Tracker (C++ Assignment 2 & 3 [25CS101], BEE Unit-2 solved numericals & question bank + shared section uploads).
 5. Faculty Dossiers (verified profiles, qualifications, teaching vibes, cabins, and classroom survival tips for CSE-2 & CSE-8).
-6. Mood Playlists (8 mood playlists — opens with Love & Romantic #1 "Ishq Di Bajiyaan" by Diljit Dosanjh, plays 10 curated smooth/hooky hits then auto-shuffles full songs).
+6. Mood Playlists & Personal 1/1 Music Studio (Zero Ads, Unlimited Skips, Make 1 Custom Playlist with Live Global Search, 🔁 Loop All / 🔂 Loop 1 / ➡️ Loop Off, 📋 Up-Next Priority Queue, + Queue / Play Next, Peak Chorus Drop mode).
 7. Canteen Menus (complete live rate cards for Tea Men's Cafe & Boys Hostel K.J Cafe).
 8. Placement Reality (salary breakdown, CGPA cutoffs, NIRF stats, 10-25+ LPA roadmap).
 9. P2P Marketplace (student buy/sell listings; chat command: "I want to sell my [Item] for [Price] no. - [10-digit]").
