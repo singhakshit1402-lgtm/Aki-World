@@ -7,6 +7,15 @@ export const metadata: Metadata = {
   description:
     'Official Section CSE-2 Hub at ABES Engineering College. All 10 Solved MT-2 Papers, 10 HCLTech Data Analytics Python Projects, Live Canteen Menus (Tea Men Cafe & Boys Hostel KJ Cafe), Safe Bunk & SGPA Suite, Faculty Dossiers, and P2P Marketplace.',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/icon-192.png',
+    apple: '/icon-192.png',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'ikA Hub',
+  },
   keywords: [
     'ABES Engineering College',
     'ABES CSE-2',

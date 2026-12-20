@@ -1,12 +1,26 @@
 {
-  "name": "ikA's World — ABES CSE-2 Hub",
+  "name": "ikA Campus Hub — ABES CSE Portal",
   "short_name": "ikA Hub",
-  "description": "ABES Section CSE-2 Sovereign Portal: Solved MT-2 Papers, 10 HCLTech Data Analytics Projects, Canteen Menus & Live Announcements.",
+  "description": "ABES Section CSE-2 & CSE-8 Portal: Solved Papers, Live Timetable, Safe Bunk & SGPA, AI Solver, Shared Notes & Zero-Ad Music Studio.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#090b10",
   "theme_color": "#dc2626",
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/favicon.ico",
       "sizes": "64x64 32x32 24x24 16x16",

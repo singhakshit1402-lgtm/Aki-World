@@ -40,7 +40,7 @@ Key Portal Apps (12 modules):
 10. Cabin Navigator (room, lab & faculty cabin mapping).
 11. Mera ikA Card (personalized 3D holographic Student Soul Card studio).
 12. Nuisance Degree (Official Degree of Campus Nuisance generator with editable admission no, section, roll no, archetypal titles; unlocks after interacting in portal/chat).
-Request Box Rules: Unlocks after 120s active time or Boss secret access code; minimum 5 words per request ("Request to ikA: ..."); 3 requests/day normal (11 VIP messages).`,
+Request Box Rules: Opens directly via the top/sidebar ⛩️ Request Box button anytime (plus an interactive floating wish prompt greets visitors after 2 minutes); minimum 5 words per request ("Request to ikA: ..."); 3 requests/day normal (11 VIP messages with Boss secret code).`,
   },
   {
     id: 'timetable-cse2',

@@ -292,3 +292,12 @@ body {
     transform: scaleX(1);
   }
 }
+
+@keyframes requestInviteFloat {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scale(1.01);
+  }
+}

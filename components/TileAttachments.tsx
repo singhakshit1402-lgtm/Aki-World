@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
+import { buildBossWhatsAppUrls } from '@/lib/academicLive';
 
 interface TileAttachmentsProps {
   tileId: string;
@@ -125,38 +126,18 @@ export default function TileAttachments({
     triggerSafeOpen(fallbackUrl);
   };
 
-  const getLatestWhatsAppUrl = (item: TileUploadItem): string => {
-    const secLabel =
-      item.targetSection === 'CSE-2'
-        ? 'CSE-2'
-        : item.targetSection === 'CSE-8'
-        ? 'CSE-8'
-        : 'All Sections (CSE-2 & CSE-8)';
-    const msg = [
-      '📂 *New Update on ikA Campus Hub!* 🔥',
-      '',
-      `📄 *File:* ${item.title}${item.badge ? ` (${item.badge})` : ''}`,
-      `📁 *Name:* ${item.fileName}`,
-      `🎓 *For:* ${secLabel}`,
-      `⏰ *Uploaded:* ${item.uploadedAt}`,
-      '',
-      'Open directly in Shared Files or ask ikA AI:',
-      '👉 https://ki-world.vercel.app',
-    ].join('\n');
-    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  };
-
   if (tileItems.length === 0 && !isBoss) {
     return null;
   }
 
   const latestTileItem = tileItems.find((u) => !u.id.startsWith('up-seed-')) || tileItems[0];
+  const latestWaUrls = latestTileItem ? buildBossWhatsAppUrls(latestTileItem) : null;
 
   return (
     <div className="w-full space-y-3 pt-3">
       {/* Header bar */}
       <div className="flex items-center justify-between flex-wrap gap-2 px-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm opacity-90">📁</span>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {tileName ? `${tileName}` : 'Shared Files & Documents'}
@@ -164,18 +145,31 @@ export default function TileAttachments({
           <span className="px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-sm text-slate-100 border border-white/15 text-[10px] font-mono">
             {tileItems.length} {tileItems.length === 1 ? 'File' : 'Files'}
           </span>
-          {isBoss && latestTileItem && (
-            <a
-              href={getLatestWhatsAppUrl(latestTileItem)}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="tile-boss-whatsapp-btn"
-              title={`Share latest upload "${latestTileItem.title}" to WhatsApp group`}
-              className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 text-[10px] font-bold transition inline-flex items-center gap-1"
-            >
-              <span>📲</span>
-              <span>WhatsApp Latest</span>
-            </a>
+          {isBoss && latestTileItem && latestWaUrls && (
+            <>
+              <a
+                href={latestWaUrls.fullNoticeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="tile-boss-whatsapp-btn"
+                title={`Full Notice WhatsApp update for "${latestTileItem.title}"`}
+                className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 text-[10px] font-bold transition inline-flex items-center gap-1"
+              >
+                <span>📲</span>
+                <span>Full Notice</span>
+              </a>
+              <a
+                href={latestWaUrls.hookTeaserUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="tile-boss-whatsapp-hook-btn"
+                title={`No-spoiler Hook/Teaser WhatsApp message for "${latestTileItem.title}"`}
+                className="px-2.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-400 text-amber-100 hover:text-black border border-amber-400/50 text-[10px] font-bold transition inline-flex items-center gap-1"
+              >
+                <span>🪝</span>
+                <span>Hook / Teaser</span>
+              </a>
+            </>
           )}
         </div>
 

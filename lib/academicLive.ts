@@ -724,8 +724,48 @@ export interface AcademicRollerSlide {
   title: string;
   subtitle: string;
   ctaLabel: string;
-  actionType: 'view' | 'chat' | 'open_upload' | 'camera' | 'enable_class_alerts';
+  actionType: 'view' | 'chat' | 'open_upload' | 'camera';
   target: string;
+}
+
+export function buildBossWhatsAppUrls(item: {
+  title: string;
+  badge?: string;
+  fileName: string;
+  targetSection?: string;
+  uploadedAt?: string;
+}): { fullNoticeUrl: string; hookTeaserUrl: string } {
+  const secLabel =
+    item.targetSection === 'CSE-2'
+      ? 'CSE-2'
+      : item.targetSection === 'CSE-8'
+      ? 'CSE-8'
+      : 'All Sections (CSE-2 & CSE-8)';
+  const fullMsg = [
+    '📂 *New Update on ikA Campus Hub!* 🔥',
+    '',
+    `📄 *File:* ${item.title}${item.badge ? ` (${item.badge})` : ''}`,
+    `📁 *Name:* ${item.fileName}`,
+    `🎓 *For:* ${secLabel}`,
+    item.uploadedAt ? `⏰ *Uploaded:* ${item.uploadedAt}` : '',
+    '',
+    'Open directly in Shared Files or ask ikA AI:',
+    '👉 https://ki-world.vercel.app',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const hookMsg = [
+    `🪝 *${secLabel} Urgent Drop:* "${item.title}" abhi-abhi website par live hua hai!`,
+    '',
+    'PDF / solved steps WhatsApp group par spam nahi honge — directly *Shared Files + AI Hinglish Solver* me 1 tap se kholo 👇',
+    '👉 https://ki-world.vercel.app',
+  ].join('\n');
+
+  return {
+    fullNoticeUrl: `https://wa.me/?text=${encodeURIComponent(fullMsg)}`,
+    hookTeaserUrl: `https://wa.me/?text=${encodeURIComponent(hookMsg)}`,
+  };
 }
 
 export interface RollerUploadSummary {
@@ -792,20 +832,7 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
-  // 3. 10-Min Pre-Class & 04:30 PM Dismissal Sound + Vibration Bell
-  const afterLunchAlert = section === 'CSE-8' ? '01:50 PM' : '01:00 PM';
-  slides.push({
-    id: 'class-bell-alerts',
-    tag: 'CLASS BELL',
-    icon: '🔔',
-    title: `10m Before Morning (08:40 AM), After-Lunch (${afterLunchAlert}) & 04:30 PM Over Bell`,
-    subtitle: 'Sound chime + mobile vibrate before 1st class, after lunch & at 04:30 PM class over',
-    ctaLabel: 'Enable Bell 🔔',
-    actionType: 'enable_class_alerts',
-    target: 'timetable',
-  });
-
-  // 4. Daily Academic Countdown / Assessment Phase (refreshes every day!)
+  // 3. Daily Academic Countdown / Assessment Phase (refreshes every day!)
   slides.push({
     id: `academic-pulse-${todayIstYmd}`,
     tag: 'DAILY PULSE',

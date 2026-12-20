@@ -52,17 +52,12 @@ import {
   unlockMobileAudioSafe,
   playHorrorAudioStingerSafe,
   playPanicBeepSafe,
-  playClassBellSoundSafe,
-  triggerDeviceVibration,
 } from '@/lib/portalFixes';
 import {
   registerAnnouncementServiceWorker,
   syncExistingPushSubscription,
   showDeviceAnnouncementNotification,
-  getBrowserNotificationStatus,
   subscribeDeviceForAnnouncements,
-  showClassScheduleNotification,
-  type NotificationStatus,
 } from '@/lib/clientPush';
 import { getNextShayari } from '@/lib/shayariBank';
 import { redactConfidentialIdentity } from '@/lib/studentRosters';
@@ -76,14 +71,15 @@ import {
   getLiveClassStatus,
   getLiveAcademicPulse,
   buildAcademicRollerSlides,
-  evaluateClassBellEvent,
-  buildPreviewClassBellEvent,
-  getClassAlertWindows,
+  buildBossWhatsAppUrls,
   type AcademicRollerSlide,
-  type ClassBellEvent,
-  type ClassBellKind,
   type LiveAcademicPulse,
 } from '@/lib/academicLive';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 export interface StudentUser {
   name: string;
@@ -3910,19 +3906,14 @@ export default function CampusAIChat() {
     text: 'Loading schedule...',
     room: '',
   });
-  const [classAlertsEnabled, setClassAlertsEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      return localStorage.getItem('ika_class_alerts_enabled_v1') !== 'false';
-    } catch {
-      return true;
-    }
-  });
-  const [activeClassBellBanner, setActiveClassBellBanner] = useState<ClassBellEvent | null>(null);
-  const [notificationPermStatus, setNotificationPermStatus] = useState<NotificationStatus>('default');
-  const classBellDismissTimerRef = useRef<number | null>(null);
-  const activeClassBellBannerRef = useRef<ClassBellEvent | null>(null);
   const [whisperIndex, setWhisperIndex] = useState(0);
+
+  // PWA INSTALL APP BANNER & ADD TO HOME SCREEN STATE
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState<boolean>(false);
+  const [isIosDevice, setIsIosDevice] = useState<boolean>(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(false);
+  const [showInstallHelpSheet, setShowInstallHelpSheet] = useState<boolean>(false);
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
   const songAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -5267,23 +5258,21 @@ export default function CampusAIChat() {
   }, [isHeartAttackActive]);
 
   // ==========================================================================
-  // HIDDEN "TO ikA" REQUEST BOX: 2-MIN TIMER, 11s TELEPORT, 3/DAY + 8h GAP,
-  // & SECRET CODE FOR EARLY ACCESS + 11 REQUEST MESSAGES
-  // ==========================================================================
+  // "TO ikA" REQUEST BOX: NO LOCK TIMER — OPENS INTERACTIVE FLOATING INVITATION 2 MIN AFTER ARRIVAL
   const [ikaRequests, setIkaRequests] = useState<IkaRequestItem[]>([]);
   const [requestBoxSecretCode, setRequestBoxSecretCode] = useState<string>('IKA1402');
   const [newSecretCodeInput, setNewSecretCodeInput] = useState<string>('');
   const [bossRequestReplyInputs, setBossRequestReplyInputs] = useState<Record<string, string>>({});
 
-  const [portalActiveSeconds, setPortalActiveSeconds] = useState<number>(0);
-  const [isRequestBoxUnlocked, setIsRequestBoxUnlocked] = useState<boolean>(false);
+  const [isRequestBoxUnlocked, setIsRequestBoxUnlocked] = useState<boolean>(true);
   const [hasVipSecretCode, setHasVipSecretCode] = useState<boolean>(false);
 
   const [isRequestBoxModalOpen, setIsRequestBoxModalOpen] = useState<boolean>(false);
+  const [isRequestInviteOpen, setIsRequestInviteOpen] = useState<boolean>(false);
   const [showEarlyCodePrompt, setShowEarlyCodePrompt] = useState<boolean>(false);
   const [earlyCodeInput, setEarlyCodeInput] = useState<string>('');
   const [requestTextInput, setRequestTextInput] = useState<string>('');
-  const [requestCategory, setRequestCategory] = useState<string>('Feature / Upgrade');
+  const [requestCategory, setRequestCategory] = useState<string>('🚀 Naya Feature / Upgrade');
   const [requestStatusMsg, setRequestStatusMsg] = useState<string>('');
   const [mySubmissionTimestamps, setMySubmissionTimestamps] = useState<number[]>([]);
 
@@ -5301,12 +5290,11 @@ export default function CampusAIChat() {
       const vipKey = `ika_req_vip_${currentUser.admissionNo}_${requestBoxSecretCode}`;
       if (localStorage.getItem(vipKey) === 'true') {
         setHasVipSecretCode(true);
-        setIsRequestBoxUnlocked(true);
       }
+      setIsRequestBoxUnlocked(true);
     } catch {}
   }, [currentUser, requestBoxSecretCode]);
 
-  // Unlock Request Box cleanly without blocking fullscreen animation
   const unlockRequestBox = useCallback((isVipCode = false) => {
     setIsRequestBoxUnlocked(true);
     if (isVipCode) {
@@ -5315,20 +5303,65 @@ export default function CampusAIChat() {
     }
   }, []);
 
-  // Rule #1: 2-Minute (120s) Active Portal Timer to Unlock Request Box Naturally
+  // Show playful floating interactive Request Box prompt once after 2 minutes (120s) on the website
   useEffect(() => {
-    if (!currentUser || currentWindow === 'boss_intro' || isRequestBoxUnlocked) return;
-    const timer = setInterval(() => {
-      setPortalActiveSeconds((prev) => {
-        const next = prev + 1;
-        if (next === 120 && !isRequestBoxUnlocked) {
-          unlockRequestBox(false);
+    if (!currentUser || isBoss || currentWindow === 'boss_intro' || isRequestBoxModalOpen) return;
+    try {
+      if (sessionStorage.getItem('ika_req_invite_shown_v1') === '1') return;
+    } catch {}
+    const inviteTimer = window.setTimeout(() => {
+      try {
+        sessionStorage.setItem('ika_req_invite_shown_v1', '1');
+      } catch {}
+      setIsRequestInviteOpen(true);
+    }, 120_000);
+    return () => window.clearTimeout(inviteTimer);
+  }, [currentUser, isBoss, currentWindow, isRequestBoxModalOpen]);
+
+  // Listen for native PWA beforeinstallprompt & register Service Worker cleanly
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    void registerAnnouncementServiceWorker();
+    const checkStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
+    setIsStandaloneApp(checkStandalone);
+    setIsIosDevice(/iphone|ipad|ipod/i.test(window.navigator.userAgent));
+    try {
+      setInstallBannerDismissed(localStorage.getItem('ika_install_banner_dismissed_v1') === '1');
+    } catch {}
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+      setShowInstallHelpSheet(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallAppClick = useCallback(async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          setIsStandaloneApp(true);
+          return;
         }
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [currentUser, currentWindow, isRequestBoxUnlocked, unlockRequestBox]);
+      } catch {}
+    }
+    setShowInstallHelpSheet((p) => !p);
+  }, [deferredInstallPrompt]);
 
   // Rule #2: Stationary & Moveable Request Box (No Jumping — User Can Drag to Any Wise Place!)
 
@@ -6603,7 +6636,9 @@ export default function CampusAIChat() {
     localStorage.setItem('campus_user', JSON.stringify(user));
     try {
       localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
+      sessionStorage.removeItem('ika_req_invite_shown_v1');
     } catch {}
+    setIsRequestInviteOpen(false);
     setMusicSpotlightOpen(false);
     setMusicSpotlightStep(0);
     syncBansAndBroadcast();
@@ -6782,109 +6817,16 @@ export default function CampusAIChat() {
   }, [currentWindow, isRollerPaused, rollerSlides.length]);
 
   useEffect(() => {
-    activeClassBellBannerRef.current = activeClassBellBanner;
-  }, [activeClassBellBanner]);
-
-  const fireClassBellAlert = useCallback((ev: ClassBellEvent, options?: { isPreview?: boolean }) => {
-    triggerDeviceVibration(ev.vibratePattern);
-    playClassBellSoundSafe(ev.soundKind);
-    setActiveClassBellBanner(ev);
-    if (classBellDismissTimerRef.current !== null) {
-      window.clearTimeout(classBellDismissTimerRef.current);
-      classBellDismissTimerRef.current = null;
-    }
-    const autoClearMs = ev.kind === 'day_over' || options?.isPreview ? 18000 : 10 * 60 * 1000;
-    classBellDismissTimerRef.current = window.setTimeout(() => {
-      setActiveClassBellBanner((prev) => (prev?.triggerKey === ev.triggerKey ? null : prev));
-      classBellDismissTimerRef.current = null;
-    }, autoClearMs);
-
-    const pushTag = options?.isPreview ? `${ev.triggerKey}-preview-${Date.now()}` : ev.triggerKey;
-    void showClassScheduleNotification({
-      title: ev.title,
-      body: ev.body,
-      tag: pushTag,
-      vibrate: ev.vibratePattern,
-    });
-  }, []);
-
-  const enableAndPreviewClassBells = useCallback(
-    async (previewKind?: ClassBellKind) => {
-      void unlockMobileAudioSafe();
-      setClassAlertsEnabled(true);
-      try {
-        localStorage.setItem('ika_class_alerts_enabled_v1', 'true');
-      } catch {}
-
-      const res = await subscribeDeviceForAnnouncements(currentUser);
-      setNotificationPermStatus(res.permission);
-
-      if (previewKind) {
-        const previewEv = buildPreviewClassBellEvent(isCSE8, previewKind);
-        fireClassBellAlert(previewEv, { isPreview: true });
-      } else {
-        triggerDeviceVibration([140, 70, 140]);
-        playClassBellSoundSafe('upcoming');
-      }
-    },
-    [currentUser, fireClassBellAlert, isCSE8]
-  );
-
-  const toggleClassAlertsEnabled = useCallback(() => {
-    setClassAlertsEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('ika_class_alerts_enabled_v1', String(next));
-      } catch {}
-      if (!next) {
-        setActiveClassBellBanner(null);
-      } else {
-        void unlockMobileAudioSafe();
-        triggerDeviceVibration([100, 50, 100]);
-        playClassBellSoundSafe('upcoming');
-      }
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    const refreshScheduleAndClassBells = () => {
+    const refreshLiveSchedule = () => {
       const now = new Date();
       setAcademicPulse(getLiveAcademicPulse(now));
       setCurrentClassInfo(getLiveClassStatus(isCSE8, now));
-      setNotificationPermStatus(getBrowserNotificationStatus());
-
-      const istNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-      const currentIstMins = istNow.getHours() * 60 + istNow.getMinutes();
-
-      // Auto-clear pre-class alert once lecture starts or class-over time arrives
-      const curBanner = activeClassBellBannerRef.current;
-      if (curBanner && curBanner.kind !== 'day_over' && currentIstMins >= curBanner.expiresAtMin) {
-        setActiveClassBellBanner(null);
-      }
-
-      if (!currentUser || !classAlertsEnabled) return;
-
-      const bellEvent = evaluateClassBellEvent(isCSE8, now);
-      if (!bellEvent) return;
-
-      try {
-        if (localStorage.getItem(bellEvent.triggerKey)) return;
-        localStorage.setItem(bellEvent.triggerKey, String(Date.now()));
-      } catch {}
-
-      fireClassBellAlert(bellEvent);
     };
 
-    refreshScheduleAndClassBells();
-    const timer = window.setInterval(refreshScheduleAndClassBells, 15000);
-    return () => {
-      window.clearInterval(timer);
-      if (classBellDismissTimerRef.current !== null) {
-        window.clearTimeout(classBellDismissTimerRef.current);
-      }
-    };
-  }, [classAlertsEnabled, currentUser, fireClassBellAlert, isCSE8]);
+    refreshLiveSchedule();
+    const timer = window.setInterval(refreshLiveSchedule, 30000);
+    return () => window.clearInterval(timer);
+  }, [isCSE8]);
 
   const attendanceStats = useMemo(() => {
     if (myCursedSpoof && !isBoss) {
@@ -7331,7 +7273,9 @@ export default function CampusAIChat() {
     localStorage.removeItem('campus_user');
     try {
       localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
+      sessionStorage.removeItem('ika_req_invite_shown_v1');
     } catch {}
+    setIsRequestInviteOpen(false);
     setMusicSpotlightOpen(false);
     setMusicSpotlightStep(0);
     autoTypedSessionsRef.current.clear();
@@ -7480,19 +7424,13 @@ export default function CampusAIChat() {
     ) {
       verifyAndActivateSecretCode(activeSecret);
       return wrapRoleReply(
-        `🔓⚡ **SHINIGAMI CIPHER ACCEPTED: \`${activeSecret}\`!** 🗝️⛓️\n\n• **Early Access Unlocked:** 2-Minute timer & 8-Hour cooldown shattered!\n• **VIP Covenant Quota:** You now have **11 Request Box Messages** today!\n• **How to Send in Chat:** Type **\`Request to ikA: [your message of 5+ words]\`** in chat OR use the floating **⛩️ Request Box** on your screen! 🍎🔥`,
+        `🔓⚡ **SHINIGAMI CIPHER ACCEPTED: \`${activeSecret}\`!** 🗝️⛓️\n\n• **Early Access Unlocked:** 8-Hour cooldown shattered!\n• **VIP Covenant Quota:** You now have **11 Request Box Messages** today!\n• **How to Send in Chat:** Type **\`Request to ikA: [your message of 5+ words]\`** in chat OR tap the floating **⛩️ Request Box** on your screen! 🍎🔥`,
         'Request to ikA: Boss ikA please bless my attendance and internals this semester!'
       );
     }
 
     const chatReqMatch = rawQuery.match(/^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i);
     if (chatReqMatch) {
-      if (!isRequestBoxUnlocked && !hasVipSecretCode && !isBoss) {
-        return wrapRoleReply(
-          `🔒⛓️ **The Forbidden Request Box is Still Sealed!**\n\n• Stay active on the portal for **${Math.max(0, 120 - portalActiveSeconds)} more seconds** to unlock it naturally, OR\n• Type Boss ikA's **Secret Access Code** in chat for instant early access & **11 Request Box messages**! 🗝️🍎`,
-          'Main kaun hu?'
-        );
-      }
       const reqContent = chatReqMatch[1].trim();
       submitIkaRequest(reqContent, '💬 Chat Request Box', true);
       const wordCount = reqContent.split(/\s+/).filter(Boolean).length;
@@ -8221,9 +8159,6 @@ export default function CampusAIChat() {
         chatCameraInputRef.current?.click();
       } else if (slide.actionType === 'chat') {
         void sendQueryRef.current?.(slide.target, true);
-      } else if (slide.actionType === 'enable_class_alerts') {
-        void enableAndPreviewClassBells();
-        setCurrentWindow('timetable');
       } else if (slide.actionType === 'open_upload') {
         setShowHomeFilesDropdown(true);
         setHighlightedUploadId(slide.target);
@@ -8249,7 +8184,7 @@ export default function CampusAIChat() {
         }
       }
     },
-    [enableAndPreviewClassBells, syncUploadsFromServer]
+    [syncUploadsFromServer]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -8713,50 +8648,86 @@ export default function CampusAIChat() {
       {/* WHITE FLASH OVERLAY */}
       <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
 
-      {/* FLOATING CLASS BELL ALERT TOAST (10m PRE-CLASS, AFTER LUNCH & 04:30 PM OVER) */}
-      {activeClassBellBanner && (
+      {/* INTERACTIVE FLOATING WISH & REQUEST BOX INVITATION (APPEARS 2 MIN AFTER ARRIVAL) */}
+      {isRequestInviteOpen && !isRequestBoxModalOpen && currentUser && !isBoss && currentWindow !== 'boss_intro' && (
         <div
-          data-testid="class-bell-banner"
-          className="fixed bottom-4 right-3 left-3 sm:left-auto sm:right-5 sm:w-[400px] z-[9990] animate-in slide-in-from-bottom-4 fade-in duration-300"
+          data-testid="request-box-interactive-invite"
+          className="fixed bottom-20 sm:bottom-6 right-3 left-3 sm:left-auto sm:right-5 sm:w-[360px] z-[9985]"
         >
-          <div
-            className={`rounded-2xl border backdrop-blur-xl p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.85)] flex items-start gap-3 ${
-              activeClassBellBanner.kind === 'day_over'
-                ? 'bg-emerald-950/92 border-emerald-400/60 text-emerald-50'
-                : 'bg-[#120d05]/95 border-amber-400/65 text-amber-50'
-            }`}
-          >
-            <div
-              className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-xl flex-shrink-0"
-              style={{ animation: 'bellPendulum 0.8s ease-in-out infinite' }}
-            >
-              {activeClassBellBanner.kind === 'day_over' ? '🎉' : '🔔'}
+          <div className="rounded-3xl bg-[#0f0612]/95 border-2 border-rose-400/60 backdrop-blur-xl p-4 shadow-[0_18px_55px_rgba(244,63,94,0.42)] space-y-3 animate-in slide-in-from-bottom-5 zoom-in-95 duration-300">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500/30 to-amber-500/25 border border-rose-300/50 flex items-center justify-center text-xl flex-shrink-0 shadow-[0_0_20px_rgba(244,63,94,0.45)]"
+                  style={{ animation: 'requestInviteFloat 2.2s ease-in-out infinite' }}
+                >
+                  ⛩️
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-amber-300">
+                    ✨ Boss ikA&apos;s Secret Wish Box
+                  </div>
+                  <h4 className="text-xs sm:text-sm font-black text-white leading-snug">
+                    Hey {currentUser.name.split(' ')[0]}! Kuch naya add karwana hai website me? 🍎
+                  </h4>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close wish box prompt"
+                onClick={() => setIsRequestInviteOpen(false)}
+                className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-slate-300 hover:text-white flex items-center justify-center cursor-pointer flex-shrink-0"
+              >
+                ✕
+              </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold leading-snug">{activeClassBellBanner.title}</div>
-              <p className="text-[11px] text-slate-200 mt-0.5 leading-snug">{activeClassBellBanner.body}</p>
-              <div className="flex items-center gap-2 mt-2">
+
+            <p className="text-[11px] text-slate-200 leading-relaxed">
+              2 minute ho gaye explore karte hue — koi secret feature idea, missing PDF, funny prank, ya feedback seedha <strong className="text-rose-200">Boss ikA</strong> ko bhejo! 👇
+            </p>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                '🚀 Naya Feature / Upgrade',
+                '📚 Notes / Academic Help',
+                '☕ Campus Gossip / Confession',
+                '🙏 Mercy / Uncurse',
+              ].map((cat) => (
                 <button
+                  key={cat}
                   type="button"
                   onClick={() => {
-                    setCurrentWindow('timetable');
-                    setActiveClassBellBanner(null);
+                    setRequestCategory(cat);
+                    setIsRequestInviteOpen(false);
+                    setIsRequestBoxModalOpen(true);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-semibold text-white cursor-pointer transition"
+                  className="px-2.5 py-1 rounded-xl bg-white/[0.08] hover:bg-rose-500/35 border border-white/15 hover:border-rose-300/60 text-[10px] font-semibold text-slate-100 cursor-pointer transition active:scale-95"
                 >
-                  Open Timetable ↗
+                  {cat}
                 </button>
-                <span className="text-[10px] font-mono text-slate-300">{activeClassBellBanner.section}</span>
-              </div>
+              ))}
             </div>
-            <button
-              type="button"
-              aria-label="Dismiss class alert"
-              onClick={() => setActiveClassBellBanner(null)}
-              className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-slate-200 hover:text-white flex items-center justify-center cursor-pointer flex-shrink-0"
-            >
-              ✕
-            </button>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="request-invite-open-btn"
+                onClick={() => {
+                  setIsRequestInviteOpen(false);
+                  setIsRequestBoxModalOpen(true);
+                }}
+                className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-400 hover:from-rose-400 hover:to-amber-300 text-black font-extrabold text-xs cursor-pointer transition shadow-lg active:scale-95"
+              >
+                ✨ Open Wish Box →
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRequestInviteOpen(false)}
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-300 cursor-pointer"
+              >
+                Later
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -9292,14 +9263,14 @@ export default function CampusAIChat() {
       {/* =====================================================================
           2. CLEAN HEADER-ANCHORED CIPHER POPOVER (ZERO OVERLAP WITH CONTENT!)
          ===================================================================== */}
-      {currentUser && !isRequestBoxUnlocked && showEarlyCodePrompt && currentWindow !== 'boss_intro' && (
+      {currentUser && showEarlyCodePrompt && currentWindow !== 'boss_intro' && (
         <div className="glossy-panel fixed top-[62px] right-3 sm:right-6 z-[120] p-4 rounded-2xl border border-amber-400/35 shadow-2xl space-y-2.5 w-72 max-w-[calc(100vw-24px)] animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between text-xs font-semibold text-amber-200">
-            <span>🗝️ Request Box Cipher</span>
+            <span>🗝️ VIP Wish Box Cipher</span>
             <button onClick={() => setShowEarlyCodePrompt(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
           <p className="text-[11px] text-slate-300 leading-relaxed">
-            Auto-unlocks in <strong className="text-white">{Math.max(0, 120 - portalActiveSeconds)}s</strong>, or enter Boss ikA&apos;s secret code for instant access.
+            Enter Boss ikA&apos;s secret cipher code to unlock <strong className="text-white">11 messages/day</strong> with 0h cooldown.
           </p>
           <div className="flex gap-1.5">
             <input
@@ -9511,7 +9482,7 @@ export default function CampusAIChat() {
                 <div className="text-xs font-bold text-red-400 uppercase tracking-wider mb-1">
                   ⚖️ Request Box ke Zaroori Niyam:
                 </div>
-                <div>• <strong>1. 2-Min Unlock &amp; Moveable:</strong> Portal par 2 minute active rehne ke baad (ya Secret Code se) box unlock hota hai. Ab aap ise screen par kahin bhi drag karke rakh sakte ho bina kisi jumping ke!</div>
+                <div>• <strong>1. Anytime Open &amp; Interactive Wish Prompt:</strong> Portal pe 2 minute baad yeh interactive popup aata hai, aur aap upar <strong>⛩️ Wish Box</strong> button se kabhi bhi apni wish ya suggestion bhej sakte ho!</div>
                 <div>• <strong>2. Roz ki Limit:</strong> Normal students ke liye 3 requests/day (8 ghante ka gap). VIP Secret Code se <strong>11 requests</strong> bina cooldown ke milti hain!</div>
                 <div>• <strong>3. Kaam ki Baat Likho:</strong> Kam se kam 5 shabdon me apna message, feedback ya feature request detail me likho. (+1 Symbolic Apple 🍎 tribute).</div>
                 <div>• <strong>4. Chat Shortcut:</strong> AI Chat me direct type karke bhi bhej sakte ho: <code className="text-amber-300">Request to ikA: apna message</code>!</div>
@@ -9890,8 +9861,8 @@ export default function CampusAIChat() {
                 type="button"
                 onClick={() => {
                   setIsSidebarOpen(false);
-                  if (isRequestBoxUnlocked) setIsRequestBoxModalOpen(true);
-                  else setShowEarlyCodePrompt(true);
+                  setIsRequestInviteOpen(false);
+                  setIsRequestBoxModalOpen(true);
                 }}
                 className="text-[11px] text-slate-300 hover:text-white cursor-pointer flex items-center gap-1"
               >
@@ -10026,21 +9997,19 @@ export default function CampusAIChat() {
             {currentUser && (
               <button
                 type="button"
+                data-testid="navbar-request-box-btn"
                 onClick={() => {
                   setIsSkyControlsOpen(false);
-                  if (isRequestBoxUnlocked) setIsRequestBoxModalOpen(true);
-                  else setShowEarlyCodePrompt((p) => !p);
+                  setShowEarlyCodePrompt(false);
+                  setIsRequestInviteOpen(false);
+                  setIsRequestBoxModalOpen(true);
                 }}
-                title={isRequestBoxUnlocked ? `Open Request Box (${requestBoxQuotaInfo.remainingCount} left)` : `Unlocks in ${Math.max(0, 120 - portalActiveSeconds)}s (click for Cipher)`}
-                className={`px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                  isRequestBoxUnlocked
-                    ? 'bg-black/70 hover:bg-emerald-950/90 border-emerald-400/55 text-emerald-200'
-                    : 'bg-black/65 hover:bg-black/80 border-white/25 text-slate-100'
-                }`}
+                title={`Open Wish & Request Box (${requestBoxQuotaInfo.remainingCount} left)`}
+                className="px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition cursor-pointer flex items-center gap-1.5 bg-black/70 hover:bg-emerald-950/90 border-emerald-400/55 text-emerald-200"
               >
                 <span>⛩️</span>
                 <span className="hidden sm:inline font-mono">
-                  {isRequestBoxUnlocked ? `Open (${requestBoxQuotaInfo.remainingCount})` : `${Math.max(0, 120 - portalActiveSeconds)}s`}
+                  Wish ({requestBoxQuotaInfo.remainingCount})
                 </span>
               </button>
             )}
@@ -10143,7 +10112,7 @@ export default function CampusAIChat() {
                   const safeIdx = rollerIndex % rollerSlides.length;
                   const slide = rollerSlides[safeIdx];
                   const isUploadSlide = slide.actionType === 'open_upload';
-                  const isAlertSlide = slide.tag === 'CLASS BELL';
+                  const isAlertSlide = false;
                   const rollerThemeClass = isUploadSlide
                     ? 'bg-[#071813]/85 hover:bg-[#09201a]/92 border-emerald-400/55 shadow-[0_12px_36px_-10px_rgba(16,185,129,0.45)]'
                     : isAlertSlide
@@ -10741,69 +10710,66 @@ export default function CampusAIChat() {
                 {/* 5. CLEAN COLLAPSIBLE SHARED & UPLOADED FILES DRAWER */}
                 {(() => {
                   const customRecentCount = visibleAllUploads.filter((u) => !u.id.startsWith('up-seed-')).length;
-                  if (visibleAllUploads.length === 0 && !(isBoss && showAllHubModules)) {
-                    return null;
-                  }
                   const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
                   const latestShareable = latestCustom || visibleAllUploads[0];
-                  const bossWhatsAppHref = latestShareable
-                    ? `https://wa.me/?text=${encodeURIComponent(
-                        [
-                          '📂 *New Update on ikA Campus Hub!* 🔥',
-                          '',
-                          `📄 *File:* ${latestShareable.title}${latestShareable.badge ? ` (${latestShareable.badge})` : ''}`,
-                          `📁 *Name:* ${latestShareable.fileName}`,
-                          `🎓 *For:* ${
-                            latestShareable.targetSection === 'CSE-2'
-                              ? 'CSE-2'
-                              : latestShareable.targetSection === 'CSE-8'
-                              ? 'CSE-8'
-                              : 'All Sections (CSE-2 & CSE-8)'
-                          }`,
-                          `⏰ *Uploaded:* ${latestShareable.uploadedAt}`,
-                          '',
-                          'Open directly in Shared Files or ask ikA AI:',
-                          '👉 https://ki-world.vercel.app',
-                        ].join('\n')
-                      )}`
-                    : '';
+                  const bossWaUrls = latestShareable ? buildBossWhatsAppUrls(latestShareable) : null;
+                  const showInstallCard = !isStandaloneApp && !installBannerDismissed;
+                  if (visibleAllUploads.length === 0 && !(isBoss && showAllHubModules) && !showInstallCard) {
+                    return null;
+                  }
                   return (
                     <div data-testid="shared-files-section" className="w-full max-w-4xl flex flex-col items-center space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          data-testid="shared-files-toggle"
-                          aria-expanded={showHomeFilesDropdown}
-                          onClick={() => {
-                            const nextOpen = !showHomeFilesDropdown;
-                            setShowHomeFilesDropdown(nextOpen);
-                            if (nextOpen) void syncUploadsFromServer(true);
-                          }}
-                          className="px-4 py-1.5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2"
-                        >
-                          <span>📁</span>
-                          <span>Shared Files ({visibleAllUploads.length})</span>
-                          {customRecentCount > 0 && latestCustom && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 truncate max-w-[135px]">
-                              New: {latestCustom.title}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
-                        </button>
-                        {isBoss && latestShareable && (
-                          <a
-                            href={bossWhatsAppHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            data-testid="overview-boss-whatsapp-btn"
-                            title={`Open WhatsApp with pre-filled update for "${latestShareable.title}"`}
-                            className="px-3.5 py-1.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
+                      {(visibleAllUploads.length > 0 || (isBoss && showAllHubModules)) && (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            data-testid="shared-files-toggle"
+                            aria-expanded={showHomeFilesDropdown}
+                            onClick={() => {
+                              const nextOpen = !showHomeFilesDropdown;
+                              setShowHomeFilesDropdown(nextOpen);
+                              if (nextOpen) void syncUploadsFromServer(true);
+                            }}
+                            className="px-4 py-1.5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2"
                           >
-                            <span>📲</span>
-                            <span>WhatsApp Latest</span>
-                          </a>
-                        )}
-                      </div>
+                            <span>📁</span>
+                            <span>Shared Files ({visibleAllUploads.length})</span>
+                            {customRecentCount > 0 && latestCustom && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 truncate max-w-[135px]">
+                                New: {latestCustom.title}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
+                          </button>
+                          {isBoss && latestShareable && bossWaUrls && (
+                            <>
+                              <a
+                                href={bossWaUrls.fullNoticeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="overview-boss-whatsapp-btn"
+                                title={`Full Notice WhatsApp update for "${latestShareable.title}"`}
+                                className="px-3.5 py-1.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
+                              >
+                                <span>📲</span>
+                                <span>Full Notice</span>
+                              </a>
+                              <a
+                                href={bossWaUrls.hookTeaserUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="overview-boss-whatsapp-hook-btn"
+                                title={`Short no-spoiler Hook/Teaser WhatsApp message for "${latestShareable.title}"`}
+                                className="px-3.5 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-400 text-amber-100 hover:text-black border border-amber-400/50 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(245,158,11,0.22)]"
+                              >
+                                <span>🪝</span>
+                                <span>Hook / Teaser Only</span>
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      )}
+
                       {showHomeFilesDropdown && (
                         <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
                           <TileAttachments
@@ -10817,6 +10783,77 @@ export default function CampusAIChat() {
                             onDelete={isBoss ? handleDeleteUpload : undefined}
                             onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
                           />
+                        </div>
+                      )}
+
+                      {/* ADD TO HOME SCREEN APP BANNER */}
+                      {showInstallCard && (
+                        <div
+                          data-testid="install-pwa-banner"
+                          className="w-full max-w-xl rounded-2xl bg-black/52 backdrop-blur-md border border-rose-400/35 px-3.5 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.55)] space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src="/icon-192.png"
+                                alt="ikA Hub"
+                                className="w-9 h-9 rounded-xl border border-rose-400/45 shadow flex-shrink-0 object-cover"
+                              />
+                              <div className="min-w-0 text-left">
+                                <div className="text-xs font-extrabold text-white truncate">
+                                  Keep ikA Campus Hub on Home Screen
+                                </div>
+                                <div className="text-[10px] text-slate-300 truncate">
+                                  1-tap phone app next to WhatsApp — auto-updates live, zero ads
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                              <button
+                                type="button"
+                                data-testid="install-pwa-btn"
+                                onClick={() => void handleInstallAppClick()}
+                                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 hover:from-rose-400 hover:to-amber-300 text-black text-[11px] font-extrabold cursor-pointer transition shadow active:scale-95"
+                              >
+                                📲 {deferredInstallPrompt ? 'Install App' : 'Add to Home Screen'}
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="install-pwa-dismiss"
+                                aria-label="Dismiss install app banner"
+                                onClick={() => {
+                                  setInstallBannerDismissed(true);
+                                  setShowInstallHelpSheet(false);
+                                  try {
+                                    localStorage.setItem('ika_install_banner_dismissed_v1', '1');
+                                  } catch {}
+                                }}
+                                className="w-7 h-7 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-300 hover:text-white text-xs flex items-center justify-center cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+
+                          {showInstallHelpSheet && (
+                            <div
+                              data-testid="install-pwa-help-sheet"
+                              className="text-left rounded-xl bg-black/55 border border-white/10 px-3 py-2 text-[11px] text-slate-200 flex items-center justify-between gap-2 flex-wrap animate-in fade-in duration-150"
+                            >
+                              <span>
+                                {isIosDevice
+                                  ? '📱 iPhone Safari: Tap Share (□↑) at bottom → "Add to Home Screen" → Add!'
+                                  : '📱 Chrome / Edge: Tap browser menu (⋮) → "Add to Home screen" / "Install app"!'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowInstallHelpSheet(false)}
+                                className="text-[10px] font-mono text-rose-300 hover:underline cursor-pointer"
+                              >
+                                Got it
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -11163,7 +11200,7 @@ export default function CampusAIChat() {
                           <span>⛩️🗝️</span> Hidden &ldquo;To ikA&rdquo; Request Box — Secret Code &amp; Petitions ({ikaRequests.length})
                         </h4>
                         <p className="text-[11px] text-gray-400">
-                          Students with this code skip the 2-min wait &amp; 8h cooldown and unlock <strong>11 Request Box messages</strong>!
+                          Students with this code skip the 8h cooldown and unlock <strong>11 Request Box messages</strong>!
                         </p>
                       </div>
                       <span className="px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono text-xs font-black">
@@ -12752,95 +12789,6 @@ export default function CampusAIChat() {
                     ))}
                   </div>
                 </div>
-
-                {/* SMART CLASS BELL ALERTS PANEL (10m BEFORE MORNING, AFTER LUNCH & DAY OVER) */}
-                {(() => {
-                  const bellWin = getClassAlertWindows(isCSE8);
-                  return (
-                    <div
-                      data-testid="class-bell-panel"
-                      className="glossy-panel p-4 rounded-2xl border border-amber-400/30 space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2.5">
-                        <div>
-                          <div className="text-xs font-bold text-white flex items-center gap-2">
-                            <span>🔔</span>
-                            <span>Smart Lecture Bell &amp; Vibrate Alerts ({isCSE8 ? 'CSE-8' : 'CSE-2'} • {bellWin.dayName})</span>
-                          </div>
-                          <p className="text-[11px] text-slate-300 mt-0.5">
-                            Vibrates + rings chime 10 min before 1st lecture, 10 min before after-lunch lecture, and at {bellWin.overTime} when classes end.
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {notificationPermStatus !== 'granted' && (
-                            <button
-                              type="button"
-                              onClick={() => void enableAndPreviewClassBells()}
-                              className="px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/55 text-amber-100 text-[11px] font-bold cursor-pointer transition"
-                            >
-                              🔔 Enable Device Sound &amp; Notifs
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={toggleClassAlertsEnabled}
-                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
-                              classAlertsEnabled
-                                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                                : 'bg-white/10 border-white/20 text-slate-300'
-                            }`}
-                          >
-                            {classAlertsEnabled ? '✓ Alerts ON' : 'Alerts OFF'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-amber-200 font-semibold">☀️ 10m Before 1st ({bellWin.firstBellTime})</div>
-                            <div className="text-slate-300 truncate">{bellWin.firstStartTime} • {bellWin.firstSubject}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void enableAndPreviewClassBells('first_class')}
-                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
-                          >
-                            Test
-                          </button>
-                        </div>
-
-                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-sky-200 font-semibold">🍱 10m After-Lunch ({bellWin.afterLunchBellTime})</div>
-                            <div className="text-slate-300 truncate">{bellWin.afterLunchStartTime} • {bellWin.afterLunchSubject}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void enableAndPreviewClassBells('after_lunch')}
-                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
-                          >
-                            Test
-                          </button>
-                        </div>
-
-                        <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-emerald-200 font-semibold">🎉 Classes Over ({bellWin.overTime})</div>
-                            <div className="text-slate-300 truncate">Dismissal bell &amp; auto-clear alerts</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void enableAndPreviewClassBells('day_over')}
-                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white cursor-pointer flex-shrink-0"
-                          >
-                            Test
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
 
                 {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED, EVERY SUBJECT IN ITS OWN SINGLE PERIOD) */}
                 {(() => {
