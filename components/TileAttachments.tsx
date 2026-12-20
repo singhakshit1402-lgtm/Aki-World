@@ -125,9 +125,32 @@ export default function TileAttachments({
     triggerSafeOpen(fallbackUrl);
   };
 
+  const getLatestWhatsAppUrl = (item: TileUploadItem): string => {
+    const secLabel =
+      item.targetSection === 'CSE-2'
+        ? 'CSE-2'
+        : item.targetSection === 'CSE-8'
+        ? 'CSE-8'
+        : 'All Sections (CSE-2 & CSE-8)';
+    const msg = [
+      '📂 *New Update on ikA Campus Hub!* 🔥',
+      '',
+      `📄 *File:* ${item.title}${item.badge ? ` (${item.badge})` : ''}`,
+      `📁 *Name:* ${item.fileName}`,
+      `🎓 *For:* ${secLabel}`,
+      `⏰ *Uploaded:* ${item.uploadedAt}`,
+      '',
+      'Open directly in Shared Files or ask ikA AI:',
+      '👉 https://ki-world.vercel.app',
+    ].join('\n');
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
   if (tileItems.length === 0 && !isBoss) {
     return null;
   }
+
+  const latestTileItem = tileItems.find((u) => !u.id.startsWith('up-seed-')) || tileItems[0];
 
   return (
     <div className="w-full space-y-3 pt-3">
@@ -138,9 +161,22 @@ export default function TileAttachments({
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {tileName ? `${tileName}` : 'Shared Files & Documents'}
           </h4>
-          <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-slate-200 border border-white/15 text-[10px] font-mono">
+          <span className="px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-sm text-slate-100 border border-white/15 text-[10px] font-mono">
             {tileItems.length} {tileItems.length === 1 ? 'File' : 'Files'}
           </span>
+          {isBoss && latestTileItem && (
+            <a
+              href={getLatestWhatsAppUrl(latestTileItem)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="tile-boss-whatsapp-btn"
+              title={`Share latest upload "${latestTileItem.title}" to WhatsApp group`}
+              className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 text-[10px] font-bold transition inline-flex items-center gap-1"
+            >
+              <span>📲</span>
+              <span>WhatsApp Latest</span>
+            </a>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -223,7 +259,7 @@ export default function TileAttachments({
               key={item.id}
               data-upload-id={item.id}
               onClick={(e) => openFileInNewTab(item, e)}
-              className={`glossy-tile group relative p-3.5 rounded-2xl border shadow-xl flex flex-col justify-between transition-all duration-300 cursor-pointer ${
+              className={`group relative p-3.5 rounded-2xl bg-black/55 hover:bg-black/68 backdrop-blur-md border shadow-[0_12px_32px_rgba(0,0,0,0.55)] flex flex-col justify-between transition-all duration-300 cursor-pointer ${
                 isHighlighted
                   ? 'border-emerald-400 ring-2 ring-emerald-400/75 shadow-[0_0_28px_rgba(52,211,153,0.48)] animate-pulse'
                   : 'border-white/20 hover:border-red-400/60'
@@ -268,15 +304,15 @@ export default function TileAttachments({
                 {item.fileType !== 'image' && (
                   <div
                     onClick={(e) => openFileInNewTab(item, e)}
-                    className="w-full p-3 rounded-xl bg-white/[0.03] group-hover:bg-red-950/20 border border-white/5 group-hover:border-red-500/30 mb-2.5 flex items-center justify-between transition"
+                    className="w-full p-3 rounded-xl bg-black/45 group-hover:bg-black/60 border border-white/10 group-hover:border-red-400/40 mb-2.5 flex items-center justify-between transition"
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="text-2xl">{getFileIcon(item.fileType)}</span>
                       <div>
-                        <span className="text-[11px] font-bold text-gray-200 group-hover:text-red-300 font-mono transition block truncate max-w-[170px]">
+                        <span className="text-[11px] font-bold text-white group-hover:text-red-300 font-mono transition block truncate max-w-[170px]">
                           {item.fileName}
                         </span>
-                        <span className="text-[9px] text-gray-400">
+                        <span className="text-[9px] text-slate-300">
                           {formatFileSize(item.fileSize)} • Click to Open ↗
                         </span>
                       </div>
@@ -317,14 +353,14 @@ export default function TileAttachments({
 
                 {/* Summary / Description in Easy Hinglish */}
                 {(item.aiSummary || item.description) && (
-                  <p className="text-[11px] text-slate-200 mt-1 line-clamp-3 leading-relaxed bg-black/30 rounded-lg px-2 py-1 border border-white/[0.06]">
+                  <p className="text-[11px] text-slate-100 mt-1 line-clamp-3 leading-relaxed bg-black/45 rounded-lg px-2.5 py-1.5 border border-white/10">
                     <span className="text-amber-300 font-semibold">💡 Summary: </span>
                     {item.aiSummary || item.description}
                   </p>
                 )}
 
                 {/* Filename & date */}
-                <div className="text-[10px] text-gray-500 mt-2 truncate font-mono">
+                <div className="text-[10px] text-slate-300 mt-2 truncate font-mono">
                   <span>{item.fileName}</span> • <span>{item.uploadedAt}</span>
                 </div>
               </div>

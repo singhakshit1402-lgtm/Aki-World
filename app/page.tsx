@@ -5708,16 +5708,13 @@ export default function CampusAIChat() {
     else startMusic();
   }, [isMusicPlaying, pauseMusic, startMusic]);
 
-  // Keep BGM automatically OFF while any song plays, and ON when song stops/closes (unless explicitly muted)
+  // Keep Death Note BGM paused whenever any song is loaded/paused/interrupted or user leaves the site for another app
   useEffect(() => {
     if (bgmResumeTimerRef.current !== null) {
       window.clearTimeout(bgmResumeTimerRef.current);
       bgmResumeTimerRef.current = null;
     }
-    if (isTrackPlaying) {
-      if (!userMutedBgmRef.current) {
-        bgmAutoActiveRef.current = true;
-      }
+    if (isTrackPlaying || playingTrack !== null) {
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
         setIsMusicPlaying(false);
@@ -5731,11 +5728,13 @@ export default function CampusAIChat() {
       !showWebsiteAudioPrompt &&
       !showAgrimaPixelReveal &&
       bgmAutoActiveRef.current &&
-      !userMutedBgmRef.current
+      !userMutedBgmRef.current &&
+      (typeof document === 'undefined' || !document.hidden)
     ) {
       bgmResumeTimerRef.current = window.setTimeout(() => {
         const songActive = Boolean(songAudioRef.current && !songAudioRef.current.paused);
-        if (!songActive && audioRef.current && audioRef.current.paused && !userMutedBgmRef.current) {
+        const isPageHidden = typeof document !== 'undefined' && document.hidden;
+        if (!isPageHidden && !songActive && !playingTrackRef.current && audioRef.current && audioRef.current.paused && !userMutedBgmRef.current) {
           audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
         }
       }, 320);
@@ -5746,7 +5745,22 @@ export default function CampusAIChat() {
         bgmResumeTimerRef.current = null;
       }
     };
-  }, [isTrackPlaying, isTrackLoading, currentUser, currentWindow, showWebsiteAudioPrompt, showAgrimaPixelReveal]);
+  }, [isTrackPlaying, playingTrack, isTrackLoading, currentUser, currentWindow, showWebsiteAudioPrompt, showAgrimaPixelReveal]);
+
+  // Pause Death Note BGM cleanly & clear auto-resume when user leaves the website (never blast when another app's media stops)
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        bgmAutoActiveRef.current = false;
+        if (audioRef.current && !audioRef.current.paused) {
+          audioRef.current.pause();
+          setIsMusicPlaying(false);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   const startYouTubeAudioTrack = useCallback(
     async (videoId: string, startSec: number, endSec?: number): Promise<void> => {
@@ -5868,9 +5882,7 @@ export default function CampusAIChat() {
         songQueueRef.current = queue;
         setPlayingQueue(queue);
       }
-      if (!userMutedBgmRef.current) {
-        bgmAutoActiveRef.current = true;
-      }
+      bgmAutoActiveRef.current = false;
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
         setIsMusicPlaying(false);
@@ -10733,28 +10745,65 @@ export default function CampusAIChat() {
                     return null;
                   }
                   const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
+                  const latestShareable = latestCustom || visibleAllUploads[0];
+                  const bossWhatsAppHref = latestShareable
+                    ? `https://wa.me/?text=${encodeURIComponent(
+                        [
+                          '📂 *New Update on ikA Campus Hub!* 🔥',
+                          '',
+                          `📄 *File:* ${latestShareable.title}${latestShareable.badge ? ` (${latestShareable.badge})` : ''}`,
+                          `📁 *Name:* ${latestShareable.fileName}`,
+                          `🎓 *For:* ${
+                            latestShareable.targetSection === 'CSE-2'
+                              ? 'CSE-2'
+                              : latestShareable.targetSection === 'CSE-8'
+                              ? 'CSE-8'
+                              : 'All Sections (CSE-2 & CSE-8)'
+                          }`,
+                          `⏰ *Uploaded:* ${latestShareable.uploadedAt}`,
+                          '',
+                          'Open directly in Shared Files or ask ikA AI:',
+                          '👉 https://ki-world.vercel.app',
+                        ].join('\n')
+                      )}`
+                    : '';
                   return (
                     <div data-testid="shared-files-section" className="w-full max-w-4xl flex flex-col items-center space-y-2.5">
-                      <button
-                        type="button"
-                        data-testid="shared-files-toggle"
-                        aria-expanded={showHomeFilesDropdown}
-                        onClick={() => {
-                          const nextOpen = !showHomeFilesDropdown;
-                          setShowHomeFilesDropdown(nextOpen);
-                          if (nextOpen) void syncUploadsFromServer(true);
-                        }}
-                        className="px-4 py-1.5 rounded-full bg-black/50 hover:bg-white/[0.12] backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-200 hover:text-white transition cursor-pointer flex items-center gap-2"
-                      >
-                        <span>📁</span>
-                        <span>Shared Files ({visibleAllUploads.length})</span>
-                        {customRecentCount > 0 && latestCustom && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 truncate max-w-[135px]">
-                            New: {latestCustom.title}
-                          </span>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="shared-files-toggle"
+                          aria-expanded={showHomeFilesDropdown}
+                          onClick={() => {
+                            const nextOpen = !showHomeFilesDropdown;
+                            setShowHomeFilesDropdown(nextOpen);
+                            if (nextOpen) void syncUploadsFromServer(true);
+                          }}
+                          className="px-4 py-1.5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2"
+                        >
+                          <span>📁</span>
+                          <span>Shared Files ({visibleAllUploads.length})</span>
+                          {customRecentCount > 0 && latestCustom && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 truncate max-w-[135px]">
+                              New: {latestCustom.title}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
+                        </button>
+                        {isBoss && latestShareable && (
+                          <a
+                            href={bossWhatsAppHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid="overview-boss-whatsapp-btn"
+                            title={`Open WhatsApp with pre-filled update for "${latestShareable.title}"`}
+                            className="px-3.5 py-1.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
+                          >
+                            <span>📲</span>
+                            <span>WhatsApp Latest</span>
+                          </a>
                         )}
-                        <span className="text-[10px] text-slate-400">{showHomeFilesDropdown ? '▾' : '▸'}</span>
-                      </button>
+                      </div>
                       {showHomeFilesDropdown && (
                         <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
                           <TileAttachments
