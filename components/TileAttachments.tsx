@@ -10,6 +10,7 @@ interface TileAttachmentsProps {
   isBoss: boolean;
   userSection?: string;
   includeAllPortalTiles?: boolean;
+  highlightedUploadId?: string | null;
   onDelete?: (id: string) => void;
   onOpenUploadModal?: (tileId: string) => void;
 }
@@ -21,6 +22,7 @@ export default function TileAttachments({
   isBoss,
   userSection,
   includeAllPortalTiles = false,
+  highlightedUploadId = null,
   onDelete,
   onOpenUploadModal,
 }: TileAttachmentsProps) {
@@ -214,11 +216,18 @@ export default function TileAttachments({
       {/* Grid of uploaded items */}
       {tileItems.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          {tileItems.map((item) => (
+          {tileItems.map((item) => {
+            const isHighlighted = Boolean(highlightedUploadId && highlightedUploadId === item.id);
+            return (
             <div
               key={item.id}
+              data-upload-id={item.id}
               onClick={(e) => openFileInNewTab(item, e)}
-              className="glossy-tile group relative p-3.5 rounded-2xl border border-white/20 hover:border-red-400/60 shadow-xl flex flex-col justify-between transition-all duration-200 cursor-pointer"
+              className={`glossy-tile group relative p-3.5 rounded-2xl border shadow-xl flex flex-col justify-between transition-all duration-300 cursor-pointer ${
+                isHighlighted
+                  ? 'border-emerald-400 ring-2 ring-emerald-400/75 shadow-[0_0_28px_rgba(52,211,153,0.48)] animate-pulse'
+                  : 'border-white/20 hover:border-red-400/60'
+              }`}
             >
               <div>
                 {/* Image preview banner */}
@@ -357,7 +366,8 @@ export default function TileAttachments({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

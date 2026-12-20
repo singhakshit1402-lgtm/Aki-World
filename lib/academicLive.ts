@@ -769,8 +769,8 @@ export function buildAcademicRollerSlides(params: {
       tag: uploadedToday ? 'TODAY UPLOAD' : 'NEW UPLOAD',
       icon: '📂',
       title: `${u.title}${u.badge ? ` (${u.badge})` : ''}`,
-      subtitle: `${u.fileName}${u.uploadedAt ? ` • ${u.uploadedAt}` : ''} • Tap to open or ask AI`,
-      ctaLabel: 'Open File ↗',
+      subtitle: `${u.fileName}${u.uploadedAt ? ` • ${u.uploadedAt}` : ''} • Tap to open in Shared Files`,
+      ctaLabel: 'In Shared Files ↓',
       actionType: 'open_upload',
       target: u.id,
     });
@@ -824,8 +824,8 @@ export function buildAcademicRollerSlides(params: {
       tag: 'STUDY PDF',
       icon: '📄',
       title: `${u.title}${u.badge ? ` (${u.badge})` : ''}`,
-      subtitle: `${u.fileName} • Verified PDF notes/assignment ready to open`,
-      ctaLabel: 'Open PDF ↗',
+      subtitle: `${u.fileName} • Verified PDF in Shared Files`,
+      ctaLabel: 'In Shared Files ↓',
       actionType: 'open_upload',
       target: u.id,
     });

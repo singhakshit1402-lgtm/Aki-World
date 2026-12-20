@@ -59,7 +59,7 @@ if (!g.__SHINIGAMI_UPLOADS__) g.__SHINIGAMI_UPLOADS__ = [];
 if (!g.__SHINIGAMI_UPLOAD_REV__) g.__SHINIGAMI_UPLOAD_REV__ = 1;
 if (!g.__SHINIGAMI_DELETED_UPLOAD_IDS__) g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = [];
 const UPLOAD_META_KV_KEY = 'ika_shinigami_uploads_meta_v2';
-const UPLOAD_META_TTL_MS = 3_000;
+const UPLOAD_META_TTL_MS = 12_000;
 
 const SEED_DATA_FILE = path.join(process.cwd(), 'data', 'uploads.json');
 const DATA_FILE = isVercelEnv
@@ -113,7 +113,6 @@ export async function getUploadsMetaFastAsync(): Promise<{
   const { provider, persistent } = detectActiveStorageProvider();
   const now = Date.now();
   if (
-    provider === 'local-disk' &&
     g.__SHINIGAMI_UPLOADS_LOADED__ &&
     g.__SHINIGAMI_UPLOAD_META_TS__ &&
     now - g.__SHINIGAMI_UPLOAD_META_TS__ < UPLOAD_META_TTL_MS
@@ -153,9 +152,7 @@ export async function getUploadsMetaFastAsync(): Promise<{
     }
   }
 
-  const snap = await getStoredUploadsAsync(
-    provider === 'vercel-blob' || provider === 'github-branch'
-  );
+  const snap = await getStoredUploadsAsync(false);
   return {
     revision: snap.revision,
     count: snap.uploads.length,

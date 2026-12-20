@@ -283,6 +283,8 @@ const RYUK_STRIKE_OFFSETS = [
   { x: '0vw', y: '70vh', r: '-360deg' },
 ];
 
+const MUSIC_TUTORIAL_SEEN_KEY = 'ika_music_tutorial_seen_v1';
+
 const MUSIC_SPOTLIGHT_STEPS: MusicSpotlightStep[] = [
   {
     id: 'mini-track',
@@ -2767,6 +2769,15 @@ function InChatRollingCertificate({
   const [isShuffling, setIsShuffling] = useState(false);
   const [shuffleEmoji, setShuffleEmoji] = useState('🎰');
   const shuffleAudioCtxRef = useRef<AudioContext | null>(null);
+  const shuffleIntervalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shuffleIntervalRef.current !== null) {
+        window.clearInterval(shuffleIntervalRef.current);
+      }
+    };
+  }, []);
 
   const profile: NuisanceProfile =
     ALL_NUISANCE_ARCHETYPES[activeArchetypeId] ||
@@ -2775,14 +2786,20 @@ function InChatRollingCertificate({
   const studentName = currentUser?.name || 'CITIZEN OF ikA WORLD';
 
   const handleShuffle = () => {
+    if (shuffleIntervalRef.current !== null) {
+      window.clearInterval(shuffleIntervalRef.current);
+    }
     setIsShuffling(true);
     const emojis = ['🎰', '🎲', '⚡', '👑', '📜', '😏', '🌸', '🏃‍♂️', '🥟', '🍜'];
     let count = 0;
-    const interval = setInterval(() => {
+    shuffleIntervalRef.current = window.setInterval(() => {
       setShuffleEmoji(emojis[count % emojis.length]);
       count++;
       if (count > 8) {
-        clearInterval(interval);
+        if (shuffleIntervalRef.current !== null) {
+          window.clearInterval(shuffleIntervalRef.current);
+          shuffleIntervalRef.current = null;
+        }
         const keys = Object.keys(pool);
         const randomKey = keys[Math.floor(Math.random() * keys.length)];
         setActiveArchetypeId(randomKey);
@@ -3883,7 +3900,10 @@ export default function CampusAIChat() {
 
   const [academicPulse, setAcademicPulse] = useState<LiveAcademicPulse>(INITIAL_ACADEMIC_PULSE);
   const [rollerIndex, setRollerIndex] = useState(0);
-  const [isRollerPaused, setIsRollerPaused] = useState(false);
+  const [isRollerHovered, setIsRollerHovered] = useState(false);
+  const [isRollerButtonPaused, setIsRollerButtonPaused] = useState(false);
+  const rollerResumeTimerRef = useRef<number | null>(null);
+  const isRollerPaused = isRollerHovered || isRollerButtonPaused;
 
   const [currentClassInfo, setCurrentClassInfo] = useState<{ status: string; text: string; room: string }>({
     status: 'Live',
@@ -4215,6 +4235,8 @@ export default function CampusAIChat() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
+  const [highlightedUploadId, setHighlightedUploadId] = useState<string | null>(null);
+  const highlightUploadTimerRef = useRef<number | null>(null);
   const homeInputRef = useRef<HTMLInputElement | null>(null);
   const footerInputRef = useRef<HTMLInputElement | null>(null);
   const [geminiStatus, setGeminiStatus] = useState<{
@@ -4415,7 +4437,7 @@ export default function CampusAIChat() {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
-    }, 8000);
+    }, 25000);
     const onVisible = () => {
       if (!document.hidden && Date.now() - lastVisibleSyncMs > 1200) {
         lastVisibleSyncMs = Date.now();
@@ -4527,7 +4549,12 @@ export default function CampusAIChat() {
     await saveUploadsToDb(combined);
     persistCompactUploadsToStorage(combined);
     setRollerIndex(0);
-    setIsRollerPaused(false);
+    if (rollerResumeTimerRef.current !== null) {
+      window.clearTimeout(rollerResumeTimerRef.current);
+      rollerResumeTimerRef.current = null;
+    }
+    setIsRollerHovered(false);
+    setIsRollerButtonPaused(false);
     broadcastUploadsChanged();
   };
 
@@ -5053,7 +5080,7 @@ export default function CampusAIChat() {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
       }
-    }, isBoss ? 8000 : 9000);
+    }, isBoss ? 15000 : 25000);
     const onFocusOrVisible = () => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -5625,7 +5652,13 @@ export default function CampusAIChat() {
     };
   }, []);
 
-  const triggerMusicSpotlightForPlay = useCallback((songTitle: string) => {
+  const triggerMusicSpotlightForPlay = useCallback((songTitle: string): boolean => {
+    try {
+      if (localStorage.getItem(MUSIC_TUTORIAL_SEEN_KEY) === '1') {
+        return false;
+      }
+      localStorage.setItem(MUSIC_TUTORIAL_SEEN_KEY, '1');
+    } catch {}
     if (musicTutorialTimerRef.current) {
       window.clearTimeout(musicTutorialTimerRef.current);
     }
@@ -5634,6 +5667,7 @@ export default function CampusAIChat() {
       setMusicSpotlightStep(0);
       setMusicSpotlightOpen(true);
     }, 360);
+    return true;
   }, []);
 
   const handleMusicSpotlightStepChange = useCallback((nextIdx: number) => {
@@ -5742,20 +5776,30 @@ export default function CampusAIChat() {
             tag.onerror = () => reject(new Error('YouTube API failed to load'));
             document.head.appendChild(tag);
           }
+          let settled = false;
+          let pollId = 0;
+          let timeoutId = 0;
+          const finish = (err?: Error) => {
+            if (settled) return;
+            settled = true;
+            if (pollId) window.clearInterval(pollId);
+            if (timeoutId) window.clearTimeout(timeoutId);
+            if (err) reject(err);
+            else resolve();
+          };
           const prevCb = win.onYouTubeIframeAPIReady;
           win.onYouTubeIframeAPIReady = () => {
             prevCb?.();
-            resolve();
+            finish();
           };
-          const poll = window.setInterval(() => {
+          pollId = window.setInterval(() => {
             if (win.YT?.Player) {
-              window.clearInterval(poll);
-              resolve();
+              finish();
             }
           }, 120);
-          window.setTimeout(() => {
-            window.clearInterval(poll);
-            if (!win.YT?.Player) reject(new Error('YouTube API timeout'));
+          timeoutId = window.setTimeout(() => {
+            if (win.YT?.Player) finish();
+            else finish(new Error('YouTube API timeout'));
           }, 6000);
         });
 
@@ -6545,6 +6589,11 @@ export default function CampusAIChat() {
     unlockMobileAudio();
     sessionStorage.setItem('campus_tab_user', JSON.stringify(user));
     localStorage.setItem('campus_user', JSON.stringify(user));
+    try {
+      localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
+    } catch {}
+    setMusicSpotlightOpen(false);
+    setMusicSpotlightStep(0);
     syncBansAndBroadcast();
     setStreamingText('');
     setIsLoading(false);
@@ -6684,12 +6733,35 @@ export default function CampusAIChat() {
     return () => clearInterval(interval);
   }, [currentWindow, activeSessionId, currentUser, sessions, isBoss]);
 
+  const stepRollerWithCooldown = useCallback(
+    (delta: number) => {
+      if (rollerSlides.length <= 1) return;
+      setRollerIndex((prev) => (prev + delta + rollerSlides.length) % rollerSlides.length);
+      setIsRollerButtonPaused(true);
+      if (rollerResumeTimerRef.current !== null) {
+        window.clearTimeout(rollerResumeTimerRef.current);
+      }
+      rollerResumeTimerRef.current = window.setTimeout(() => {
+        setIsRollerButtonPaused(false);
+        rollerResumeTimerRef.current = null;
+      }, 7000);
+    },
+    [rollerSlides.length]
+  );
+
   useEffect(() => {
-    if (currentWindow !== 'home' || rollerSlides.length <= 1) return;
-    if (isRollerPaused) {
-      const resumeTimer = window.setTimeout(() => setIsRollerPaused(false), 7000);
-      return () => window.clearTimeout(resumeTimer);
-    }
+    return () => {
+      if (rollerResumeTimerRef.current !== null) {
+        window.clearTimeout(rollerResumeTimerRef.current);
+      }
+      if (highlightUploadTimerRef.current !== null) {
+        window.clearTimeout(highlightUploadTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (currentWindow !== 'home' || rollerSlides.length <= 1 || isRollerPaused) return;
     const timer = window.setInterval(
       () => setRollerIndex((prev) => (prev + 1) % rollerSlides.length),
       3800
@@ -7245,6 +7317,11 @@ export default function CampusAIChat() {
     setIsSidebarOpen(false);
     sessionStorage.removeItem('campus_tab_user');
     localStorage.removeItem('campus_user');
+    try {
+      localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
+    } catch {}
+    setMusicSpotlightOpen(false);
+    setMusicSpotlightStep(0);
     autoTypedSessionsRef.current.clear();
     setCurrentUser(null);
     setSessions([]);
@@ -7876,13 +7953,15 @@ export default function CampusAIChat() {
     }
 
     if (songCommand) {
+      setShowWebsiteAudioPrompt(false);
       const buttonGuideBlock = `**🎛️ Music Bar & Studio Buttons Guide:**\n• **⏮ / ▶ / ⏭ / ✕** — Track controls *(Priority Queue always plays next)*\n• **🔁 Loop All / 🔂 Loop 1 / ➡️ Off** — Tap the loop button to repeat a single song non-stop or loop the mix\n• **📋 Queue** — Open Up-Next drawer (\`▶ Play Now\`, \`✕ Remove\`, \`Clear\`)\n• **🎵 Tap Song Bar (Studio)** — Build **Your 1/1 Personal Playlist**, search **any song on the web**, reorder \`↑/↓\`, \`+ Queue\` & \`⏭ Next\` *(100% Ad-Free!)*`;
+      const compactGuideHint = `• **🎵 Music Studio:** Tap the song title in the bar below anytime for **Your 1/1 Playlist**, **Loop**, **Queue** & **Global Search**.`;
 
       if (songCommand.status === 'play') {
         void playSongOnSite(songCommand.song, songCommand.queue);
-        if (!isFromSuggestion) {
-          triggerMusicSpotlightForPlay(songCommand.song.title);
-        }
+        const openedTutorial = !isFromSuggestion
+          ? triggerMusicSpotlightForPlay(songCommand.song.title)
+          : false;
         const altPool = songCommand.mood.songs.filter((s) => s.id !== songCommand.song.id).slice(0, 2);
         const s1 = altPool[0] ? `Play ${altPool[0].title}` : 'Play random song';
         const s2 = altPool[1] ? `Play ${altPool[1].title}` : 'Play Dilruba Dilnasheen';
@@ -7897,7 +7976,7 @@ export default function CampusAIChat() {
           .slice(0, 3)
           .map((s) => `• 🎵 **${s.title}** — *${s.artist}*`)
           .join('\n');
-        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${buttonGuideBlock}\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
         setTimeout(() => {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
@@ -7932,12 +8011,12 @@ export default function CampusAIChat() {
               moodIcon: '🎧',
             };
             void playSongOnSite(dynamicSong, [dynamicSong, ...songCommand.suggestedSongs]);
-            if (!isFromSuggestion) {
-              triggerMusicSpotlightForPlay(dynamicSong.title);
-            }
+            const openedTutorial = !isFromSuggestion
+              ? triggerMusicSpotlightForPlay(dynamicSong.title)
+              : false;
             const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
             const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${buttonGuideBlock}\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
             simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
             return;
           }
@@ -8134,29 +8213,27 @@ export default function CampusAIChat() {
         void enableAndPreviewClassBells();
         setCurrentWindow('timetable');
       } else if (slide.actionType === 'open_upload') {
-        const matched = tileUploadsRef.current.find((u) => u.id === slide.target);
         setShowHomeFilesDropdown(true);
-        void syncUploadsFromServer(true);
-        if (matched && typeof window !== 'undefined') {
-          const endpoint =
-            matched.fileUrl &&
-            !matched.fileUrl.includes('.private.blob.vercel-storage.com') &&
-            isSafeHrefOrSrc(matched.fileUrl)
-              ? matched.fileUrl
-              : `/api/upload?fileId=${encodeURIComponent(matched.id)}`;
-          if (matched.dataUrl) {
-            try {
-              const parts = matched.dataUrl.split(',');
-              const mime = parts[0].match(/:(.*?);/)?.[1] || matched.mimeType || 'application/octet-stream';
-              const byteChars = atob(parts[1]);
-              const byteNums = new Uint8Array(byteChars.length);
-              for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
-              const blobUrl = URL.createObjectURL(new Blob([byteNums.buffer as ArrayBuffer], { type: mime }));
-              window.open(blobUrl, '_blank', 'noopener,noreferrer');
-              return;
-            } catch {}
-          }
-          window.open(endpoint, '_blank', 'noopener,noreferrer');
+        setHighlightedUploadId(slide.target);
+        if (highlightUploadTimerRef.current !== null) {
+          window.clearTimeout(highlightUploadTimerRef.current);
+        }
+        highlightUploadTimerRef.current = window.setTimeout(() => {
+          setHighlightedUploadId((prev) => (prev === slide.target ? null : prev));
+        }, 4500);
+        void syncUploadsFromServer(false);
+        if (typeof document !== 'undefined') {
+          window.setTimeout(() => {
+            const safeTarget = slide.target.replace(/"/g, '');
+            const cardEl = document.querySelector(`[data-upload-id="${safeTarget}"]`) as HTMLElement | null;
+            const sectionEl = document.querySelector('[data-testid="shared-files-section"]') as HTMLElement | null;
+            const scrollEl = cardEl || sectionEl;
+            if (scrollEl) {
+              try {
+                scrollEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+              } catch {}
+            }
+          }, 90);
         }
       }
     },
@@ -10069,16 +10146,17 @@ export default function CampusAIChat() {
                   return (
                     <div
                       data-testid="academic-roller"
-                      onPointerEnter={(e) => {
-                        if (e.pointerType === 'mouse') setIsRollerPaused(true);
-                      }}
-                      onPointerLeave={(e) => {
-                        if (e.pointerType === 'mouse') setIsRollerPaused(false);
-                      }}
                       className={`relative overflow-hidden w-full max-w-2xl mx-auto rounded-2xl backdrop-blur-xl border px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-3.5 text-left transition-all duration-300 ${rollerThemeClass}`}
                     >
                       <button
                         type="button"
+                        data-testid="roller-info-action"
+                        onPointerEnter={(e) => {
+                          if (e.pointerType === 'mouse') setIsRollerHovered(true);
+                        }}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType === 'mouse') setIsRollerHovered(false);
+                        }}
                         onClick={() => handleRollerAction(slide)}
                         className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left cursor-pointer group"
                       >
@@ -10098,8 +10176,17 @@ export default function CampusAIChat() {
                             <span className="text-[10px] font-mono text-slate-300">
                               {safeIdx + 1}/{rollerSlides.length}
                             </span>
-                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.07] text-emerald-300/90 border border-white/10">
-                              AUTO
+                            <span
+                              data-testid="roller-status-badge"
+                              className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                isRollerButtonPaused
+                                  ? 'bg-amber-500/20 text-amber-200 border-amber-400/45'
+                                  : isRollerHovered
+                                  ? 'bg-white/10 text-slate-200 border-white/20'
+                                  : 'bg-white/[0.07] text-emerald-300/90 border-white/10'
+                              }`}
+                            >
+                              {isRollerButtonPaused ? 'PAUSED 7s' : isRollerHovered ? 'PAUSED' : 'AUTO'}
                             </span>
                             <span className="sm:hidden text-[10px] font-semibold text-sky-300 ml-auto">
                               {slide.ctaLabel}
@@ -10128,9 +10215,10 @@ export default function CampusAIChat() {
                         <button
                           type="button"
                           aria-label="Previous academic highlight"
-                          onClick={() =>
-                            setRollerIndex((prev) => (prev - 1 + rollerSlides.length) % rollerSlides.length)
-                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            stepRollerWithCooldown(-1);
+                          }}
                           className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.2] border border-white/15 text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
                         >
                           ‹
@@ -10138,7 +10226,10 @@ export default function CampusAIChat() {
                         <button
                           type="button"
                           aria-label="Next academic highlight"
-                          onClick={() => setRollerIndex((prev) => (prev + 1) % rollerSlides.length)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            stepRollerWithCooldown(1);
+                          }}
                           className="w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-white/[0.2] border border-white/15 text-slate-200 hover:text-white text-xs flex items-center justify-center cursor-pointer transition"
                         >
                           ›
@@ -10643,9 +10734,10 @@ export default function CampusAIChat() {
                   }
                   const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
                   return (
-                    <div className="w-full max-w-4xl flex flex-col items-center space-y-2.5">
+                    <div data-testid="shared-files-section" className="w-full max-w-4xl flex flex-col items-center space-y-2.5">
                       <button
                         type="button"
+                        data-testid="shared-files-toggle"
                         aria-expanded={showHomeFilesDropdown}
                         onClick={() => {
                           const nextOpen = !showHomeFilesDropdown;
@@ -10672,6 +10764,7 @@ export default function CampusAIChat() {
                             isBoss={isBoss}
                             userSection={currentUser?.section}
                             includeAllPortalTiles
+                            highlightedUploadId={highlightedUploadId}
                             onDelete={isBoss ? handleDeleteUpload : undefined}
                             onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
                           />

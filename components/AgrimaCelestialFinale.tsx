@@ -75,7 +75,7 @@ export default function AgrimaCelestialFinale({
   const [isScatteringOut, setIsScatteringOut] = useState<boolean>(false);
   const [isAnimationComplete, setIsAnimationComplete] = useState<boolean>(false);
 
-  const completionDelaySec = isAgrimaMode ? 12.1 : 7.1;
+  const completionDelaySec = isAgrimaMode ? 12.9 : 7.1;
 
   const firstName = (userName.split(' ')[0] || (isAgrimaMode ? 'AGRIMA' : 'FRIEND')).toUpperCase();
 
@@ -395,14 +395,14 @@ export default function AgrimaCelestialFinale({
       const exitProg = exitState ? Math.max(0, Math.min(1, (nowMs - exitState.startedAt) / 540)) : 0;
 
       // Timeline:
-      // Agrima: sphere (0..1.7s) -> name (1.7..4.2s) -> image (4.2..8.3s) -> heart (8.3..10.8s) -> crowned (10.8s+)
+      // Agrima: sphere (0..2.5s) -> name (2.5..5.0s) -> image (5.0..9.1s) -> heart (9.1..11.6s) -> crowned (11.6s+)
       // Everyone else: sphere (0..1.7s) -> image (1.7..5.8s) -> name (5.8s+)
       let curStage: RevealStage = 'sphere';
       if (isAgrimaMode) {
-        if (t < 1.7) curStage = 'sphere';
-        else if (t < 4.2) curStage = 'name';
-        else if (t < 8.3) curStage = 'image';
-        else if (t < 10.8) curStage = 'heart';
+        if (t < 2.5) curStage = 'sphere';
+        else if (t < 5.0) curStage = 'name';
+        else if (t < 9.1) curStage = 'image';
+        else if (t < 11.6) curStage = 'heart';
         else curStage = 'crowned';
       } else {
         if (t < 1.7) curStage = 'sphere';
@@ -494,7 +494,7 @@ export default function AgrimaCelestialFinale({
 
       // Smoothly reveal the rounded framed squad photo while particles settle into the 'image' stage
       const photoWindowAlpha = isAgrimaMode
-        ? Math.max(0, Math.min(1, (t - 4.7) / 0.9)) * Math.max(0, Math.min(1, (8.1 - t) / 0.6))
+        ? Math.max(0, Math.min(1, (t - 5.5) / 0.9)) * Math.max(0, Math.min(1, (8.9 - t) / 0.6))
         : Math.max(0, Math.min(1, (t - 2.2) / 0.9)) * Math.max(0, Math.min(1, (5.6 - t) / 0.6));
 
       if (photoWindowAlpha > 0.02 && squadImg && squadImg.complete && squadImg.naturalWidth > 0 && !exitState) {
@@ -565,10 +565,10 @@ export default function AgrimaCelestialFinale({
       const pointerScreenY = pointerRef.current.screenY;
 
       const stageBlend = (sStart: number, dur = 1.15) => easeInOutCubic(Math.max(0, Math.min(1, (t - sStart) / dur)));
-      const b1 = isAgrimaMode ? stageBlend(1.7) : stageBlend(1.7);
-      const b2 = isAgrimaMode ? stageBlend(4.2) : stageBlend(5.8);
-      const b3 = isAgrimaMode ? stageBlend(8.3) : 0;
-      const b4 = isAgrimaMode ? stageBlend(10.8) : 0;
+      const b1 = isAgrimaMode ? stageBlend(2.5) : stageBlend(1.7);
+      const b2 = isAgrimaMode ? stageBlend(5.0) : stageBlend(5.8);
+      const b3 = isAgrimaMode ? stageBlend(9.1) : 0;
+      const b4 = isAgrimaMode ? stageBlend(11.6) : 0;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -789,8 +789,18 @@ export default function AgrimaCelestialFinale({
         </span>
       </div>
 
-      {/* BOTTOM STAGE TITLE, INTERACTIVE RIPPLE HINT, REPLAY & POST-COMPLETION ENTER OVERVIEW BUTTON */}
+      {/* BOTTOM STAGE TITLE, PRE-NAME EXPLORE TIP, INTERACTIVE RIPPLE HINT & ENTER OVERVIEW */}
       <div className="relative z-10 w-full max-w-lg px-5 pb-7 text-center space-y-3">
+        {(stage === 'sphere' || (!isAgrimaMode && stage === 'image')) && (
+          <div
+            data-testid="celestial-explore-banner"
+            className="mx-auto px-4 py-2.5 rounded-2xl bg-pink-950/70 backdrop-blur-md border border-pink-400/50 shadow-[0_0_26px_rgba(244,114,182,0.36)] animate-in fade-in duration-300"
+          >
+            <p className="text-[11px] sm:text-xs font-extrabold tracking-wide text-pink-100 uppercase leading-relaxed">
+              ✨ Remember: You can ask ANYTHING to our website on the Chat Bar — notes, solved papers, timetables, music &amp; many other features to explore!!!
+            </p>
+          </div>
+        )}
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-black font-serif tracking-wide bg-gradient-to-r from-pink-300 via-white to-amber-200 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(244,114,182,0.5)]">
             {stage === 'crowned'
