@@ -70,12 +70,17 @@ Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11
   },
   {
     id: 'calendar-exams-syllabus',
-    title: 'Academic Calendar 2026-27, Upcoming PUE / End-Sem & 105-Page Syllabus',
-    tags: ['calendar', 'datesheet', 'exam', 'holiday', 'christmas', 'new year', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'pue', 'practical'],
+    title: 'Academic Calendar 2026-27, Official COE Notice (Jan 7–31) & 105-Page Syllabus',
+    tags: ['calendar', 'datesheet', 'exam', 'exam form', 'coe', 'notice', 'erp', 'holiday', 'christmas', 'new year', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'end term', 'pue', 'practical', 'theory'],
     content: `Official PDFs: Academic Calendar (/academic_calendar.pdf) & 105-Page Syllabus (/btech_syllabus.pdf).
-Current & Upcoming Semester Milestones (ODD Sem 2026-27):
-- Completed: Induction (10/09/2026), MT-1 Theory (12–16/10/2026), Practical Assessment-I (22–28/10/2026), Diwali Break (6–13/11/2026), MT-2 Theory (30/11–07/12/2026).
-- Current / Next Up: Assessment-5 & Lab Prep -> Practical Assessment-II (14–18/12/2026) -> Make-up / PUE Theory Exam (21–28/12/2026) -> End Term / End Sem Theory & Practical (04–25 Jan 2027, Tentative).
+Official COE Notice (Ref. ABES/COE/2026-27/, dated 07 Dec 2026 — End Term Theory & Practical Examinations, First and Second Year, January 2027):
+- Completed: Induction (10/09/2026), MT-1 Theory (12–16/10/2026), Practical Assessment-I (22–28/10/2026), Diwali Break (6–13/11/2026), MT-2 Theory (30/11–07/12/2026), Practical Assessment-II (14–18/12/2026).
+- Current / Next Up:
+  * Make-up / PUE Theory Exam: 21–28 Dec 2026 (Eval: 04/01/2027)
+  * Filing of Examination Form: 26–31 Dec 2026
+  * End-Term Practical Examination: 07–13 Jan 2027
+  * Uploading of Sessional & Practical Marks on ERP Portal: 07–13 Jan 2027
+  * End-Term Theory Examination (1st & 2nd Year): 13–31 Jan 2027 (Overall Tentative End-Term Window: 07–31 Jan 2027; HoDs complete formalities before 07 Jan 2027)
 Upcoming Holidays: Christmas Day (25 Dec 2026), New Year Day (1 Jan 2027), Republic Day (26 Jan 2027). (Earlier Aug–Nov holidays already completed.)
 Autonomous Evaluation Scheme (23 Credits/sem, 1200 Marks total):
 - Theory (100 Marks): CIA = 30M (5 CO Quizzes x 4M = 20M + Attendance = 10M) + MT-1 = 15M (CO1:10 + CO2:5) + MT-2 = 15M (CO2:5 + CO3:10) + End Term = 40M (CO1-3: 4M each, CO4-5: 14M each).

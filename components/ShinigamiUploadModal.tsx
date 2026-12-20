@@ -492,6 +492,7 @@ export default function ShinigamiUploadModal({
                 onChange={(e) => setBadge(e.target.value)}
                 className="w-full bg-black/60 border border-white/15 focus:border-red-500 rounded-xl px-3 py-2 text-xs text-white outline-none cursor-pointer"
               >
+                <option value="Assignment">Assignment 📝</option>
                 <option value="Notes">Notes 📚</option>
                 <option value="Notice">Notice 📢</option>
                 <option value="Schedule">Schedule ⏰</option>
@@ -500,6 +501,11 @@ export default function ShinigamiUploadModal({
                 <option value="Media">Media 🖼️</option>
                 <option value="VIP">VIP 👑</option>
               </select>
+              {(badge === 'Assignment' || /\b(assignment|assignments|assgn|asgn|homework|lab\s*sheet|tutorial\s*sheet)\b/i.test(title)) && (
+                <p className="text-[10px] text-amber-300 font-medium pt-0.5">
+                  📝 Auto-shown inside Assignment Tracker tile too!
+                </p>
+              )}
             </div>
           </div>
 

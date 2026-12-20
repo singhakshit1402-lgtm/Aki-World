@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
-import { buildBossWhatsAppUrls, buildRandomBossPromoHookUrl } from '@/lib/academicLive';
+import { buildBossWhatsAppUrls, buildRandomBossPromoHookUrl, isAssignmentUpload } from '@/lib/academicLive';
 
 interface TileAttachmentsProps {
   tileId: string;
@@ -32,7 +32,11 @@ export default function TileAttachments({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const tileItems = uploads.filter((u) => {
-    const matchesTile = includeAllPortalTiles ? u.tile !== 'personal_cards' : u.tile === tileId || u.tile === 'all';
+    const matchesTile = includeAllPortalTiles
+      ? u.tile !== 'personal_cards'
+      : tileId === 'assignments'
+      ? isAssignmentUpload(u)
+      : u.tile === tileId || u.tile === 'all';
 
     if (!matchesTile) return false;
 

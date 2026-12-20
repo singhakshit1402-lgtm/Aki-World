@@ -73,6 +73,7 @@ import {
   buildAcademicRollerSlides,
   buildBossWhatsAppUrls,
   buildRandomBossPromoHookUrl,
+  isAssignmentUpload,
   type AcademicRollerSlide,
   type LiveAcademicPulse,
 } from '@/lib/academicLive';
@@ -2515,14 +2516,16 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
   // ==========================================================================
   // PART A: OFFICIAL ODD SEMESTER 2026-27 ACADEMIC CALENDAR ENGINE
   // ==========================================================================
-  const hasAcademicTimeContext = /\b(exam|mt1|mt-1|mt2|mt-2|st-1|st-2|pue|class|sem|semester|holiday|chhutti|vacation|practical|result|evaluation)\b/i.test(q);
+  const hasAcademicTimeContext = /\b(exam|mt1|mt-1|mt2|mt-2|st-1|st-2|pue|class|sem|semester|holiday|chhutti|vacation|practical|theory|result|evaluation|coe|erp)\b/i.test(q);
   const isCalendarQuery =
     q.includes('academic calendar') || q.includes('calender') || q.includes('calendar') ||
     q.includes('holiday') || q.includes('chhutti') || q.includes('vacation') ||
     q.includes('diwali') || q.includes('dussehra') || q.includes('guru nanak') ||
     q.includes('christmas') || ((q.includes('kab hai') || q.includes('kab se')) && hasAcademicTimeContext) ||
-    q.includes('date sheet') || q.includes('exam date') || q.includes('mt1 date') ||
-    q.includes('mt-1 date') || q.includes('mt2 date') || q.includes('mt-2 date') ||
+    q.includes('date sheet') || q.includes('datesheet') || q.includes('exam date') || q.includes('exam form') ||
+    q.includes('coe notice') || q.includes('controller of exam') || q.includes('erp marks') || q.includes('sessional marks') ||
+    q.includes('practical exam') || q.includes('theory exam') || q.includes('january 2027') || q.includes('jan 2027') ||
+    q.includes('mt1 date') || q.includes('mt-1 date') || q.includes('mt2 date') || q.includes('mt-2 date') ||
     q.includes('st-1') || q.includes('st-2') || /\bpue\b/.test(q) ||
     q.includes('make-up') || q.includes('makeup') || q.includes('end sem') ||
     q.includes('end term') || q.includes('even sem') || q.includes('practical assessment') ||
@@ -2539,6 +2542,15 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
       q.includes('datesheet') ||
       q.includes('date sheet') ||
       q.includes('exam date') ||
+      q.includes('exam form') ||
+      q.includes('coe notice') ||
+      q.includes('controller of exam') ||
+      q.includes('erp marks') ||
+      q.includes('sessional marks') ||
+      q.includes('practical exam') ||
+      q.includes('theory exam') ||
+      q.includes('january 2027') ||
+      q.includes('jan 2027') ||
       q.includes('kab hai exam') ||
       q.includes('exam kab se') ||
       /\bpue\b/.test(q) ||
@@ -2550,7 +2562,7 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
 
     if (isUpcomingExamQuery) {
       return {
-        text: `📅⚡ **LIVE ABES ACADEMIC EXAMS & EVALUATION SCHEDULE (${pulse.istDateStr})** 🏛️\n🔥 **Active Status:** ${pulse.headline}\n⏳ **Countdowns:** Practical II in **${pulse.countdowns.pa2}d** • Make-up/PUE in **${pulse.countdowns.pue}d** • End-Sem in **${pulse.countdowns.endSem}d**\n\n• ✅ **MT-1 Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Exam:** \`30/11/2026 – 07/12/2026\` *(Completed • Past Question Papers & Solved Keys available in **Solved Papers**!)*\n• 🔬 **Practical Assessment-II:** \`14/12/2026 – 18/12/2026\`\n• 📝 **Make-up / PUE Theory Exam:** \`21/12/2026 – 28/12/2026\` *(Eval: 04/01/2027)*\n• 🏁 **End Term / End Sem Exam (Tentative):** \`04 Jan – 25 Jan 2027\`\n\n${CALENDAR_PDF_TAG}`,
+        text: `📅⚡ **LIVE ABES COE EXAM NOTICE & SCHEDULE (${pulse.istDateStr})** 🏛️\n*Ref. No.: ABES/COE/2026-27/ (Dated 07 Dec 2026 — 1st & 2nd Year, Tentative Jan 7–31, 2027)*\n\n🔥 **Active Status:** ${pulse.headline}\n⏳ **Countdowns:** Exam Form in **${pulse.countdowns.examForm}d** • End-Term Practicals in **${pulse.countdowns.endPractical}d** • Theory in **${pulse.countdowns.endTheory}d**\n\n• ✅ **MT-1 Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Exam:** \`30/11/2026 – 07/12/2026\` *(Completed • Past Question Papers & Solved Keys in **Solved Papers**!)*\n• ✅ **Practical Assessment-II:** \`14/12/2026 – 18/12/2026\`\n• 📝 **Make-up / PUE Theory Exam:** \`21/12/2026 – 28/12/2026\` *(Eval: 04/01/2027)*\n• 🧾 **Filing of Examination Form:** \`26 Dec – 31 Dec 2026\`\n• 🧪 **End-Term Practical Examination:** \`07 Jan – 13 Jan 2027\`\n• 💻 **Sessional & Practical Marks on ERP:** \`07 Jan – 13 Jan 2027\`\n• 🏁 **End-Term Theory Examination:** \`13 Jan – 31 Jan 2027\` *(All formalities before 07 Jan 2027)*\n\n${CALENDAR_PDF_TAG}`,
         nextSugg: 'Solve full Physics MT2 paper',
       };
     }
@@ -2578,13 +2590,13 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
 
     if (q.includes('3rd') || q.includes('second year')) {
       return {
-        text: `📅🎓 **ABES ACADEMIC CALENDAR 2026–27 — 3rd SEMESTER (B.Tech / M.Tech / BCA / MCA)**\n\n• **Commencement of Classes:** \`16/07/2026\` (Thursday)\n• **MT-1 / ST-1 Theory Exam:** \`12/10/2026 to 16/10/2026\` (Eval: \`21/10/2026\`)\n• **Practical Assessment-I:** \`22-28/10/2026\`\n• **MT-2 / ST-2 Theory Exam:** \`30/11/2026 to 04/12/2026\` (Eval: \`11/12/2026\`)\n• **Practical Assessment-II:** \`14-18/12/2026\`\n• **Make-up / PUE Theory Exam:** \`21-28/12/2026\` (Eval: \`04/01/2027\`)\n• **End Term / End Sem Theory & Practical (Tentative*):** \`04 Jan - 25 Jan (2027)*\`\n\n${CALENDAR_PDF_TAG}`,
+        text: `📅🎓 **ABES ACADEMIC CALENDAR 2026–27 — 3rd SEMESTER (B.Tech / M.Tech / BCA / MCA)**\n*Updated per Official COE Notice (Ref. ABES/COE/2026-27/, Dated 07 Dec 2026)*\n\n• **Commencement of Classes:** \`16/07/2026\` (Thursday)\n• **MT-1 / ST-1 Theory Exam:** \`12/10/2026 to 16/10/2026\` (Eval: \`21/10/2026\`)\n• **Practical Assessment-I:** \`22-28/10/2026\`\n• **MT-2 / ST-2 Theory Exam:** \`30/11/2026 to 04/12/2026\` (Eval: \`11/12/2026\`)\n• **Practical Assessment-II:** \`14-18/12/2026\`\n• **Make-up / PUE Theory Exam:** \`21-28/12/2026\` (Eval: \`04/01/2027\`)\n• 🧾 **Filing of Examination Form:** \`26 Dec – 31 Dec 2026\`\n• 🧪 **End-Term Practicals & Sessional/Practical ERP Marks:** \`07 Jan – 13 Jan 2027\`\n• 🏁 **End-Term Theory Exam (Tentative*):** \`13 Jan – 31 Jan 2027\` *(Overall Window: 07–31 Jan 2027)*\n\n${CALENDAR_PDF_TAG}`,
         nextSugg: 'Official Holiday List dikhao 🎉',
       };
     }
 
     return {
-      text: `📅👑 **ABES OFFICIAL ACADEMIC CALENDAR 2026–27 — 1st SEMESTER (LIVE ON ${pulse.istDateStr})**\n🔥 **Right Now:** ${pulse.headline}\n⏳ **Upcoming:** ${pulse.subline}\n\n• ✅ **Induction & Classes Began:** \`10/09/2026\`\n• ✅ **MT-1 Theory Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Theory Exam:** \`30/11/2026 – 07/12/2026\` *(Completed)*\n• 🔬 **Practical Assessment-II:** \`14–18/12/2026\` *(in ${pulse.countdowns.pa2}d)*\n• 📝 **Make-up / PUE Theory Exam:** \`21–28/12/2026\` *(in ${pulse.countdowns.pue}d)*\n• 🏁 **End Term / End Sem Exams (Tentative*):** \`04 Jan – 25 Jan 2027\` *(in ${pulse.countdowns.endSem}d)*\n\n${CALENDAR_PDF_TAG}`,
+      text: `📅👑 **ABES OFFICIAL ACADEMIC CALENDAR 2026–27 — 1st SEMESTER (LIVE ON ${pulse.istDateStr})**\n*Updated per Official COE Notice (Ref. ABES/COE/2026-27/, Dated 07 Dec 2026)*\n🔥 **Right Now:** ${pulse.headline}\n⏳ **Upcoming:** ${pulse.subline}\n\n• ✅ **Induction & Classes Began:** \`10/09/2026\`\n• ✅ **MT-1 Theory Exam:** \`12/10/2026 – 16/10/2026\` *(Completed)*\n• ✅ **MT-2 Theory Exam:** \`30/11/2026 – 07/12/2026\` *(Completed)*\n• ✅ **Practical Assessment-II:** \`14–18/12/2026\`\n• 📝 **Make-up / PUE Theory Exam:** \`21–28/12/2026\` *(Eval: 04/01/2027)*\n• 🧾 **Filing of Examination Form:** \`26 Dec – 31 Dec 2026\` *(in ${pulse.countdowns.examForm}d)*\n• 🧪 **End-Term Practicals & ERP Marks:** \`07 Jan – 13 Jan 2027\` *(in ${pulse.countdowns.endPractical}d)*\n• 🏁 **End-Term Theory Exams (Tentative*):** \`13 Jan – 31 Jan 2027\` *(in ${pulse.countdowns.endTheory}d)*\n\n${CALENDAR_PDF_TAG}`,
       nextSugg: 'Official Holiday List dikhao 🎉',
     };
   }
@@ -10565,6 +10577,18 @@ export default function CampusAIChat() {
                   >
                     <span>📝</span>
                     <span>Assignments</span>
+                    {(() => {
+                      const count = tileUploads.filter(
+                        (u) =>
+                          isAssignmentUpload(u) &&
+                          (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section || !currentUser?.section)
+                      ).length;
+                      return count > 0 ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-[10px] font-bold text-amber-100 leading-none">
+                          {count}
+                        </span>
+                      ) : null;
+                    })()}
                   </button>
                   <button
                     type="button"
@@ -12840,21 +12864,26 @@ export default function CampusAIChat() {
                   onDelete={handleDeleteUpload}
                   onOpenUploadModal={handleOpenUploadModal}
                 />
-                <div className="glossy-panel p-4 rounded-2xl border border-white/15 flex flex-col md:flex-row gap-4 justify-between items-center">
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-white">
-                      Live Semester Milestones ({academicPulse.istDateStr})
+                <div className="glossy-panel p-4 rounded-2xl border border-white/15 flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-white">
+                        Live Semester Milestones ({academicPulse.istDateStr})
+                      </div>
+                      <p className="text-[11px] text-slate-300">{academicPulse.headline}</p>
                     </div>
-                    <p className="text-[11px] text-slate-300">{academicPulse.headline}</p>
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[10px] font-semibold text-amber-200">
+                      COE Notice: Jan 7–31 • Formalities before Jan 7
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-medium w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+                  <div className="flex items-center justify-between gap-1.5 text-xs font-medium w-full overflow-x-auto pb-1">
                     {academicPulse.milestones.map((ms, idx) => (
                       <React.Fragment key={ms.id}>
-                        {idx > 0 && <div className="h-px w-4 bg-white/15 flex-shrink-0" />}
+                        {idx > 0 && <div className="h-px w-2 bg-white/15 flex-shrink-0" />}
                         {ms.state === 'active' || (ms.id === 'pa2' && academicPulse.countdowns.pa2 <= 10 && ms.state === 'upcoming') ? (
-                          <div className="px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/45 text-center flex-shrink-0">
-                            <span className="text-sky-100 font-semibold block text-[11px]">{ms.label}</span>
-                            <span className="text-[10px] text-sky-300 font-mono">
+                          <div className="px-2 py-1 rounded-xl bg-sky-500/20 border border-sky-400/45 text-center flex-shrink-0">
+                            <span className="text-sky-100 font-semibold block text-[10px] whitespace-nowrap">{ms.label}</span>
+                            <span className="text-[9px] text-sky-300 font-mono">
                               {ms.state === 'active' ? 'LIVE' : `${ms.dateLabel} (${ms.daysLeft}d)`}
                             </span>
                           </div>
@@ -13167,41 +13196,88 @@ export default function CampusAIChat() {
             <div className={`w-full max-w-4xl ${currentWindow === 'assignments' ? 'laptop-campus-content-back-subtle' : 'laptop-campus-content-back'} space-y-6 animate-in fade-in duration-200 pb-12`}>
               <ViewHeader
                 title={currentWindow === 'cabin' ? 'Faculty Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
-                subtitle={currentWindow === 'cabin' ? 'Campus block, floor, and cabin mapping' : 'Shared assignments, lab sheets & upcoming deadline tracker'}
+                subtitle={currentWindow === 'cabin' ? 'Campus block, floor, and cabin mapping' : 'Uploaded assignments, lab sheets & upcoming deadline tracker'}
                 onBack={() => setCurrentWindow('home')}
+                rightSlot={
+                  currentWindow === 'assignments' && isBoss ? (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenUploadModal('assignments')}
+                      className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-xs font-bold text-amber-100 shadow-[0_0_16px_-4px_rgba(245,158,11,0.5)] cursor-pointer transition active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>+ Upload Assignment</span>
+                    </button>
+                  ) : undefined
+                }
               />
 
-              <div className="glossy-tile p-6 sm:p-8 rounded-2xl border border-white/10 text-center space-y-5">
-                <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-2xl">
-                  {currentWindow === 'cabin' ? '🧭' : '📝'}
-                </div>
-                <div className="space-y-2 max-w-lg mx-auto">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300">
-                    Roadmap Module • Coming Soon
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    {currentWindow === 'cabin' ? 'Interactive Cabin Lookup' : 'Live Deadline Matrix'}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    {currentWindow === 'cabin'
-                      ? 'Exact block, floor, and cabin numbers for ABES faculty members are being verified and mapped here.'
-                      : 'Section submission deadlines and lab sheets are shared below via shared attachments while live automated alerts roll out.'}
-                  </p>
-                </div>
+              {currentWindow === 'assignments' ? (
+                <>
+                  <div className="glossy-tile p-4 sm:p-6 rounded-2xl border border-amber-400/20 bg-black/55 backdrop-blur-md space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                          📝 Shared Assignments &amp; Lab Sheets
+                        </p>
+                        <p className="text-xs text-slate-300 mt-0.5">
+                          Every assignment uploaded by Boss (from Home, Papers, or here) automatically appears below.
+                        </p>
+                      </div>
+                    </div>
+                    <TileAttachments
+                      tileId="assignments"
+                      tileName="Assignments & Lab Sheets"
+                      uploads={tileUploads}
+                      isBoss={isBoss}
+                      userSection={currentUser?.section}
+                      onDelete={handleDeleteUpload}
+                      onOpenUploadModal={handleOpenUploadModal}
+                    />
+                  </div>
 
-                {/* SHINIGAMI ASSIGNMENTS OR CABIN ATTACHMENTS */}
-                <div className="w-full text-left pt-2">
-                  <TileAttachments
-                    tileId={currentWindow === 'cabin' ? 'cabin' : 'assignments'}
-                    tileName={currentWindow === 'cabin' ? 'Cabin Maps & Floor Guides' : 'Assignments & Resources'}
-                    uploads={tileUploads}
-                    isBoss={isBoss}
-                    userSection={currentUser?.section}
-                    onDelete={handleDeleteUpload}
-                    onOpenUploadModal={handleOpenUploadModal}
-                  />
+                  <div className="glossy-tile p-5 sm:p-6 rounded-2xl border border-white/10 text-center space-y-3">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300">
+                      COE Exam Formalities • Before Jan 7, 2027
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                      Live Deadline Matrix
+                    </h3>
+                    <p className="text-xs text-slate-300 leading-relaxed max-w-xl mx-auto">
+                      Filing of Examination Form: <span className="text-amber-200 font-semibold">26–31 Dec 2026</span> • End-Term Practicals &amp; ERP Sessional/Practical Marks: <span className="text-amber-200 font-semibold">07–13 Jan 2027</span> • Theory Exams: <span className="text-amber-200 font-semibold">13–31 Jan 2027</span>.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="glossy-tile p-6 sm:p-8 rounded-2xl border border-white/10 text-center space-y-5">
+                  <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-2xl">
+                    🧭
+                  </div>
+                  <div className="space-y-2 max-w-lg mx-auto">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300">
+                      Roadmap Module • Coming Soon
+                    </span>
+                    <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                      Interactive Cabin Lookup
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                      Exact block, floor, and cabin numbers for ABES faculty members are being verified and mapped here.
+                    </p>
+                  </div>
+
+                  {/* SHINIGAMI CABIN ATTACHMENTS */}
+                  <div className="w-full text-left pt-2">
+                    <TileAttachments
+                      tileId="cabin"
+                      tileName="Cabin Maps & Floor Guides"
+                      uploads={tileUploads}
+                      isBoss={isBoss}
+                      userSection={currentUser?.section}
+                      onDelete={handleDeleteUpload}
+                      onOpenUploadModal={handleOpenUploadModal}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}

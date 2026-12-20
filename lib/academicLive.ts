@@ -350,6 +350,9 @@ export interface LiveAcademicPulse {
   countdowns: {
     pa2: number;
     pue: number;
+    examForm: number;
+    endPractical: number;
+    endTheory: number;
     endSem: number;
   };
   nextExamLabel: string;
@@ -361,18 +364,20 @@ export const INITIAL_ACADEMIC_PULSE: LiveAcademicPulse = {
   istYmd: '',
   istDateStr: 'Live',
   dayName: 'Academic Hub',
-  headline: 'Practical II, PUE & End-Sem Prep Active',
-  subline: 'Practical Assessment-II (Dec 14–18) • Make-up/PUE (Dec 21–28) • End-Sem (Jan 4–25)',
+  headline: 'Make-up / PUE Active • Exam Form Dec 26–31',
+  subline: 'Exam Form (Dec 26–31) • End-Term Practicals (Jan 7–13) • Theory (Jan 13–31)',
   milestones: [
     { id: 'start', label: 'Sem Classes Started', dateLabel: 'Sep 10', state: 'completed', daysLeft: 0 },
     { id: 'mt1', label: 'MT-1 Exams', dateLabel: 'Oct 12–16', state: 'completed', daysLeft: 0 },
     { id: 'mt2', label: 'MT-2 Exams', dateLabel: 'Nov 30–Dec 7', state: 'completed', daysLeft: 0 },
-    { id: 'pa2', label: 'Practical Assessment-II', dateLabel: 'Dec 14–18', state: 'upcoming', daysLeft: 5 },
-    { id: 'pue', label: 'Make-up / PUE', dateLabel: 'Dec 21–28', state: 'upcoming', daysLeft: 12 },
-    { id: 'endsem', label: 'End-Sem Exams', dateLabel: 'Jan 4–25', state: 'upcoming', daysLeft: 26 },
+    { id: 'pa2', label: 'Practical Assessment-II', dateLabel: 'Dec 14–18', state: 'completed', daysLeft: 0 },
+    { id: 'pue', label: 'Make-up / PUE', dateLabel: 'Dec 21–28', state: 'active', daysLeft: 0 },
+    { id: 'examform', label: 'Exam Form', dateLabel: 'Dec 26–31', state: 'upcoming', daysLeft: 5 },
+    { id: 'endprac', label: 'End Practicals & ERP', dateLabel: 'Jan 7–13', state: 'upcoming', daysLeft: 17 },
+    { id: 'endsem', label: 'End-Term Theory', dateLabel: 'Jan 13–31', state: 'upcoming', daysLeft: 23 },
   ],
-  countdowns: { pa2: 5, pue: 12, endSem: 26 },
-  nextExamLabel: 'Practical Assessment-II',
+  countdowns: { pa2: 0, pue: 0, examForm: 5, endPractical: 17, endTheory: 23, endSem: 17 },
+  nextExamLabel: 'Exam Form Dec 26–31 • End-Term Jan 7–31',
   nextExamDays: 5,
   upcomingHoliday: 'Christmas Day 🎄 (25/12)',
 };
@@ -400,7 +405,9 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
     { id: 'mt2', label: 'MT-2 Exams', dateLabel: 'Nov 30–Dec 7', start: '2026-11-30', end: '2026-12-07' },
     { id: 'pa2', label: 'Practical Assessment-II', dateLabel: 'Dec 14–18', start: '2026-12-14', end: '2026-12-18' },
     { id: 'pue', label: 'Make-up / PUE', dateLabel: 'Dec 21–28', start: '2026-12-21', end: '2026-12-28' },
-    { id: 'endsem', label: 'End-Sem Exams', dateLabel: 'Jan 4–25', start: '2027-01-04', end: '2027-01-25' },
+    { id: 'examform', label: 'Exam Form', dateLabel: 'Dec 26–31', start: '2026-12-26', end: '2026-12-31' },
+    { id: 'endprac', label: 'End Practicals & ERP', dateLabel: 'Jan 7–13', start: '2027-01-07', end: '2027-01-13' },
+    { id: 'endsem', label: 'End-Term Theory', dateLabel: 'Jan 13–31', start: '2027-01-13', end: '2027-01-31' },
   ];
 
   const milestones: AcademicMilestoneStatus[] = rawMilestones.map((item) => {
@@ -417,23 +424,36 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
 
   const pa2Days = daysUntil('2026-12-14');
   const pueDays = daysUntil('2026-12-21');
-  const endSemDays = daysUntil('2027-01-04');
+  const examFormDays = daysUntil('2026-12-26');
+  const endPracticalDays = daysUntil('2027-01-07');
+  const endTheoryDays = daysUntil('2027-01-13');
+  const endSemDays = endPracticalDays;
 
-  const activeNow = milestones.find((ms) => ms.state === 'active');
+  const activeAll = milestones.filter((ms) => ms.state === 'active');
+  const activeNow = activeAll[0];
   const nextUp = milestones.find((ms) => ms.state === 'upcoming');
 
-  let headline = 'Regular Classes & End-Sem Prep Active';
-  let subline = `Practical II in ${pa2Days}d • PUE in ${pueDays}d • End-Sem in ${endSemDays}d`;
+  let headline = 'Regular Classes & End-Term Prep Active';
+  let subline = `Exam Form in ${examFormDays}d (Dec 26–31) • End-Term Practicals in ${endPracticalDays}d (Jan 7–13) • Theory in ${endTheoryDays}d (Jan 13–31)`;
 
-  if (activeNow) {
-    headline = `🔴 LIVE NOW: ${activeNow.label} (${activeNow.dateLabel})`;
-    subline = nextUp ? `Next Milestone: ${nextUp.label} in ${nextUp.daysLeft}d` : 'Final Semester Evaluation Window';
+  if (activeAll.length > 0) {
+    headline =
+      activeAll.length > 1
+        ? `🔴 LIVE NOW: ${activeAll.map((a) => `${a.label} (${a.dateLabel})`).join(' + ')}`
+        : `🔴 LIVE NOW: ${activeNow.label} (${activeNow.dateLabel})`;
+    subline = nextUp
+      ? `Next: ${nextUp.label} in ${nextUp.daysLeft}d (${nextUp.dateLabel}) • End-Term Theory Jan 13–31`
+      : 'End-Term Evaluation Window Active (Jan 7–31)';
   } else if (nextUp) {
     headline =
       nextUp.id === 'pa2'
         ? `🔬 Next Up: Practical Assessment-II in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
         : nextUp.id === 'pue'
         ? `📝 Next Up: Make-up / PUE in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
+        : nextUp.id === 'examform'
+        ? `🧾 Next Up: Exam Form Filing (COE) in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
+        : nextUp.id === 'endprac'
+        ? `🔬 Next Up: End-Term Practicals & ERP Marks in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
         : `🏁 Next Up: ${nextUp.label} in ${nextUp.daysLeft}d (${nextUp.dateLabel})`;
   }
 
@@ -456,7 +476,7 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
     ? activeNow.label
     : nextUp
     ? nextUp.label
-    : 'End-Sem Prep';
+    : 'End-Term Prep';
   const nextExamDays = activeNow ? 0 : nextUp ? nextUp.daysLeft : 0;
 
   return {
@@ -466,7 +486,14 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
     headline,
     subline,
     milestones,
-    countdowns: { pa2: pa2Days, pue: pueDays, endSem: endSemDays },
+    countdowns: {
+      pa2: pa2Days,
+      pue: pueDays,
+      examForm: examFormDays,
+      endPractical: endPracticalDays,
+      endTheory: endTheoryDays,
+      endSem: endSemDays,
+    },
     nextExamLabel,
     nextExamDays,
     upcomingHoliday,
@@ -957,6 +984,18 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
+  // 4. Official ABES COE End-Term Notice (Jan 7–31, 2027)
+  slides.push({
+    id: 'coe-endterm-notice-jan2027',
+    tag: 'COE NOTICE',
+    icon: '🏛️',
+    title: `COE End-Term Notice (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Ended' : `in ${pulse.countdowns.examForm}d`})`,
+    subtitle: 'Practicals & ERP Sessional Marks: Jan 7–13 • Theory Exams (1st & 2nd Yr): Jan 13–31 • Formalities before Jan 7',
+    ctaLabel: 'Exam Dates ↗',
+    actionType: 'view',
+    target: 'timetable',
+  });
+
   // 5. Key Active Seed Study PDFs (only those not deleted!)
   seedUploads.slice(0, 4).forEach((u) => {
     slides.push({
@@ -1020,4 +1059,30 @@ export function buildAcademicRollerSlides(params: {
   });
 
   return slides;
+}
+
+/**
+ * Detects whether an uploaded file or resource belongs in the Assignment Tracker tile.
+ * Surfaces assignment/lab-sheet uploads in the Assignments tile even if initially uploaded under Home, Papers, or All.
+ */
+export function isAssignmentUpload(item: {
+  tile?: string;
+  badge?: string;
+  title?: string;
+  fileName?: string;
+  keywords?: string[];
+}): boolean {
+  if (item.tile === 'personal_cards') return false;
+  if (item.tile === 'assignments' || item.tile === 'all') return true;
+  if ((item.badge || '').trim().toLowerCase() === 'assignment') return true;
+
+  const haystack = [
+    item.title || '',
+    item.fileName || '',
+    ...(Array.isArray(item.keywords) ? item.keywords : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return /\b(assignment|assignments|assgn|asgn|homework|lab\s*sheet|tutorial\s*sheet)\b/i.test(haystack);
 }
