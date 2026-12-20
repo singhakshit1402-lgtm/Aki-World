@@ -72,6 +72,7 @@ import {
   getLiveAcademicPulse,
   buildAcademicRollerSlides,
   buildBossWhatsAppUrls,
+  buildRandomBossPromoHookUrl,
   type AcademicRollerSlide,
   type LiveAcademicPulse,
 } from '@/lib/academicLive';
@@ -4228,6 +4229,8 @@ export default function CampusAIChat() {
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
   const [highlightedUploadId, setHighlightedUploadId] = useState<string | null>(null);
   const highlightUploadTimerRef = useRef<number | null>(null);
+  const highlightScrollTimersRef = useRef<number[]>([]);
+  const pendingDeepLinkRef = useRef<{ open?: string; fileId?: string } | null>(null);
   const homeInputRef = useRef<HTMLInputElement | null>(null);
   const footerInputRef = useRef<HTMLInputElement | null>(null);
   const [geminiStatus, setGeminiStatus] = useState<{
@@ -6627,8 +6630,92 @@ export default function CampusAIChat() {
         localStorage.removeItem('campus_user');
       }
     }
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const qOpen = sp.get('open')?.trim() || '';
+      const qFileId = sp.get('fileId')?.trim() || '';
+      if (qOpen || qFileId) {
+        const dl = { open: qOpen, fileId: qFileId };
+        pendingDeepLinkRef.current = dl;
+        sessionStorage.setItem('ika_pending_deep_link_v1', JSON.stringify(dl));
+      } else {
+        const savedDl = sessionStorage.getItem('ika_pending_deep_link_v1');
+        if (savedDl) {
+          pendingDeepLinkRef.current = JSON.parse(savedDl);
+        }
+      }
+    } catch {}
     setIsAuthChecked(true);
   }, [loadUserSessions]);
+
+  const scrollToUploadInSharedFiles = useCallback(
+    (fileId: string, forceCloudSync = false) => {
+      setCurrentWindow('home');
+      setShowHomeFilesDropdown(true);
+      if (fileId) {
+        setHighlightedUploadId(fileId);
+        if (highlightUploadTimerRef.current !== null) {
+          window.clearTimeout(highlightUploadTimerRef.current);
+        }
+        highlightUploadTimerRef.current = window.setTimeout(() => {
+          setHighlightedUploadId((prev) => (prev === fileId ? null : prev));
+        }, 7000);
+      }
+      void syncUploadsFromServer(forceCloudSync);
+      if (typeof document !== 'undefined') {
+        highlightScrollTimersRef.current.forEach((t) => window.clearTimeout(t));
+        highlightScrollTimersRef.current = [100, 450, 1100].map((delay) =>
+          window.setTimeout(() => {
+            const safeTarget = fileId.replace(/"/g, '');
+            const cardEl = safeTarget
+              ? (document.querySelector(`[data-upload-id="${safeTarget}"]`) as HTMLElement | null)
+              : null;
+            const sectionEl = document.querySelector('[data-testid="shared-files-section"]') as HTMLElement | null;
+            const scrollEl = cardEl || sectionEl;
+            if (scrollEl) {
+              try {
+                scrollEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+              } catch {}
+            }
+          }, delay)
+        );
+      }
+    },
+    [syncUploadsFromServer]
+  );
+
+  // Consume deep-link parameters (?open=shared&fileId=... or ?open=playlists) as soon as user is logged in
+  useEffect(() => {
+    if (!isAuthChecked || !currentUser || currentWindow === 'boss_intro') return;
+    const dl = pendingDeepLinkRef.current;
+    if (!dl || (!dl.open && !dl.fileId)) return;
+    pendingDeepLinkRef.current = null;
+    try {
+      sessionStorage.removeItem('ika_pending_deep_link_v1');
+      if (window.location.search) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {}
+
+    const allowedDirectViews = new Set([
+      'playlists',
+      'timetable',
+      'papers',
+      'bunk_sgpa',
+      'assignments',
+      'marketplace',
+      'whatsapp',
+      'canteen',
+      'placement',
+      'cabin',
+      'card_studio',
+    ]);
+    if (dl.fileId || dl.open === 'shared') {
+      scrollToUploadInSharedFiles(dl.fileId || '', true);
+    } else if (dl.open && allowedDirectViews.has(dl.open)) {
+      setCurrentWindow(dl.open as WindowView);
+    }
+  }, [isAuthChecked, currentUser, currentWindow, scrollToUploadInSharedFiles]);
 
   const handleLoginSuccess = (user: StudentUser) => {
     unlockMobileAudio();
@@ -6651,6 +6738,19 @@ export default function CampusAIChat() {
     syncMarketplaceFromStorage();
     exitingIntroRef.current = false;
     setBossIntroTime(0);
+
+    // If user arrived via a direct shared-file/feature deep link from WhatsApp, open target right away without trapping in long intro
+    let hasPendingDeepLink = Boolean(pendingDeepLinkRef.current?.fileId || pendingDeepLinkRef.current?.open);
+    if (!hasPendingDeepLink) {
+      try {
+        hasPendingDeepLink = Boolean(sessionStorage.getItem('ika_pending_deep_link_v1'));
+      } catch {}
+    }
+    if (hasPendingDeepLink) {
+      setCurrentWindow('home');
+      return;
+    }
+
     // Queue active broadcast so it flies in with Bell sound right after intro!
     const currentSavedBroadcast = localStorage.getItem(BOSS_BROADCAST_KEY) || sovereignBroadcast;
     if (currentSavedBroadcast && currentSavedBroadcast.trim()) {
@@ -6804,6 +6904,8 @@ export default function CampusAIChat() {
       if (highlightUploadTimerRef.current !== null) {
         window.clearTimeout(highlightUploadTimerRef.current);
       }
+      highlightScrollTimersRef.current.forEach((t) => window.clearTimeout(t));
+      highlightScrollTimersRef.current = [];
     };
   }, []);
 
@@ -8160,31 +8262,10 @@ export default function CampusAIChat() {
       } else if (slide.actionType === 'chat') {
         void sendQueryRef.current?.(slide.target, true);
       } else if (slide.actionType === 'open_upload') {
-        setShowHomeFilesDropdown(true);
-        setHighlightedUploadId(slide.target);
-        if (highlightUploadTimerRef.current !== null) {
-          window.clearTimeout(highlightUploadTimerRef.current);
-        }
-        highlightUploadTimerRef.current = window.setTimeout(() => {
-          setHighlightedUploadId((prev) => (prev === slide.target ? null : prev));
-        }, 4500);
-        void syncUploadsFromServer(false);
-        if (typeof document !== 'undefined') {
-          window.setTimeout(() => {
-            const safeTarget = slide.target.replace(/"/g, '');
-            const cardEl = document.querySelector(`[data-upload-id="${safeTarget}"]`) as HTMLElement | null;
-            const sectionEl = document.querySelector('[data-testid="shared-files-section"]') as HTMLElement | null;
-            const scrollEl = cardEl || sectionEl;
-            if (scrollEl) {
-              try {
-                scrollEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-              } catch {}
-            }
-          }, 90);
-        }
+        scrollToUploadInSharedFiles(slide.target, false);
       }
     },
-    [syncUploadsFromServer]
+    [scrollToUploadInSharedFiles]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -10105,7 +10186,7 @@ export default function CampusAIChat() {
 
           {/* VIEW 0: CENTRIC CHATGPT-ASTRA-INSPIRED OVERVIEW (ikA's WORLD) */}
           {currentWindow === 'home' && (
-            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 flex flex-col">
+            <div className="flex-1 overflow-y-auto px-3 sm:px-6 pt-4 pb-16 sm:pb-8 flex flex-col">
               <div className="w-full max-w-2xl lg:max-w-3xl m-auto flex flex-col items-center text-center space-y-4 sm:space-y-5 animate-in fade-in duration-300">
                 {/* 0. NOTICEABLE MEDIUM ACADEMIC HELP & UPLOADED FILES ROLLER (ABOVE ikA LOGO) */}
                 {rollerSlides.length > 0 && (() => {
@@ -10748,7 +10829,7 @@ export default function CampusAIChat() {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 data-testid="overview-boss-whatsapp-btn"
-                                title={`Full Notice WhatsApp update for "${latestShareable.title}"`}
+                                title={`Direct File Full Notice WhatsApp link for "${latestShareable.title}"`}
                                 className="px-3.5 py-1.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
                               >
                                 <span>📲</span>
@@ -10759,7 +10840,10 @@ export default function CampusAIChat() {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 data-testid="overview-boss-whatsapp-hook-btn"
-                                title={`Short no-spoiler Hook/Teaser WhatsApp message for "${latestShareable.title}"`}
+                                onClick={(e) => {
+                                  e.currentTarget.href = buildRandomBossPromoHookUrl(latestShareable);
+                                }}
+                                title="Random stylized website promo hook + latest upload teaser (opens Overview)"
                                 className="px-3.5 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-400 text-amber-100 hover:text-black border border-amber-400/50 backdrop-blur-md text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 shadow-[0_0_16px_rgba(245,158,11,0.22)]"
                               >
                                 <span>🪝</span>

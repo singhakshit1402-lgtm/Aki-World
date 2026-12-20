@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
-import { buildBossWhatsAppUrls } from '@/lib/academicLive';
+import { buildBossWhatsAppUrls, buildRandomBossPromoHookUrl } from '@/lib/academicLive';
 
 interface TileAttachmentsProps {
   tileId: string;
@@ -29,6 +29,7 @@ export default function TileAttachments({
 }: TileAttachmentsProps) {
   const [selectedPreviewImage, setSelectedPreviewImage] = useState<TileUploadItem | null>(null);
   const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8'>('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const tileItems = uploads.filter((u) => {
     const matchesTile = includeAllPortalTiles ? u.tile !== 'personal_cards' : u.tile === tileId || u.tile === 'all';
@@ -152,7 +153,7 @@ export default function TileAttachments({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="tile-boss-whatsapp-btn"
-                title={`Full Notice WhatsApp update for "${latestTileItem.title}"`}
+                title={`Direct File Full Notice WhatsApp message for "${latestTileItem.title}"`}
                 className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-100 hover:text-black border border-emerald-400/55 text-[10px] font-bold transition inline-flex items-center gap-1"
               >
                 <span>📲</span>
@@ -163,7 +164,10 @@ export default function TileAttachments({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="tile-boss-whatsapp-hook-btn"
-                title={`No-spoiler Hook/Teaser WhatsApp message for "${latestTileItem.title}"`}
+                onClick={(e) => {
+                  e.currentTarget.href = buildRandomBossPromoHookUrl(latestTileItem);
+                }}
+                title="Random stylized website promo hook + latest upload teaser (opens Overview)"
                 className="px-2.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-400 text-amber-100 hover:text-black border border-amber-400/50 text-[10px] font-bold transition inline-flex items-center gap-1"
               >
                 <span>🪝</span>
@@ -318,6 +322,11 @@ export default function TileAttachments({
                 {/* Badge, targetSection and timestamp */}
                 <div className="flex items-center justify-between text-[10px] font-mono text-gray-400 mb-1 gap-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    {isHighlighted && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-black font-extrabold uppercase tracking-wider">
+                        🎯 DIRECT FILE
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded-md bg-white/10 text-amber-300 font-bold uppercase tracking-wider">
                       {item.badge || item.fileType.toUpperCase()}
                     </span>
@@ -378,6 +387,25 @@ export default function TileAttachments({
                 >
                   <span>⬇️</span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const origin =
+                      typeof window !== 'undefined' ? window.location.origin : 'https://ki-world.vercel.app';
+                    const shareUrl = `${origin}/?open=shared&fileId=${encodeURIComponent(item.id)}`;
+                    try {
+                      void navigator.clipboard?.writeText(shareUrl);
+                    } catch {}
+                    setCopiedId(item.id);
+                    window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
+                  }}
+                  title="Copy direct link to this file"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500/30 border border-white/10 hover:border-emerald-400/50 text-white text-xs font-semibold flex items-center justify-center cursor-pointer transition"
+                >
+                  <span>{copiedId === item.id ? '✓' : '🔗'}</span>
+                </button>
 
                 {isBoss && onDelete && (
                   <button

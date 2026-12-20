@@ -728,7 +728,126 @@ export interface AcademicRollerSlide {
   target: string;
 }
 
+export type WhatsAppUnicodeFontStyle =
+  | 'sans_bold'
+  | 'bold_serif'
+  | 'italic_bold'
+  | 'monospace'
+  | 'small_caps';
+
+const SMALL_CAPS_MAP: Record<string, string> = {
+  a: 'ᴀ', b: 'ʙ', c: 'ᴄ', d: 'ᴅ', e: 'ᴇ', f: 'ꜰ', g: 'ɢ', h: 'ʜ', i: 'ɪ',
+  j: 'ᴊ', k: 'ᴋ', l: 'ʟ', m: 'ᴍ', n: 'ɴ', o: 'ᴏ', p: 'ᴘ', q: 'ǫ', r: 'ʀ',
+  s: 'ꜱ', t: 'ᴛ', u: 'ᴜ', v: 'ᴠ', w: 'ᴡ', x: 'x', y: 'ʏ', z: 'ᴢ',
+};
+
+function convertAsciiRange(ch: string, upperBase: number, lowerBase: number, digitBase?: number): string {
+  const code = ch.charCodeAt(0);
+  if (code >= 65 && code <= 90) return String.fromCodePoint(upperBase + (code - 65));
+  if (code >= 97 && code <= 122) return String.fromCodePoint(lowerBase + (code - 97));
+  if (digitBase !== undefined && code >= 48 && code <= 57) return String.fromCodePoint(digitBase + (code - 48));
+  return ch;
+}
+
+export function stylizeWhatsAppFont(text: string, style: WhatsAppUnicodeFontStyle): string {
+  if (style === 'small_caps') {
+    return Array.from(text)
+      .map((ch) => SMALL_CAPS_MAP[ch.toLowerCase()] ?? ch)
+      .join('');
+  }
+  const bases: Record<Exclude<WhatsAppUnicodeFontStyle, 'small_caps'>, [number, number, number?]> = {
+    bold_serif: [0x1d400, 0x1d41a, 0x1d7ce],
+    italic_bold: [0x1d468, 0x1d482],
+    sans_bold: [0x1d5d4, 0x1d5ee, 0x1d7ec],
+    monospace: [0x1d670, 0x1d68a, 0x1d7f6],
+  };
+  const [uBase, lBase, dBase] = bases[style];
+  return Array.from(text)
+    .map((ch) => convertAsciiRange(ch, uBase, lBase, dBase))
+    .join('');
+}
+
+const FONT_STYLES_POOL: WhatsAppUnicodeFontStyle[] = [
+  'sans_bold',
+  'bold_serif',
+  'italic_bold',
+  'monospace',
+  'small_caps',
+];
+
+let lastPromoSeedIdx = -1;
+
+export function buildRandomBossPromoHookUrl(item: {
+  id: string;
+  title: string;
+  targetSection?: string;
+}): string {
+  const shortTitle =
+    item.title.length > 40 ? `${item.title.slice(0, 38).trim()}...` : item.title;
+  const secTag =
+    item.targetSection === 'CSE-2'
+      ? 'CSE-2'
+      : item.targetSection === 'CSE-8'
+      ? 'CSE-8'
+      : 'ABES CSE';
+
+  const promoTemplates: Array<{ badge: string; headline: string; body: string }> = [
+    {
+      badge: '🎧 ZERO-AD MUSIC + NOTES',
+      headline: `Spotify ads se pak gaye?`,
+      body: `Apni 1 personal playlist banao FREE + "${shortTitle}" abhi website par drop hua hai!`,
+    },
+    {
+      badge: '⚡ AI DOUBT SOLVER + DROP',
+      headline: `2 AM Doubt Solver on ikA Campus Hub`,
+      body: `Photo ya PDF bhejo Hinglish solution pao, plus latest "${shortTitle}" check karo:`,
+    },
+    {
+      badge: '🔥 ALL-IN-ONE CAMPUS HACK',
+      headline: `${secTag} Secret Exam & Bunk Hub`,
+      body: `Solved papers, 75% Safe Bunk, Zero-Ad Songs & naya "${shortTitle}" drop live hai:`,
+    },
+    {
+      badge: '🚀 SKIP WHATSAPP SPAM',
+      headline: `One Portal for Everything ABES`,
+      body: `Live Timetable, SGPA predictor, Music Studio & latest "${shortTitle}" Overview par open hai:`,
+    },
+    {
+      badge: '💎 NO ADS • FREE MUSIC & STUDY',
+      headline: `Build Your Own Playlist Free + Solved Files`,
+      body: `Loop 1, Queue, AI chat & new upload "${shortTitle}" sab seedha home page par:`,
+    },
+    {
+      badge: '📚 EXAM + CHILL MODE',
+      headline: `Why scroll 500 chats for 1 file?`,
+      body: `AI se pucho, gaane suno bina ads ke aur "${shortTitle}" dekho 1 tap me:`,
+    },
+  ];
+
+  let idx = Math.floor(Math.random() * promoTemplates.length);
+  if (promoTemplates.length > 1 && idx === lastPromoSeedIdx) {
+    idx = (idx + 1) % promoTemplates.length;
+  }
+  lastPromoSeedIdx = idx;
+
+  const fontStyle =
+    FONT_STYLES_POOL[Math.floor(Math.random() * FONT_STYLES_POOL.length)];
+  const tpl = promoTemplates[idx];
+  const styledHeader = stylizeWhatsAppFont(tpl.headline, fontStyle);
+  const styledSiteName = stylizeWhatsAppFont('ikA Campus Hub', fontStyle);
+
+  const msg = [
+    `${tpl.badge}`,
+    styledHeader,
+    tpl.body,
+    `👉 ${styledSiteName}: https://ki-world.vercel.app`,
+  ].join('\n');
+
+  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
 export function buildBossWhatsAppUrls(item: {
+  id: string;
   title: string;
   badge?: string;
   fileName: string;
@@ -741,30 +860,24 @@ export function buildBossWhatsAppUrls(item: {
       : item.targetSection === 'CSE-8'
       ? 'CSE-8'
       : 'All Sections (CSE-2 & CSE-8)';
+  const directFileLink = `https://ki-world.vercel.app/?open=shared&fileId=${encodeURIComponent(item.id)}`;
   const fullMsg = [
-    '📂 *New Update on ikA Campus Hub!* 🔥',
+    '📂 *New File Uploaded on ikA Campus Hub!* 🔥',
     '',
     `📄 *File:* ${item.title}${item.badge ? ` (${item.badge})` : ''}`,
     `📁 *Name:* ${item.fileName}`,
     `🎓 *For:* ${secLabel}`,
     item.uploadedAt ? `⏰ *Uploaded:* ${item.uploadedAt}` : '',
     '',
-    'Open directly in Shared Files or ask ikA AI:',
-    '👉 https://ki-world.vercel.app',
+    'Direct file location par open karein (Shared Files):',
+    `👉 ${directFileLink}`,
   ]
     .filter(Boolean)
     .join('\n');
 
-  const hookMsg = [
-    `🪝 *${secLabel} Urgent Drop:* "${item.title}" abhi-abhi website par live hua hai!`,
-    '',
-    'PDF / solved steps WhatsApp group par spam nahi honge — directly *Shared Files + AI Hinglish Solver* me 1 tap se kholo 👇',
-    '👉 https://ki-world.vercel.app',
-  ].join('\n');
-
   return {
     fullNoticeUrl: `https://wa.me/?text=${encodeURIComponent(fullMsg)}`,
-    hookTeaserUrl: `https://wa.me/?text=${encodeURIComponent(hookMsg)}`,
+    hookTeaserUrl: buildRandomBossPromoHookUrl(item),
   };
 }
 
