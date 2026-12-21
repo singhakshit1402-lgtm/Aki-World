@@ -1096,7 +1096,8 @@ export type UploadFolderId =
   | 'electronics'
   | 'evs'
   | 'mechanical'
-  | 'web_dt_ss'
+  | 'web_design'
+  | 'dt_ss'
   | 'notices'
   | 'timetable'
   | 'assignments'
@@ -1120,7 +1121,8 @@ export const UPLOAD_FOLDER_DEFS: UploadFolderMeta[] = [
   { id: 'electronics', label: 'Electronics (ECE)', shortLabel: 'Electronics', icon: '🔌', description: 'Diodes, BJTs, op-amps, digital gates & ECE lab' },
   { id: 'evs', label: 'EVS & Sustainability', shortLabel: 'EVS', icon: '🌿', description: '25AS103 ecology, pollution control & environment' },
   { id: 'mechanical', label: 'Mechanical & CAD', shortLabel: 'Mech & CAD', icon: '⚙️', description: 'Thermodynamics, engineering drawing & AutoCAD' },
-  { id: 'web_dt_ss', label: 'Web, DT & Soft Skills', shortLabel: 'Web / DT / SS', icon: '🎨', description: 'Web Design, Design Thinking & Soft Skills prep' },
+  { id: 'web_design', label: 'Web Designing (HTML/CSS)', shortLabel: 'Web Design', icon: '🌐', description: 'HTML, CSS, Flexbox, Responsive Grid & WEBD lab' },
+  { id: 'dt_ss', label: 'Design Thinking & Soft Skills', shortLabel: 'DT & Soft Skills', icon: '🎨', description: 'Design Thinking, empathy maps & Soft Skills' },
   { id: 'notices', label: 'Notices, Exams & Syllabus', shortLabel: 'Notices & Exams', icon: '🏛️', description: 'COE circulars, exam forms, datesheets & syllabus' },
   { id: 'timetable', label: 'Timetables & Schedules', shortLabel: 'Time Tables', icon: '⏰', description: 'Section timetables, room maps & revised schedules' },
   { id: 'assignments', label: 'General Assignments & Labs', shortLabel: 'Assignments', icon: '📝', description: 'Cross-subject lab sheets & homework submissions' },
@@ -1143,7 +1145,8 @@ export function normalizeUploadFolderId(raw?: string | null): UploadFolderId | n
   if (/electronic|\bece\b|diode|transistor|op-?amp|digital/.test(val)) return 'electronics';
   if (/\bevs\b|environment|sustain|ecology|25as103/.test(val)) return 'evs';
   if (/mech|\bcad\b|thermo|autocad|drawing/.test(val)) return 'mechanical';
-  if (/web|html|css|design thinking|soft skill|\bdt\b/.test(val)) return 'web_dt_ss';
+  if (/web|html|css|webd|frontend|flexbox|25wd/.test(val)) return 'web_design';
+  if (/design thinking|soft skill|\bdt\b|web_dt_ss/.test(val)) return 'dt_ss';
   if (/notice|circular|\bcoe\b|exam form|datesheet|syllabus|calendar|holiday/.test(val)) return 'notices';
   if (/time\s*table|schedule|tm-?07|period/.test(val)) return 'timetable';
   if (/assign|lab\s*sheet|homework|tutorial/.test(val)) return 'assignments';
@@ -1230,8 +1233,12 @@ export function resolveUploadFolder(item: {
       /\b(mechanical|mech|autocad|25me\d*)\b/i,
       /\b(thermodynamics|ic engine|refrigeration|welding|casting|orthographic|isometric|engineering drawing|\bcad\b)\b/i,
     ]),
-    web_dt_ss: scoreByPatterns([
-      /\b(web design|html|css|design thinking|soft skills|25wd\d*|25ss\d*)\b/i,
+    web_design: scoreByPatterns([
+      /\b(web design|web designing|web development|webd|html5?|css3?|25wd\d*)\b/i,
+      /\b(flexbox|css grid|stylesheet|media queries|responsive design|navbar|div tags|inline-block|rowspan|colspan|product card)\b/i,
+    ]),
+    dt_ss: scoreByPatterns([
+      /\b(design thinking|soft skills|25ss\d*)\b/i,
       /\b(empathy map|ideation|prototype|communication skills|group discussion|presentation)\b/i,
       /\bdt\b/i,
     ]),
@@ -1258,7 +1265,9 @@ export function resolveUploadFolder(item: {
   if (['canteen', 'placement', 'marketplace', 'cabin', 'faculty', 'playlists'].includes(item.tile || '')) {
     scores.campus += 5;
   }
-  if (item.fileType === 'code' || /\.(cpp|c|h|py|java|js|ts|tsx)$/i.test(item.fileName || '')) {
+  if (/\.(html?|css)$/i.test(item.fileName || '')) {
+    scores.web_design += 6;
+  } else if (item.fileType === 'code' || /\.(cpp|c|h|py|java|js|ts|tsx)$/i.test(item.fileName || '')) {
     scores.cpp += 4;
   }
 

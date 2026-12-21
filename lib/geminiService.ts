@@ -264,7 +264,7 @@ User tags: "${(params.userKeywords || []).join(', ')}"
 ${params.extractedText ? `Extracted Text:\n${params.extractedText.slice(0, 4500)}\n` : ''}
 Respond STRICTLY in JSON (no markdown fences):
 {
-  "folder": "Choose ONE best folder id strictly from: physics | maths | cpp | ai | bee | electronics | evs | mechanical | web_dt_ss | notices | timetable | assignments | campus | general",
+  "folder": "Choose ONE best folder id strictly from: physics | maths | cpp | ai | bee | electronics | evs | mechanical | web_design | dt_ss | notices | timetable | assignments | campus | general",
   "summary": "2-3 crystal-clear sentences in easy Hinglish explaining what is inside this image/PDF/file so any college student understands immediately",
   "keywords": ["word1", "word2", "...8 to 14 searchable lowercase terms"],
   "facts": [
