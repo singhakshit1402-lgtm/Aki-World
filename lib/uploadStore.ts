@@ -16,6 +16,7 @@ export { detectActiveStorageProvider, isVercelEnv };
 export interface TileUploadItem {
   id: string;
   tile: string;
+  folder?: string;
   title: string;
   description?: string;
   badge?: string;

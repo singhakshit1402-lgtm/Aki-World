@@ -1,9 +1,11 @@
 import type { LearnedKnowledgeEntry } from '@/lib/learnedKnowledgeStore';
 import { redactConfidentialIdentity, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+import { normalizeUploadFolderId, resolveUploadFolder } from '@/lib/academicLive';
 
 export interface GeminiAnalyzedUpload {
   aiSummary: string;
   keywords: string[];
+  folder: string;
   learnedFacts: Array<{ title: string; fact: string; category: string }>;
 }
 
@@ -234,9 +236,19 @@ export async function analyzeUploadedFileWithGemini(params: {
       (params.extractedText
         ? params.extractedText.replace(/\s+/g, ' ').trim().slice(0, 200)
         : `${params.title || params.fileName} (${params.mimeType})`);
+    const folder = resolveUploadFolder({
+      tile: params.tile,
+      title: params.title,
+      description: params.description,
+      aiSummary: fallbackSummary,
+      extractedText: params.extractedText,
+      fileName: params.fileName,
+      keywords: fallbackKeywords,
+    });
     return {
       aiSummary: fallbackSummary,
       keywords: fallbackKeywords,
+      folder,
       learnedFacts: heuristicFacts,
     };
   }
@@ -252,6 +264,7 @@ User tags: "${(params.userKeywords || []).join(', ')}"
 ${params.extractedText ? `Extracted Text:\n${params.extractedText.slice(0, 4500)}\n` : ''}
 Respond STRICTLY in JSON (no markdown fences):
 {
+  "folder": "Choose ONE best folder id strictly from: physics | maths | cpp | ai | bee | electronics | evs | mechanical | web_dt_ss | notices | timetable | assignments | campus | general",
   "summary": "2-3 crystal-clear sentences in easy Hinglish explaining what is inside this image/PDF/file so any college student understands immediately",
   "keywords": ["word1", "word2", "...8 to 14 searchable lowercase terms"],
   "facts": [
@@ -286,6 +299,7 @@ Extract up to 5 crisp, high-value facts.`,
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]) as {
+          folder?: string;
           summary?: string;
           keywords?: string[];
           facts?: Array<{ title?: string; fact?: string; category?: string }>;
@@ -311,20 +325,46 @@ Extract up to 5 crisp, high-value facts.`,
               }))
           : heuristicFacts;
 
+        const finalSummary = String(parsed.summary || params.description || params.title || params.fileName).trim();
+        const geminiFolder = normalizeUploadFolderId(parsed.folder);
+        const resolvedFolder =
+          geminiFolder && geminiFolder !== 'general'
+            ? geminiFolder
+            : resolveUploadFolder({
+                tile: params.tile,
+                title: params.title,
+                description: params.description,
+                aiSummary: finalSummary,
+                extractedText: params.extractedText,
+                fileName: params.fileName,
+                keywords: combinedKw,
+              });
+
         return {
-          aiSummary: String(parsed.summary || params.description || params.title || params.fileName).trim(),
+          aiSummary: finalSummary,
           keywords: combinedKw,
+          folder: resolvedFolder,
           learnedFacts: parsedFacts.length > 0 ? parsedFacts : heuristicFacts,
         };
       }
     }
   } catch {}
 
+  const fallbackSummary =
+    params.description?.trim() ||
+    (params.extractedText ? params.extractedText.replace(/\s+/g, ' ').trim().slice(0, 200) : `${params.title || params.fileName}`);
   return {
-    aiSummary:
-      params.description?.trim() ||
-      (params.extractedText ? params.extractedText.replace(/\s+/g, ' ').trim().slice(0, 200) : `${params.title || params.fileName}`),
+    aiSummary: fallbackSummary,
     keywords: fallbackKeywords,
+    folder: resolveUploadFolder({
+      tile: params.tile,
+      title: params.title,
+      description: params.description,
+      aiSummary: fallbackSummary,
+      extractedText: params.extractedText,
+      fileName: params.fileName,
+      keywords: fallbackKeywords,
+    }),
     learnedFacts: heuristicFacts,
   };
 }

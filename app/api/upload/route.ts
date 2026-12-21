@@ -14,6 +14,7 @@ import {
 } from '@/lib/uploadStore';
 import { uploadBinaryToVercelBlob, fetchVercelBlobBinary } from '@/lib/cloudJsonStore';
 import { analyzeUploadedFileWithGemini } from '@/lib/geminiService';
+import { getUploadFolderMeta, normalizeUploadFolderId, resolveUploadFolder } from '@/lib/academicLive';
 import {
   deleteLearnedFactsAsync,
   saveLearnedFactsAsync,
@@ -193,6 +194,7 @@ export async function POST(req: NextRequest) {
     const title = (formData.get('title') as string) || '';
     const description = (formData.get('description') as string) || '';
     const rawKeywords = (formData.get('keywords') as string) || '';
+    const rawFolder = ((formData.get('folder') as string) || 'auto').trim();
     const badge = (formData.get('badge') as string) || 'Notice';
     const uploader = (formData.get('uploader') as string) || 'Boss ikA (Shinigami)';
     const rawTarget = (formData.get('targetSection') as string) || 'both';
@@ -268,9 +270,27 @@ export async function POST(req: NextRequest) {
       const isCompactInlineImage = fileType === 'image' && buffer.length <= 280 * 1024;
       const isPrivateBlob = Boolean(blobUrl && blobUrl.includes('.private.blob.vercel-storage.com'));
 
+      const manualFolder = rawFolder !== 'auto' ? normalizeUploadFolderId(rawFolder) : null;
+      const resolvedFolder =
+        manualFolder ||
+        resolveUploadFolder({
+          folder: analyzed.folder,
+          tile,
+          badge: badge.trim() || 'Notice',
+          title: itemTitle,
+          description: description.trim(),
+          aiSummary: analyzed.aiSummary,
+          extractedText,
+          fileName: file.name,
+          fileType,
+          keywords: analyzed.keywords,
+        });
+      const folderMeta = getUploadFolderMeta(resolvedFolder);
+
       const newItem: TileUploadItem = {
         id: uploadId,
         tile,
+        folder: resolvedFolder,
         title: itemTitle,
         description: description.trim(),
         badge: badge.trim() || 'Notice',
@@ -305,7 +325,7 @@ export async function POST(req: NextRequest) {
             sourceId: uploadId,
             title: f.title || itemTitle,
             fact: f.fact,
-            category: f.category || tile,
+            category: `${folderMeta.label} (${f.category || tile})`,
             keywords: analyzed.keywords,
           });
         });

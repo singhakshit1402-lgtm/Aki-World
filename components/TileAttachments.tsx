@@ -1,8 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
-import { buildBossWhatsAppUrls, buildRandomBossPromoHookUrl, isAssignmentUpload } from '@/lib/academicLive';
+import {
+  buildBossWhatsAppUrls,
+  buildRandomBossPromoHookUrl,
+  getUploadFolderMeta,
+  isAssignmentUpload,
+  resolveUploadFolder,
+  type UploadFolderId,
+  type UploadFolderMeta,
+} from '@/lib/academicLive';
 
 interface TileAttachmentsProps {
   tileId: string;
@@ -30,6 +38,9 @@ export default function TileAttachments({
   const [selectedPreviewImage, setSelectedPreviewImage] = useState<TileUploadItem | null>(null);
   const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'folders' | 'flat'>('folders');
+  const [selectedFolder, setSelectedFolder] = useState<UploadFolderId | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const tileItems = uploads.filter((u) => {
     const matchesTile = includeAllPortalTiles
@@ -138,17 +149,85 @@ export default function TileAttachments({
   const latestTileItem = tileItems.find((u) => !u.id.startsWith('up-seed-')) || tileItems[0];
   const latestWaUrls = latestTileItem ? buildBossWhatsAppUrls(latestTileItem) : null;
 
+  const folderGroups = useMemo(() => {
+    const map = new Map<UploadFolderId, { meta: UploadFolderMeta; items: TileUploadItem[]; latestMs: number }>();
+    for (const item of tileItems) {
+      const fId = resolveUploadFolder(item);
+      const meta = getUploadFolderMeta(fId);
+      const existing = map.get(fId);
+      const ts = item.uploadedAtMs || 0;
+      if (existing) {
+        existing.items.push(item);
+        if (ts > existing.latestMs) existing.latestMs = ts;
+      } else {
+        map.set(fId, { meta, items: [item], latestMs: ts });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.latestMs - a.latestMs || b.items.length - a.items.length);
+  }, [tileItems]);
+
+  // If a direct deep-link highlights a file, automatically open the folder containing that file
+  useEffect(() => {
+    if (!highlightedUploadId) return;
+    const match = tileItems.find((u) => u.id === highlightedUploadId);
+    if (match) {
+      setSelectedFolder(resolveUploadFolder(match));
+      setViewMode('folders');
+    }
+  }, [highlightedUploadId, tileItems]);
+
+  // Reset selected folder if it becomes empty (e.g. after filter or deletion)
+  useEffect(() => {
+    if (selectedFolder && !folderGroups.some((g) => g.meta.id === selectedFolder)) {
+      setSelectedFolder(null);
+    }
+  }, [selectedFolder, folderGroups]);
+
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const displayedItems = useMemo(() => {
+    let base = tileItems;
+    if (trimmedSearch) {
+      base = tileItems.filter((item) => {
+        const fMeta = getUploadFolderMeta(resolveUploadFolder(item));
+        const bag = [
+          item.title,
+          item.fileName,
+          item.description || '',
+          item.aiSummary || '',
+          item.badge || '',
+          fMeta.label,
+          ...(item.keywords || []),
+        ]
+          .join(' ')
+          .toLowerCase();
+        return bag.includes(trimmedSearch);
+      });
+      return base;
+    }
+    if (viewMode === 'folders' && selectedFolder) {
+      return tileItems.filter((item) => resolveUploadFolder(item) === selectedFolder);
+    }
+    return tileItems;
+  }, [tileItems, trimmedSearch, viewMode, selectedFolder]);
+
+  const activeFolderGroup = selectedFolder ? folderGroups.find((g) => g.meta.id === selectedFolder) || null : null;
+  const showFolderCards = tileItems.length > 0 && viewMode === 'folders' && !selectedFolder && !trimmedSearch;
+
+  if (tileItems.length === 0 && !isBoss) {
+    return null;
+  }
+
   return (
     <div className="w-full space-y-3 pt-3">
       {/* Header bar */}
       <div className="flex items-center justify-between flex-wrap gap-2 px-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm opacity-90">📁</span>
+          <span className="text-sm opacity-90">🗂️</span>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {tileName ? `${tileName}` : 'Shared Files & Documents'}
           </h4>
           <span className="px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-sm text-slate-100 border border-white/15 text-[10px] font-mono">
-            {tileItems.length} {tileItems.length === 1 ? 'File' : 'Files'}
+            {folderGroups.length} {folderGroups.length === 1 ? 'Folder' : 'Folders'} • {tileItems.length} {tileItems.length === 1 ? 'File' : 'Files'}
           </span>
           {isBoss && latestTileItem && latestWaUrls && (
             <>
@@ -182,13 +261,50 @@ export default function TileAttachments({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Folders / All Flat View Switcher */}
+          {tileItems.length > 0 && (
+            <div className="flex items-center gap-1 bg-black/50 p-1 rounded-xl border border-white/10 text-[10px] font-bold font-mono">
+              <button
+                type="button"
+                data-testid="view-mode-folders-btn"
+                onClick={() => {
+                  setViewMode('folders');
+                  setSelectedFolder(null);
+                  setSearchQuery('');
+                }}
+                className={`px-2.5 py-0.5 rounded-lg transition cursor-pointer ${
+                  viewMode === 'folders'
+                    ? 'bg-emerald-600/85 text-white'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                📁 Folders ({folderGroups.length})
+              </button>
+              <button
+                type="button"
+                data-testid="view-mode-flat-btn"
+                onClick={() => {
+                  setViewMode('flat');
+                  setSelectedFolder(null);
+                }}
+                className={`px-2.5 py-0.5 rounded-lg transition cursor-pointer ${
+                  viewMode === 'flat'
+                    ? 'bg-sky-600/85 text-white'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                📄 All ({tileItems.length})
+              </button>
+            </div>
+          )}
+
           {/* Boss Section Filter Switcher */}
           {isBoss && (
             <div className="flex items-center gap-1 bg-black/50 p-1 rounded-xl border border-white/10 text-[10px] font-bold font-mono">
               <button
                 type="button"
                 onClick={() => setBossSectionFilter('all')}
-                className={`px-2 py-0.5 rounded-lg transition ${
+                className={`px-2 py-0.5 rounded-lg transition cursor-pointer ${
                   bossSectionFilter === 'all'
                     ? 'bg-amber-600 text-white'
                     : 'text-gray-400 hover:text-white'
@@ -199,7 +315,7 @@ export default function TileAttachments({
               <button
                 type="button"
                 onClick={() => setBossSectionFilter('CSE-2')}
-                className={`px-2 py-0.5 rounded-lg transition ${
+                className={`px-2 py-0.5 rounded-lg transition cursor-pointer ${
                   bossSectionFilter === 'CSE-2'
                     ? 'bg-blue-600 text-white'
                     : 'text-gray-400 hover:text-white'
@@ -210,7 +326,7 @@ export default function TileAttachments({
               <button
                 type="button"
                 onClick={() => setBossSectionFilter('CSE-8')}
-                className={`px-2 py-0.5 rounded-lg transition ${
+                className={`px-2 py-0.5 rounded-lg transition cursor-pointer ${
                   bossSectionFilter === 'CSE-8'
                     ? 'bg-purple-600 text-white'
                     : 'text-gray-400 hover:text-white'
@@ -233,6 +349,64 @@ export default function TileAttachments({
         </div>
       </div>
 
+      {/* Inline Search + Open Folder Breadcrumb */}
+      {tileItems.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          {activeFolderGroup && !trimmedSearch ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                data-testid="folder-back-btn"
+                onClick={() => setSelectedFolder(null)}
+                className="px-3 py-1 rounded-xl bg-black/60 hover:bg-black/80 border border-white/20 text-xs font-bold text-slate-100 cursor-pointer transition flex items-center gap-1.5"
+              >
+                <span>←</span>
+                <span>All Folders</span>
+              </button>
+              <span className="text-slate-400 text-xs">/</span>
+              <div className="px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-100 flex items-center gap-1.5">
+                <span>{activeFolderGroup.meta.icon}</span>
+                <span>{activeFolderGroup.meta.label}</span>
+                <span className="ml-1 px-1.5 py-0.5 rounded-full bg-black/50 text-[10px] font-mono text-emerald-200">
+                  {activeFolderGroup.items.length}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-300 font-medium">
+              {showFolderCards
+                ? '📂 Files are auto-organized into folders by content — tap any folder to open:'
+                : trimmedSearch
+                ? `🔎 Showing ${displayedItems.length} match${displayedItems.length === 1 ? '' : 'es'} across all folders:`
+                : '📄 Showing all uploaded files with their folder tags:'}
+            </p>
+          )}
+
+          {tileItems.length >= 2 && (
+            <div className="relative w-full sm:w-64">
+              <input
+                type="text"
+                data-testid="folder-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search files, subjects, keywords..."
+                className="w-full rounded-xl bg-black/55 border border-white/15 focus:border-amber-400/60 px-3 py-1.5 pr-7 text-xs text-white placeholder-slate-400 outline-none transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-300 hover:text-white cursor-pointer"
+                  title="Clear search"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Empty State */}
       {tileItems.length === 0 && (
         <div className="glossy-tile p-4 rounded-2xl border border-dashed border-white/15 text-center space-y-2">
@@ -251,11 +425,92 @@ export default function TileAttachments({
         </div>
       )}
 
-      {/* Grid of uploaded items */}
-      {tileItems.length > 0 && (
+      {/* Organized Folders Grid */}
+      {showFolderCards && (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          {tileItems.map((item) => {
+          {folderGroups.map((group) => (
+            <button
+              key={group.meta.id}
+              type="button"
+              data-testid={`folder-card-${group.meta.id}`}
+              onClick={() => setSelectedFolder(group.meta.id)}
+              className="group text-left p-4 rounded-2xl bg-black/55 hover:bg-black/72 backdrop-blur-md border border-white/20 hover:border-amber-400/60 shadow-[0_12px_30px_rgba(0,0,0,0.52)] transition-all duration-200 cursor-pointer flex flex-col justify-between gap-3 active:scale-[0.99]"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-xl shadow-inner group-hover:scale-105 transition">
+                      {group.meta.icon}
+                    </span>
+                    <div>
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300/90 block">
+                        📁 Folder
+                      </span>
+                      <h5 className="text-sm font-bold text-white group-hover:text-amber-200 transition leading-tight">
+                        {group.meta.label}
+                      </h5>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-mono font-bold text-white shrink-0">
+                    {group.items.length} {group.items.length === 1 ? 'File' : 'Files'}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-slate-300 leading-snug line-clamp-2">
+                  {group.meta.description}
+                </p>
+
+                <div className="space-y-1 pt-1">
+                  {group.items.slice(0, 2).map((preview) => (
+                    <div
+                      key={preview.id}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/45 border border-white/10 text-[10px] text-slate-200 truncate"
+                    >
+                      <span className="shrink-0">{getFileIcon(preview.fileType)}</span>
+                      <span className="truncate font-medium">{preview.title}</span>
+                    </div>
+                  ))}
+                  {group.items.length > 2 && (
+                    <div className="text-[10px] font-mono text-amber-300/90 pl-1">
+                      +{group.items.length - 2} more file{group.items.length - 2 > 1 ? 's' : ''} inside...
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-white/[0.08] text-[10px] font-mono text-slate-300">
+                <span className="truncate max-w-[140px]">Latest: {group.items[0]?.uploadedAt?.split(',')[0] || 'Synced'}</span>
+                <span className="text-amber-300 font-bold group-hover:translate-x-0.5 transition-transform">
+                  Open Folder →
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Search Empty State */}
+      {!showFolderCards && tileItems.length > 0 && displayedItems.length === 0 && (
+        <div className="glossy-tile p-4 rounded-2xl border border-dashed border-white/15 text-center space-y-2">
+          <p className="text-xs text-slate-200">
+            &ldquo;{searchQuery}&rdquo; se matching koi file nahi mili.
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer"
+          >
+            Clear Search
+          </button>
+        </div>
+      )}
+
+      {/* Grid of uploaded items inside selected folder / search / flat view */}
+      {!showFolderCards && displayedItems.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+          {displayedItems.map((item) => {
             const isHighlighted = Boolean(highlightedUploadId && highlightedUploadId === item.id);
+            const itemFolderMeta = getUploadFolderMeta(resolveUploadFolder(item));
             return (
             <div
               key={item.id}
@@ -331,9 +586,22 @@ export default function TileAttachments({
                         🎯 DIRECT FILE
                       </span>
                     )}
-                    <span className="px-2 py-0.5 rounded-md bg-white/10 text-amber-300 font-bold uppercase tracking-wider">
-                      {item.badge || item.fileType.toUpperCase()}
-                    </span>
+                      <span className="px-2 py-0.5 rounded-md bg-white/10 text-amber-300 font-bold uppercase tracking-wider">
+                        {item.badge || item.fileType.toUpperCase()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSearchQuery('');
+                          setViewMode('folders');
+                          setSelectedFolder(itemFolderMeta.id);
+                        }}
+                        title={`Open ${itemFolderMeta.label} folder`}
+                        className="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 font-bold tracking-tight cursor-pointer transition"
+                      >
+                        {itemFolderMeta.icon} {itemFolderMeta.shortLabel}
+                      </button>
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider font-mono ${
                         item.targetSection === 'CSE-2'

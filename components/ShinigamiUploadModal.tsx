@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
+import { UPLOAD_FOLDER_DEFS, getUploadFolderMeta, resolveUploadFolder } from '@/lib/academicLive';
 
 interface ShinigamiUploadModalProps {
   isOpen: boolean;
@@ -110,6 +111,7 @@ export default function ShinigamiUploadModal({
   onUploadSuccess,
 }: ShinigamiUploadModalProps) {
   const [selectedTile, setSelectedTile] = useState<string>(() => normalizeTileId(initialTileId));
+  const [selectedFolder, setSelectedFolder] = useState<string>('auto');
   const [targetSection, setTargetSection] = useState<'CSE-2' | 'CSE-8' | 'both'>('both');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState<string>('');
@@ -120,6 +122,18 @@ export default function ShinigamiUploadModal({
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      const normalized = normalizeTileId(initialTileId);
+      setSelectedTile(normalized);
+      setSelectedFolder('auto');
+      setErrorMsg('');
+      if (normalized === 'assignments') setBadge('Assignment');
+      else if (normalized === 'timetable') setBadge('Schedule');
+      else setBadge('Notes');
+    }
+  }, [isOpen, initialTileId]);
 
   if (!isOpen) return null;
 
@@ -219,6 +233,7 @@ export default function ShinigamiUploadModal({
             ? `${title.trim()} (${b + 1}/${batches.length})`
             : title.trim();
         formData.append('tile', selectedTile);
+        formData.append('folder', selectedFolder);
         formData.append('targetSection', targetSection);
         formData.append('title', batchTitle);
         formData.append('description', description.trim());
@@ -265,6 +280,12 @@ export default function ShinigamiUploadModal({
           persistentStorage: latestPersistent,
           storageProvider: latestStorageProvider,
         });
+        setSelectedFiles([]);
+        setTitle('');
+        setDescription('');
+        setKeywords('');
+        setSelectedFolder('auto');
+        if (fileInputRef.current) fileInputRef.current.value = '';
         onClose();
       } else {
         setErrorMsg('Upload response empty. Kripya dobara try karein.');
@@ -507,6 +528,57 @@ export default function ShinigamiUploadModal({
                 </p>
               )}
             </div>
+          </div>
+
+          {/* 4B. Content Folder Organization */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
+                Folder Organization (Content ke hisaab se Folder):
+              </label>
+              <span className="text-[10px] font-mono text-emerald-300">
+                🤖 Gemini also inspects PDF/image content
+              </span>
+            </div>
+            <select
+              value={selectedFolder}
+              onChange={(e) => setSelectedFolder(e.target.value)}
+              data-testid="upload-folder-select"
+              className="w-full bg-black/60 border border-white/15 focus:border-emerald-400 rounded-xl px-3.5 py-2 text-xs text-white outline-none cursor-pointer"
+            >
+              <option value="auto">✨ Auto-Organize by Content (Recommended)</option>
+              {UPLOAD_FOLDER_DEFS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.icon} {f.label}
+                </option>
+              ))}
+            </select>
+            {(() => {
+              const effectiveMeta =
+                selectedFolder === 'auto'
+                  ? getUploadFolderMeta(
+                      resolveUploadFolder({
+                        tile: selectedTile,
+                        badge,
+                        title: title.trim() || selectedFiles[0]?.name || '',
+                        description,
+                        fileName: selectedFiles[0]?.name || '',
+                        keywords: keywords
+                          .split(',')
+                          .map((k) => k.trim())
+                          .filter(Boolean),
+                      })
+                    )
+                  : getUploadFolderMeta(selectedFolder);
+              return (
+                <p className="text-[10px] text-emerald-200/90 font-medium">
+                  📁 {selectedFolder === 'auto' ? 'Auto Folder Preview' : 'Selected Folder'}:{' '}
+                  <span className="font-bold text-emerald-100">
+                    {effectiveMeta.icon} {effectiveMeta.label}
+                  </span>
+                </p>
+              );
+            })()}
           </div>
 
           {/* 5. Description & AI Search Keywords */}

@@ -1086,3 +1086,204 @@ export function isAssignmentUpload(item: {
 
   return /\b(assignment|assignments|assgn|asgn|homework|lab\s*sheet|tutorial\s*sheet)\b/i.test(haystack);
 }
+
+export type UploadFolderId =
+  | 'physics'
+  | 'maths'
+  | 'cpp'
+  | 'ai'
+  | 'bee'
+  | 'electronics'
+  | 'evs'
+  | 'mechanical'
+  | 'web_dt_ss'
+  | 'notices'
+  | 'timetable'
+  | 'assignments'
+  | 'campus'
+  | 'general';
+
+export interface UploadFolderMeta {
+  id: UploadFolderId;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  description: string;
+}
+
+export const UPLOAD_FOLDER_DEFS: UploadFolderMeta[] = [
+  { id: 'physics', label: 'Physics', shortLabel: 'Physics', icon: '⚛️', description: 'Applied Physics notes, optics, quantum & solved sheets' },
+  { id: 'maths', label: 'Mathematics (FLAS)', shortLabel: 'Maths FLAS', icon: '📐', description: 'Linear algebra, calculus, matrices & formula sheets' },
+  { id: 'cpp', label: 'C++ & Programming', shortLabel: 'C++ / Code', icon: '💻', description: '25CS101 C++ assignments, loops, flowcharts & code' },
+  { id: 'ai', label: 'Essentials of AI', shortLabel: 'Ess. of AI', icon: '🤖', description: 'Artificial Intelligence units, search & solved Qs' },
+  { id: 'bee', label: 'Electrical (BEE)', shortLabel: 'Electrical BEE', icon: '⚡', description: '25EL101 KCL/KVL, RLC resonance & transformers' },
+  { id: 'electronics', label: 'Electronics (ECE)', shortLabel: 'Electronics', icon: '🔌', description: 'Diodes, BJTs, op-amps, digital gates & ECE lab' },
+  { id: 'evs', label: 'EVS & Sustainability', shortLabel: 'EVS', icon: '🌿', description: '25AS103 ecology, pollution control & environment' },
+  { id: 'mechanical', label: 'Mechanical & CAD', shortLabel: 'Mech & CAD', icon: '⚙️', description: 'Thermodynamics, engineering drawing & AutoCAD' },
+  { id: 'web_dt_ss', label: 'Web, DT & Soft Skills', shortLabel: 'Web / DT / SS', icon: '🎨', description: 'Web Design, Design Thinking & Soft Skills prep' },
+  { id: 'notices', label: 'Notices, Exams & Syllabus', shortLabel: 'Notices & Exams', icon: '🏛️', description: 'COE circulars, exam forms, datesheets & syllabus' },
+  { id: 'timetable', label: 'Timetables & Schedules', shortLabel: 'Time Tables', icon: '⏰', description: 'Section timetables, room maps & revised schedules' },
+  { id: 'assignments', label: 'General Assignments & Labs', shortLabel: 'Assignments', icon: '📝', description: 'Cross-subject lab sheets & homework submissions' },
+  { id: 'campus', label: 'Campus, Events & Media', shortLabel: 'Campus & Events', icon: '🎪', description: 'Placement, canteen, hostel, fests & media files' },
+  { id: 'general', label: 'General Study & Shared', shortLabel: 'General', icon: '📂', description: 'Other shared documents & uncategorized files' },
+];
+
+const FOLDER_ID_SET = new Set<string>(UPLOAD_FOLDER_DEFS.map((f) => f.id));
+
+/** Normalizes any string / Gemini folder label to a canonical UploadFolderId. */
+export function normalizeUploadFolderId(raw?: string | null): UploadFolderId | null {
+  if (!raw) return null;
+  const val = raw.trim().toLowerCase();
+  if (FOLDER_ID_SET.has(val)) return val as UploadFolderId;
+  if (/physic|optics|quantum|maxwell|laser/.test(val)) return 'physics';
+  if (/math|flas|calculus|matrix|matrices|algebra/.test(val)) return 'maths';
+  if (/c\+\+|\bcpp\b|program|coding|25cs101|\bdsa\b/.test(val)) return 'cpp';
+  if (/\bai\b|artificial intelligence|ess\.?\s*of\s*ai|machine learning/.test(val)) return 'ai';
+  if (/\bbee\b|electrical|kirchhoff|25el101|transformer|circuit/.test(val)) return 'bee';
+  if (/electronic|\bece\b|diode|transistor|op-?amp|digital/.test(val)) return 'electronics';
+  if (/\bevs\b|environment|sustain|ecology|25as103/.test(val)) return 'evs';
+  if (/mech|\bcad\b|thermo|autocad|drawing/.test(val)) return 'mechanical';
+  if (/web|html|css|design thinking|soft skill|\bdt\b/.test(val)) return 'web_dt_ss';
+  if (/notice|circular|\bcoe\b|exam form|datesheet|syllabus|calendar|holiday/.test(val)) return 'notices';
+  if (/time\s*table|schedule|tm-?07|period/.test(val)) return 'timetable';
+  if (/assign|lab\s*sheet|homework|tutorial/.test(val)) return 'assignments';
+  if (/campus|canteen|hostel|placement|event|fest|club|media|music|cabin|market/.test(val)) return 'campus';
+  return null;
+}
+
+export function getUploadFolderMeta(folderId?: string | null): UploadFolderMeta {
+  const norm = normalizeUploadFolderId(folderId) || 'general';
+  return UPLOAD_FOLDER_DEFS.find((f) => f.id === norm) || UPLOAD_FOLDER_DEFS[UPLOAD_FOLDER_DEFS.length - 1];
+}
+
+/**
+ * Classifies an uploaded file into a canonical content-based folder using
+ * explicit folder choice, Gemini-extracted summary/keywords/text, filename, title, and tile.
+ */
+export function resolveUploadFolder(item: {
+  folder?: string;
+  tile?: string;
+  badge?: string;
+  title?: string;
+  description?: string;
+  aiSummary?: string;
+  extractedText?: string;
+  fileName?: string;
+  fileType?: string;
+  keywords?: string[];
+}): UploadFolderId {
+  const explicit = normalizeUploadFolderId(item.folder);
+  if (explicit && explicit !== 'general') return explicit;
+
+  const highText = [item.title || '', item.fileName || ''].join(' ').toLowerCase();
+  const midText = [
+    ...(Array.isArray(item.keywords) ? item.keywords : []),
+    item.description || '',
+    item.badge || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  const bodyText = [item.aiSummary || '', item.extractedText || ''].join(' ').toLowerCase();
+
+  const scoreByPatterns = (patterns: RegExp[], weightScale = 1): number => {
+    let score = 0;
+    for (const re of patterns) {
+      if (re.test(highText)) score += 4 * weightScale;
+      if (re.test(midText)) score += 2.5 * weightScale;
+      if (re.test(bodyText)) score += 1.5 * weightScale;
+    }
+    return score;
+  };
+
+  const scores: Record<Exclude<UploadFolderId, 'general'>, number> = {
+    physics: scoreByPatterns([
+      /\bphysics\b/i,
+      /\b25ph\d*\b/i,
+      /\b(optics|laser|quantum|diffraction|interference|relativity|maxwell|gauss|compton|heisenberg|schrodinger|displacement current|fiber optics|electromagnetism)\b/i,
+    ]),
+    maths: scoreByPatterns([
+      /\b(maths?|mathematics|flas|25bs\d*|25mt\d*)\b/i,
+      /\b(matrix|matrices|eigen|calculus|differential|integral|fourier|laplace|taylor|maclaurin|leibnitz|jacobian|vector calculus|linear algebra)\b/i,
+    ]),
+    cpp: scoreByPatterns([
+      /(?:c\+\+|\bcpp\b|\b25cs101\b)/i,
+      /\b(programming in c|loop|while loop|do-while|armstrong|palindrome|pyramid|pointer|recursion|flowchart|algorithm|array|switch-case|struct)\b/i,
+    ]),
+    ai: scoreByPatterns([
+      /\b(essentials of ai|ess\.?\s*of\s*ai|artificial intelligence|25ai\d*)\b/i,
+      /\b(machine learning|deep learning|neural|heuristic|prolog|turing|intelligent agent|bfs|dfs)\b/i,
+      /\bai\b/i,
+    ]),
+    bee: scoreByPatterns([
+      /\b(bee|electrical engineering|electrical|25el101|25el\d*)\b/i,
+      /\b(kirchhoff|kcl|kvl|thevenin|norton|superposition|rlc|resonance|quality factor|phasor|transformer|nodal analysis|mesh analysis|ac circuit|dc circuit|power factor)\b/i,
+    ]),
+    electronics: scoreByPatterns([
+      /\b(electronics|\bece\b|25ec\d*)\b/i,
+      /\b(diode|zener|rectifier|bjt|transistor|mosfet|op-?amp|logic gate|flip.?flop|k-?map|semiconductor|cro)\b/i,
+    ]),
+    evs: scoreByPatterns([
+      /\b(evs|environment|environmental|sustainability|25as103|25ev\d*)\b/i,
+      /\b(ecology|ecosystem|biodiversity|pollution|greenhouse|ozone|acid rain|renewable|watershed)\b/i,
+    ]),
+    mechanical: scoreByPatterns([
+      /\b(mechanical|mech|autocad|25me\d*)\b/i,
+      /\b(thermodynamics|ic engine|refrigeration|welding|casting|orthographic|isometric|engineering drawing|\bcad\b)\b/i,
+    ]),
+    web_dt_ss: scoreByPatterns([
+      /\b(web design|html|css|design thinking|soft skills|25wd\d*|25ss\d*)\b/i,
+      /\b(empathy map|ideation|prototype|communication skills|group discussion|presentation)\b/i,
+      /\bdt\b/i,
+    ]),
+    notices: scoreByPatterns([
+      /\b(controller of examinations?|\bcoe\b|official notice|circular|exam(?:ination)? form|date\s*sheet|admit card|academic calendar|btech syllabus|\bsyllabus\b|holiday list)\b/i,
+      /\b(end[\s-]*term|end[\s-]*sem|erp portal|sessional and practical|formalities|hods|revised|aktu)\b/i,
+      /\b(notice|official)\b/i,
+    ]),
+    timetable: scoreByPatterns([
+      /\b(time[\s-]*table|tm-?07|w\.e\.f|class schedule|room no)\b/i,
+    ]),
+    assignments: 0,
+    campus: scoreByPatterns([
+      /\b(canteen|cafeteria|hostel|mess|placement|internship|hackathon|fest|club|cabin|faculty cabin|marketplace)\b/i,
+    ]),
+  };
+
+  if (item.tile === 'timetable' || (item.badge || '').toLowerCase() === 'schedule') {
+    scores.timetable += 5;
+  }
+  if (['Notice', 'Official'].includes((item.badge || '').trim())) {
+    scores.notices += 4;
+  }
+  if (['canteen', 'placement', 'marketplace', 'cabin', 'faculty', 'playlists'].includes(item.tile || '')) {
+    scores.campus += 5;
+  }
+  if (item.fileType === 'code' || /\.(cpp|c|h|py|java|js|ts|tsx)$/i.test(item.fileName || '')) {
+    scores.cpp += 4;
+  }
+
+  let bestId: UploadFolderId = 'general';
+  let bestScore = 0;
+  for (const [id, sc] of Object.entries(scores) as Array<[Exclude<UploadFolderId, 'general'>, number]>) {
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestId = id;
+    }
+  }
+
+  if (bestScore >= 1.5) {
+    return bestId;
+  }
+
+  if (isAssignmentUpload(item)) {
+    return 'assignments';
+  }
+  if ((item.badge || '').trim().toLowerCase() === 'exam') {
+    return 'notices';
+  }
+  if ((item.badge || '').trim().toLowerCase() === 'media') {
+    return 'campus';
+  }
+
+  return 'general';
+}
