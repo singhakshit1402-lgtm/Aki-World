@@ -1296,3 +1296,20 @@ export function resolveUploadFolder(item: {
 
   return 'general';
 }
+
+export interface InAppDocumentPayload {
+  url: string;
+  downloadUrl?: string;
+  title: string;
+  fileName: string;
+  mimeType?: string;
+}
+
+/**
+ * Opens any PDF, image, or document inside the safe in-app viewer modal so
+ * mobile PWA/Home-Screen back gestures close the document instead of closing the app.
+ */
+export function openInAppDocument(payload: InAppDocumentPayload): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<InAppDocumentPayload>('ika:open-document', { detail: payload }));
+}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isCleanNonVulgarText } from '@/lib/musicTaste';
 
 // Pure-TypeScript DES-ECB implementation for JioSaavn CDN decryption (independent of OpenSSL 3 legacy flags)
 const IP = [58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,57,49,41,33,25,17,9,1,59,51,43,35,27,19,11,3,61,53,45,37,29,21,13,5,63,55,47,39,31,23,15,7];
@@ -229,7 +230,7 @@ const BROWSER_HEADERS = {
 };
 
 function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desiredTitle: string, desiredArtist: string): number {
-  const norm = (s: string) => s.toLowerCase().replace(/lollypop/g, 'lollipop').replace(/paaro/g, 'paro').replace(/jaaniye/g, 'janiye');
+  const norm = (s: string) => s.toLowerCase().replace(/paaro/g, 'paro').replace(/jaaniye/g, 'janiye');
   const t = norm(rawTitle);
   const a = norm(rawSub);
   const col = norm(rawAlbum);
@@ -330,6 +331,7 @@ async function queryJioSaavnList(
         const primaryArtists = item.more_info?.artistMap?.primary_artists?.map((p) => p.name).filter(Boolean).join(', ');
         const aName = decodeHtmlEntities(primaryArtists || item.subtitle || desiredArtist || 'Unknown Artist');
         const colName = decodeHtmlEntities(item.more_info?.album || '');
+        if (!isCleanNonVulgarText(`${tName} ${aName} ${colName}`)) return null;
         const durationSec = Number(item.more_info?.duration || 0) || 180;
         if (durationSec < 45) return null;
         const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 131 ? 15 : 0);
@@ -416,6 +418,7 @@ async function searchYouTubeAudioTrack(term: string, title: string, artist: stri
       const oj = (await oe.json()) as { title?: string; thumbnail_url?: string; author_name?: string };
       const vidTitle = (oj.title || '').toLowerCase();
       if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('trailer') || vidTitle.includes('reaction')) continue;
+      if (!isCleanNonVulgarText(`${oj.title || ''} ${oj.author_name || ''}`)) continue;
 
       const parsedDuration = extractYouTubeDurationFromHtml(html, vid);
       if (parsedDuration < 45) continue;
@@ -476,6 +479,9 @@ export async function GET(req: NextRequest) {
   if (!searchTerm) {
     return NextResponse.json({ ok: false, error: 'Missing query parameter' }, { status: 400 });
   }
+  if (!isCleanNonVulgarText(searchTerm)) {
+    return NextResponse.json({ ok: false, error: 'Clean songs only — explicit/vulgar queries are blocked on ikA Hub.' }, { status: 400 });
+  }
 
   if (mode === 'search') {
     try {
@@ -488,7 +494,7 @@ export async function GET(req: NextRequest) {
       if (results.length === 0) {
         const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
         results = itunes
-          .filter((c) => Boolean(c.previewUrl))
+          .filter((c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
           .slice(0, 6)
           .map((c) => ({
             previewUrl: c.previewUrl!,
@@ -549,7 +555,7 @@ export async function GET(req: NextRequest) {
       if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
 
       const playable = candidates
-        .filter((c) => Boolean(c.previewUrl))
+        .filter((c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
         .sort(
           (a, b) =>
             scoreNameMatch(b.trackName || '', b.artistName || '', b.collectionName || '', title, artist) -

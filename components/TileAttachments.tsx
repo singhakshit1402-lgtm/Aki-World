@@ -7,6 +7,7 @@ import {
   buildRandomBossPromoHookUrl,
   getUploadFolderMeta,
   isAssignmentUpload,
+  openInAppDocument,
   resolveUploadFolder,
   type UploadFolderId,
   type UploadFolderMeta,
@@ -88,27 +89,17 @@ export default function TileAttachments({
     }
   };
 
-  // Safe new-tab opener: converts dataUrl to a blob objectURL first (100% resilient offline/serverless)
+  // Safe in-app document/PDF opener: keeps Home-Screen PWA history intact so swiping/pressing Back returns cleanly inside app
   const openFileInNewTab = (item: TileUploadItem, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
     }
     if (typeof window === 'undefined') return;
 
-    const triggerSafeOpen = (url: string) => {
-      const opened = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      }
-    };
+    const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
+    const downloadUrl = item.dataUrl || `${fallbackUrl}&download=1`;
 
-    // 1. Base64 Data URL -> Blob URL (Opens instantly in native browser PDF/Image viewer)
+    // 1. Base64 Data URL -> Blob URL (Opens cleanly inside in-app PDF/File viewer)
     if (item.dataUrl) {
       try {
         const parts = item.dataUrl.split(',');
@@ -120,7 +111,13 @@ export default function TileAttachments({
         }
         const blob = new Blob([byteNumbers.buffer as ArrayBuffer], { type: mime });
         const blobUrl = URL.createObjectURL(blob);
-        triggerSafeOpen(blobUrl);
+        openInAppDocument({
+          url: blobUrl,
+          downloadUrl,
+          title: item.title,
+          fileName: item.fileName,
+          mimeType: mime,
+        });
         return;
       } catch {
         // Fallback
@@ -128,23 +125,30 @@ export default function TileAttachments({
     }
 
     // 2. Direct public server/external URL (skip private Vercel Blob URLs directly — proxy them instead)
-    const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
     if (
       item.fileUrl &&
       !item.fileUrl.startsWith('data:') &&
       !item.fileUrl.includes('.private.blob.vercel-storage.com')
     ) {
-      triggerSafeOpen(item.fileUrl);
+      openInAppDocument({
+        url: item.fileUrl,
+        downloadUrl: item.fileUrl,
+        title: item.title,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+      });
       return;
     }
 
     // 3. Fallback server streaming endpoint (proxies Vercel Blob securely with Bearer token)
-    triggerSafeOpen(fallbackUrl);
+    openInAppDocument({
+      url: fallbackUrl,
+      downloadUrl,
+      title: item.title,
+      fileName: item.fileName,
+      mimeType: item.mimeType,
+    });
   };
-
-  if (tileItems.length === 0 && !isBoss) {
-    return null;
-  }
 
   const latestTileItem = tileItems.find((u) => !u.id.startsWith('up-seed-')) || tileItems[0];
   const latestWaUrls = latestTileItem ? buildBossWhatsAppUrls(latestTileItem) : null;

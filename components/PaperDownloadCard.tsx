@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { isSafeHrefOrSrc } from '@/lib/portalFixes';
+import { openInAppDocument } from '@/lib/academicLive';
 
 interface PaperDownloadCardProps {
   title: string;
@@ -95,15 +96,22 @@ const PaperDownloadCard = React.memo(function PaperDownloadCard({
           </button>
 
           {firstPdf && (
-            <a
-              href={firstPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open ${title} PDF in a new tab`}
-              className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white text-xs font-medium transition border border-blue-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            <button
+              type="button"
+              onClick={() =>
+                openInAppDocument({
+                  url: firstPdf,
+                  downloadUrl: firstPdf,
+                  title,
+                  fileName: getSafeDownloadFilename(firstPdf, `${title}.pdf`),
+                  mimeType: 'application/pdf',
+                })
+              }
+              aria-label={`Open ${title} PDF inside app viewer`}
+              className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white text-xs font-medium transition border border-blue-500/30 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
-              ↗ Full Tab
-            </a>
+              ↗ Open PDF
+            </button>
           )}
 
           <button

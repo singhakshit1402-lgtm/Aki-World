@@ -28,7 +28,8 @@ import CinematicSkyBackground, {
 } from '@/components/CinematicSkyBackground';
 import StudentMoodPlaylists, {
   STUDENT_MOOD_PLAYLISTS,
-  buildAnthemShuffleQueue,
+  buildTasteMixQueue,
+  getAllCleanCatalogSongs,
   resolveChatSongCommand,
   shuffleTracks,
   type PlaylistSong,
@@ -36,7 +37,14 @@ import StudentMoodPlaylists, {
   type LoopMode,
   type QueueSong,
   type UserPersonalPlaylist,
+  type MusicTasteProfile,
 } from '@/components/StudentMoodPlaylists';
+import {
+  EMPTY_TASTE_PROFILE,
+  isCleanSong,
+  recordTasteSignal,
+  summarizeTasteProfile,
+} from '@/lib/musicTaste';
 import AgrimaCelestialFinale from '@/components/AgrimaCelestialFinale';
 import RyukChatboxPerch from '@/components/RyukChatboxPerch';
 import MusicSpotlightTutorial, { type MusicSpotlightStep } from '@/components/MusicSpotlightTutorial';
@@ -74,6 +82,8 @@ import {
   buildBossWhatsAppUrls,
   buildRandomBossPromoHookUrl,
   isAssignmentUpload,
+  openInAppDocument,
+  type InAppDocumentPayload,
   type AcademicRollerSlide,
   type LiveAcademicPulse,
 } from '@/lib/academicLive';
@@ -289,10 +299,10 @@ const MUSIC_SPOTLIGHT_STEPS: MusicSpotlightStep[] = [
     selector: '[data-testid="mini-bar-studio-open"]',
     scope: 'chatbar',
     badge: 'MUSIC BAR • 1 / 4',
-    title: '🎧 Track Info & 1-Tap Studio Shortcut',
+    title: '🎧 Track Info & Spotify Studio Shortcut',
     description:
-      'Your song streams here 100% Ad-Free in full audio. Tap the track title or cover anytime to jump into Mood Playlists, Global Search & Your 1/1 Personal Playlist Studio.',
-    tip: 'Zero Spotify limits — unlimited skips, full songs & instant chat playback.',
+      'Your song streams here 100% Ad-Free. Tap the track title or cover anytime to jump into the full Spotify-style Music Studio with unlimited playlists & Taste Matching.',
+    tip: 'Zero Spotify limits — unlimited skips, full songs & smart taste learning.',
   },
   {
     id: 'mini-controls',
@@ -301,62 +311,62 @@ const MUSIC_SPOTLIGHT_STEPS: MusicSpotlightStep[] = [
     badge: 'MUSIC BAR • 2 / 4',
     title: '⏯️ Prev, Play/Pause, Next & Close',
     description:
-      'Use ⏮ Previous, ▶/⏸ Play-Pause, ⏭ Next, and ✕ Close right above chat. Every song in your Priority Queue plays automatically before resuming the mix.',
+      'Use ⏮ Previous, ▶/⏸ Play-Pause, ⏭ Next, and ✕ Close right above chat. Songs in your Queue always play first!',
   },
   {
     id: 'mini-loop',
     selector: '[data-testid="mini-loop-btn"]',
     scope: 'chatbar',
     badge: 'MUSIC BAR • 3 / 4',
-    title: '🔁 3-Mode Loop Engine (All / 1 / Off)',
+    title: '🔁 3-Mode Repeat Engine (Off by Default)',
     description:
-      'Tap to cycle: 🔁 Loop All (continuous mix), 🔂 Loop 1 (locks THIS exact song on repeat forever even after it ends), or ➡️ Loop Off.',
-    tip: 'Synced automatically between the Mini Bar and Full Studio.',
+      'Starts Off so songs never loop unexpectedly! Tap anytime to cycle: 🔁 Off → 🔁 All (repeat mix) → 🔂 1 (repeat current song).',
+    tip: 'Synced automatically between the Mini Bar and Full Spotify Studio.',
   },
   {
     id: 'mini-queue',
     selector: '[data-testid="mini-queue-btn"]',
     scope: 'chatbar',
     badge: 'MUSIC BAR • 4 / 4',
-    title: '📋 Priority Up-Next Queue + 1/1 Playlist',
+    title: '📋 Priority Up-Next Queue & Unlimited Playlists',
     description:
-      'Tap 📋 to preview upcoming queued songs, jump to any track with ▶, remove (✕), or Clear. Tap "Tour 1/1 Studio →" to explore Live Global Search & Your 1 Personal Playlist!',
+      'Tap 📋 to preview queued songs, jump to any track with ▶, or open the Spotify Studio for Unlimited Playlists & Liked Songs!',
   },
   {
     id: 'studio-my-playlist',
     selector: '[data-testid="my-personal-playlist-tab"]',
     scope: 'studio',
     badge: 'STUDIO • 5 / 8',
-    title: '⭐ Your 1/1 Personal Playlist & Global Search',
+    title: '∞ Unlimited Playlists & Liked Songs',
     description:
-      'Build 1 custom personal playlist of your own: rename it inline, search ANY Hindi/English/Punjabi song on the web, reorder with ↑/↓, Play All, or Shuffle!',
+      'Create as many custom playlists as you want, rename or delete them, like tracks with 💚, search any clean Hindi/English song globally, and let ikA learn your taste!',
   },
   {
     id: 'studio-loop',
     selector: '[data-testid="music-loop-btn"]',
     scope: 'studio',
     badge: 'STUDIO • 6 / 8',
-    title: '🔁 Studio Loop Mode Control',
+    title: '🔁 Repeat & Shuffle Controls',
     description:
-      'Switch between Loop All, Loop 1 Song, and Loop Off directly from the Studio deck — updates the Mini Bar live.',
+      'Toggle Shuffle 🔀 or cycle Repeat (Off by default → All → 1) right inside the Spotify playback bar.',
   },
   {
     id: 'studio-queue',
     selector: '[data-testid="music-queue-toggle"]',
     scope: 'studio',
     badge: 'STUDIO • 7 / 8',
-    title: '📋 Collapsible Up-Next Queue Panel',
+    title: '📋 Up-Next Queue & Sleep Timer',
     description:
-      'Open your full queue drawer to move tracks ↑/↓, Play Now (▶), or clear queued items anytime.',
+      'Open your full queue drawer to move tracks ↑/↓ or set a 😴 Sleep Timer while studying or relaxing.',
   },
   {
     id: 'studio-card-buttons',
     selector: '[data-testid="first-song-actions"]',
     scope: 'studio',
     badge: 'STUDIO • 8 / 8',
-    title: '🎛️ 4 Power Buttons on Every Song Card',
+    title: '🎛️ Spotify Track Actions',
     description:
-      '▶ Play plays immediately, ⏭ Next cuts to #1 in your queue, + Queue adds to queue end, and + My List saves straight into your 1/1 Personal Playlist!',
+      'Tap 💚 to Like, +Q to queue next, or + List to add the track to any of your unlimited custom playlists!',
   },
 ];
 
@@ -3080,7 +3090,13 @@ function UploadedFileChatCard({
           a.click();
           document.body.removeChild(a);
         } else {
-          window.open(blobUrl, '_blank', 'noopener,noreferrer');
+          openInAppDocument({
+            url: blobUrl,
+            downloadUrl: target.dataUrl,
+            title: target.title || target.fileName || 'Document',
+            fileName: target.fileName || `${fileId}`,
+            mimeType: mime,
+          });
         }
         return;
       } catch {
@@ -3090,6 +3106,16 @@ function UploadedFileChatCard({
 
     const openUrlSafe = (url: string, isDownload: boolean) => {
       if (typeof window === 'undefined') return;
+      if (!isDownload) {
+        openInAppDocument({
+          url,
+          downloadUrl: `${fallbackEndpoint}&download=1`,
+          title: target?.title || target?.fileName || 'Document',
+          fileName: target?.fileName || `${fileId}`,
+          mimeType: target?.mimeType,
+        });
+        return;
+      }
       const win = window.open(url, '_blank', 'noopener,noreferrer');
       if (!win) {
         const a = document.createElement('a');
@@ -3942,16 +3968,16 @@ export default function CampusAIChat() {
     destroy?: () => void;
   } | null>(null);
   const activeEngineRef = useRef<'html5' | 'youtube'>('html5');
-  const songQueueRef = useRef<QueueSong[]>(
-    STUDENT_MOOD_PLAYLISTS[0].songs
-  );
-  const [playingQueue, setPlayingQueue] = useState<QueueSong[]>(
-    STUDENT_MOOD_PLAYLISTS[0].songs
-  );
+  const songQueueRef = useRef<QueueSong[]>([]);
+  const [playingQueue, setPlayingQueue] = useState<QueueSong[]>([]);
   const [upNextQueue, setUpNextQueue] = useState<QueueSong[]>([]);
   const upNextQueueRef = useRef<QueueSong[]>([]);
-  const [loopMode, setLoopMode] = useState<LoopMode>('all');
-  const loopModeRef = useRef<LoopMode>('all');
+  const [loopMode, setLoopMode] = useState<LoopMode>('off');
+  const loopModeRef = useRef<LoopMode>('off');
+  const [isShuffleOn, setIsShuffleOn] = useState<boolean>(false);
+  const isShuffleOnRef = useRef<boolean>(false);
+  const [sleepEndMs, setSleepEndMs] = useState<number | null>(null);
+  const [sleepRemainingLabel, setSleepRemainingLabel] = useState<string | null>(null);
   const [isMiniQueueOpen, setIsMiniQueueOpen] = useState<boolean>(false);
   const [musicActionToast, setMusicActionToast] = useState<string>('');
   const musicToastTimerRef = useRef<number | null>(null);
@@ -3959,10 +3985,13 @@ export default function CampusAIChat() {
   const [musicSpotlightStep, setMusicSpotlightStep] = useState<number>(0);
   const [musicSpotlightSongTitle, setMusicSpotlightSongTitle] = useState<string>('');
   const musicTutorialTimerRef = useRef<number | null>(null);
-  const [userPlaylist, setUserPlaylist] = useState<UserPersonalPlaylist>({
-    name: 'My Hook Playlist',
-    songs: [],
-  });
+  const [userPlaylists, setUserPlaylists] = useState<UserPersonalPlaylist[]>([
+    { id: 'pl-default', name: 'My Playlist', songs: [] },
+  ]);
+  const [likedSongs, setLikedSongs] = useState<QueueSong[]>([]);
+  const [tasteProfile, setTasteProfile] = useState<MusicTasteProfile>(EMPTY_TASTE_PROFILE);
+  const [inAppViewerDoc, setInAppViewerDoc] = useState<InAppDocumentPayload | null>(null);
+  const [inAppPdfCloudOverride, setInAppPdfCloudOverride] = useState<boolean | null>(null);
   const loadedPlaylistKeyRef = useRef<string>('');
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
@@ -5615,7 +5644,28 @@ export default function CampusAIChat() {
     const raw = (currentUser?.admissionNo || currentUser?.email || 'GUEST')
       .toUpperCase()
       .replace(/[^A-Z0-9_-]/g, '_');
+    return `ika_user_playlists_v2_${raw}`;
+  }, [currentUser?.admissionNo, currentUser?.email]);
+
+  const legacyPlaylistStorageKey = useMemo(() => {
+    const raw = (currentUser?.admissionNo || currentUser?.email || 'GUEST')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_');
     return `ika_user_playlist_v1_${raw}`;
+  }, [currentUser?.admissionNo, currentUser?.email]);
+
+  const likedSongsStorageKey = useMemo(() => {
+    const raw = (currentUser?.admissionNo || currentUser?.email || 'GUEST')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_');
+    return `ika_liked_songs_v1_${raw}`;
+  }, [currentUser?.admissionNo, currentUser?.email]);
+
+  const tasteProfileStorageKey = useMemo(() => {
+    const raw = (currentUser?.admissionNo || currentUser?.email || 'GUEST')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '_');
+    return `ika_music_taste_v1_${raw}`;
   }, [currentUser?.admissionNo, currentUser?.email]);
 
   const showMusicActionToast = useCallback((msg: string) => {
@@ -5634,9 +5684,13 @@ export default function CampusAIChat() {
   }, [playingTrack]);
 
   useEffect(() => {
+    isShuffleOnRef.current = isShuffleOn;
+  }, [isShuffleOn]);
+
+  useEffect(() => {
     loopModeRef.current = loopMode;
     try {
-      localStorage.setItem('ika_music_loop_mode_v1', loopMode);
+      localStorage.setItem('ika_music_loop_mode_v2', loopMode);
     } catch {}
   }, [loopMode]);
 
@@ -5649,7 +5703,7 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     try {
-      const savedLoop = localStorage.getItem('ika_music_loop_mode_v1');
+      const savedLoop = localStorage.getItem('ika_music_loop_mode_v2');
       if (savedLoop === 'all' || savedLoop === 'one' || savedLoop === 'off') {
         loopModeRef.current = savedLoop;
         setLoopMode(savedLoop);
@@ -5658,39 +5712,115 @@ export default function CampusAIChat() {
       if (savedUpNext) {
         const parsed = JSON.parse(savedUpNext);
         if (Array.isArray(parsed)) {
-          upNextQueueRef.current = parsed;
-          setUpNextQueue(parsed);
+          const cleanQueue = parsed.filter((s) => isCleanSong(s));
+          upNextQueueRef.current = cleanQueue;
+          setUpNextQueue(cleanQueue);
         }
       }
     } catch {}
   }, []);
 
+  // Sleep Timer ticking countdown & clean pause at end
   useEffect(() => {
-    const defaultName = `${currentUser?.name?.split(' ')[0] || 'My'}'s Hook Playlist`;
-    let nextPlaylist: UserPersonalPlaylist = { name: defaultName, songs: [] };
+    if (!sleepEndMs) {
+      setSleepRemainingLabel(null);
+      return;
+    }
+    const tick = () => {
+      const leftMs = sleepEndMs - Date.now();
+      if (leftMs <= 0) {
+        setSleepEndMs(null);
+        setSleepRemainingLabel(null);
+        if (songAudioRef.current) songAudioRef.current.pause();
+        ytPlayerRef.current?.pauseVideo?.();
+        setIsTrackPlaying(false);
+        showMusicActionToast('😴 Sleep timer finished — playback paused');
+        return;
+      }
+      const totalMin = Math.ceil(leftMs / 60000);
+      setSleepRemainingLabel(`${totalMin}m`);
+    };
+    tick();
+    const iv = window.setInterval(tick, 10000);
+    return () => window.clearInterval(iv);
+  }, [sleepEndMs, showMusicActionToast]);
+
+  // Load Unlimited Playlists (migrating any legacy 1/1 playlist), Liked Songs & Taste Profile per user
+  useEffect(() => {
+    const first = currentUser?.name?.split(' ')[0] || 'My';
+    const defaultPl: UserPersonalPlaylist = { id: 'pl-default', name: `${first}'s Favorites`, songs: [] };
+    let nextPlaylists: UserPersonalPlaylist[] = [defaultPl];
     try {
-      const raw = localStorage.getItem(userPlaylistStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<UserPersonalPlaylist>;
-        if (parsed && Array.isArray(parsed.songs)) {
-          nextPlaylist = {
-            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : defaultName,
-            songs: parsed.songs.slice(0, 100),
-            updatedAt: parsed.updatedAt,
-          };
+      const rawV2 = localStorage.getItem(userPlaylistStorageKey);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          nextPlaylists = parsed.filter((p) => p && typeof p.id === 'string' && Array.isArray(p.songs));
+        }
+      } else {
+        const rawV1 = localStorage.getItem(legacyPlaylistStorageKey);
+        if (rawV1) {
+          const parsedV1 = JSON.parse(rawV1) as { name?: string; songs?: QueueSong[]; updatedAt?: string };
+          if (parsedV1 && Array.isArray(parsedV1.songs)) {
+            nextPlaylists = [
+              {
+                id: 'pl-default',
+                name: parsedV1.name?.trim() || defaultPl.name,
+                songs: parsedV1.songs.filter(isCleanSong),
+                updatedAt: parsedV1.updatedAt,
+              },
+            ];
+          }
         }
       }
     } catch {}
+
+    let nextLiked: QueueSong[] = [];
+    try {
+      const rawLiked = localStorage.getItem(likedSongsStorageKey);
+      if (rawLiked) {
+        const parsedLiked = JSON.parse(rawLiked);
+        if (Array.isArray(parsedLiked)) nextLiked = parsedLiked.filter(isCleanSong);
+      }
+    } catch {}
+
+    let nextTaste: MusicTasteProfile = EMPTY_TASTE_PROFILE;
+    try {
+      const rawTaste = localStorage.getItem(tasteProfileStorageKey);
+      if (rawTaste) {
+        const parsedTaste = JSON.parse(rawTaste) as MusicTasteProfile;
+        if (parsedTaste && Array.isArray(parsedTaste.events)) {
+          nextTaste = parsedTaste;
+        }
+      }
+    } catch {}
+
     loadedPlaylistKeyRef.current = userPlaylistStorageKey;
-    setUserPlaylist(nextPlaylist);
-  }, [userPlaylistStorageKey, currentUser?.name]);
+    setUserPlaylists(nextPlaylists);
+    setLikedSongs(nextLiked);
+    setTasteProfile(nextTaste);
+  }, [userPlaylistStorageKey, legacyPlaylistStorageKey, likedSongsStorageKey, tasteProfileStorageKey, currentUser?.name]);
 
   useEffect(() => {
     if (loadedPlaylistKeyRef.current !== userPlaylistStorageKey) return;
     try {
-      localStorage.setItem(userPlaylistStorageKey, JSON.stringify(userPlaylist));
+      localStorage.setItem(userPlaylistStorageKey, JSON.stringify(userPlaylists));
     } catch {}
-  }, [userPlaylist, userPlaylistStorageKey]);
+  }, [userPlaylists, userPlaylistStorageKey]);
+
+  useEffect(() => {
+    if (loadedPlaylistKeyRef.current !== userPlaylistStorageKey) return;
+    try {
+      localStorage.setItem(likedSongsStorageKey, JSON.stringify(likedSongs));
+    } catch {}
+  }, [likedSongs, likedSongsStorageKey, userPlaylistStorageKey]);
+
+  useEffect(() => {
+    if (loadedPlaylistKeyRef.current !== userPlaylistStorageKey) return;
+    try {
+      localStorage.setItem(tasteProfileStorageKey, JSON.stringify(tasteProfile));
+    } catch {}
+  }, [tasteProfile, tasteProfileStorageKey, userPlaylistStorageKey]);
 
   useEffect(() => {
     return () => {
@@ -5926,9 +6056,15 @@ export default function CampusAIChat() {
       song: QueueSong,
       queue?: QueueSong[]
     ) => {
+      if (song && isCleanSong(song)) {
+        setTasteProfile((prev) => recordTasteSignal(prev, song, 2));
+      }
       if (queue && queue.length > 0) {
-        songQueueRef.current = queue;
-        setPlayingQueue(queue);
+        songQueueRef.current = queue.filter(isCleanSong);
+        setPlayingQueue(songQueueRef.current);
+      } else {
+        songQueueRef.current = [song];
+        setPlayingQueue([song]);
       }
       bgmAutoActiveRef.current = false;
       if (audioRef.current && !audioRef.current.paused) {
@@ -6103,6 +6239,11 @@ export default function CampusAIChat() {
   const advanceOrLoopTrack = useCallback(
     (fromAutoEnd = false) => {
       const activeTrack = playingTrackRef.current;
+      // Early-skip taste refinement: if manually skipped within first 22s, gently down-weight that vibe
+      if (!fromAutoEnd && activeTrack && trackCurrentTime > 0 && trackCurrentTime < Math.min(22, (trackDuration || 180) * 0.25)) {
+        setTasteProfile((prev) => recordTasteSignal(prev, activeTrack.song, -1));
+      }
+
       if (fromAutoEnd && loopModeRef.current === 'one' && activeTrack) {
         restartCurrentTrack();
         return;
@@ -6112,7 +6253,7 @@ export default function CampusAIChat() {
         const [nextQueued, ...rest] = upNextQueueRef.current;
         upNextQueueRef.current = rest;
         setUpNextQueue(rest);
-        void playSongOnSite(nextQueued);
+        void playSongOnSite(nextQueued, songQueueRef.current);
         return;
       }
 
@@ -6122,8 +6263,12 @@ export default function CampusAIChat() {
           setIsTrackPlaying(false);
           return;
         }
-        const fresh = buildAnthemShuffleQueue();
-        if (fresh.length > 0) void playSongOnSite(fresh[0], fresh);
+        const tasteList = buildTasteMixQueue(tasteProfile, likedSongs);
+        if (tasteList.length > 0) {
+          void playSongOnSite(tasteList[0], tasteList);
+        } else {
+          setIsTrackPlaying(false);
+        }
         return;
       }
 
@@ -6132,11 +6277,22 @@ export default function CampusAIChat() {
         return;
       }
 
+      if (isShuffleOnRef.current && list.length > 1) {
+        const pool = list.filter((s) => s.id !== activeTrack.song.id);
+        const picked = pool[Math.floor(Math.random() * pool.length)] || list[0];
+        void playSongOnSite(picked, list);
+        return;
+      }
+
       const idx = list.findIndex((s) => s.id === activeTrack.song.id);
       if (idx < 0 || idx + 1 >= list.length) {
         if (fromAutoEnd && loopModeRef.current === 'off') {
           setIsTrackPlaying(false);
-          showMusicActionToast('Queue finished (Loop is Off)');
+          showMusicActionToast('Playback finished (Repeat is Off)');
+          return;
+        }
+        if (list.length <= 1 && loopModeRef.current === 'off') {
+          setIsTrackPlaying(false);
           return;
         }
         void playSongOnSite(list[0], list);
@@ -6144,7 +6300,7 @@ export default function CampusAIChat() {
       }
       void playSongOnSite(list[idx + 1], list);
     },
-    [playSongOnSite, restartCurrentTrack, showMusicActionToast]
+    [playSongOnSite, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs]
   );
 
   const playNextTrack = useCallback(() => {
@@ -6153,18 +6309,47 @@ export default function CampusAIChat() {
 
   const cycleLoopMode = useCallback(() => {
     setLoopMode((prev) => {
-      const next: LoopMode = prev === 'all' ? 'one' : prev === 'one' ? 'off' : 'all';
+      const next: LoopMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
       loopModeRef.current = next;
       showMusicActionToast(
         next === 'one'
-          ? '🔂 Loop: Repeating Current Song'
+          ? '🔂 Repeat: Repeating Current Song'
           : next === 'all'
-          ? '🔁 Loop: Repeating Full Playlist & Queue'
-          : '➡️ Loop: Off (Stops at End)'
+          ? '🔁 Repeat: Repeating Full Playlist & Queue'
+          : '➡️ Repeat: Off (Default)'
       );
       return next;
     });
   }, [showMusicActionToast]);
+
+  const toggleShuffleMode = useCallback(() => {
+    setIsShuffleOn((prev) => {
+      const next = !prev;
+      isShuffleOnRef.current = next;
+      showMusicActionToast(next ? '🔀 Shuffle: On' : '🔀 Shuffle: Off');
+      return next;
+    });
+  }, [showMusicActionToast]);
+
+  const handleSetSleepTimer = useCallback(
+    (minutes: number | 'track_end' | 0) => {
+      if (minutes === 0) {
+        setSleepEndMs(null);
+        setSleepRemainingLabel(null);
+        showMusicActionToast('😴 Sleep timer cancelled');
+        return;
+      }
+      if (minutes === 'track_end') {
+        const rem = Math.max(15, Math.round((trackDuration || 180) - trackCurrentTime));
+        setSleepEndMs(Date.now() + rem * 1000);
+        showMusicActionToast('😴 Will pause at end of current track');
+        return;
+      }
+      setSleepEndMs(Date.now() + minutes * 60_000);
+      showMusicActionToast(`😴 Sleep timer set for ${minutes} min`);
+    },
+    [trackDuration, trackCurrentTime, showMusicActionToast]
+  );
 
   const enqueueSong = useCallback(
     (song: QueueSong, position: 'next' | 'last' = 'last') => {
@@ -6214,86 +6399,131 @@ export default function CampusAIChat() {
       const next = upNextQueueRef.current.filter((_, idx) => idx !== index);
       upNextQueueRef.current = next;
       setUpNextQueue(next);
-      void playSongOnSite(item);
+      void playSongOnSite(item, songQueueRef.current);
     },
     [playSongOnSite]
   );
 
-  const toggleSongInUserPlaylist = useCallback(
-    (song: QueueSong) => {
-      setUserPlaylist((prev) => {
-        const exists = prev.songs.some((s) => s.id === song.id);
-        const nextSongs = exists
-          ? prev.songs.filter((s) => s.id !== song.id)
-          : [song, ...prev.songs].slice(0, 100);
-        showMusicActionToast(
-          exists ? `Removed "${song.title}" from ${prev.name}` : `💖 Saved "${song.title}" to ${prev.name}`
-        );
-        return {
-          ...prev,
-          songs: nextSongs,
-          updatedAt: new Date().toISOString(),
-        };
-      });
+  const createUserPlaylist = useCallback(
+    (name: string): UserPersonalPlaylist | null => {
+      const clean = name.trim().slice(0, 42);
+      if (!clean) return null;
+      const created: UserPersonalPlaylist = {
+        id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: clean,
+        songs: [],
+        updatedAt: new Date().toISOString(),
+      };
+      setUserPlaylists((prev) => [created, ...prev]);
+      showMusicActionToast(`✨ Created playlist "${clean}"`);
+      return created;
     },
     [showMusicActionToast]
   );
 
   const renameUserPlaylist = useCallback(
-    (newName: string) => {
+    (playlistId: string, newName: string) => {
       const clean = newName.trim().slice(0, 42);
       if (!clean) return;
-      setUserPlaylist((prev) => ({
-        ...prev,
-        name: clean,
-        updatedAt: new Date().toISOString(),
-      }));
+      setUserPlaylists((prev) =>
+        prev.map((pl) => (pl.id === playlistId ? { ...pl, name: clean, updatedAt: new Date().toISOString() } : pl))
+      );
       showMusicActionToast(`✏️ Renamed playlist to "${clean}"`);
     },
     [showMusicActionToast]
   );
 
-  const moveUserPlaylistSong = useCallback((index: number, direction: 'up' | 'down') => {
-    setUserPlaylist((prev) => {
-      const targetIdx = direction === 'up' ? index - 1 : index + 1;
-      if (
-        index < 0 ||
-        index >= prev.songs.length ||
-        targetIdx < 0 ||
-        targetIdx >= prev.songs.length
-      ) {
-        return prev;
-      }
-      const nextSongs = [...prev.songs];
-      const [moved] = nextSongs.splice(index, 1);
-      nextSongs.splice(targetIdx, 0, moved);
-      return { ...prev, songs: nextSongs, updatedAt: new Date().toISOString() };
-    });
+  const deleteUserPlaylist = useCallback(
+    (playlistId: string) => {
+      setUserPlaylists((prev) => {
+        if (prev.length <= 1) return prev;
+        return prev.filter((pl) => pl.id !== playlistId);
+      });
+      showMusicActionToast('🗑 Deleted playlist');
+    },
+    [showMusicActionToast]
+  );
+
+  const toggleSongInUserPlaylist = useCallback(
+    (playlistId: string, song: QueueSong) => {
+      if (!isCleanSong(song)) return;
+      setTasteProfile((prev) => recordTasteSignal(prev, song, 3));
+      setUserPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const exists = pl.songs.some((s) => s.id === song.id);
+          const nextSongs = exists ? pl.songs.filter((s) => s.id !== song.id) : [song, ...pl.songs];
+          showMusicActionToast(
+            exists ? `Removed "${song.title}" from ${pl.name}` : `✅ Added "${song.title}" to ${pl.name}`
+          );
+          return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
+        })
+      );
+    },
+    [showMusicActionToast]
+  );
+
+  const moveUserPlaylistSong = useCallback((playlistId: string, index: number, direction: 'up' | 'down') => {
+    setUserPlaylists((prev) =>
+      prev.map((pl) => {
+        if (pl.id !== playlistId) return pl;
+        const targetIdx = direction === 'up' ? index - 1 : index + 1;
+        if (index < 0 || index >= pl.songs.length || targetIdx < 0 || targetIdx >= pl.songs.length) return pl;
+        const nextSongs = [...pl.songs];
+        const [moved] = nextSongs.splice(index, 1);
+        nextSongs.splice(targetIdx, 0, moved);
+        return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
+      })
+    );
   }, []);
 
-  const clearUserPlaylist = useCallback(() => {
-    setUserPlaylist((prev) => ({
-      ...prev,
-      songs: [],
-      updatedAt: new Date().toISOString(),
-    }));
-    showMusicActionToast('🧹 Cleared tracks in your playlist');
+  const clearUserPlaylist = useCallback(
+    (playlistId: string) => {
+      setUserPlaylists((prev) =>
+        prev.map((pl) => (pl.id === playlistId ? { ...pl, songs: [], updatedAt: new Date().toISOString() } : pl))
+      );
+      showMusicActionToast('🧹 Cleared playlist tracks');
+    },
+    [showMusicActionToast]
+  );
+
+  const toggleLikeSong = useCallback(
+    (song: QueueSong) => {
+      if (!isCleanSong(song)) return;
+      setLikedSongs((prev) => {
+        const exists = prev.some((s) => s.id === song.id);
+        const next = exists ? prev.filter((s) => s.id !== song.id) : [song, ...prev];
+        if (!exists) setTasteProfile((tp) => recordTasteSignal(tp, song, 3));
+        showMusicActionToast(exists ? `Removed "${song.title}" from Liked Songs` : `💚 Added "${song.title}" to Liked Songs`);
+        return next;
+      });
+    },
+    [showMusicActionToast]
+  );
+
+  const resetTasteProfile = useCallback(() => {
+    setTasteProfile(EMPTY_TASTE_PROFILE);
+    showMusicActionToast('🧠 Taste profile reset — play songs you love to re-learn');
   }, [showMusicActionToast]);
 
   const playAnthemMix = useCallback(
     async (forceNewMix = false) => {
       userMutedBgmRef.current = false;
-      bgmAutoActiveRef.current = true;
-      if (!forceNewMix && playingTrack && songQueueRef.current.length >= 10) {
+      bgmAutoActiveRef.current = false;
+      if (!forceNewMix && playingTrack) {
         toggleTrackPlayPause();
         return;
       }
-      const queue = buildAnthemShuffleQueue();
-      if (queue.length > 0) {
-        await playSongOnSite(queue[0], queue);
+      const tasteQueue = buildTasteMixQueue(tasteProfile, likedSongs);
+      if (tasteQueue.length > 0) {
+        await playSongOnSite(tasteQueue[0], tasteQueue);
+      } else {
+        // No forced 10 starter songs: open Spotify Studio so the user picks/searches their own vibe first
+        setCurrentWindow('playlists');
+        showMusicActionToast('🎧 Pick or search any song you love — ikA will learn your taste!');
       }
     },
-    [playingTrack, toggleTrackPlayPause, playSongOnSite]
+    [playingTrack, toggleTrackPlayPause, playSongOnSite, tasteProfile, likedSongs, showMusicActionToast]
   );
 
   const playPrevTrack = useCallback(() => {
@@ -6307,6 +6537,124 @@ export default function CampusAIChat() {
     const prevIdx = idx >= 0 ? (idx - 1 + list.length) % list.length : 0;
     void playSongOnSite(list[prevIdx], list);
   }, [playingTrack, playSongOnSite]);
+
+  // Global In-App Document/PDF Opener + Mobile PWA Back Gesture / History Protection
+  const prevDepthKeyRef = useRef<string>('');
+  const suppressPushRef = useRef<boolean>(false);
+  const edgeTouchRef = useRef<{ x: number; y: number } | null>(null);
+  const navStateRefs = useRef({
+    inAppViewerDoc: null as InAppDocumentPayload | null,
+    isUploadModalOpen: false,
+    isRequestBoxModalOpen: false,
+    showInstallHelpSheet: false,
+    showHomeFilesDropdown: false,
+    currentWindow: 'home' as WindowView,
+  });
+
+  useEffect(() => {
+    navStateRefs.current = {
+      inAppViewerDoc,
+      isUploadModalOpen,
+      isRequestBoxModalOpen,
+      showInstallHelpSheet,
+      showHomeFilesDropdown,
+      currentWindow,
+    };
+  }, [inAppViewerDoc, isUploadModalOpen, isRequestBoxModalOpen, showInstallHelpSheet, showHomeFilesDropdown, currentWindow]);
+
+  const activeNavDepthKey = useMemo(() => {
+    if (inAppViewerDoc) return `pdf:${inAppViewerDoc.fileName}`;
+    if (isUploadModalOpen) return 'modal:upload';
+    if (isRequestBoxModalOpen) return 'modal:request';
+    if (showInstallHelpSheet) return 'modal:install';
+    if (currentWindow !== 'home' && currentWindow !== 'boss_intro') return `win:${currentWindow}`;
+    if (showHomeFilesDropdown) return 'home:files';
+    return '';
+  }, [inAppViewerDoc, isUploadModalOpen, isRequestBoxModalOpen, showInstallHelpSheet, currentWindow, showHomeFilesDropdown]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!window.history.state?.ikaBase && !window.history.state?.ikaLayer) {
+        window.history.replaceState({ ikaBase: true }, '');
+      }
+    } catch {}
+
+    const onOpenDoc = (e: Event) => {
+      const detail = (e as CustomEvent<InAppDocumentPayload>).detail;
+      if (detail?.url) {
+        setInAppViewerDoc(detail);
+      }
+    };
+
+    const onPopState = () => {
+      const snap = navStateRefs.current;
+      suppressPushRef.current = true;
+      if (snap.inAppViewerDoc) {
+        setInAppViewerDoc(null);
+      } else if (snap.isUploadModalOpen) {
+        setIsUploadModalOpen(false);
+      } else if (snap.isRequestBoxModalOpen) {
+        setIsRequestBoxModalOpen(false);
+      } else if (snap.showInstallHelpSheet) {
+        setShowInstallHelpSheet(false);
+      } else if (snap.showHomeFilesDropdown && snap.currentWindow === 'home') {
+        setShowHomeFilesDropdown(false);
+      } else if (snap.currentWindow !== 'home' && snap.currentWindow !== 'boss_intro') {
+        setCurrentWindow('home');
+      } else {
+        suppressPushRef.current = false;
+      }
+      Promise.resolve().then(() => {
+        suppressPushRef.current = false;
+      });
+    };
+
+    window.addEventListener('ika:open-document', onOpenDoc as EventListener);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('ika:open-document', onOpenDoc as EventListener);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (suppressPushRef.current) {
+      prevDepthKeyRef.current = activeNavDepthKey;
+      suppressPushRef.current = false;
+      return;
+    }
+    if (activeNavDepthKey && activeNavDepthKey !== prevDepthKeyRef.current) {
+      try {
+        window.history.pushState({ ikaLayer: activeNavDepthKey }, '');
+      } catch {}
+    }
+    prevDepthKeyRef.current = activeNavDepthKey;
+  }, [activeNavDepthKey]);
+
+  const handleCloseInAppViewer = useCallback(() => {
+    if (typeof window !== 'undefined' && window.history.state?.ikaLayer?.startsWith('pdf:')) {
+      window.history.back();
+    } else {
+      setInAppViewerDoc(null);
+    }
+  }, []);
+
+  const handleMobileEdgeBack = useCallback(() => {
+    const snap = navStateRefs.current;
+    if (snap.inAppViewerDoc || snap.isUploadModalOpen || snap.isRequestBoxModalOpen || snap.showInstallHelpSheet || (snap.currentWindow !== 'home' && snap.currentWindow !== 'boss_intro') || snap.showHomeFilesDropdown) {
+      if (typeof window !== 'undefined' && window.history.state?.ikaLayer) {
+        window.history.back();
+      } else if (snap.inAppViewerDoc) {
+        setInAppViewerDoc(null);
+      } else if (snap.currentWindow !== 'home') {
+        setCurrentWindow('home');
+      } else {
+        setShowHomeFilesDropdown(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     playNextRef.current = (fromAutoEnd = false) => advanceOrLoopTrack(fromAutoEnd);
@@ -7913,7 +8261,7 @@ export default function CampusAIChat() {
     }
 
     const detectedItem = !activeAttachment ? detectAndListMarketplaceItem(effectiveQuery) : null;
-    const songCommand = !activeAttachment ? resolveChatSongCommand(effectiveQuery) : null;
+    const songCommand = !activeAttachment ? resolveChatSongCommand(effectiveQuery, tasteProfile) : null;
     const firstName = currentUser?.name ? currentUser.name.split(' ')[0] : 'Dost';
     const starterMessages: Message[] = useFreshSession
       ? [{ role: 'assistant', content: buildHorrorIntroMessage(firstName, isBoss) }]
@@ -8018,29 +8366,39 @@ export default function CampusAIChat() {
 
     if (songCommand) {
       setShowWebsiteAudioPrompt(false);
-      const buttonGuideBlock = `**🎛️ Music Bar & Studio Buttons Guide:**\n• **⏮ / ▶ / ⏭ / ✕** — Track controls *(Priority Queue always plays next)*\n• **🔁 Loop All / 🔂 Loop 1 / ➡️ Off** — Tap the loop button to repeat a single song non-stop or loop the mix\n• **📋 Queue** — Open Up-Next drawer (\`▶ Play Now\`, \`✕ Remove\`, \`Clear\`)\n• **🎵 Tap Song Bar (Studio)** — Build **Your 1/1 Personal Playlist**, search **any song on the web**, reorder \`↑/↓\`, \`+ Queue\` & \`⏭ Next\` *(100% Ad-Free!)*`;
-      const compactGuideHint = `• **🎵 Music Studio:** Tap the song title in the bar below anytime for **Your 1/1 Playlist**, **Loop**, **Queue** & **Global Search**.`;
+      const buttonGuideBlock = `**🎛️ Spotify-Style Music Studio Guide:**\n• **⏮ / ▶ / ⏭ / 🔀 Shuffle / ➡️ Repeat** — Repeat stays **Off** until you enable it *(🔁 All / 🔂 1)*\n• **➕ Unlimited Playlists & 💚 Likes** — Create as many playlists as you want, heart tracks & build your taste\n• **📋 Queue & ⏱ Sleep Timer** — Manage Up-Next queue or set auto sleep stop\n• **🧠 Adaptive Taste Engine** — Clean tracks only; ikA learns what you like over time!`;
+      const compactGuideHint = `• **🎵 Music Studio:** Tap the song title in the bar below anytime for **Spotify UI**, **Unlimited Playlists**, **Repeat**, **Queue** & **Global Search**.`;
 
-      if (songCommand.status === 'play') {
+      if (songCommand.status === 'blocked_vulgar') {
+        const cleanBlockReply = '### 🛡️ Clean Music Policy — Request Skipped\n\n> ikA Music Studio avoids explicit, vulgar, or 18+ tracks by default.\n\nTry requesting any **clean Bollywood, Hindi Indie, Punjabi Sufi/Vibe, or Global English track** instead *(e.g. `Play Kesariya`, `Play Apna Bana Le`, `Play Yellow Coldplay`, or `Play romantic song`)* — and ikA will adapt to your taste cleanly! 🎧✨\n\n[SUGGESTIONS|Play Kesariya|Play Yellow Coldplay]';
+        setTimeout(() => {
+          simulateStreaming(cleanSessionReply(cleanBlockReply), updatedMessages, targetSessionId);
+        }, 140);
+      } else if (songCommand.status === 'ask_taste') {
+        const askTasteReply = '### 🎧 Tell Me Your Music Taste First! ✨\n\nMaine aapke liye koi forced starter 10 songs nahi lagaye hain — **aap jo pasand karte ho wohi bajega!**\n\nType any song name, singer, or mood you enjoy *(100% clean tracks)* and ikA will learn your vibe automatically:\n• ❤️ **Romantic:** `Play Kesariya`, `Play Apna Bana Le`, `Play Perfect`\n• 🔥 **Party / Hype:** `Play Tauba Tauba`, `Play Blinding Lights`\n• 🌧️ **Calm / Sukoon:** `Play Iktara`, `Play Yellow`\n• 📚 **Focus / Study:** `Play Lofi Study Beats`, `Play Interstellar`\n\nOr open **🎧 Music Studio** from Overview to browse & create unlimited playlists! 🚀\n\n[SUGGESTIONS|Play Kesariya|Play Tauba Tauba]';
+        setTimeout(() => {
+          simulateStreaming(cleanSessionReply(askTasteReply), updatedMessages, targetSessionId);
+        }, 140);
+      } else if (songCommand.status === 'play') {
         void playSongOnSite(songCommand.song, songCommand.queue);
         const openedTutorial = !isFromSuggestion
           ? triggerMusicSpotlightForPlay(songCommand.song.title)
           : false;
         const altPool = songCommand.mood.songs.filter((s) => s.id !== songCommand.song.id).slice(0, 2);
-        const s1 = altPool[0] ? `Play ${altPool[0].title}` : 'Play random song';
-        const s2 = altPool[1] ? `Play ${altPool[1].title}` : 'Play Dilruba Dilnasheen';
+        const s1 = altPool[0] ? `Play ${altPool[0].title}` : 'Play Kesariya';
+        const s2 = altPool[1] ? `Play ${altPool[1].title}` : 'Play Yellow';
         const modeTitle =
-          songCommand.mode === 'random'
-            ? '🎲 Random Vibe Pick — Now Playing on Portal!'
+          songCommand.mode === 'taste_pick'
+            ? '🧠 Picked From Your Music Taste — Now Playing!'
             : songCommand.mode === 'genre'
-            ? `${songCommand.mood.icon} ${songCommand.mood.name} — Genre Vibe Playing!`
+            ? `${songCommand.mood.icon} ${songCommand.mood.name} — Clean Vibe Playing!`
             : '🎧 Requested Track Found & Playing Now!';
         const nextListText = songCommand.mood.songs
           .filter((s) => s.id !== songCommand.song.id)
           .slice(0, 3)
           .map((s) => `• 🎵 **${s.title}** — *${s.artist}*`)
           .join('\n');
-        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n**More vibes queued next in this mood:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        const songReply = `### ${modeTitle} 🔥✨\n\n> 🎶 **Now Playing:** **${songCommand.song.title}** — *${songCommand.song.artist}*\n• 💿 **Mood Playlist:** ${songCommand.mood.icon} **${songCommand.mood.name}** (${songCommand.song.industry})\n• 🎚️ **Player Status:** Live stream started *(Repeat: Off by default — zero explicit tracks)*\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n**More clean tracks matching this vibe:**\n${nextListText}\n\n*(Chaaho toh koi aur gaana type karo e.g. \`Play Paro\`, \`Play Janiye\`, ya \`Play sad song\`!)* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
         setTimeout(() => {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
@@ -8074,15 +8432,20 @@ export default function CampusAIChat() {
               moodName: 'Live Chat Play',
               moodIcon: '🎧',
             };
-            void playSongOnSite(dynamicSong, [dynamicSong, ...songCommand.suggestedSongs]);
-            const openedTutorial = !isFromSuggestion
-              ? triggerMusicSpotlightForPlay(dynamicSong.title)
-              : false;
-            const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
-            const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-            const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 💿 **Mode:** Dynamic Live Play *(Curated Mood List bilkul clean rakhi hai — sirf aapke selected songs hi wahan dikhenge!)*\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes chahiye toh humari **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** playlist se neeche try karo:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
-            simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
-            return;
+            if (isCleanSong(dynamicSong)) {
+              const allClean = getAllCleanCatalogSongs();
+              const tasteMatched = buildTasteMixQueue(recordTasteSignal(tasteProfile, dynamicSong, 2), likedSongs, 8);
+              const queue = tasteMatched.length > 0 ? [dynamicSong, ...tasteMatched.filter((x) => x.id !== dynamicSong.id)] : [dynamicSong, ...allClean.slice(0, 4).filter((x) => x.id !== dynamicSong.id)];
+              void playSongOnSite(dynamicSong, queue);
+              const openedTutorial = !isFromSuggestion
+                ? triggerMusicSpotlightForPlay(dynamicSong.title)
+                : false;
+              const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
+              const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
+              const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 🧠 **Taste Engine:** Learned your preference for **${dynamicSong.artist}** & future songs will adapt automatically!\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes from **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}**:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+              simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
+              return;
+            }
           }
         } catch {}
 
@@ -8091,7 +8454,7 @@ export default function CampusAIChat() {
           .join('\n');
         const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
         const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-        const missingReply = `### 🎧 "${songCommand.requestedText}" Humari Playlist Aur Live Search Mein Nahi Mila 😅\n\nKoi baat nahi dost! Isse milte-julte **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** genre ke **available hits** yahan ready hain — neeche kisi par bhi tap karo ya \`Play [Song Name]\` likh do:\n\n${altLines}\n\n💡 *Ya phir \`Play random song\` likh ke koi bhi mast random track chala lo!* ✨👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+        const missingReply = `### 🎧 "${songCommand.requestedText}" Humari Playlist Aur Live Search Mein Nahi Mila 😅\n\nKoi baat nahi dost! Isse milte-julte **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}** genre ke **clean hits** yahan ready hain — neeche kisi par bhi tap karo ya \`Play [Song Name]\` likh do:\n\n${altLines}\n\n[SUGGESTIONS|${s1}|${s2}]`;
         simulateStreaming(cleanSessionReply(missingReply), updatedMessages, targetSessionId);
       }
       return;
@@ -8503,7 +8866,27 @@ export default function CampusAIChat() {
   return (
     <div
       data-portal-theme={activePortalTheme}
-      className={`flex h-[100dvh] w-screen bg-transparent text-slate-100 font-sans overflow-hidden select-none relative ${
+      onTouchStart={(e) => {
+        if (e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        if (touch.clientX <= 34) {
+          edgeTouchRef.current = { x: touch.clientX, y: touch.clientY };
+        } else {
+          edgeTouchRef.current = null;
+        }
+      }}
+      onTouchEnd={(e) => {
+        if (!edgeTouchRef.current || e.changedTouches.length !== 1) return;
+        const start = edgeTouchRef.current;
+        edgeTouchRef.current = null;
+        const end = e.changedTouches[0];
+        const dx = end.clientX - start.x;
+        const dy = Math.abs(end.clientY - start.y);
+        if (dx >= 72 && dy <= 48) {
+          handleMobileEdgeBack();
+        }
+      }}
+      className={`flex h-[100dvh] w-full max-w-[100vw] overflow-x-hidden bg-transparent text-slate-100 font-sans overflow-hidden select-none relative ${
         myCursedSpoof?.screenGlitch && !isBoss ? 'invert hue-rotate-180 animate-pulse' : ''
       }`}
       style={
@@ -10512,22 +10895,24 @@ export default function CampusAIChat() {
                               ? 'bg-red-500/25 hover:bg-red-500/40 border-red-300/60 text-red-50'
                               : 'bg-sky-500/25 hover:bg-sky-500/40 border-sky-300/60 text-sky-50'
                           }`}
-                          title="Play curated 10 smooth soothing hits (#1 Love genre) then auto-shuffle all playlists"
+                          title={summarizeTasteProfile(tasteProfile).hasLearnedTaste ? 'Play clean songs matched to your analyzed taste' : 'Open Spotify Music Studio to search or play songs you love'}
                         >
-                          <span>{isTrackPlaying ? '⏸' : '▶'}</span>
+                          <span>{isTrackPlaying ? '⏸' : '🎧'}</span>
                           <span className="max-w-[110px] truncate">
                             {isTrackPlaying && playingTrack
                               ? playingTrack.song.title
                               : playingTrack
                               ? 'Resume'
-                              : 'Play Anthem'}
+                              : summarizeTasteProfile(tasteProfile).hasLearnedTaste
+                              ? 'Play My Taste'
+                              : 'Music Studio'}
                           </span>
                         </button>
                         {playingTrack && (
                           <button
                             type="button"
                             onClick={playNextTrack}
-                            title="Next song in playlist (10 smooth hits then auto-shuffle)"
+                            title="Next track"
                             className="h-7 w-7 rounded-full bg-white/[0.12] hover:bg-white/[0.24] border border-white/20 text-[11px] text-white flex items-center justify-center cursor-pointer transition active:scale-95"
                           >
                             ⏭
@@ -10602,13 +10987,13 @@ export default function CampusAIChat() {
                     type="button"
                     data-testid="overview-my-playlist-btn"
                     onClick={() => setCurrentWindow('playlists')}
-                    className="px-3.5 py-1.5 rounded-full bg-pink-500/20 hover:bg-pink-500/35 backdrop-blur-md border border-pink-400/50 text-xs font-semibold text-pink-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_14px_-4px_rgba(244,114,182,0.5)]"
+                    className="px-3.5 py-1.5 rounded-full bg-[#1DB954]/20 hover:bg-[#1DB954]/35 backdrop-blur-md border border-[#1DB954]/50 text-xs font-semibold text-emerald-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_14px_-4px_rgba(29,185,84,0.45)]"
                   >
                     <span>🎧</span>
                     <span>
-                      {userPlaylist.songs.length > 0
-                        ? `My Playlist (${userPlaylist.songs.length})`
-                        : 'My Playlist'}
+                      {userPlaylists.length > 1 || (userPlaylists[0]?.songs.length || 0) > 0
+                        ? `Playlists (${userPlaylists.length})`
+                        : 'Music Studio'}
                     </span>
                   </button>
                   <button
@@ -13018,7 +13403,7 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW: STUDENT MOOD SONG PLAYLISTS (REPLACES UP SCHOLARSHIP GUIDE) */}
+          {/* VIEW: STUDENT MOOD SONG PLAYLISTS (SPOTIFY INTERFACE WITH UNLIMITED PLAYLISTS & TASTE ENGINE) */}
           {currentWindow === 'playlists' && (
             <StudentMoodPlaylists
               userName={currentUser?.name}
@@ -13032,7 +13417,11 @@ export default function CampusAIChat() {
               trackVolume={trackVolume}
               playPeakMode={playPeakMode}
               loopMode={loopMode}
+              isShuffleOn={isShuffleOn}
+              sleepTimerLabel={sleepRemainingLabel}
               onCycleLoopMode={cycleLoopMode}
+              onToggleShuffle={toggleShuffleMode}
+              onSetSleepTimer={handleSetSleepTimer}
               onTogglePeakMode={togglePlayPeakMode}
               onJumpToPeak={jumpToTrackPeak}
               onPlaySongOnSite={playSongOnSite}
@@ -13041,11 +13430,17 @@ export default function CampusAIChat() {
               onPrevTrack={playPrevTrack}
               onSeekTrack={seekTrack}
               onVolumeChange={handleTrackVolumeChange}
-              userPlaylist={userPlaylist}
-              onRenameUserPlaylist={renameUserPlaylist}
-              onToggleUserPlaylistSong={toggleSongInUserPlaylist}
-              onMoveUserPlaylistSong={moveUserPlaylistSong}
-              onClearUserPlaylist={clearUserPlaylist}
+              userPlaylists={userPlaylists}
+              likedSongs={likedSongs}
+              tasteProfile={tasteProfile}
+              onCreatePlaylist={createUserPlaylist}
+              onRenamePlaylist={renameUserPlaylist}
+              onDeletePlaylist={deleteUserPlaylist}
+              onToggleSongInPlaylist={toggleSongInUserPlaylist}
+              onMovePlaylistSong={moveUserPlaylistSong}
+              onClearPlaylist={clearUserPlaylist}
+              onToggleLikeSong={toggleLikeSong}
+              onResetTasteProfile={resetTasteProfile}
               upNextQueue={upNextQueue}
               playingQueue={playingQueue}
               onEnqueueSong={enqueueSong}
@@ -13435,10 +13830,21 @@ export default function CampusAIChat() {
                       ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
                       : 'bg-white/[0.06] text-slate-300'
                   }`}
-                  title={loopMode === 'one' ? 'Loop 1 Song' : loopMode === 'all' ? 'Loop All' : 'Loop Off'}
+                  title={loopMode === 'one' ? 'Repeat 1 Song' : loopMode === 'all' ? 'Repeat All' : 'Repeat Off (Default)'}
                 >
                   {loopMode === 'one' ? '🔂' : loopMode === 'all' ? '🔁' : '➡️'}
                 </button>
+                {playingTrack && (
+                  <button
+                    type="button"
+                    data-testid="mini-like-btn"
+                    onClick={() => toggleLikeSong(playingTrack.song)}
+                    className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-xs flex items-center justify-center cursor-pointer"
+                    title="Like or unlike current song"
+                  >
+                    {likedSongs.some((s) => s.id === playingTrack.song.id) ? '💚' : '🤍'}
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="mini-queue-btn"
@@ -13775,6 +14181,122 @@ export default function CampusAIChat() {
           </div>
         </div>
       )}
+
+      {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER (PREVENTS PWA APP CLOSING ON BACK / RIGHT SWIPE) */}
+      {inAppViewerDoc && (() => {
+        const isImageDoc = Boolean(inAppViewerDoc.mimeType?.startsWith('image/'));
+        const isPublicOrigin =
+          typeof window !== 'undefined' &&
+          window.location.protocol === 'https:' &&
+          !/localhost|127\.0\.0\.1/.test(window.location.hostname);
+        const absUrl =
+          typeof window !== 'undefined' && !/^https?:/i.test(inAppViewerDoc.url)
+            ? new URL(inAppViewerDoc.url, window.location.origin).toString()
+            : inAppViewerDoc.url;
+        const defaultCloudForAndroid =
+          typeof navigator !== 'undefined' && isPublicOrigin && /Android/i.test(navigator.userAgent);
+        const useCloudViewer = !isImageDoc && isPublicOrigin && (inAppPdfCloudOverride ?? defaultCloudForAndroid);
+        const frameSrc = useCloudViewer
+          ? `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(absUrl)}`
+          : inAppViewerDoc.url;
+
+        return (
+          <div
+            data-testid="in-app-pdf-viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Viewing ${inAppViewerDoc.title}`}
+            className="fixed inset-0 z-[180] bg-black/95 backdrop-blur-xl flex flex-col w-full max-w-[100vw] overflow-hidden animate-in fade-in duration-150"
+            style={{
+              paddingTop: 'env(safe-area-inset-top)',
+              paddingBottom: 'env(safe-area-inset-bottom)',
+            }}
+          >
+            <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 py-3 bg-[#10121a] border-b border-white/15">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  data-testid="in-app-pdf-back-btn"
+                  onClick={() => {
+                    setInAppPdfCloudOverride(null);
+                    handleCloseInAppViewer();
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white cursor-pointer flex items-center gap-1.5 flex-shrink-0"
+                >
+                  <span>←</span>
+                  <span>Back</span>
+                </button>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold text-white truncate">{inAppViewerDoc.title}</div>
+                  <div className="text-[10px] font-mono text-slate-400 truncate">{inAppViewerDoc.fileName}</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                {!isImageDoc && isPublicOrigin && (
+                  <button
+                    type="button"
+                    onClick={() => setInAppPdfCloudOverride(!(inAppPdfCloudOverride ?? defaultCloudForAndroid))}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-sky-200 cursor-pointer"
+                    title="Switch between Cloud Viewer and Native Browser PDF"
+                  >
+                    {useCloudViewer ? '📱 Cloud' : '🖥️ Native'}
+                  </button>
+                )}
+                <a
+                  href={inAppViewerDoc.downloadUrl || inAppViewerDoc.url}
+                  download={inAppViewerDoc.fileName}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold cursor-pointer flex items-center gap-1"
+                >
+                  <span>⬇️</span>
+                  <span className="hidden sm:inline">Download</span>
+                </a>
+                <a
+                  href={inAppViewerDoc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white cursor-pointer"
+                  title="Open in external browser tab if needed"
+                >
+                  ↗
+                </a>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 relative bg-zinc-950 flex flex-col">
+              {isImageDoc ? (
+                <div className="flex-1 overflow-auto flex items-center justify-center p-4">
+                  <img
+                    src={inAppViewerDoc.url}
+                    alt={inAppViewerDoc.title}
+                    className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
+                  />
+                </div>
+              ) : (
+                <iframe
+                  key={frameSrc}
+                  src={frameSrc}
+                  title={inAppViewerDoc.title}
+                  className="w-full flex-1 border-0 bg-white"
+                />
+              )}
+
+              <div className="flex-shrink-0 px-3 py-2 bg-[#10121a] border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                <span className="truncate">
+                  Swipe right or tap <strong className="text-white">← Back</strong> to return cleanly without closing ikA Hub.
+                </span>
+                <a
+                  href={inAppViewerDoc.downloadUrl || inAppViewerDoc.url}
+                  download={inAppViewerDoc.fileName}
+                  className="text-emerald-300 font-bold underline flex-shrink-0"
+                >
+                  Save PDF
+                </a>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* CONDITIONAL BLACK-SHADOW MUSIC BUTTONS TUTORIAL (ONLY ON "PLAY <SONG>" COMMAND) */}
       <MusicSpotlightTutorial
