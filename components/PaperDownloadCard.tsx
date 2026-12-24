@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { isSafeHrefOrSrc } from '@/lib/portalFixes';
 import { openInAppDocument } from '@/lib/academicLive';
+import { getOfflineCachedDocKeys, normalizeDocCacheKey } from '@/lib/offlineMedia';
 
 interface PaperDownloadCardProps {
   title: string;
@@ -25,6 +26,7 @@ const PaperDownloadCard = React.memo(function PaperDownloadCard({
   filesCsv,
 }: PaperDownloadCardProps) {
   const [showPreview, setShowPreview] = useState(false);
+  const [isOfflineReady, setIsOfflineReady] = useState(false);
   const timersRef = useRef<number[]>([]);
 
   const files = filesCsv
@@ -34,6 +36,16 @@ const PaperDownloadCard = React.memo(function PaperDownloadCard({
 
   const firstPdf = files.find((f) => f.toLowerCase().split('?')[0].endsWith('.pdf'));
   const isPdf = Boolean(firstPdf);
+
+  useEffect(() => {
+    const checkOffline = () => {
+      const keys = getOfflineCachedDocKeys();
+      setIsOfflineReady(files.some((f) => keys.has(normalizeDocCacheKey(f))));
+    };
+    checkOffline();
+    window.addEventListener('ika:offline-updated', checkOffline);
+    return () => window.removeEventListener('ika:offline-updated', checkOffline);
+  }, [files]);
 
   useEffect(() => {
     return () => {
@@ -75,7 +87,14 @@ const PaperDownloadCard = React.memo(function PaperDownloadCard({
             {isPdf ? 'PDF' : files.length > 1 ? `${files.length}P` : 'IMG'}
           </div>
           <div>
-            <h4 className="text-sm font-bold text-white">{title}</h4>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h4 className="text-sm font-bold text-white">{title}</h4>
+              {isOfflineReady && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
+                  📴 Offline Ready
+                </span>
+              )}
+            </div>
             <p className="text-xs text-gray-300">
               {isPdf
                 ? 'Official ABES Autonomous PDF Document'

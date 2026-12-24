@@ -468,6 +468,18 @@ async function queryITunes(term: string, country: string): Promise<ITunesResult[
   return Array.isArray(data?.results) ? data.results : [];
 }
 
+function isAllowedAudioStreamUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      /(^|\.)(saavncdn\.com|itunes\.apple\.com|mzstatic\.com)$/i.test(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const mode = (searchParams.get('mode') || '').trim().toLowerCase();
@@ -483,6 +495,75 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Clean songs only — explicit/vulgar queries are blocked on ikA Hub.' }, { status: 400 });
   }
 
+  if (mode === 'audio' || mode === 'download') {
+    try {
+      const cleanTitleArtist = sanitizeQueryWords(`${title} ${artist}`);
+      const cleanQ = sanitizeQueryWords(searchTerm);
+      let directPayload: ResolvedTrackPayload | null = null;
+      if (cleanTitleArtist) {
+        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist);
+      }
+      if (!directPayload && cleanQ && cleanQ !== cleanTitleArtist) {
+        directPayload = await queryJioSaavnOnce(cleanQ, title, artist);
+      }
+      if (!directPayload && title) {
+        directPayload = await queryJioSaavnOnce(title, title, artist);
+      }
+      if (!directPayload?.previewUrl) {
+        let candidates = await queryITunes(cleanTitleArtist || cleanQ, 'IN');
+        if (candidates.length === 0) candidates = await queryITunes(cleanTitleArtist || cleanQ, 'US');
+        const best = candidates.find(
+          (c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`)
+        );
+        if (best?.previewUrl) {
+          directPayload = {
+            previewUrl: best.previewUrl,
+            artworkUrl: (best.artworkUrl100 || best.artworkUrl60 || '').replace(/\d+x\d+bb/, '300x300bb'),
+            trackName: best.trackName || title || searchTerm,
+            artistName: best.artistName || artist || 'ikA Studio',
+            collectionName: best.collectionName || '',
+            itunesUrl: best.trackViewUrl || '',
+            durationSec: 30,
+            peakStartSec: 0,
+            clipDurationSec: 30,
+            sourceProvider: 'itunes',
+          };
+        }
+      }
+
+      if (!directPayload?.previewUrl || !isAllowedAudioStreamUrl(directPayload.previewUrl)) {
+        return NextResponse.json({ ok: false, error: 'Direct downloadable audio stream unavailable for this track' }, { status: 404 });
+      }
+      if (!isCleanNonVulgarText(`${directPayload.trackName} ${directPayload.artistName}`)) {
+        return NextResponse.json({ ok: false, error: 'Track blocked by clean policy' }, { status: 400 });
+      }
+
+      const upstream = await fetch(directPayload.previewUrl, { cache: 'force-cache' });
+      if (!upstream.ok || !upstream.body) {
+        return NextResponse.json({ ok: false, error: 'Upstream audio fetch failed' }, { status: 502 });
+      }
+
+      const rawTitle = (directPayload.trackName || title || 'ikA-Track').replace(/[^a-zA-Z0-9 _.-]/g, '').trim() || 'ikA-Track';
+      const rawArtist = (directPayload.artistName || artist || '').replace(/[^a-zA-Z0-9 _.-]/g, '').trim();
+      const safeFilename = `${rawTitle}${rawArtist ? ` - ${rawArtist}` : ''}`.slice(0, 80);
+      const ext = /\.mp3(\?|$)/i.test(directPayload.previewUrl) ? 'mp3' : 'm4a';
+      const contentType = upstream.headers.get('content-type') || (ext === 'mp3' ? 'audio/mpeg' : 'audio/mp4');
+      const headers: Record<string, string> = {
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=604800',
+        'X-Track-Title': encodeURIComponent(directPayload.trackName),
+      };
+      if (mode === 'download') {
+        headers['Content-Disposition'] = `attachment; filename="${safeFilename}.${ext}"`;
+      } else {
+        headers['Content-Disposition'] = 'inline';
+      }
+      return new NextResponse(upstream.body, { status: 200, headers });
+    } catch {
+      return NextResponse.json({ ok: false, error: 'Audio stream error' }, { status: 502 });
+    }
+  }
+
   if (mode === 'search') {
     try {
       const cleanQ = sanitizeQueryWords(searchTerm);
@@ -491,9 +572,9 @@ export async function GET(req: NextRequest) {
         const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist);
         if (yt) results = [yt];
       }
-      if (results.length === 0) {
+      if (results.length < 3) {
         const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
-        results = itunes
+        const extraItunes = itunes
           .filter((c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
           .slice(0, 6)
           .map((c) => ({
@@ -508,6 +589,14 @@ export async function GET(req: NextRequest) {
             clipDurationSec: 30,
             sourceProvider: 'itunes' as const,
           }));
+        const seen = new Set(results.map((r) => `${r.trackName.toLowerCase()}::${r.artistName.toLowerCase()}`));
+        for (const item of extraItunes) {
+          const k = `${item.trackName.toLowerCase()}::${item.artistName.toLowerCase()}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            results.push(item);
+          }
+        }
       }
       return NextResponse.json(
         { ok: true, results: results.slice(0, 8) },

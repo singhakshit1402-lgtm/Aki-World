@@ -39,6 +39,16 @@ import StudentMoodPlaylists, {
   type UserPersonalPlaylist,
   type MusicTasteProfile,
 } from '@/components/StudentMoodPlaylists';
+import { rankExternalSearchOptions } from '@/lib/musicCatalog';
+import InAppDocumentModal from '@/components/InAppDocumentModal';
+import {
+  CORE_CAMPUS_OFFLINE_DOCS,
+  cacheDocumentOffline,
+  cacheSongAudioOffline,
+  getOfflineCachedSongIds,
+  resolveOfflineSongBlobUrl,
+  warmPreFedPlaylistsOffline,
+} from '@/lib/offlineMedia';
 import {
   EMPTY_TASTE_PROFILE,
   isCleanSong,
@@ -3546,27 +3556,35 @@ const FormattedMessage = React.memo(function FormattedMessage({
           );
         }
 
-        const suggestionMatch = line.match(/^\[SUGGESTIONS\|(.*)\|(.*)\]$/);
-        if (suggestionMatch && onSelectSuggestion) {
-          return (
-            <div key={i} className="pt-3 pb-1 flex flex-wrap gap-2.5 items-center">
-              <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">✨ Agla topic:</span>
-              <button
-                type="button"
-                onClick={() => onSelectSuggestion(suggestionMatch[1], true)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition hover:scale-105 cursor-pointer ${suggPrimaryCls}`}
-              >
-                👉 {suggestionMatch[1]}
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectSuggestion(suggestionMatch[2], true)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition hover:scale-105 cursor-pointer ${suggSecondaryCls}`}
-              >
-                🔥 {suggestionMatch[2]}
-              </button>
-            </div>
-          );
+        if (line.startsWith('[SUGGESTIONS|') && line.endsWith(']') && onSelectSuggestion) {
+          const sugItems = line
+            .slice('[SUGGESTIONS|'.length, -1)
+            .split('|')
+            .map((x) => x.trim())
+            .filter(Boolean);
+          if (sugItems.length > 0) {
+            const isSongChoice = sugItems.some((x) => /^play\s+/i.test(x));
+            return (
+              <div key={i} className="pt-3 pb-1 flex flex-wrap gap-2 items-center">
+                <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                  {isSongChoice && sugItems.length >= 2 ? '🎵 Pick Option:' : '✨ Agla topic:'}
+                </span>
+                {sugItems.map((opt, sIdx) => (
+                  <button
+                    key={`${opt}-${sIdx}`}
+                    type="button"
+                    onClick={() => onSelectSuggestion(opt, true)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition hover:scale-105 cursor-pointer ${
+                      sIdx % 2 === 0 ? suggPrimaryCls : suggSecondaryCls
+                    }`}
+                  >
+                    {sIdx === 0 ? '👉 ' : sIdx === 1 ? '🔥 ' : '🎧 '}
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            );
+          }
         }
         const certMatch = line.match(/^\[OPEN_CERTIFICATE\|(.*?)(?:\|(.*?))?\]$/);
         if (certMatch) {
@@ -3991,7 +4009,11 @@ export default function CampusAIChat() {
   const [likedSongs, setLikedSongs] = useState<QueueSong[]>([]);
   const [tasteProfile, setTasteProfile] = useState<MusicTasteProfile>(EMPTY_TASTE_PROFILE);
   const [inAppViewerDoc, setInAppViewerDoc] = useState<InAppDocumentPayload | null>(null);
-  const [inAppPdfCloudOverride, setInAppPdfCloudOverride] = useState<boolean | null>(null);
+  const [offlineCachedSongIds, setOfflineCachedSongIds] = useState<Set<string>>(() => getOfflineCachedSongIds());
+  const [offlineSyncStatus, setOfflineSyncStatus] = useState<string>('');
+  const [revisedPapersMap, setRevisedPapersMap] = useState<Record<string, boolean>>({});
+  const offlineBlobUrlRef = useRef<string | null>(null);
+  const isSyncingOfflineRef = useRef<boolean>(false);
   const loadedPlaylistKeyRef = useRef<string>('');
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
@@ -5823,6 +5845,47 @@ export default function CampusAIChat() {
   }, [tasteProfile, tasteProfileStorageKey, userPlaylistStorageKey]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedRevised = localStorage.getItem('ika_papers_revised_v1');
+      if (savedRevised) {
+        const parsed = JSON.parse(savedRevised);
+        if (parsed && typeof parsed === 'object') setRevisedPapersMap(parsed as Record<string, boolean>);
+      }
+    } catch {}
+
+    const syncOfflineIds = () => setOfflineCachedSongIds(getOfflineCachedSongIds());
+    syncOfflineIds();
+    window.addEventListener('ika:offline-updated', syncOfflineIds);
+
+    const idleTimer = window.setTimeout(() => {
+      if (navigator.onLine) {
+        CORE_CAMPUS_OFFLINE_DOCS.forEach((docUrl) => {
+          void cacheDocumentOffline(docUrl);
+        });
+        // Gently warm 1 track from each pre-fed mood playlist so pre-fed mixes start playing immediately offline
+        const sampleLeadSongs = STUDENT_MOOD_PLAYLISTS.map((m) => m.songs[0]).filter(Boolean);
+        void warmPreFedPlaylistsOffline(sampleLeadSongs);
+      }
+    }, 4500);
+
+    return () => {
+      window.removeEventListener('ika:offline-updated', syncOfflineIds);
+      window.clearTimeout(idleTimer);
+    };
+  }, []);
+
+  const togglePaperRevised = useCallback((paperId: string) => {
+    setRevisedPapersMap((prev) => {
+      const next = { ...prev, [paperId]: !prev[paperId] };
+      try {
+        localStorage.setItem('ika_papers_revised_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (musicTutorialTimerRef.current) {
         window.clearTimeout(musicTutorialTimerRef.current);
@@ -6087,45 +6150,89 @@ export default function CampusAIChat() {
       }
 
       try {
+        const offlineBlobUrl = await resolveOfflineSongBlobUrl(song);
         let info = cachedInfo;
-        if (!info) {
-          const params = new URLSearchParams({
-            q: song.query,
-            title: song.title,
-            artist: song.artist,
-          });
-          const res = await fetch(`/api/song-preview?${params.toString()}`);
-          const data = (await res.json()) as {
-            ok?: boolean;
-            previewUrl?: string;
-            youtubeVideoId?: string;
-            artworkUrl?: string;
-            trackName?: string;
-            artistName?: string;
-            collectionName?: string;
-            durationSec?: number;
-            peakStartSec?: number;
-            clipDurationSec?: number;
-            sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
-          };
-          if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
-            throw new Error('Audio stream not found for this song');
+        if (offlineBlobUrl) {
+          if (offlineBlobUrlRef.current && offlineBlobUrlRef.current.startsWith('blob:') && offlineBlobUrlRef.current !== offlineBlobUrl) {
+            URL.revokeObjectURL(offlineBlobUrlRef.current);
           }
+          offlineBlobUrlRef.current = offlineBlobUrl;
           info = {
             song,
-            previewUrl: data.previewUrl,
-            youtubeVideoId: data.youtubeVideoId,
-            artworkUrl: data.artworkUrl,
-            trackName: data.trackName || song.title,
-            artistName: data.artistName || song.artist,
-            collectionName: data.collectionName || song.sourceInfo,
-            durationSec: data.durationSec || 200,
-            peakStartSec: data.peakStartSec ?? 0,
-            clipDurationSec: data.clipDurationSec ?? 131,
-            sourceProvider: data.sourceProvider || 'jiosaavn',
+            previewUrl: offlineBlobUrl,
+            artworkUrl: cachedInfo?.artworkUrl,
+            trackName: cachedInfo?.trackName || song.title,
+            artistName: cachedInfo?.artistName || song.artist,
+            collectionName: cachedInfo?.collectionName || song.sourceInfo || 'Offline Mix',
+            durationSec: cachedInfo?.durationSec || 210,
+            peakStartSec: cachedInfo?.peakStartSec ?? 0,
+            clipDurationSec: cachedInfo?.clipDurationSec ?? 131,
+            sourceProvider: 'jiosaavn',
           };
-          songFetchCacheRef.current[song.id] = info;
-        }
+        } else if (!info) {
+          try {
+              const params = new URLSearchParams({
+                q: song.query,
+                title: song.title,
+                artist: song.artist,
+              });
+              const res = await fetch(`/api/song-preview?${params.toString()}`);
+              const data = (await res.json()) as {
+                ok?: boolean;
+                previewUrl?: string;
+                youtubeVideoId?: string;
+                artworkUrl?: string;
+                trackName?: string;
+                artistName?: string;
+                collectionName?: string;
+                durationSec?: number;
+                peakStartSec?: number;
+                clipDurationSec?: number;
+                sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+              };
+              if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
+                throw new Error('Audio stream not found for this song');
+              }
+              info = {
+                song,
+                previewUrl: data.previewUrl,
+                youtubeVideoId: data.youtubeVideoId,
+                artworkUrl: data.artworkUrl,
+                trackName: data.trackName || song.title,
+                artistName: data.artistName || song.artist,
+                collectionName: data.collectionName || song.sourceInfo,
+                durationSec: data.durationSec || 200,
+                peakStartSec: data.peakStartSec ?? 0,
+                clipDurationSec: data.clipDurationSec ?? 131,
+                sourceProvider: data.sourceProvider || 'jiosaavn',
+              };
+              songFetchCacheRef.current[song.id] = info;
+              if (info.previewUrl && typeof navigator !== 'undefined' && navigator.onLine) {
+                void cacheSongAudioOffline(song);
+              }
+            } catch (fetchErr) {
+              const fallbackBlob = await resolveOfflineSongBlobUrl(song);
+              if (fallbackBlob) {
+                if (offlineBlobUrlRef.current && offlineBlobUrlRef.current.startsWith('blob:')) {
+                  URL.revokeObjectURL(offlineBlobUrlRef.current);
+                }
+                offlineBlobUrlRef.current = fallbackBlob;
+                info = {
+                  song,
+                  previewUrl: fallbackBlob,
+                  trackName: song.title,
+                  artistName: song.artist,
+                  collectionName: song.sourceInfo || 'Offline Cache',
+                  durationSec: 210,
+                  peakStartSec: 0,
+                  clipDurationSec: 210,
+                  sourceProvider: 'jiosaavn',
+                };
+              } else {
+                throw fetchErr;
+              }
+            }
+          }
 
         setPlayingTrack(info);
         playingTrackRef.current = info;
@@ -6180,6 +6287,31 @@ export default function CampusAIChat() {
       }
     },
     [trackVolume, startYouTubeAudioTrack]
+  );
+
+  const syncPreFedMixesOffline = useCallback(
+    async (customSongs?: QueueSong[]) => {
+      if (isSyncingOfflineRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        showMusicActionToast('Connect once to sync pre-fed mixes for offline playback.');
+        return;
+      }
+      isSyncingOfflineRef.current = true;
+      const targets = (customSongs && customSongs.length > 0 ? customSongs : getAllCleanCatalogSongs()).slice(0, 80);
+      setOfflineSyncStatus(`Syncing 0/${targets.length}...`);
+      try {
+        const synced = await warmPreFedPlaylistsOffline(targets, (done, total) => {
+          setOfflineSyncStatus(`Syncing ${done}/${total}...`);
+          setOfflineCachedSongIds(getOfflineCachedSongIds());
+        });
+        setOfflineCachedSongIds(getOfflineCachedSongIds());
+        showMusicActionToast(`📴 ${synced} tracks cached — pre-fed playlists ready offline!`);
+      } finally {
+        isSyncingOfflineRef.current = false;
+        setOfflineSyncStatus('');
+      }
+    },
+    [showMusicActionToast]
   );
 
   const toggleTrackPlayPause = useCallback(() => {
@@ -6787,6 +6919,41 @@ export default function CampusAIChat() {
       setTrackCurrentTime(sec);
     }
   }, []);
+
+  // OS Lock-Screen & Background Notification Controls (Media Session API)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!playingTrack) {
+      ms.playbackState = 'none';
+      return;
+    }
+    try {
+      const artworkUrl = playingTrack.artworkUrl || `${window.location.origin}/icon-512.png`;
+      if (typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: playingTrack.song.title || playingTrack.trackName,
+          artist: playingTrack.song.artist || playingTrack.artistName,
+          album: playingTrack.collectionName || playingTrack.song.moodName || 'ikA Music Studio',
+          artwork: [{ src: artworkUrl, sizes: '512x512', type: 'image/png' }],
+        });
+      }
+      ms.playbackState = isTrackPlaying ? 'playing' : 'paused';
+      ms.setActionHandler('play', () => {
+        if (!isTrackPlaying) toggleTrackPlayPause();
+      });
+      ms.setActionHandler('pause', () => {
+        if (isTrackPlaying) toggleTrackPlayPause();
+      });
+      ms.setActionHandler('previoustrack', () => playPrevTrack());
+      ms.setActionHandler('nexttrack', () => playNextTrack());
+      ms.setActionHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number') {
+          seekTrack(details.seekTime);
+        }
+      });
+    } catch {}
+  }, [playingTrack, isTrackPlaying, toggleTrackPlayPause, playPrevTrack, playNextTrack, seekTrack]);
 
   const handleTrackVolumeChange = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -8379,6 +8546,17 @@ export default function CampusAIChat() {
         setTimeout(() => {
           simulateStreaming(cleanSessionReply(askTasteReply), updatedMessages, targetSessionId);
         }, 140);
+      } else if (songCommand.status === 'disambiguate') {
+        const optLines = songCommand.options
+          .map((s, idx) => `${idx + 1}. 🎵 **${s.title}** — *${s.artist}* \`(${s.sourceInfo || s.industry})\``)
+          .join('\n');
+        const sugCmds = songCommand.options
+          .map((s) => `Play ${s.title} by ${s.artist.split(',')[0].trim()}`)
+          .join('|');
+        const disambigReply = `### 🤔 Multiple Songs Match "${songCommand.requestedText}" — Pick One!\n\nKaunsa wala gaana bajau? Neeche **tap karo** aur abhi play kar deta hoon 👇\n\n${optLines}\n\n[SUGGESTIONS|${sugCmds}]`;
+        setTimeout(() => {
+          simulateStreaming(cleanSessionReply(disambigReply), updatedMessages, targetSessionId);
+        }, 140);
       } else if (songCommand.status === 'play') {
         void playSongOnSite(songCommand.song, songCommand.queue);
         const openedTutorial = !isFromSuggestion
@@ -8403,7 +8581,7 @@ export default function CampusAIChat() {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
       } else {
-        // Dynamic Live Play: keep Mood Playlists UI strictly curated, while resolving requested track dynamically via /api/song-preview!
+        // Dynamic Live Play: search clean famous matches first, and disambiguate cleanly if multiple hits compete
         try {
           const searchTitle = songCommand.requestedTitle || songCommand.requestedText;
           const searchArtist = songCommand.requestedArtist || '';
@@ -8412,27 +8590,92 @@ export default function CampusAIChat() {
             title: searchTitle,
             ...(searchArtist ? { artist: searchArtist } : {}),
           });
-          const liveRes = await fetch(`/api/song-preview?${params.toString()}`);
-          const liveData = (await liveRes.json()) as {
-            ok?: boolean;
+
+          type LivePickPayload = {
             previewUrl?: string;
             youtubeVideoId?: string;
+            artworkUrl?: string;
             trackName?: string;
             artistName?: string;
             collectionName?: string;
+            durationSec?: number;
+            peakStartSec?: number;
+            clipDurationSec?: number;
+            sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
           };
-          if (liveRes.ok && liveData.ok && (liveData.previewUrl || liveData.youtubeVideoId)) {
+
+          const searchListRes = await fetch(`/api/song-preview?mode=search&${params.toString()}`);
+          let chosenPick: LivePickPayload | null = null;
+
+          if (searchListRes.ok) {
+            const searchListData = (await searchListRes.json()) as {
+              ok?: boolean;
+              results?: Array<{
+                previewUrl?: string;
+                youtubeVideoId?: string;
+                artworkUrl?: string;
+                trackName: string;
+                artistName: string;
+                collectionName?: string;
+                durationSec?: number;
+                peakStartSec?: number;
+                clipDurationSec?: number;
+                sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+              }>;
+            };
+            if (searchListData.ok && Array.isArray(searchListData.results) && searchListData.results.length > 0) {
+              const ranked = rankExternalSearchOptions(searchTitle, searchArtist || undefined, searchListData.results);
+              if (ranked?.kind === 'disambiguate') {
+                const optLines = ranked.options
+                  .map((o, idx) => `${idx + 1}. 🎵 **${o.trackName}** — *${o.artistName}*${o.collectionName ? ` \`(${o.collectionName})\`` : ''}`)
+                  .join('\n');
+                const sugCmds = ranked.options
+                  .map((o) => `Play ${o.trackName.replace(/\|/g, ' ')} by ${o.artistName.split(',')[0].replace(/\|/g, ' ').trim()}`)
+                  .join('|');
+                const disambigReply = `### 🤔 Multiple Songs Match "${songCommand.requestedText}" — Choose Exact One!\n\nThoda confuse ho gaya ki kaunsa version/song bajau 😅 Neeche exact option par **tap karo** aur abhi play kar deta hoon 👇\n\n${optLines}\n\n[SUGGESTIONS|${sugCmds}]`;
+                simulateStreaming(cleanSessionReply(disambigReply), updatedMessages, targetSessionId);
+                return;
+              }
+              if (ranked?.kind === 'exact') {
+                chosenPick = ranked.pick;
+              }
+            }
+          }
+
+          if (!chosenPick) {
+            const liveRes = await fetch(`/api/song-preview?${params.toString()}`);
+            const liveData = (await liveRes.json()) as LivePickPayload & { ok?: boolean };
+            if (liveRes.ok && liveData?.ok && (liveData.previewUrl || liveData.youtubeVideoId)) {
+              chosenPick = liveData;
+            }
+          }
+
+          if (chosenPick && (chosenPick.previewUrl || chosenPick.youtubeVideoId)) {
+            const songId = `chat-live-${Date.now()}`;
             const dynamicSong: PlaylistSong & { moodName?: string; moodIcon?: string } = {
-              id: `chat-live-${Date.now()}`,
-              title: liveData.trackName || songCommand.requestedText,
-              artist: liveData.artistName || 'Live Search',
-              sourceInfo: liveData.collectionName || 'Dynamic Chat Play',
+              id: songId,
+              title: chosenPick.trackName || songCommand.requestedText,
+              artist: chosenPick.artistName || 'Live Search',
+              sourceInfo: chosenPick.collectionName || 'Dynamic Chat Play',
               industry: 'Hindi Singles',
-              query: songCommand.requestedText,
+              query: `${chosenPick.trackName || searchTitle} ${chosenPick.artistName || searchArtist}`.trim(),
               moodName: 'Live Chat Play',
               moodIcon: '🎧',
             };
             if (isCleanSong(dynamicSong)) {
+              songFetchCacheRef.current[songId] = {
+                song: dynamicSong,
+                previewUrl: chosenPick.previewUrl,
+                youtubeVideoId: chosenPick.youtubeVideoId,
+                artworkUrl: chosenPick.artworkUrl,
+                trackName: dynamicSong.title,
+                artistName: dynamicSong.artist,
+                collectionName: dynamicSong.sourceInfo,
+                durationSec: chosenPick.durationSec || 210,
+                peakStartSec: chosenPick.peakStartSec ?? 0,
+                clipDurationSec: chosenPick.clipDurationSec ?? 131,
+                sourceProvider: chosenPick.sourceProvider || 'jiosaavn',
+              };
               const allClean = getAllCleanCatalogSongs();
               const tasteMatched = buildTasteMixQueue(recordTasteSignal(tasteProfile, dynamicSong, 2), likedSongs, 8);
               const queue = tasteMatched.length > 0 ? [dynamicSong, ...tasteMatched.filter((x) => x.id !== dynamicSong.id)] : [dynamicSong, ...allClean.slice(0, 4).filter((x) => x.id !== dynamicSong.id)];
@@ -8440,9 +8683,9 @@ export default function CampusAIChat() {
               const openedTutorial = !isFromSuggestion
                 ? triggerMusicSpotlightForPlay(dynamicSong.title)
                 : false;
-              const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Paro';
-              const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Janiye';
-              const liveReply = `### 🎧 Live Search Match — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 🧠 **Taste Engine:** Learned your preference for **${dynamicSong.artist}** & future songs will adapt automatically!\n• 🎚️ **Player Status:** Live stream started in bottom player bar!\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes from **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}**:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+              const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Kesariya';
+              const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Yellow';
+              const liveReply = `### 🎧 Famous Match Found — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 🧠 **Taste Engine:** Learned your preference for **${dynamicSong.artist}** & future songs will adapt automatically!\n• 🎚️ **Player Status:** Live stream started *(Repeat: Off by default — downloadable in Music Studio)*\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes from **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}**:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
               simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
               return;
             }
@@ -11011,6 +11254,27 @@ export default function CampusAIChat() {
                   </button>
                 </div>
 
+                {/* COMPACT LIVE EXAM COUNTDOWN PILL */}
+                {skyClockNowMs !== null && (() => {
+                  const pracDays = Math.max(0, Math.ceil((Date.parse('2027-01-07T00:00:00+05:30') - skyClockNowMs) / 86400000));
+                  const theoryDays = Math.max(0, Math.ceil((Date.parse('2027-01-13T00:00:00+05:30') - skyClockNowMs) / 86400000));
+                  return (
+                    <button
+                      type="button"
+                      data-testid="overview-exam-countdown"
+                      onClick={() => setCurrentWindow('papers')}
+                      className="px-3 py-1 rounded-full bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 text-[11px] font-mono text-amber-100 flex items-center gap-2 cursor-pointer transition"
+                      title="Open Solved Papers & Exam Prep"
+                    >
+                      <span>⏳</span>
+                      <span>
+                        Practicals: <strong>{pracDays}d</strong> • Theory: <strong>{theoryDays}d</strong> (Jan 7–31)
+                      </span>
+                      <span className="text-amber-300 font-bold">Prep ↗</span>
+                    </button>
+                  );
+                })()}
+
                 {/* ZERO-CLUTTER SLASH COMMAND POPOVER (APPEARS ONLY WHEN TYPING "/") */}
                 {input.trimStart().startsWith('/') && (
                   <div className="w-full max-w-xl">
@@ -13054,7 +13318,7 @@ export default function CampusAIChat() {
               <div className="w-full max-w-4xl laptop-campus-content-back-subtle space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
                   title="Question Papers & Answer Keys"
-                  subtitle="All 10 subjects • MT-1 & MT-2 PDFs + solved answers"
+                  subtitle={`All 10 subjects • MT-1 & MT-2 • Prep Revised: ${Object.values(revisedPapersMap).filter(Boolean).length}/10`}
                   onBack={() => setCurrentWindow('home')}
                   rightSlot={
                     <div className="glossy-tile flex items-center gap-1 p-1 rounded-xl border">
@@ -13075,10 +13339,41 @@ export default function CampusAIChat() {
                 />
                 <input type="text" value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search subject (e.g. Maths, Physics, C++, AI, BEE)..." className="glossy-panel w-full border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-400 outline-none focus:border-white/35" />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredPapers.map((paper) => (
-                    <div key={paper.id} className="glossy-tile p-4 rounded-2xl border flex flex-col justify-between space-y-3">
+                  {filteredPapers.map((paper) => {
+                    const isRevised = Boolean(revisedPapersMap[paper.id]);
+                    const openPaperUrl = (rawCsv: string, label: string) => {
+                      const firstUrl = rawCsv.split(',')[0]?.trim();
+                      if (!firstUrl || !isSafeHrefOrSrc(firstUrl)) return;
+                      const isPdfFile = /\.pdf(\?|$)/i.test(firstUrl);
+                      openInAppDocument({
+                        url: firstUrl,
+                        downloadUrl: firstUrl,
+                        title: `${paper.name} — ${label}`,
+                        fileName: firstUrl.split('/').pop() || `${paper.short}_${label}.${isPdfFile ? 'pdf' : 'jpg'}`,
+                        mimeType: isPdfFile ? 'application/pdf' : 'image/jpeg',
+                      });
+                    };
+
+                    return (
+                    <div key={paper.id} className={`glossy-tile p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${isRevised ? 'border-emerald-400/50' : ''}`}>
                       <div>
-                        <div className="flex items-center justify-between"><span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-200 border border-sky-400/25">{paper.code}</span><span className="text-lg">{paper.icon}</span></div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-200 border border-sky-400/25">{paper.code}</span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => togglePaperRevised(paper.id)}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border cursor-pointer transition ${
+                                isRevised
+                                  ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
+                                  : 'bg-white/[0.06] text-slate-300 border-white/15 hover:text-white'
+                              }`}
+                            >
+                              {isRevised ? '✅ Revised' : '○ Mark Done'}
+                            </button>
+                            <span className="text-lg">{paper.icon}</span>
+                          </div>
+                        </div>
                         <h4 className="font-semibold text-sm text-white mt-2">{paper.name}</h4>
                       </div>
                       <div className="space-y-2 pt-2 border-t border-white/[0.08]">
@@ -13106,12 +13401,35 @@ export default function CampusAIChat() {
                           💬 Open {selectedTerm === 'mt1' ? 'MT 1' : selectedTerm === 'mt2' ? 'MT 2' : 'Both'} in Chat
                         </button>
                         <div className="grid grid-cols-2 gap-2">
-                          {(selectedTerm === 'both' || selectedTerm === 'mt1') && <a href={paper.mt1} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-sky-200 text-xs font-medium transition border border-white/10`}>📥 MT 1</a>}
-                          {(selectedTerm === 'both' || selectedTerm === 'mt2') && <a href={paper.mt2} download className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} text-center py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-purple-200 text-xs font-medium transition border border-white/10`}>📥 MT 2</a>}
+                          {(selectedTerm === 'both' || selectedTerm === 'mt1') && (
+                            <div className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} flex gap-1`}>
+                              <button
+                                type="button"
+                                onClick={() => openPaperUrl(paper.mt1, 'MT-1')}
+                                className="flex-1 text-center py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/30 text-sky-200 text-xs font-medium transition border border-sky-400/25 cursor-pointer"
+                              >
+                                👁️ MT 1
+                              </button>
+                              <a href={paper.mt1.split(',')[0]?.trim()} download className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-sky-200 text-xs font-medium transition border border-white/10" title="Download MT 1">📥</a>
+                            </div>
+                          )}
+                          {(selectedTerm === 'both' || selectedTerm === 'mt2') && (
+                            <div className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} flex gap-1`}>
+                              <button
+                                type="button"
+                                onClick={() => openPaperUrl(paper.mt2, 'MT-2')}
+                                className="flex-1 text-center py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/30 text-purple-200 text-xs font-medium transition border border-purple-400/25 cursor-pointer"
+                              >
+                                👁️ MT 2
+                              </button>
+                              <a href={paper.mt2.split(',')[0]?.trim()} download className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-purple-200 text-xs font-medium transition border border-white/10" title="Download MT 2">📥</a>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
             </div>
@@ -13449,6 +13767,9 @@ export default function CampusAIChat() {
               onClearUpNextQueue={clearUpNextQueue}
               onPlayQueuedItemNow={playQueuedItemNow}
               musicActionToast={musicActionToast}
+              offlineCachedSongIds={offlineCachedSongIds}
+              onSyncMoodsOffline={syncPreFedMixesOffline}
+              offlineSyncStatus={offlineSyncStatus}
               attachmentsSlot={
                 <TileAttachments
                   tileId="playlists"
@@ -14182,121 +14503,8 @@ export default function CampusAIChat() {
         </div>
       )}
 
-      {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER (PREVENTS PWA APP CLOSING ON BACK / RIGHT SWIPE) */}
-      {inAppViewerDoc && (() => {
-        const isImageDoc = Boolean(inAppViewerDoc.mimeType?.startsWith('image/'));
-        const isPublicOrigin =
-          typeof window !== 'undefined' &&
-          window.location.protocol === 'https:' &&
-          !/localhost|127\.0\.0\.1/.test(window.location.hostname);
-        const absUrl =
-          typeof window !== 'undefined' && !/^https?:/i.test(inAppViewerDoc.url)
-            ? new URL(inAppViewerDoc.url, window.location.origin).toString()
-            : inAppViewerDoc.url;
-        const defaultCloudForAndroid =
-          typeof navigator !== 'undefined' && isPublicOrigin && /Android/i.test(navigator.userAgent);
-        const useCloudViewer = !isImageDoc && isPublicOrigin && (inAppPdfCloudOverride ?? defaultCloudForAndroid);
-        const frameSrc = useCloudViewer
-          ? `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(absUrl)}`
-          : inAppViewerDoc.url;
-
-        return (
-          <div
-            data-testid="in-app-pdf-viewer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Viewing ${inAppViewerDoc.title}`}
-            className="fixed inset-0 z-[180] bg-black/95 backdrop-blur-xl flex flex-col w-full max-w-[100vw] overflow-hidden animate-in fade-in duration-150"
-            style={{
-              paddingTop: 'env(safe-area-inset-top)',
-              paddingBottom: 'env(safe-area-inset-bottom)',
-            }}
-          >
-            <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 py-3 bg-[#10121a] border-b border-white/15">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  data-testid="in-app-pdf-back-btn"
-                  onClick={() => {
-                    setInAppPdfCloudOverride(null);
-                    handleCloseInAppViewer();
-                  }}
-                  className="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-extrabold text-white cursor-pointer flex items-center gap-1.5 flex-shrink-0"
-                >
-                  <span>←</span>
-                  <span>Back</span>
-                </button>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-white truncate">{inAppViewerDoc.title}</div>
-                  <div className="text-[10px] font-mono text-slate-400 truncate">{inAppViewerDoc.fileName}</div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                {!isImageDoc && isPublicOrigin && (
-                  <button
-                    type="button"
-                    onClick={() => setInAppPdfCloudOverride(!(inAppPdfCloudOverride ?? defaultCloudForAndroid))}
-                    className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-sky-200 cursor-pointer"
-                    title="Switch between Cloud Viewer and Native Browser PDF"
-                  >
-                    {useCloudViewer ? '📱 Cloud' : '🖥️ Native'}
-                  </button>
-                )}
-                <a
-                  href={inAppViewerDoc.downloadUrl || inAppViewerDoc.url}
-                  download={inAppViewerDoc.fileName}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold cursor-pointer flex items-center gap-1"
-                >
-                  <span>⬇️</span>
-                  <span className="hidden sm:inline">Download</span>
-                </a>
-                <a
-                  href={inAppViewerDoc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white cursor-pointer"
-                  title="Open in external browser tab if needed"
-                >
-                  ↗
-                </a>
-              </div>
-            </div>
-
-            <div className="flex-1 min-h-0 relative bg-zinc-950 flex flex-col">
-              {isImageDoc ? (
-                <div className="flex-1 overflow-auto flex items-center justify-center p-4">
-                  <img
-                    src={inAppViewerDoc.url}
-                    alt={inAppViewerDoc.title}
-                    className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
-                  />
-                </div>
-              ) : (
-                <iframe
-                  key={frameSrc}
-                  src={frameSrc}
-                  title={inAppViewerDoc.title}
-                  className="w-full flex-1 border-0 bg-white"
-                />
-              )}
-
-              <div className="flex-shrink-0 px-3 py-2 bg-[#10121a] border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                <span className="truncate">
-                  Swipe right or tap <strong className="text-white">← Back</strong> to return cleanly without closing ikA Hub.
-                </span>
-                <a
-                  href={inAppViewerDoc.downloadUrl || inAppViewerDoc.url}
-                  download={inAppViewerDoc.fileName}
-                  className="text-emerald-300 font-bold underline flex-shrink-0"
-                >
-                  Save PDF
-                </a>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER WITH OFFLINE CACHING & BACK PROTECTION */}
+      <InAppDocumentModal doc={inAppViewerDoc} onClose={handleCloseInAppViewer} />
 
       {/* CONDITIONAL BLACK-SHADOW MUSIC BUTTONS TUTORIAL (ONLY ON "PLAY <SONG>" COMMAND) */}
       <MusicSpotlightTutorial

@@ -268,6 +268,11 @@ export type ChatSongCommandResult =
       mood: MoodPlaylist;
     }
   | {
+      status: 'disambiguate';
+      requestedText: string;
+      options: QueueSong[];
+    }
+  | {
       status: 'ask_taste';
       moods: MoodPlaylist[];
     }
@@ -392,49 +397,89 @@ export function resolveChatSongCommand(
     };
   }
 
-  // 2. Score specific song/artist match
+  // 2. Score specific song/artist match with famous-hit / disambiguation awareness
   const queryTokens = targetNorm.split(' ').filter((w) => w.length >= 2);
-  let bestSongEntry: (typeof allEntries)[number] | null = null;
-  let bestSongScore = 0;
+  const parsedTitleNorm = normalizeMusicText(parsedTitle);
+  const parsedArtistNorm = normalizeMusicText(parsedArtist);
+  const scoredCatalogEntries: Array<{ entry: (typeof allEntries)[number]; score: number }> = [];
 
   for (const entry of allEntries) {
     let score = 0;
-    if (entry.titleNorm === targetNorm) {
-      score = 120;
-    } else if (targetNorm.length >= 4 && entry.titleNorm.includes(targetNorm)) {
-      score = 92;
-    } else if (entry.titleNorm.length >= 4 && targetNorm.includes(entry.titleNorm)) {
-      score = 88;
-    } else {
-      const titleTokens = entry.titleNorm.split(' ').filter((w) => w.length >= 2);
-      const artistTokens = entry.artistNorm.split(' ').filter((w) => w.length >= 2);
-      const matchedTitleTokens = queryTokens.filter((qt) => titleTokens.some((tt) => tt === qt || (qt.length >= 4 && tt.includes(qt))));
-      const matchedArtistTokens = queryTokens.filter((qt) => artistTokens.some((at) => at === qt || (qt.length >= 4 && at.includes(qt))));
-
-      if (titleTokens.length > 0 && matchedTitleTokens.length === titleTokens.length && queryTokens.every((qt) => matchedTitleTokens.includes(qt) || matchedArtistTokens.includes(qt))) {
-        score = 84;
-      } else if (matchedTitleTokens.length >= 2 && matchedTitleTokens.length / queryTokens.length >= 0.6) {
-        score = 68;
-      } else if (
-        matchedArtistTokens.length > 0 &&
-        matchedTitleTokens.length === 0 &&
-        queryTokens.every((qt) => matchedArtistTokens.includes(qt))
-      ) {
-        score = 60 + Math.random() * 4;
+    if (parsedTitleNorm && parsedArtistNorm) {
+      const titleHit =
+        entry.titleNorm === parsedTitleNorm ||
+        (parsedTitleNorm.length >= 4 && entry.titleNorm.includes(parsedTitleNorm)) ||
+        (entry.titleNorm.length >= 4 && parsedTitleNorm.includes(entry.titleNorm));
+      const artistHit =
+        entry.artistNorm.includes(parsedArtistNorm) ||
+        parsedArtistNorm.split(' ').some((tok) => tok.length >= 3 && entry.artistNorm.includes(tok));
+      if (titleHit && artistHit) {
+        score = 150;
       }
     }
 
-    if (score > bestSongScore) {
-      bestSongScore = score;
-      bestSongEntry = entry;
+    if (score === 0) {
+      if (entry.titleNorm === targetNorm) {
+        score = 120;
+      } else if (targetNorm.length >= 4 && entry.titleNorm.includes(targetNorm)) {
+        score = 92;
+      } else if (entry.titleNorm.length >= 4 && targetNorm.includes(entry.titleNorm)) {
+        score = 88;
+      } else {
+        const titleTokens = entry.titleNorm.split(' ').filter((w) => w.length >= 2);
+        const artistTokens = entry.artistNorm.split(' ').filter((w) => w.length >= 2);
+        const matchedTitleTokens = queryTokens.filter((qt) => titleTokens.some((tt) => tt === qt || (qt.length >= 4 && tt.includes(qt))));
+        const matchedArtistTokens = queryTokens.filter((qt) => artistTokens.some((at) => at === qt || (qt.length >= 4 && at.includes(qt))));
+
+        if (titleTokens.length > 0 && matchedTitleTokens.length === titleTokens.length && queryTokens.every((qt) => matchedTitleTokens.includes(qt) || matchedArtistTokens.includes(qt))) {
+          score = 84;
+        } else if (matchedTitleTokens.length >= 2 && matchedTitleTokens.length / Math.max(1, queryTokens.length) >= 0.6) {
+          score = 68;
+        } else if (matchedTitleTokens.length >= 1 && queryTokens.length === 1) {
+          score = 60;
+        } else if (
+          matchedArtistTokens.length > 0 &&
+          matchedTitleTokens.length === 0 &&
+          queryTokens.every((qt) => matchedArtistTokens.includes(qt))
+        ) {
+          score = 60;
+        }
+      }
+    }
+
+    if (score > 0) {
+      scoredCatalogEntries.push({ entry, score });
     }
   }
 
-  if (bestSongEntry && bestSongScore >= 60) {
-    // Queue matching artist/taste tracks cleanly
+  scoredCatalogEntries.sort((a, b) => b.score - a.score);
+  const topCatalog = scoredCatalogEntries[0];
+
+  if (topCatalog && topCatalog.score >= 60) {
+    const closeMatches = scoredCatalogEntries.filter(
+      (item, idx, arr) =>
+        item.score >= Math.max(58, topCatalog.score - 15) &&
+        arr.findIndex((other) => other.entry.song.id === item.entry.song.id) === idx
+    );
+
+    const isAmbiguousCatalogQuery =
+      !parsedArtist &&
+      queryTokens.length <= 2 &&
+      topCatalog.score < 105 &&
+      closeMatches.length >= 2;
+
+    if (isAmbiguousCatalogQuery) {
+      return {
+        status: 'disambiguate',
+        requestedText: trimmed,
+        options: closeMatches.slice(0, 4).map((x) => x.entry.song),
+      };
+    }
+
+    const bestSongEntry = topCatalog.entry;
     const sameMoodClean = bestSongEntry.mood.songs
-      .filter((x) => x.id !== bestSongEntry!.song.id && isCleanSong(x))
-      .map((s) => ({ ...s, moodId: bestSongEntry!.mood.id, moodName: bestSongEntry!.mood.name, moodIcon: bestSongEntry!.mood.icon }));
+      .filter((x) => x.id !== bestSongEntry.song.id && isCleanSong(x))
+      .map((s) => ({ ...s, moodId: bestSongEntry.mood.id, moodName: bestSongEntry.mood.name, moodIcon: bestSongEntry.mood.icon }));
     return { status: 'play', mode: 'specific', song: bestSongEntry.song, queue: [bestSongEntry.song, ...sameMoodClean], mood: bestSongEntry.mood };
   }
 
@@ -492,7 +537,10 @@ export function resolveChatSongCommand(
     .slice(0, 5)
     .map((s) => ({ ...s, moodId: finalMood.id, moodName: finalMood.name, moodIcon: finalMood.icon }));
 
-  const cleanRequestedText = targetNorm.replace(/\b\w/g, (c) => c.toUpperCase());
+  const cleanPhraseNorm = normalizeMusicText(
+    phraseNoVerb.replace(/^(?:please|pls|plz|bhai|bro|ek|koi|acha|achha|zara|jara)\s+/i, '')
+  );
+  const cleanRequestedText = (cleanPhraseNorm || targetNorm).replace(/\b\w/g, (c) => c.toUpperCase());
   const cleanParsedArtist = normalizeMusicText(parsedArtist).replace(/\b\w/g, (c) => c.toUpperCase());
   const cleanParsedTitle = normalizeMusicText(parsedTitle).replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -504,4 +552,87 @@ export function resolveChatSongCommand(
     relatedMood: finalMood,
     suggestedSongs,
   };
+}
+
+export interface ExternalTrackCandidate {
+  previewUrl?: string;
+  youtubeVideoId?: string;
+  artworkUrl?: string;
+  trackName: string;
+  artistName: string;
+  collectionName?: string;
+  durationSec?: number;
+  peakStartSec?: number;
+  clipDurationSec?: number;
+  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+}
+
+export type ExternalSearchDisambiguation =
+  | { kind: 'exact'; pick: ExternalTrackCandidate; pool: ExternalTrackCandidate[] }
+  | { kind: 'disambiguate'; options: ExternalTrackCandidate[] };
+
+/**
+ * Picks a famous exact track right away when clear, or returns disambiguation options
+ * when multiple genuinely different clean tracks match an ambiguous song query.
+ */
+export function rankExternalSearchOptions(
+  requestedTitle: string,
+  requestedArtist: string | undefined,
+  rawCandidates: ExternalTrackCandidate[]
+): ExternalSearchDisambiguation | null {
+  const cleanList: ExternalTrackCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const cand of rawCandidates) {
+    if (!cand || (!cand.previewUrl && !cand.youtubeVideoId)) continue;
+    if (!isCleanNonVulgarText(`${cand.trackName} ${cand.artistName} ${cand.collectionName || ''}`)) continue;
+    const tNorm = normalizeMusicText(cand.trackName);
+    const aNorm = normalizeMusicText(cand.artistName).split(',')[0].trim();
+    if (!tNorm) continue;
+    const dedupKey = `${tNorm}::${aNorm}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    cleanList.push(cand);
+  }
+
+  if (cleanList.length === 0) return null;
+
+  const reqTitleNorm = normalizeMusicText(requestedTitle);
+  const reqArtistNorm = normalizeMusicText(requestedArtist || '');
+  const reqTokens = reqTitleNorm.split(' ').filter((w) => w.length >= 2);
+
+  if (reqArtistNorm || cleanList.length === 1) {
+    return { kind: 'exact', pick: cleanList[0], pool: cleanList };
+  }
+
+  const stripSubtitle = (norm: string) =>
+    norm.replace(/\b(from|lofi|lo fi|slowed|reverb|remix|unplugged|version|reprise|acoustic)\b.*$/i, '').trim();
+
+  const topTitleClean = stripSubtitle(normalizeMusicText(cleanList[0].trackName));
+  const secondTitleClean = stripSubtitle(normalizeMusicText(cleanList[1].trackName));
+  const topArtistFirst = normalizeMusicText(cleanList[0].artistName).split(' ')[0] || '';
+  const secondArtistFirst = normalizeMusicText(cleanList[1].artistName).split(' ')[0] || '';
+
+  const exactTopHit =
+    topTitleClean === reqTitleNorm ||
+    (reqTitleNorm.length >= 5 && cleanList[0].trackName.toLowerCase().startsWith(requestedTitle.toLowerCase()));
+
+  // Famous exact hit: exact full title match with >=2 words plays original #1 right away instead of getting tripped by covers
+  if (exactTopHit && reqTokens.length >= 2) {
+    return { kind: 'exact', pick: cleanList[0], pool: cleanList };
+  }
+
+  // Confused / broad query (e.g. 1-2 word partial phrase OR distinct top results with different artists/titles)
+  const distinctOptions = cleanList.filter((item, idx) => {
+    if (idx === 0) return true;
+    const curTitle = stripSubtitle(normalizeMusicText(item.trackName));
+    const curArtist = normalizeMusicText(item.artistName);
+    return curTitle !== topTitleClean || !curArtist.includes(topArtistFirst);
+  });
+
+  if (distinctOptions.length >= 2 && (!exactTopHit || reqTokens.length <= 2)) {
+    return { kind: 'disambiguate', options: distinctOptions.slice(0, 4) };
+  }
+
+  return { kind: 'exact', pick: cleanList[0], pool: cleanList };
 }

@@ -23,6 +23,7 @@ import {
   type ChatSongCommandResult,
   type MoodPlaylist,
 } from '@/lib/musicCatalog';
+import { buildDeviceDownloadSongPath } from '@/lib/offlineMedia';
 
 export {
   STUDENT_MOOD_PLAYLISTS,
@@ -149,6 +150,9 @@ export default function StudentMoodPlaylists({
   onPlayQueuedItemNow,
   musicActionToast,
   attachmentsSlot,
+  offlineCachedSongIds,
+  onSyncMoodsOffline,
+  offlineSyncStatus,
 }: {
   userName?: string;
   onBackToOverview?: () => void;
@@ -194,6 +198,9 @@ export default function StudentMoodPlaylists({
   onPlayQueuedItemNow?: (index: number) => void;
   musicActionToast?: string;
   attachmentsSlot?: React.ReactNode;
+  offlineCachedSongIds?: Set<string>;
+  onSyncMoodsOffline?: (songs?: QueueSong[]) => void;
+  offlineSyncStatus?: string;
 }) {
   const [stage, setStage] = useState<StudioStageView>({ kind: 'home' });
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'playlists' | 'moods'>('all');
@@ -210,6 +217,17 @@ export default function StudentMoodPlaylists({
   const [showQueuePanel, setShowQueuePanel] = useState<boolean>(false);
   const [showSleepMenu, setShowSleepMenu] = useState<boolean>(false);
   const [playlistPickerSongId, setPlaylistPickerSongId] = useState<string | null>(null);
+
+  const triggerDeviceSongDownload = (song: QueueSong) => {
+    if (typeof document === 'undefined') return;
+    const dlUrl = buildDeviceDownloadSongPath(song);
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = `${song.title} - ${song.artist}.m4a`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
   const firstName = userName?.split(' ')[0] || 'Guest';
   const likedIdsSet = useMemo(() => new Set(likedSongs.map((s) => s.id)), [likedSongs]);
@@ -421,6 +439,14 @@ export default function StudentMoodPlaylists({
                   {song.tag}
                 </span>
               )}
+              {offlineCachedSongIds?.has(song.id) && (
+                <span
+                  title="Playable offline"
+                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35"
+                >
+                  📴 Offline
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-400 truncate">
               {song.artist} {song.sourceInfo ? `• ${song.sourceInfo}` : ''}
@@ -554,6 +580,16 @@ export default function StudentMoodPlaylists({
               </button>
             </div>
           )}
+
+          <button
+            type="button"
+            data-testid={`studio-download-btn-${song.id}`}
+            onClick={() => triggerDeviceSongDownload(song)}
+            title="Download song to device"
+            className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-emerald-500 text-slate-200 hover:text-black border border-white/10 flex items-center justify-center text-xs cursor-pointer transition"
+          >
+            ⬇️
+          </button>
 
           <a
             href={getSpotifySearchUrl(song.query)}
@@ -889,7 +925,7 @@ export default function StudentMoodPlaylists({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
                       data-testid="home-search-shortcut"
@@ -913,6 +949,20 @@ export default function StudentMoodPlaylists({
                     >
                       ＋ {userPlaylists.length > 0 ? `Playlists (${userPlaylists.length})` : 'New Playlist'}
                     </button>
+                    {onSyncMoodsOffline && (
+                      <button
+                        type="button"
+                        data-testid="sync-offline-playlists-btn"
+                        onClick={() => onSyncMoodsOffline()}
+                        title="Download/cache pre-fed playlists into offline PWA storage so they play even without internet"
+                        className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-sky-100 cursor-pointer transition flex items-center gap-1"
+                      >
+                        <span>📴</span>
+                        <span>
+                          {offlineSyncStatus || `Offline Ready (${offlineCachedSongIds?.size || 0}) • Sync`}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1482,14 +1532,25 @@ export default function StudentMoodPlaylists({
                 </div>
               </div>
               {playingTrack && (
-                <button
-                  type="button"
-                  onClick={() => onToggleLikeSong?.(playingTrack.song)}
-                  className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-xs cursor-pointer flex-shrink-0"
-                  title="Like current song"
-                >
-                  {likedIdsSet.has(playingTrack.song.id) ? '💚' : '🤍'}
-                </button>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleLikeSong?.(playingTrack.song)}
+                    className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-xs cursor-pointer"
+                    title="Like current song"
+                  >
+                    {likedIdsSet.has(playingTrack.song.id) ? '💚' : '🤍'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="studio-nowplaying-download-btn"
+                    onClick={() => triggerDeviceSongDownload(playingTrack.song)}
+                    className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-[#1DB954] text-slate-200 hover:text-black flex items-center justify-center text-xs cursor-pointer transition"
+                    title="Download playing song to device"
+                  >
+                    ⬇️
+                  </button>
+                </div>
               )}
             </div>
 
