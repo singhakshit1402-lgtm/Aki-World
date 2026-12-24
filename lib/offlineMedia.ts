@@ -1,5 +1,6 @@
 import type { QueueSong } from '@/lib/musicTaste';
 
+export const OFFLINE_SHELL_CACHE = 'ika-shell-v3';
 export const OFFLINE_DOC_CACHE = 'ika-offline-docs-v1';
 export const OFFLINE_AUDIO_CACHE = 'ika-offline-audio-v1';
 const OFFLINE_DOCS_META_KEY = 'ika_offline_docs_v1';
@@ -10,7 +11,35 @@ export const CORE_CAMPUS_OFFLINE_DOCS = [
   '/cse8.pdf',
   '/academic_calendar.pdf',
   '/btech_syllabus.pdf',
+  '/Assignment_Unit-2_EE.pdf',
+  '/cpp_assignment_2.pdf',
+  '/cpp_assignment_3.pdf',
+  '/ee_assignment_2_solutions.pdf',
+  '/papers/sem1/maths_mt1.jpg',
+  '/papers/sem1/maths_mt2.jpg',
+  '/papers/sem1/physics_mt1.jpg',
+  '/papers/sem1/physics_mt2.jpg',
+  '/papers/sem1/ds_mt1.jpg',
+  '/papers/sem1/ds_mt2.jpg',
+  '/papers/sem1/electrical_mt1.jpg',
+  '/papers/sem1/electrical_mt2.jpg',
+  '/papers/sem1/electronics_mt1.jpg',
+  '/papers/sem1/electronics_mt2.jpg',
+  '/papers/sem1/evs_mt1.jpg',
+  '/papers/sem1/evs_mt2.jpg',
+  '/papers/sem1/dt_mt1.jpg',
+  '/papers/sem1/dt_mt2.jpg',
+  '/papers/sem1/mechanical_mt1.jpg',
+  '/papers/sem1/mechanical_mt2.jpg',
+  '/papers/sem1/softskills_mt1.jpg',
+  '/papers/sem1/softskills_mt2.jpg',
+  '/papers/sem1/ai_mt1.jpg',
+  '/papers/sem1/ai_mt2.jpg',
 ];
+
+// Synchronous in-memory cache of Blob URLs for instant, gesture-safe mobile offline playback
+const MEMORY_OFFLINE_AUDIO_BLOBS = new Map<string, string>();
+let activeWarmPromise: Promise<number> | null = null;
 
 function notifyOfflineRegistryUpdated(): void {
   if (typeof window !== 'undefined') {
@@ -51,7 +80,7 @@ function recordOfflineDocKey(key: string): void {
     const set = getOfflineCachedDocKeys();
     if (set.has(key)) return;
     set.add(key);
-    localStorage.setItem(OFFLINE_DOCS_META_KEY, JSON.stringify(Array.from(set).slice(-120)));
+    localStorage.setItem(OFFLINE_DOCS_META_KEY, JSON.stringify(Array.from(set).slice(-200)));
     notifyOfflineRegistryUpdated();
   } catch {}
 }
@@ -74,9 +103,13 @@ function recordOfflineSongId(songId: string): void {
     const set = getOfflineCachedSongIds();
     if (set.has(songId)) return;
     set.add(songId);
-    localStorage.setItem(OFFLINE_SONGS_META_KEY, JSON.stringify(Array.from(set).slice(-250)));
+    localStorage.setItem(OFFLINE_SONGS_META_KEY, JSON.stringify(Array.from(set).slice(-300)));
     notifyOfflineRegistryUpdated();
   } catch {}
+}
+
+export function getMemoryOfflineAudioUrl(songId: string): string | null {
+  return MEMORY_OFFLINE_AUDIO_BLOBS.get(songId) || null;
 }
 
 export function buildOfflineAudioCachePath(
@@ -106,15 +139,19 @@ export function buildDeviceDownloadSongPath(
 
 export async function cacheDocumentOffline(rawUrl: string): Promise<boolean> {
   if (typeof window === 'undefined' || !('caches' in window) || !rawUrl) return false;
+  if (rawUrl.startsWith('data:')) {
+    return true;
+  }
   const key = normalizeDocCacheKey(rawUrl);
   if (!key) return false;
   try {
     const cache = await caches.open(OFFLINE_DOC_CACHE);
-    const existing = await cache.match(key);
+    const existing = (await cache.match(key)) || (await cache.match(rawUrl));
     if (existing) {
       recordOfflineDocKey(key);
       return true;
     }
+    if (!navigator.onLine) return false;
     const reqUrl = key.startsWith('/') ? `${window.location.origin}${key}` : key;
     const res = await fetch(reqUrl, { cache: 'default' });
     if (!res.ok) return false;
@@ -126,26 +163,64 @@ export async function cacheDocumentOffline(rawUrl: string): Promise<boolean> {
   }
 }
 
-export async function resolveOfflineDocumentSource(
+export async function readDocumentBytesOfflineOrNetwork(
   rawUrl: string
-): Promise<{ displayUrl: string; isOfflineCached: boolean; isBlobUrl: boolean }> {
-  const key = normalizeDocCacheKey(rawUrl);
-  if (typeof window === 'undefined' || !('caches' in window) || !key) {
-    return { displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
+): Promise<{ bytes: Uint8Array | null; displayUrl: string; isOfflineCached: boolean; isBlobUrl: boolean }> {
+  if (!rawUrl || typeof window === 'undefined') {
+    return { bytes: null, displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
   }
-  try {
-    const cache = await caches.open(OFFLINE_DOC_CACHE);
-    const matched = (await cache.match(key)) || (await cache.match(rawUrl));
-    if (matched) {
-      recordOfflineDocKey(key);
-      if (!navigator.onLine) {
-        const blob = await matched.blob();
-        return { displayUrl: URL.createObjectURL(blob), isOfflineCached: true, isBlobUrl: true };
-      }
-      return { displayUrl: rawUrl, isOfflineCached: true, isBlobUrl: false };
+  if (rawUrl.startsWith('data:')) {
+    try {
+      const resp = await fetch(rawUrl);
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      return { bytes: buf, displayUrl: rawUrl, isOfflineCached: true, isBlobUrl: false };
+    } catch {
+      return { bytes: null, displayUrl: rawUrl, isOfflineCached: true, isBlobUrl: false };
     }
-  } catch {}
-  return { displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
+  }
+
+  const key = normalizeDocCacheKey(rawUrl);
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(OFFLINE_DOC_CACHE);
+      const matched = (await cache.match(key)) || (await cache.match(rawUrl)) || (await caches.match(key));
+      if (matched) {
+        recordOfflineDocKey(key);
+        const blob = await matched.blob();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        return {
+          bytes,
+          displayUrl: URL.createObjectURL(blob),
+          isOfflineCached: true,
+          isBlobUrl: true,
+        };
+      }
+    } catch {}
+  }
+
+  if (navigator.onLine) {
+    try {
+      const reqUrl = key.startsWith('/') ? `${window.location.origin}${key}` : key;
+      const net = await fetch(reqUrl, { cache: 'default' });
+      if (net.ok) {
+        const clone = net.clone();
+        const blob = await net.blob();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if ('caches' in window) {
+          caches.open(OFFLINE_DOC_CACHE).then((c) => c.put(key, clone)).catch(() => {});
+          recordOfflineDocKey(key);
+        }
+        return {
+          bytes,
+          displayUrl: URL.createObjectURL(blob),
+          isOfflineCached: true,
+          isBlobUrl: true,
+        };
+      }
+    } catch {}
+  }
+
+  return { bytes: null, displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
 }
 
 export async function cacheSongAudioOffline(
@@ -158,6 +233,14 @@ export async function cacheSongAudioOffline(
     const existing = await cache.match(audioUrl);
     if (existing) {
       recordOfflineSongId(song.id);
+      if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
+        try {
+          const blob = await existing.clone().blob();
+          if (blob.size >= 1024) {
+            MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(blob));
+          }
+        } catch {}
+      }
       return true;
     }
     if (!navigator.onLine) return false;
@@ -167,17 +250,52 @@ export async function cacheSongAudioOffline(
     if (!contentType.includes('audio') && !contentType.includes('octet-stream')) {
       return false;
     }
-    await cache.put(audioUrl, res.clone());
+    const clone = res.clone();
+    await cache.put(audioUrl, res);
     recordOfflineSongId(song.id);
+    if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
+      try {
+        const blob = await clone.blob();
+        if (blob.size >= 1024) {
+          MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(blob));
+        }
+      } catch {}
+    }
     return true;
   } catch {
     return false;
   }
 }
 
+export async function hydrateMemoryOfflineAudioBlobs(
+  songs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>>
+): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const cache = await caches.open(OFFLINE_AUDIO_CACHE);
+    for (const song of songs) {
+      const audioUrl = buildOfflineAudioCachePath(song);
+      const matched = await cache.match(audioUrl);
+      if (matched) {
+        recordOfflineSongId(song.id);
+        if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
+          try {
+            const blob = await matched.blob();
+            if (blob.size >= 1024) {
+              MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(blob));
+            }
+          } catch {}
+        }
+      }
+    }
+  } catch {}
+}
+
 export async function resolveOfflineSongBlobUrl(
   song: Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>
 ): Promise<string | null> {
+  const mem = MEMORY_OFFLINE_AUDIO_BLOBS.get(song.id);
+  if (mem) return mem;
   if (typeof window === 'undefined' || !('caches' in window)) return null;
   const audioUrl = buildOfflineAudioCachePath(song);
   try {
@@ -187,7 +305,9 @@ export async function resolveOfflineSongBlobUrl(
     recordOfflineSongId(song.id);
     const blob = await matched.blob();
     if (!blob || blob.size < 1024) return null;
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, url);
+    return url;
   } catch {
     return null;
   }
@@ -196,16 +316,109 @@ export async function resolveOfflineSongBlobUrl(
 export async function warmPreFedPlaylistsOffline(
   songs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>>,
   onProgress?: (done: number, total: number) => void,
-  shouldStop?: () => boolean
+  shouldStop?: () => boolean,
+  concurrency = 3
 ): Promise<number> {
-  if (typeof window === 'undefined' || !navigator.onLine || !('caches' in window)) return 0;
+  if (typeof window === 'undefined' || !('caches' in window)) return 0;
+  await hydrateMemoryOfflineAudioBlobs(songs);
+  if (!navigator.onLine) return 0;
+
+  let nextIdx = 0;
   let cachedCount = 0;
+  let completed = 0;
   const total = songs.length;
-  for (let i = 0; i < total; i++) {
-    if (shouldStop?.()) break;
-    const ok = await cacheSongAudioOffline(songs[i]);
-    if (ok) cachedCount++;
-    onProgress?.(i + 1, total);
-  }
+
+  const worker = async () => {
+    while (nextIdx < total) {
+      if (shouldStop?.() || !navigator.onLine) break;
+      const myIdx = nextIdx++;
+      const ok = await cacheSongAudioOffline(songs[myIdx]);
+      if (ok) cachedCount++;
+      completed++;
+      onProgress?.(completed, total);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, total)) }, () => worker()));
   return cachedCount;
+}
+
+/**
+ * Captures the live app shell HTML, all Next.js JS/CSS bundles already loaded by the page,
+ * campus PDFs, solved paper images, and pre-caches ALL pre-fed playlist songs cleanly for offline use.
+ */
+export async function captureAndWarmFullOfflineExperience(
+  allSongs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>>,
+  extraDocUrls: string[] = [],
+  onProgress?: (done: number, total: number) => void
+): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+
+  await hydrateMemoryOfflineAudioBlobs(allSongs);
+  if (!navigator.onLine) return;
+
+  // Ensure PDF.js chunk is loaded while online so its _next/static chunk gets captured below
+  try {
+    const pdfjs = await import('pdfjs-dist');
+    if (pdfjs?.GlobalWorkerOptions) {
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    }
+  } catch {}
+
+  try {
+    const shellUrls = new Set<string>(['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/pdf.worker.min.mjs']);
+    document.querySelectorAll('script[src]').forEach((el) => {
+      const s = el.getAttribute('src');
+      if (s && (s.startsWith('/') || s.startsWith(window.location.origin))) shellUrls.add(normalizeDocCacheKey(s));
+    });
+    document.querySelectorAll('link[rel="stylesheet"][href], link[rel="preload"][href]').forEach((el) => {
+      const h = el.getAttribute('href');
+      if (h && (h.startsWith('/') || h.startsWith(window.location.origin))) shellUrls.add(normalizeDocCacheKey(h));
+    });
+    if (typeof performance !== 'undefined' && performance.getEntriesByType) {
+      performance.getEntriesByType('resource').forEach((entry) => {
+        if (entry.name.startsWith(window.location.origin)) {
+          const key = normalizeDocCacheKey(entry.name);
+          if (key.startsWith('/_next/static/')) shellUrls.add(key);
+        }
+      });
+    }
+
+    const docUrls = Array.from(
+      new Set([...CORE_CAMPUS_OFFLINE_DOCS, ...extraDocUrls.map(normalizeDocCacheKey).filter(Boolean)])
+    );
+
+    const shellCache = await caches.open(OFFLINE_SHELL_CACHE);
+    await Promise.allSettled(
+      Array.from(shellUrls).map(async (u) => {
+        if (!(await shellCache.match(u))) {
+          const r = await fetch(u, { cache: 'default' });
+          if (r.ok) await shellCache.put(u, r);
+        }
+      })
+    );
+
+    if ('serviceWorker' in navigator) {
+      const ctrl = navigator.serviceWorker.controller || (await navigator.serviceWorker.ready).active;
+      ctrl?.postMessage({
+        type: 'IKA_CACHE_URLS',
+        shellUrls: Array.from(shellUrls),
+        docUrls,
+      });
+    }
+
+    // Ensure all official PDFs (timetables, syllabus, calendar, assignments) are cached before heavy song downloads
+    const priorityDocs = CORE_CAMPUS_OFFLINE_DOCS.slice(0, 8);
+    await Promise.allSettled(priorityDocs.map((d) => cacheDocumentOffline(d)));
+    for (const d of docUrls) {
+      void cacheDocumentOffline(d);
+    }
+  } catch {}
+
+  if (!activeWarmPromise) {
+    activeWarmPromise = warmPreFedPlaylistsOffline(allSongs, onProgress, undefined, 2).finally(() => {
+      activeWarmPromise = null;
+    });
+  }
+  await activeWarmPromise;
 }

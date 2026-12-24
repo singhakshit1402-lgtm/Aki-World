@@ -104,15 +104,17 @@ const PaperDownloadCard = React.memo(function PaperDownloadCard({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setShowPreview((prev) => !prev)}
-            aria-expanded={showPreview}
-            aria-label={`${showPreview ? 'Hide' : 'View'} preview for ${title}`}
-            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium transition border border-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-          >
-            {showPreview ? '🙈 Hide' : '👁️ View'}
-          </button>
+          {!isPdf && (
+            <button
+              type="button"
+              onClick={() => setShowPreview((prev) => !prev)}
+              aria-expanded={showPreview}
+              aria-label={`${showPreview ? 'Hide' : 'View'} preview for ${title}`}
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium transition border border-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              {showPreview ? '🙈 Hide' : '👁️ View'}
+            </button>
+          )}
 
           {firstPdf && (
             <button

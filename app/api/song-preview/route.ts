@@ -91,7 +91,7 @@ function feistel(R: Uint8Array, subkey: Uint8Array): Uint8Array {
   return permute(sOut, P_TBL);
 }
 
-function decryptJioSaavnUrl(encryptedB64: string): string {
+function decryptJioSaavnUrl(encryptedB64: string, preferLite = false): string {
   const raw = Buffer.from(encryptedB64, 'base64');
   if (raw.length === 0 || raw.length % 8 !== 0) return '';
   const data = Uint8Array.from(raw);
@@ -113,8 +113,8 @@ function decryptJioSaavnUrl(encryptedB64: string): string {
     out.set(bitsToBytes(permute(pre, FP)), off);
   }
   const pad = out[out.length - 1];
-  const decoded = out.subarray(0, out.length - (pad > 0 && pad <= 8 ? pad : 0)).toString('utf8');
-  return decoded.replace('_96.mp4', '_160.mp4').replace('http://', 'https://').trim();
+  const decoded = out.subarray(0, out.length - (pad > 0 && pad <= 8 ? pad : 0)).toString('utf8').replace('http://', 'https://').trim();
+  return preferLite ? decoded : decoded.replace('_96.mp4', '_160.mp4');
 }
 
 const TARGET_CLIP_SEC = 131; // 2:11 minutes best-part playback window
@@ -309,7 +309,8 @@ async function queryJioSaavnList(
   term: string,
   desiredTitle: string,
   desiredArtist: string,
-  limit = 10
+  limit = 10,
+  preferLite = false
 ): Promise<ResolvedTrackPayload[]> {
   if (!term) return [];
   try {
@@ -325,7 +326,7 @@ async function queryJioSaavnList(
     const scored = candidates
       .map((item) => {
         const enc = item.more_info?.encrypted_media_url || '';
-        const streamUrl = enc ? decryptJioSaavnUrl(enc) : '';
+        const streamUrl = enc ? decryptJioSaavnUrl(enc, preferLite) : '';
         if (!streamUrl.startsWith('https://')) return null;
         const tName = decodeHtmlEntities(item.title || desiredTitle || term);
         const primaryArtists = item.more_info?.artistMap?.primary_artists?.map((p) => p.name).filter(Boolean).join(', ');
@@ -366,8 +367,8 @@ async function queryJioSaavnList(
   }
 }
 
-async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string): Promise<ResolvedTrackPayload | null> {
-  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10);
+async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string, preferLite = false): Promise<ResolvedTrackPayload | null> {
+  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10, preferLite);
   if (list.length === 0) return null;
   const best = list[0];
   const bestScore = scoreNameMatch(
@@ -497,21 +498,23 @@ export async function GET(req: NextRequest) {
 
   if (mode === 'audio' || mode === 'download') {
     try {
+      const isLite = mode === 'audio';
       const cleanTitleArtist = sanitizeQueryWords(`${title} ${artist}`);
       const cleanQ = sanitizeQueryWords(searchTerm);
       let directPayload: ResolvedTrackPayload | null = null;
       if (cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist);
+        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, isLite);
       }
       if (!directPayload && cleanQ && cleanQ !== cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanQ, title, artist);
+        directPayload = await queryJioSaavnOnce(cleanQ, title, artist, isLite);
       }
       if (!directPayload && title) {
-        directPayload = await queryJioSaavnOnce(title, title, artist);
+        directPayload = await queryJioSaavnOnce(title, title, artist, isLite);
       }
       if (!directPayload?.previewUrl) {
         let candidates = await queryITunes(cleanTitleArtist || cleanQ, 'IN');
         if (candidates.length === 0) candidates = await queryITunes(cleanTitleArtist || cleanQ, 'US');
+        if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
         const best = candidates.find(
           (c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`)
         );
@@ -538,18 +541,26 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Track blocked by clean policy' }, { status: 400 });
       }
 
-      const upstream = await fetch(directPayload.previewUrl, { cache: 'force-cache' });
-      if (!upstream.ok || !upstream.body) {
+      let upstream = await fetch(directPayload.previewUrl, { cache: 'force-cache' });
+      let usedUrl = directPayload.previewUrl;
+      if (!upstream.ok && usedUrl.includes('_96.mp4')) {
+        usedUrl = usedUrl.replace('_96.mp4', '_160.mp4');
+        upstream = await fetch(usedUrl, { cache: 'force-cache' });
+      }
+      if (!upstream.ok) {
         return NextResponse.json({ ok: false, error: 'Upstream audio fetch failed' }, { status: 502 });
       }
 
+      const audioBuffer = await upstream.arrayBuffer();
       const rawTitle = (directPayload.trackName || title || 'ikA-Track').replace(/[^a-zA-Z0-9 _.-]/g, '').trim() || 'ikA-Track';
       const rawArtist = (directPayload.artistName || artist || '').replace(/[^a-zA-Z0-9 _.-]/g, '').trim();
       const safeFilename = `${rawTitle}${rawArtist ? ` - ${rawArtist}` : ''}`.slice(0, 80);
-      const ext = /\.mp3(\?|$)/i.test(directPayload.previewUrl) ? 'mp3' : 'm4a';
+      const ext = /\.mp3(\?|$)/i.test(usedUrl) ? 'mp3' : 'm4a';
       const contentType = upstream.headers.get('content-type') || (ext === 'mp3' ? 'audio/mpeg' : 'audio/mp4');
       const headers: Record<string, string> = {
         'Content-Type': contentType,
+        'Content-Length': String(audioBuffer.byteLength),
+        'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=604800',
         'X-Track-Title': encodeURIComponent(directPayload.trackName),
       };
@@ -558,7 +569,7 @@ export async function GET(req: NextRequest) {
       } else {
         headers['Content-Disposition'] = 'inline';
       }
-      return new NextResponse(upstream.body, { status: 200, headers });
+      return new NextResponse(audioBuffer, { status: 200, headers });
     } catch {
       return NextResponse.json({ ok: false, error: 'Audio stream error' }, { status: 502 });
     }

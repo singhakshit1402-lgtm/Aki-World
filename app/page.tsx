@@ -43,8 +43,10 @@ import { rankExternalSearchOptions } from '@/lib/musicCatalog';
 import InAppDocumentModal from '@/components/InAppDocumentModal';
 import {
   CORE_CAMPUS_OFFLINE_DOCS,
-  cacheDocumentOffline,
+  buildOfflineAudioCachePath,
   cacheSongAudioOffline,
+  captureAndWarmFullOfflineExperience,
+  getMemoryOfflineAudioUrl,
   getOfflineCachedSongIds,
   resolveOfflineSongBlobUrl,
   warmPreFedPlaylistsOffline,
@@ -4012,7 +4014,7 @@ export default function CampusAIChat() {
   const [offlineCachedSongIds, setOfflineCachedSongIds] = useState<Set<string>>(() => getOfflineCachedSongIds());
   const [offlineSyncStatus, setOfflineSyncStatus] = useState<string>('');
   const [revisedPapersMap, setRevisedPapersMap] = useState<Record<string, boolean>>({});
-  const offlineBlobUrlRef = useRef<string | null>(null);
+  const bunkSgpaLoadedRef = useRef<boolean>(false);
   const isSyncingOfflineRef = useRef<boolean>(false);
   const loadedPlaylistKeyRef = useRef<string>('');
   const pendingSeekSecRef = useRef<number | null>(null);
@@ -4367,6 +4369,7 @@ export default function CampusAIChat() {
 
   const syncUploadsFromServer = useCallback(
     async (forceFull = false) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       try {
         if (!forceFull && tileUploadRevRef.current > 0) {
           const metaRes = await fetch('/api/upload?meta=1', { cache: 'no-store' });
@@ -4887,6 +4890,7 @@ export default function CampusAIChat() {
 
   // REAL-TIME AUTO-SYNC ENGINE
   const syncWithServer = useCallback(async (newItem?: MarketplaceItem) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine && !newItem) return;
     try {
       let activeUser = currentUser;
       if (!activeUser && typeof window !== 'undefined') {
@@ -5854,26 +5858,56 @@ export default function CampusAIChat() {
       }
     } catch {}
 
+    try {
+      const savedBunk = localStorage.getItem('ika_bunk_sgpa_v1');
+      if (savedBunk) {
+        const b = JSON.parse(savedBunk) as Partial<Record<'totalClasses' | 'attendedClasses' | 'mt1Score' | 'mt2Score' | 'taScore' | 'endSemScore', number>>;
+        if (typeof b.totalClasses === 'number') setTotalClasses(b.totalClasses);
+        if (typeof b.attendedClasses === 'number') setAttendedClasses(b.attendedClasses);
+        if (typeof b.mt1Score === 'number') setMt1Score(b.mt1Score);
+        if (typeof b.mt2Score === 'number') setMt2Score(b.mt2Score);
+        if (typeof b.taScore === 'number') setTaScore(b.taScore);
+        if (typeof b.endSemScore === 'number') setEndSemScore(b.endSemScore);
+      }
+    } catch {}
+    bunkSgpaLoadedRef.current = true;
+
     const syncOfflineIds = () => setOfflineCachedSongIds(getOfflineCachedSongIds());
     syncOfflineIds();
     window.addEventListener('ika:offline-updated', syncOfflineIds);
 
     const idleTimer = window.setTimeout(() => {
-      if (navigator.onLine) {
-        CORE_CAMPUS_OFFLINE_DOCS.forEach((docUrl) => {
-          void cacheDocumentOffline(docUrl);
-        });
-        // Gently warm 1 track from each pre-fed mood playlist so pre-fed mixes start playing immediately offline
-        const sampleLeadSongs = STUDENT_MOOD_PLAYLISTS.map((m) => m.songs[0]).filter(Boolean);
-        void warmPreFedPlaylistsOffline(sampleLeadSongs);
-      }
-    }, 4500);
+      const uploadUrls = tileUploadsRef.current
+        .map((u) => u.blobUrl || u.fileUrl || '')
+        .filter((u): u is string => Boolean(u) && !u.startsWith('data:') && isSafeHrefOrSrc(u))
+        .slice(0, 20);
+      const extraDocs = [...CORE_CAMPUS_OFFLINE_DOCS, ...uploadUrls];
+      const allSongs = getAllCleanCatalogSongs();
+      void captureAndWarmFullOfflineExperience(allSongs, extraDocs, (done, total) => {
+        setOfflineCachedSongIds(getOfflineCachedSongIds());
+        if (done < total) {
+          setOfflineSyncStatus(`Offline Pack: ${done}/${total}`);
+        } else {
+          setOfflineSyncStatus('');
+        }
+      });
+    }, 900);
 
     return () => {
       window.removeEventListener('ika:offline-updated', syncOfflineIds);
       window.clearTimeout(idleTimer);
     };
   }, []);
+
+  useEffect(() => {
+    if (!bunkSgpaLoadedRef.current || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(
+        'ika_bunk_sgpa_v1',
+        JSON.stringify({ totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore })
+      );
+    } catch {}
+  }, [totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore]);
 
   const togglePaperRevised = useCallback((paperId: string) => {
     setRevisedPapersMap((prev) => {
@@ -6139,24 +6173,22 @@ export default function CampusAIChat() {
       setIsTrackLoading(true);
 
       const audioEl = songAudioRef.current;
-      // Synchronously prime HTMLAudioElement inside user tap gesture so mobile/Safari won't drop permission during fetch
       const cachedInfo = songFetchCacheRef.current[song.id];
-      if (!cachedInfo && audioEl && !audioEl.src) {
+      const syncMemBlobUrl = getMemoryOfflineAudioUrl(song.id);
+
+      // Synchronously prime HTMLAudioElement inside user tap gesture when async lookup is needed
+      if (!syncMemBlobUrl && audioEl && !audioEl.src) {
         try {
           audioEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-          await audioEl.play().catch(() => {});
+          void audioEl.play().catch(() => {});
           audioEl.pause();
         } catch {}
       }
 
       try {
-        const offlineBlobUrl = await resolveOfflineSongBlobUrl(song);
+        const offlineBlobUrl = syncMemBlobUrl || (await resolveOfflineSongBlobUrl(song));
         let info = cachedInfo;
         if (offlineBlobUrl) {
-          if (offlineBlobUrlRef.current && offlineBlobUrlRef.current.startsWith('blob:') && offlineBlobUrlRef.current !== offlineBlobUrl) {
-            URL.revokeObjectURL(offlineBlobUrlRef.current);
-          }
-          offlineBlobUrlRef.current = offlineBlobUrl;
           info = {
             song,
             previewUrl: offlineBlobUrl,
@@ -6169,8 +6201,25 @@ export default function CampusAIChat() {
             clipDurationSec: cachedInfo?.clipDurationSec ?? 131,
             sourceProvider: 'jiosaavn',
           };
-        } else if (!info) {
-          try {
+        } else if (!info || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            if (offlineCachedSongIds.has(song.id)) {
+              info = {
+                song,
+                previewUrl: buildOfflineAudioCachePath(song),
+                trackName: song.title,
+                artistName: song.artist,
+                collectionName: song.sourceInfo || 'Offline Mix',
+                durationSec: 210,
+                peakStartSec: 0,
+                clipDurationSec: 210,
+                sourceProvider: 'jiosaavn',
+              };
+            } else {
+              throw new Error('Track not yet cached offline');
+            }
+          } else {
+            try {
               const params = new URLSearchParams({
                 q: song.query,
                 title: song.title,
@@ -6207,16 +6256,12 @@ export default function CampusAIChat() {
                 sourceProvider: data.sourceProvider || 'jiosaavn',
               };
               songFetchCacheRef.current[song.id] = info;
-              if (info.previewUrl && typeof navigator !== 'undefined' && navigator.onLine) {
+              if (info.previewUrl) {
                 void cacheSongAudioOffline(song);
               }
             } catch (fetchErr) {
               const fallbackBlob = await resolveOfflineSongBlobUrl(song);
               if (fallbackBlob) {
-                if (offlineBlobUrlRef.current && offlineBlobUrlRef.current.startsWith('blob:')) {
-                  URL.revokeObjectURL(offlineBlobUrlRef.current);
-                }
-                offlineBlobUrlRef.current = fallbackBlob;
                 info = {
                   song,
                   previewUrl: fallbackBlob,
@@ -6233,6 +6278,7 @@ export default function CampusAIChat() {
               }
             }
           }
+        }
 
         setPlayingTrack(info);
         playingTrackRef.current = info;
@@ -6286,7 +6332,7 @@ export default function CampusAIChat() {
         setIsTrackLoading(false);
       }
     },
-    [trackVolume, startYouTubeAudioTrack]
+    [trackVolume, startYouTubeAudioTrack, offlineCachedSongIds]
   );
 
   const syncPreFedMixesOffline = useCallback(
@@ -6297,7 +6343,7 @@ export default function CampusAIChat() {
         return;
       }
       isSyncingOfflineRef.current = true;
-      const targets = (customSongs && customSongs.length > 0 ? customSongs : getAllCleanCatalogSongs()).slice(0, 80);
+      const targets = customSongs && customSongs.length > 0 ? customSongs : getAllCleanCatalogSongs();
       setOfflineSyncStatus(`Syncing 0/${targets.length}...`);
       try {
         const synced = await warmPreFedPlaylistsOffline(targets, (done, total) => {
@@ -11253,27 +11299,6 @@ export default function CampusAIChat() {
                     <span>{showAllHubModules ? 'Hide Apps' : 'All Apps (12)'}</span>
                   </button>
                 </div>
-
-                {/* COMPACT LIVE EXAM COUNTDOWN PILL */}
-                {skyClockNowMs !== null && (() => {
-                  const pracDays = Math.max(0, Math.ceil((Date.parse('2027-01-07T00:00:00+05:30') - skyClockNowMs) / 86400000));
-                  const theoryDays = Math.max(0, Math.ceil((Date.parse('2027-01-13T00:00:00+05:30') - skyClockNowMs) / 86400000));
-                  return (
-                    <button
-                      type="button"
-                      data-testid="overview-exam-countdown"
-                      onClick={() => setCurrentWindow('papers')}
-                      className="px-3 py-1 rounded-full bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 text-[11px] font-mono text-amber-100 flex items-center gap-2 cursor-pointer transition"
-                      title="Open Solved Papers & Exam Prep"
-                    >
-                      <span>⏳</span>
-                      <span>
-                        Practicals: <strong>{pracDays}d</strong> • Theory: <strong>{theoryDays}d</strong> (Jan 7–31)
-                      </span>
-                      <span className="text-amber-300 font-bold">Prep ↗</span>
-                    </button>
-                  );
-                })()}
 
                 {/* ZERO-CLUTTER SLASH COMMAND POPOVER (APPEARS ONLY WHEN TYPING "/") */}
                 {input.trimStart().startsWith('/') && (
