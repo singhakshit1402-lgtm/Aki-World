@@ -358,45 +358,83 @@ export function extractPlainTextSnippet(buffer: Buffer, fileName: string, mime: 
 const SEARCH_STOP_WORDS = new Set([
   'the', 'is', 'are', 'was', 'were', 'for', 'and', 'can', 'you', 'give', 'me', 'show',
   'find', 'search', 'get', 'tell', 'about', 'what', 'which', 'where', 'when', 'why', 'who',
-  'how', 'does', 'did', 'please', 'plz', 'dikhao', 'batao', 'do', 'kya', 'hai', 'ka', 'ki',
+  'how', 'does', 'did', 'please', 'plz', 'pls', 'dikhao', 'batao', 'do', 'kya', 'hai', 'ka', 'ki',
   'ke', 'se', 'ko', 'mein', 'me', 'on', 'in', 'at', 'of', 'to', 'by', 'as', 'an', 'be',
   'or', 'my', 'we', 'us', 'it', 'with', 'from', 'this', 'that', 'these', 'those', 'all',
-  'uploaded', 'upload', 'files', 'file', 'document', 'documents', 'pdf', 'image', 'photo',
-  'boss', 'ika', 'room', 'rate', 'price', 'today', 'time', 'both', 'notes', 'explain',
-  'example', 'examples', 'meaning', 'define', 'definition', 'solve', 'solved', 'question',
-  'questions', 'answer', 'answers', 'hindi', 'hinglish', 'english', 'simple', 'step',
+  'uploaded', 'upload', 'uploads', 'files', 'file', 'document', 'documents', 'doc', 'docs',
+  'pdf', 'pdfs', 'image', 'photo', 'boss', 'ika', 'room', 'rate', 'price', 'today', 'time', 'both',
+  'notes', 'explain', 'example', 'examples', 'meaning', 'define', 'definition', 'solve', 'solved',
+  'question', 'questions', 'answer', 'answers', 'hindi', 'hinglish', 'english', 'simple', 'step',
   'steps', 'topic', 'concept', 'concepts', 'difference', 'between', 'help', 'samjhao',
   'bataiye', 'likho', 'theorem', 'numerical', 'numericals', 'formula', 'formulas',
-  'unit', 'chapter', 'discuss', 'discussion', 'kaise', 'kyon', 'wala', 'wali',
+  'unit', 'chapter', 'discuss', 'discussion', 'kaise', 'kyon', 'wala', 'wali', 'waale', 'waali', 'wale',
+  'mam', 'maam', 'madam', 'sir', 'prof', 'professor', 'teacher', 'faculty', 'bhai', 'yaar', 'dost',
+  'bhejo', 'send', 'share', 'chahiye', 'chaiye', 'dedo', 'de', 'karo', 'kardo', 'krdo', 'open', 'link',
+  'download', 'sheet', 'sheets', 'material', 'kaunsi', 'konsi', 'konsa', 'kaun',
 ]);
 
 const SHORT_ALLOWED_TOKENS = new Set(['ai', 'ml', 'os', 'db', 'cn', 'c#', 'js', 'py', 'go', 'c+', 'ee', 'ds', 'dt']);
 
-function extractSearchTokens(qLower: string): string[] {
-  const base = qLower
-    .replace(/\bc\+\+/g, 'cpp ')
-    .replace(/[^a-z0-9\s+#.-]/g, ' ')
-    .split(/\s+/)
-    .map((w) => w.trim())
-    .filter((w) => (w.length >= 3 || SHORT_ALLOWED_TOKENS.has(w)) && !SEARCH_STOP_WORDS.has(w));
+const TOKEN_SYNONYM_MAP: Record<string, string[]> = {
+  cpp: ['c++', '25cs101', 'ds'],
+  '25cs101': ['cpp', 'c++', 'ds'],
+  electrical: ['bee', 'ee', '25el101'],
+  bee: ['electrical', 'ee', '25el101'],
+  ee: ['electrical', 'bee', '25el101'],
+  '25el101': ['electrical', 'bee', 'ee'],
+  physics: ['25as101', 'phy'],
+  maths: ['math', 'mathematics', 'flas', '25as102'],
+  math: ['maths', 'mathematics', 'flas', '25as102'],
+  electronics: ['ece', 'bec', '25ec101'],
+  evs: ['environment', 'sustainability', '25as103'],
+  mechanical: ['mech', '25me101'],
+  mech: ['mechanical', '25me101'],
+  soft: ['softskills', '25hu101'],
+  softskills: ['soft', 'communication', '25hu101'],
+  dt: ['design', 'thinking', '25hu102'],
+  design: ['dt', '25hu102'],
+  ai: ['artificial', 'intelligence', '25ai101'],
+  assignment: ['assign', 'asignment'],
+  assign: ['assignment'],
+  asignment: ['assignment'],
+  timetable: ['schedule', 'datesheet', 'time'],
+  schedule: ['timetable', 'datesheet'],
+  syllabus: ['units', 'curriculum'],
+};
 
-  const tokens = new Set<string>(base);
-  // Preserve explicit unit/assignment/number compounds (e.g. "unit 3", "assignment 2", "mt-2")
-  for (const m of qLower.matchAll(/\b(?:unit|assignment|assign|module|ch|chapter|no\.?)\s*[-#:]?\s*(\d{1,2})\b/gi)) {
-    tokens.add(m[1]);
-    tokens.add(`unit-${m[1]}`);
-    tokens.add(`unit ${m[1]}`);
+function extractSearchTokens(qLower: string): { base: string[]; unitRefs: string[] } {
+  const normalized = qLower
+    .replace(/\bc\+\+/g, 'cpp ')
+    .replace(/\bma['’`]?am\b/g, ' ')
+    .replace(/[^a-z0-9\s+#.-]/g, ' ');
+  const baseSet = new Set<string>();
+  for (const rawWord of normalized.split(/\s+/)) {
+    const w = rawWord.trim();
+    if (!w || SEARCH_STOP_WORDS.has(w)) continue;
+    if (w.length >= 3 || SHORT_ALLOWED_TOKENS.has(w)) {
+      baseSet.add(w);
+    }
   }
-  return Array.from(tokens);
+
+  const unitRefs: string[] = [];
+  for (const m of qLower.matchAll(/\b(?:unit|assignment|assign|module|ch|chapter|no\.?)\s*[-#:]?\s*(\d{1,2})\b/gi)) {
+    const n = m[1];
+    unitRefs.push(n, `unit-${n}`, `unit ${n}`, `assignment ${n}`, `assignment-${n}`);
+    baseSet.delete(n);
+  }
+  return { base: Array.from(baseSet), unitRefs: Array.from(new Set(unitRefs)) };
 }
 
 function tokenMatchesText(text: string, tok: string): boolean {
   if (!text || !tok) return false;
-  if (tok.length <= 3) {
-    const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(text);
-  }
-  return text.includes(tok);
+  const variants = [tok, ...(TOKEN_SYNONYM_MAP[tok] || [])];
+  return variants.some((v) => {
+    if (v.length <= 3) {
+      const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(text);
+    }
+    return text.includes(v);
+  });
 }
 
 export function matchUploadedFiles<
@@ -419,13 +457,13 @@ export function matchUploadedFiles<
       qLower
     );
 
-  const queryTokens = extractSearchTokens(qLower);
+  const { base: queryTokens, unitRefs } = extractSearchTokens(qLower);
 
-  if (isListAllFilesIntent && queryTokens.length === 0) {
+  if (isListAllFilesIntent && queryTokens.length === 0 && unitRefs.length === 0) {
     return visible.slice(0, 6);
   }
 
-  if (queryTokens.length === 0) return [];
+  if (queryTokens.length === 0 && unitRefs.length === 0) return [];
 
   const scored = visible
     .map((item) => {
@@ -450,11 +488,16 @@ export function matchUploadedFiles<
         if (tokenMatchesText(textL, tok)) { score += 12; matchedThisTok = true; }
         if (matchedThisTok) matchedTokens += 1;
       }
+
+      if (unitRefs.length > 0 && unitRefs.some((uTok) => tokenMatchesText(`${titleL} ${fileL} ${kwL} ${sumL} ${descL}`, uTok))) {
+        score += 24;
+        matchedTokens += 1;
+      }
       return { item, score, matchedTokens };
     })
     .filter((x) => {
       if (x.score < 34) return false;
-      if (queryTokens.length >= 2 && x.matchedTokens < 2 && x.score < 48) return false;
+      if (queryTokens.length >= 3 && x.matchedTokens < 2 && x.score < 48) return false;
       return true;
     })
     .sort((a, b) => b.score - a.score);

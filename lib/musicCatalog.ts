@@ -8,6 +8,7 @@ import {
   type MusicTasteProfile,
   type PlaylistSong,
   type QueueSong,
+  type UserPersonalPlaylist,
 } from '@/lib/musicTaste';
 
 export interface MoodPlaylist {
@@ -259,6 +260,70 @@ export function buildTasteMixQueue(
   return Array.from(combinedMap.values()).slice(0, limit);
 }
 
+/**
+ * Builds a dynamic, non-fixed INTER-PLAYLIST queue for offline playback by interleaving
+ * and shuffling offline-cached tracks across user playlists, Liked Songs, and all 8 mood playlists.
+ */
+export function buildOfflineInterPlaylistQueue(
+  cachedSongIds: Set<string>,
+  userPlaylists: UserPersonalPlaylist[] = [],
+  likedSongs: QueueSong[] = [],
+  tasteProfile: MusicTasteProfile = EMPTY_TASTE_PROFILE,
+  excludeIds: Set<string> = new Set(),
+  limit = 40
+): QueueSong[] {
+  const buckets = new Map<string, QueueSong[]>();
+
+  const pushToBucket = (bucketKey: string, song: QueueSong) => {
+    if (!song || !song.id || !isCleanSong(song)) return;
+    if (excludeIds.has(song.id)) return;
+    if (cachedSongIds.size > 0 && !cachedSongIds.has(song.id)) return;
+    const arr = buckets.get(bucketKey) || [];
+    arr.push(song);
+    buckets.set(bucketKey, arr);
+  };
+
+  likedSongs.forEach((s) => pushToBucket('liked', { ...s, moodName: s.moodName || 'Liked Songs', moodIcon: s.moodIcon || '💚' }));
+  userPlaylists.forEach((pl) =>
+    pl.songs.forEach((s) => pushToBucket(`user:${pl.id}`, { ...s, moodName: s.moodName || pl.name, moodIcon: s.moodIcon || '🎧' }))
+  );
+  STUDENT_MOOD_PLAYLISTS.forEach((mood) =>
+    mood.songs.forEach((s) =>
+      pushToBucket(`mood:${mood.id}`, { ...s, moodId: mood.id, moodName: mood.name, moodIcon: mood.icon })
+    )
+  );
+
+  // Shuffle within every playlist bucket AND shuffle bucket order so offline never plays a fixed order
+  const bucketQueues = shuffleTracks(Array.from(buckets.values()).map((arr) => shuffleTracks(arr)));
+  const mixed: QueueSong[] = [];
+  const seen = new Set<string>();
+  let idx = 0;
+  let progressed = true;
+
+  while (progressed && mixed.length < limit) {
+    progressed = false;
+    for (const q of bucketQueues) {
+      if (idx < q.length && mixed.length < limit) {
+        const s = q[idx];
+        if (!seen.has(s.id)) {
+          seen.add(s.id);
+          mixed.push(s);
+        }
+        progressed = true;
+      }
+    }
+    idx++;
+  }
+
+  // Slightly prioritize a couple of taste-matched offline songs near the front while preserving inter-playlist variety
+  const tasteTop = buildTasteMatchedSongs(tasteProfile, mixed, new Set(), 4);
+  if (tasteTop.length > 0) {
+    const rest = mixed.filter((s) => !tasteTop.some((t) => t.id === s.id));
+    return shuffleTracks([...tasteTop, ...rest]).slice(0, limit);
+  }
+  return mixed;
+}
+
 export type ChatSongCommandResult =
   | {
       status: 'play';
@@ -285,6 +350,7 @@ export type ChatSongCommandResult =
       requestedText: string;
       requestedTitle?: string;
       requestedArtist?: string;
+      allowUserRequested?: boolean;
       relatedMood: MoodPlaylist;
       suggestedSongs: QueueSong[];
     };
@@ -339,14 +405,21 @@ export function resolveChatSongCommand(
     return null;
   }
 
-  if (!isCleanNonVulgarText(trimmed)) {
-    return { status: 'blocked_vulgar', requestedText: trimmed };
-  }
-
   const leadVerbRx =
     /^(?:pls|please|plz|bro|bhai|hey|hi|yar|yaar|ika|ok|acha|achha|sun|zara|jara|ek|koi|bhi|mast|good|best|nice)?[\s,]*(?:play|chalao|chala\s*do|bajao|baja\s*do|sunao|suna\s*do|lagao|laga\s*do|start|put\s+on)\s+/i;
   const tailMusicRx = /\s+\b(?:song|songs|gaana|gana|music|track|tracks|anthem|tune|wala|waala|wali|waali|karo|kardo|krdo|kr|do|de|plz|please)\b/gi;
   const phraseNoVerb = trimmed.replace(leadVerbRx, '').replace(tailMusicRx, ' ').replace(/\s+/g, ' ').trim();
+
+  // Website NEVER picks vulgar songs on generic/random/category prompts; ONLY if user named a specific song title
+  const isGenericExplicitCategory =
+    !isCleanNonVulgarText(trimmed) &&
+    (!phraseNoVerb ||
+      /^(?:a|an|any|some|koi|koi\s*bhi)?\s*(?:(?:vulgar|explicit|nsfw|adult|18\+|dirty|ganda|gandi|ashleel|item|bhojpuri|sexy|hot|songs?|gaana|mix|tracks?)\s*)+$/i.test(
+        phraseNoVerb
+      ));
+  if (isGenericExplicitCategory) {
+    return { status: 'blocked_vulgar', requestedText: trimmed };
+  }
 
   let parsedArtist = '';
   let parsedTitle = '';
@@ -549,6 +622,7 @@ export function resolveChatSongCommand(
     requestedText: cleanRequestedText,
     requestedTitle: cleanParsedTitle || cleanRequestedText,
     requestedArtist: cleanParsedArtist || undefined,
+    allowUserRequested: Boolean(cleanPhraseNorm || targetNorm),
     relatedMood: finalMood,
     suggestedSongs,
   };
@@ -578,14 +652,15 @@ export type ExternalSearchDisambiguation =
 export function rankExternalSearchOptions(
   requestedTitle: string,
   requestedArtist: string | undefined,
-  rawCandidates: ExternalTrackCandidate[]
+  rawCandidates: ExternalTrackCandidate[],
+  allowUserRequested = false
 ): ExternalSearchDisambiguation | null {
   const cleanList: ExternalTrackCandidate[] = [];
   const seen = new Set<string>();
 
   for (const cand of rawCandidates) {
     if (!cand || (!cand.previewUrl && !cand.youtubeVideoId)) continue;
-    if (!isCleanNonVulgarText(`${cand.trackName} ${cand.artistName} ${cand.collectionName || ''}`)) continue;
+    if (!allowUserRequested && !isCleanNonVulgarText(`${cand.trackName} ${cand.artistName} ${cand.collectionName || ''}`)) continue;
     const tNorm = normalizeMusicText(cand.trackName);
     const aNorm = normalizeMusicText(cand.artistName).split(',')[0].trim();
     if (!tNorm) continue;

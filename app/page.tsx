@@ -28,6 +28,7 @@ import CinematicSkyBackground, {
 } from '@/components/CinematicSkyBackground';
 import StudentMoodPlaylists, {
   STUDENT_MOOD_PLAYLISTS,
+  buildOfflineInterPlaylistQueue,
   buildTasteMixQueue,
   getAllCleanCatalogSongs,
   resolveChatSongCommand,
@@ -39,6 +40,15 @@ import StudentMoodPlaylists, {
   type UserPersonalPlaylist,
   type MusicTasteProfile,
 } from '@/components/StudentMoodPlaylists';
+import {
+  DEFAULT_SYNCED_BUNK_SGPA,
+  createEmptyStudentPrefs,
+  mergeStudentPrefs,
+  normalizeSyncAdmissionNo,
+  sanitizeStudentPrefs,
+  type StudentPrefsTimestamps,
+  type StudentSyncedPrefs,
+} from '@/lib/studentPrefsSync';
 import { rankExternalSearchOptions } from '@/lib/musicCatalog';
 import InAppDocumentModal from '@/components/InAppDocumentModal';
 import {
@@ -4017,6 +4027,21 @@ export default function CampusAIChat() {
   const bunkSgpaLoadedRef = useRef<boolean>(false);
   const isSyncingOfflineRef = useRef<boolean>(false);
   const loadedPlaylistKeyRef = useRef<string>('');
+  const prefsTimestampsRef = useRef<StudentPrefsTimestamps>({
+    playlists: 0,
+    liked: 0,
+    taste: 0,
+    settings: 0,
+    papers: 0,
+    bunk: 0,
+  });
+  const deletedPlaylistIdsRef = useRef<string[]>([]);
+  const isApplyingRemotePrefsRef = useRef<boolean>(false);
+  const prefsLoadedAdmRef = useRef<string>('');
+  const lastCloudPrefsHashRef = useRef<string>('');
+  const lastCloudPrefsFetchAtRef = useRef<number>(0);
+  const prefsSyncTimerRef = useRef<number | null>(null);
+  const latestPrefsSnapshotRef = useRef<StudentSyncedPrefs>(createEmptyStudentPrefs());
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
   const peakAutoAdvancedRef = useRef<boolean>(false);
@@ -5821,11 +5846,36 @@ export default function CampusAIChat() {
       }
     } catch {}
 
+    const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+    const metaKey = syncAdm ? `ika_prefs_meta_v1_${syncAdm}` : '';
+    if (metaKey) {
+      try {
+        const rawMeta = localStorage.getItem(metaKey);
+        if (rawMeta) {
+          const parsedMeta = JSON.parse(rawMeta) as {
+            sectionTimestamps?: Partial<StudentPrefsTimestamps>;
+            deletedPlaylistIds?: string[];
+          };
+          prefsTimestampsRef.current = {
+            playlists: Number(parsedMeta.sectionTimestamps?.playlists) || 0,
+            liked: Number(parsedMeta.sectionTimestamps?.liked) || 0,
+            taste: Number(parsedMeta.sectionTimestamps?.taste) || 0,
+            settings: Number(parsedMeta.sectionTimestamps?.settings) || 0,
+            papers: Number(parsedMeta.sectionTimestamps?.papers) || 0,
+            bunk: Number(parsedMeta.sectionTimestamps?.bunk) || 0,
+          };
+          deletedPlaylistIdsRef.current = Array.isArray(parsedMeta.deletedPlaylistIds)
+            ? parsedMeta.deletedPlaylistIds.filter((x) => typeof x === 'string').slice(-40)
+            : [];
+        }
+      } catch {}
+    }
+
     loadedPlaylistKeyRef.current = userPlaylistStorageKey;
     setUserPlaylists(nextPlaylists);
     setLikedSongs(nextLiked);
     setTasteProfile(nextTaste);
-  }, [userPlaylistStorageKey, legacyPlaylistStorageKey, likedSongsStorageKey, tasteProfileStorageKey, currentUser?.name]);
+  }, [userPlaylistStorageKey, legacyPlaylistStorageKey, likedSongsStorageKey, tasteProfileStorageKey, currentUser?.name, currentUser?.admissionNo]);
 
   useEffect(() => {
     if (loadedPlaylistKeyRef.current !== userPlaylistStorageKey) return;
@@ -5847,6 +5897,189 @@ export default function CampusAIChat() {
       localStorage.setItem(tasteProfileStorageKey, JSON.stringify(tasteProfile));
     } catch {}
   }, [tasteProfile, tasteProfileStorageKey, userPlaylistStorageKey]);
+
+  useEffect(() => {
+    latestPrefsSnapshotRef.current = sanitizeStudentPrefs({
+      userPlaylists,
+      deletedPlaylistIds: deletedPlaylistIdsRef.current,
+      likedSongs,
+      tasteProfile,
+      loopMode,
+      isShuffleOn,
+      revisedPapersMap,
+      bunkSgpa: { totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore },
+      musicSpotlightSeen: typeof window !== 'undefined' && localStorage.getItem(MUSIC_TUTORIAL_SEEN_KEY) === '1',
+      sectionTimestamps: prefsTimestampsRef.current,
+      updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), 0),
+    });
+  }, [userPlaylists, likedSongs, tasteProfile, loopMode, isShuffleOn, revisedPapersMap, totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore]);
+
+  const schedulePrefsCloudSync = useCallback(
+    (domain?: keyof StudentPrefsTimestamps) => {
+      if (isApplyingRemotePrefsRef.current || typeof window === 'undefined') return;
+      const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+      if (!syncAdm) return;
+      const now = Date.now();
+      if (domain) {
+        prefsTimestampsRef.current = { ...prefsTimestampsRef.current, [domain]: now };
+      }
+      try {
+        localStorage.setItem(
+          `ika_prefs_meta_v1_${syncAdm}`,
+          JSON.stringify({
+            sectionTimestamps: prefsTimestampsRef.current,
+            deletedPlaylistIds: deletedPlaylistIdsRef.current.slice(-40),
+          })
+        );
+      } catch {}
+
+      latestPrefsSnapshotRef.current = sanitizeStudentPrefs({
+        ...latestPrefsSnapshotRef.current,
+        deletedPlaylistIds: deletedPlaylistIdsRef.current,
+        sectionTimestamps: prefsTimestampsRef.current,
+        updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), now),
+      });
+
+      if (prefsSyncTimerRef.current !== null) {
+        window.clearTimeout(prefsSyncTimerRef.current);
+      }
+      prefsSyncTimerRef.current = window.setTimeout(async () => {
+        prefsSyncTimerRef.current = null;
+        if (!navigator.onLine) return;
+        const payloadPrefs = sanitizeStudentPrefs({
+          ...latestPrefsSnapshotRef.current,
+          deletedPlaylistIds: deletedPlaylistIdsRef.current,
+          sectionTimestamps: prefsTimestampsRef.current,
+          updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), 0),
+        });
+        const nextHash = JSON.stringify(payloadPrefs);
+        if (nextHash === lastCloudPrefsHashRef.current) return;
+        try {
+          const res = await fetch('/api/student-prefs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ admissionNo: syncAdm, prefs: payloadPrefs }),
+          });
+          if (res.ok) {
+            lastCloudPrefsHashRef.current = nextHash;
+          }
+        } catch {}
+      }, 4000);
+    },
+    [currentUser?.admissionNo]
+  );
+
+  // Zero-Auth Cross-Device Sync: load once on student session mount + on tab focus (>=90s cooldown, zero polling)
+  useEffect(() => {
+    const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+    if (!syncAdm || typeof window === 'undefined') return;
+
+    const pullAndMerge = async (force = false) => {
+      if (!navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastCloudPrefsFetchAtRef.current < 90_000) return;
+      lastCloudPrefsFetchAtRef.current = now;
+      try {
+        const res = await fetch(`/api/student-prefs?admissionNo=${encodeURIComponent(syncAdm)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { ok?: boolean; exists?: boolean; prefs?: StudentSyncedPrefs };
+        if (!data?.ok || !data.prefs) return;
+        const localSnap = sanitizeStudentPrefs({
+          ...latestPrefsSnapshotRef.current,
+          deletedPlaylistIds: deletedPlaylistIdsRef.current,
+          sectionTimestamps: prefsTimestampsRef.current,
+        });
+        const remoteSnap = sanitizeStudentPrefs(data.prefs);
+        const merged = mergeStudentPrefs(localSnap, remoteSnap);
+
+        isApplyingRemotePrefsRef.current = true;
+        prefsTimestampsRef.current = merged.sectionTimestamps;
+        deletedPlaylistIdsRef.current = merged.deletedPlaylistIds;
+        try {
+          localStorage.setItem(
+            `ika_prefs_meta_v1_${syncAdm}`,
+            JSON.stringify({
+              sectionTimestamps: merged.sectionTimestamps,
+              deletedPlaylistIds: merged.deletedPlaylistIds,
+            })
+          );
+          if (merged.musicSpotlightSeen) {
+            localStorage.setItem(MUSIC_TUTORIAL_SEEN_KEY, '1');
+          }
+        } catch {}
+
+        if (merged.userPlaylists.length > 0) setUserPlaylists(merged.userPlaylists);
+        setLikedSongs(merged.likedSongs);
+        if (merged.tasteProfile.events.length > 0 || remoteSnap.sectionTimestamps.taste > 0) {
+          setTasteProfile(merged.tasteProfile);
+        }
+        setLoopMode(merged.loopMode);
+        loopModeRef.current = merged.loopMode;
+        setIsShuffleOn(merged.isShuffleOn);
+        isShuffleOnRef.current = merged.isShuffleOn;
+        setRevisedPapersMap(merged.revisedPapersMap);
+        try { localStorage.setItem('ika_papers_revised_v1', JSON.stringify(merged.revisedPapersMap)); } catch {}
+        if (merged.sectionTimestamps.bunk > 0 || remoteSnap.sectionTimestamps.bunk > 0) {
+          setTotalClasses(merged.bunkSgpa.totalClasses);
+          setAttendedClasses(merged.bunkSgpa.attendedClasses);
+          setMt1Score(merged.bunkSgpa.mt1Score);
+          setMt2Score(merged.bunkSgpa.mt2Score);
+          setTaScore(merged.bunkSgpa.taScore);
+          setEndSemScore(merged.bunkSgpa.endSemScore);
+        }
+
+        lastCloudPrefsHashRef.current = JSON.stringify(remoteSnap);
+        prefsLoadedAdmRef.current = syncAdm;
+        window.setTimeout(() => {
+          isApplyingRemotePrefsRef.current = false;
+        }, 120);
+
+        const hasPreexistingLocalData =
+          !data.exists &&
+          (localSnap.userPlaylists.some((pl) => pl.songs.length > 0 || pl.id !== 'pl-default') ||
+            localSnap.likedSongs.length > 0 ||
+            localSnap.tasteProfile.events.length > 0 ||
+            Object.values(localSnap.revisedPapersMap).some(Boolean));
+        if (hasPreexistingLocalData) {
+          prefsTimestampsRef.current = {
+            ...prefsTimestampsRef.current,
+            playlists: prefsTimestampsRef.current.playlists || Date.now(),
+            liked: prefsTimestampsRef.current.liked || Date.now(),
+            taste: prefsTimestampsRef.current.taste || Date.now(),
+            papers: prefsTimestampsRef.current.papers || Date.now(),
+          };
+          schedulePrefsCloudSync();
+        } else {
+          const localNewer = JSON.stringify(merged) !== JSON.stringify(remoteSnap);
+          if (localNewer && localSnap.updatedAtMs > 0) {
+            schedulePrefsCloudSync();
+          }
+        }
+      } catch {
+        isApplyingRemotePrefsRef.current = false;
+      }
+    };
+
+    if (prefsLoadedAdmRef.current !== syncAdm) {
+      lastCloudPrefsFetchAtRef.current = 0;
+      void pullAndMerge(true);
+    }
+
+    const onFocusSync = () => {
+      if (document.visibilityState === 'visible') {
+        void pullAndMerge(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onFocusSync);
+    window.addEventListener('online', onFocusSync);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocusSync);
+      window.removeEventListener('online', onFocusSync);
+      if (prefsSyncTimerRef.current !== null) {
+        window.clearTimeout(prefsSyncTimerRef.current);
+      }
+    };
+  }, [currentUser?.admissionNo, schedulePrefsCloudSync]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -5876,7 +6109,8 @@ export default function CampusAIChat() {
     syncOfflineIds();
     window.addEventListener('ika:offline-updated', syncOfflineIds);
 
-    const idleTimer = window.setTimeout(() => {
+    const runFastOfflineWarmup = () => {
+      if (!navigator.onLine) return;
       const uploadUrls = tileUploadsRef.current
         .map((u) => u.blobUrl || u.fileUrl || '')
         .filter((u): u is string => Boolean(u) && !u.startsWith('data:') && isSafeHrefOrSrc(u))
@@ -5891,23 +6125,38 @@ export default function CampusAIChat() {
           setOfflineSyncStatus('');
         }
       });
-    }, 900);
+    };
+
+    const idleTimer = window.setTimeout(runFastOfflineWarmup, 150);
+    window.addEventListener('online', runFastOfflineWarmup);
 
     return () => {
       window.removeEventListener('ika:offline-updated', syncOfflineIds);
+      window.removeEventListener('online', runFastOfflineWarmup);
       window.clearTimeout(idleTimer);
     };
   }, []);
 
+  const initialBunkSerializedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!bunkSgpaLoadedRef.current || typeof window === 'undefined') return;
+    const serialized = JSON.stringify({ totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore });
     try {
-      localStorage.setItem(
-        'ika_bunk_sgpa_v1',
-        JSON.stringify({ totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore })
-      );
+      localStorage.setItem('ika_bunk_sgpa_v1', serialized);
     } catch {}
-  }, [totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore]);
+    if (initialBunkSerializedRef.current === null) {
+      initialBunkSerializedRef.current = serialized;
+      return;
+    }
+    if (isApplyingRemotePrefsRef.current) {
+      initialBunkSerializedRef.current = serialized;
+      return;
+    }
+    if (serialized !== initialBunkSerializedRef.current) {
+      initialBunkSerializedRef.current = serialized;
+      schedulePrefsCloudSync('bunk');
+    }
+  }, [totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore, schedulePrefsCloudSync]);
 
   const togglePaperRevised = useCallback((paperId: string) => {
     setRevisedPapersMap((prev) => {
@@ -5915,9 +6164,10 @@ export default function CampusAIChat() {
       try {
         localStorage.setItem('ika_papers_revised_v1', JSON.stringify(next));
       } catch {}
+      schedulePrefsCloudSync('papers');
       return next;
     });
-  }, []);
+  }, [schedulePrefsCloudSync]);
 
   useEffect(() => {
     return () => {
@@ -5933,6 +6183,7 @@ export default function CampusAIChat() {
         return false;
       }
       localStorage.setItem(MUSIC_TUTORIAL_SEEN_KEY, '1');
+      schedulePrefsCloudSync('settings');
     } catch {}
     if (musicTutorialTimerRef.current) {
       window.clearTimeout(musicTutorialTimerRef.current);
@@ -6151,13 +6402,21 @@ export default function CampusAIChat() {
   const playSongOnSite = useCallback(
     async (
       song: QueueSong,
-      queue?: QueueSong[]
+      queue?: QueueSong[],
+      opts?: { allowExplicitUserRequest?: boolean }
     ) => {
+      const allowExplicit = Boolean(opts?.allowExplicitUserRequest);
       if (song && isCleanSong(song)) {
-        setTasteProfile((prev) => recordTasteSignal(prev, song, 2));
+        setTasteProfile((prev) => {
+          const updated = recordTasteSignal(prev, song, 2);
+          if (updated !== prev) schedulePrefsCloudSync('taste');
+          return updated;
+        });
       }
       if (queue && queue.length > 0) {
-        songQueueRef.current = queue.filter(isCleanSong);
+        songQueueRef.current = allowExplicit
+          ? [song, ...queue.filter((x) => x.id !== song.id && isCleanSong(x))]
+          : queue.filter(isCleanSong);
         setPlayingQueue(songQueueRef.current);
       } else {
         songQueueRef.current = [song];
@@ -6216,6 +6475,32 @@ export default function CampusAIChat() {
                 sourceProvider: 'jiosaavn',
               };
             } else {
+              // Offline fallback: skip gracefully to another offline-cached song across playlists (never dead-end on uncached track)
+              const queueCachedAlt = songQueueRef.current.find(
+                (qItem) =>
+                  qItem.id !== song.id &&
+                  (Boolean(getMemoryOfflineAudioUrl(qItem.id)) || offlineCachedSongIds.has(qItem.id))
+              );
+              const interPool = buildOfflineInterPlaylistQueue(
+                offlineCachedSongIds,
+                userPlaylists,
+                likedSongs,
+                tasteProfile,
+                new Set([song.id]),
+                32
+              );
+              const nextCached = queueCachedAlt || interPool[0];
+              if (nextCached && nextCached.id !== song.id) {
+                const nextUrl = getMemoryOfflineAudioUrl(nextCached.id) || (await resolveOfflineSongBlobUrl(nextCached));
+                if (nextUrl || offlineCachedSongIds.has(nextCached.id)) {
+                  const nextQueue = interPool.length > 0 ? interPool : songQueueRef.current;
+                  songQueueRef.current = nextQueue;
+                  setPlayingQueue(nextQueue);
+                  showMusicActionToast(`📴 Skipped uncached track • Playing "${nextCached.title}" (${nextCached.moodName || 'Offline Mix'})`);
+                  void playSongOnSite(nextCached, nextQueue);
+                  return;
+                }
+              }
               throw new Error('Track not yet cached offline');
             }
           } else {
@@ -6224,6 +6509,7 @@ export default function CampusAIChat() {
                 q: song.query,
                 title: song.title,
                 artist: song.artist,
+                ...(allowExplicit ? { userRequested: '1' } : {}),
               });
               const res = await fetch(`/api/song-preview?${params.toString()}`);
               const data = (await res.json()) as {
@@ -6332,7 +6618,7 @@ export default function CampusAIChat() {
         setIsTrackLoading(false);
       }
     },
-    [trackVolume, startYouTubeAudioTrack, offlineCachedSongIds]
+    [trackVolume, startYouTubeAudioTrack, offlineCachedSongIds, userPlaylists, likedSongs, tasteProfile, showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const syncPreFedMixesOffline = useCallback(
@@ -6417,9 +6703,14 @@ export default function CampusAIChat() {
   const advanceOrLoopTrack = useCallback(
     (fromAutoEnd = false) => {
       const activeTrack = playingTrackRef.current;
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       // Early-skip taste refinement: if manually skipped within first 22s, gently down-weight that vibe
-      if (!fromAutoEnd && activeTrack && trackCurrentTime > 0 && trackCurrentTime < Math.min(22, (trackDuration || 180) * 0.25)) {
-        setTasteProfile((prev) => recordTasteSignal(prev, activeTrack.song, -1));
+      if (!fromAutoEnd && activeTrack && isCleanSong(activeTrack.song) && trackCurrentTime > 0 && trackCurrentTime < Math.min(22, (trackDuration || 180) * 0.25)) {
+        setTasteProfile((prev) => {
+          const updated = recordTasteSignal(prev, activeTrack.song, -1);
+          if (updated !== prev) schedulePrefsCloudSync('taste');
+          return updated;
+        });
       }
 
       if (fromAutoEnd && loopModeRef.current === 'one' && activeTrack) {
@@ -6428,22 +6719,61 @@ export default function CampusAIChat() {
       }
 
       if (upNextQueueRef.current.length > 0) {
-        const [nextQueued, ...rest] = upNextQueueRef.current;
-        upNextQueueRef.current = rest;
-        setUpNextQueue(rest);
-        void playSongOnSite(nextQueued, songQueueRef.current);
-        return;
+        const idxNext = isOffline
+          ? upNextQueueRef.current.findIndex((s) => offlineCachedSongIds.has(s.id) || Boolean(getMemoryOfflineAudioUrl(s.id)))
+          : 0;
+        if (idxNext >= 0) {
+          const nextQueued = upNextQueueRef.current[idxNext];
+          const rest = upNextQueueRef.current.filter((_, idx) => idx !== idxNext);
+          upNextQueueRef.current = rest;
+          setUpNextQueue(rest);
+          void playSongOnSite(nextQueued, songQueueRef.current);
+          return;
+        }
       }
 
-      const list = songQueueRef.current;
+      const rawList = songQueueRef.current;
+      const list = isOffline
+        ? rawList.filter((s) => offlineCachedSongIds.has(s.id) || Boolean(getMemoryOfflineAudioUrl(s.id)))
+        : rawList;
+
+      if (isOffline) {
+        const excludeSet = activeTrack ? new Set([activeTrack.song.id]) : new Set<string>();
+        const distinctPlaylists = new Set(list.map((s) => s.moodId || s.moodName || 'misc'));
+        // In offline mode, play a fresh inter-playlist shuffle whenever queue has <=1 mood or reaches end
+        if (!activeTrack || list.length <= 1 || distinctPlaylists.size <= 1) {
+          const interMix = buildOfflineInterPlaylistQueue(
+            offlineCachedSongIds,
+            userPlaylists,
+            likedSongs,
+            tasteProfile,
+            excludeSet,
+            40
+          );
+          if (interMix.length > 0) {
+            void playSongOnSite(interMix[0], interMix);
+            return;
+          }
+        }
+      }
+
       if (!list || list.length === 0) {
-        if (fromAutoEnd && loopModeRef.current === 'off') {
+        if (fromAutoEnd && loopModeRef.current === 'off' && !isOffline) {
           setIsTrackPlaying(false);
           return;
         }
-        const tasteList = buildTasteMixQueue(tasteProfile, likedSongs);
-        if (tasteList.length > 0) {
-          void playSongOnSite(tasteList[0], tasteList);
+        const fallbackList = isOffline
+          ? buildOfflineInterPlaylistQueue(
+              offlineCachedSongIds,
+              userPlaylists,
+              likedSongs,
+              tasteProfile,
+              activeTrack ? new Set([activeTrack.song.id]) : new Set(),
+              40
+            )
+          : buildTasteMixQueue(tasteProfile, likedSongs);
+        if (fallbackList.length > 0) {
+          void playSongOnSite(fallbackList[0], fallbackList);
         } else {
           setIsTrackPlaying(false);
         }
@@ -6464,6 +6794,20 @@ export default function CampusAIChat() {
 
       const idx = list.findIndex((s) => s.id === activeTrack.song.id);
       if (idx < 0 || idx + 1 >= list.length) {
+        if (isOffline) {
+          const freshMix = buildOfflineInterPlaylistQueue(
+            offlineCachedSongIds,
+            userPlaylists,
+            likedSongs,
+            tasteProfile,
+            new Set([activeTrack.song.id]),
+            40
+          );
+          if (freshMix.length > 0) {
+            void playSongOnSite(freshMix[0], freshMix);
+            return;
+          }
+        }
         if (fromAutoEnd && loopModeRef.current === 'off') {
           setIsTrackPlaying(false);
           showMusicActionToast('Playback finished (Repeat is Off)');
@@ -6478,7 +6822,7 @@ export default function CampusAIChat() {
       }
       void playSongOnSite(list[idx + 1], list);
     },
-    [playSongOnSite, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs]
+    [playSongOnSite, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs, userPlaylists, offlineCachedSongIds, schedulePrefsCloudSync]
   );
 
   const playNextTrack = useCallback(() => {
@@ -6489,6 +6833,7 @@ export default function CampusAIChat() {
     setLoopMode((prev) => {
       const next: LoopMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
       loopModeRef.current = next;
+      schedulePrefsCloudSync('settings');
       showMusicActionToast(
         next === 'one'
           ? '🔂 Repeat: Repeating Current Song'
@@ -6498,16 +6843,17 @@ export default function CampusAIChat() {
       );
       return next;
     });
-  }, [showMusicActionToast]);
+  }, [showMusicActionToast, schedulePrefsCloudSync]);
 
   const toggleShuffleMode = useCallback(() => {
     setIsShuffleOn((prev) => {
       const next = !prev;
       isShuffleOnRef.current = next;
+      schedulePrefsCloudSync('settings');
       showMusicActionToast(next ? '🔀 Shuffle: On' : '🔀 Shuffle: Off');
       return next;
     });
-  }, [showMusicActionToast]);
+  }, [showMusicActionToast, schedulePrefsCloudSync]);
 
   const handleSetSleepTimer = useCallback(
     (minutes: number | 'track_end' | 0) => {
@@ -6593,10 +6939,11 @@ export default function CampusAIChat() {
         updatedAt: new Date().toISOString(),
       };
       setUserPlaylists((prev) => [created, ...prev]);
+      schedulePrefsCloudSync('playlists');
       showMusicActionToast(`✨ Created playlist "${clean}"`);
       return created;
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const renameUserPlaylist = useCallback(
@@ -6606,20 +6953,23 @@ export default function CampusAIChat() {
       setUserPlaylists((prev) =>
         prev.map((pl) => (pl.id === playlistId ? { ...pl, name: clean, updatedAt: new Date().toISOString() } : pl))
       );
+      schedulePrefsCloudSync('playlists');
       showMusicActionToast(`✏️ Renamed playlist to "${clean}"`);
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const deleteUserPlaylist = useCallback(
     (playlistId: string) => {
       setUserPlaylists((prev) => {
         if (prev.length <= 1) return prev;
+        deletedPlaylistIdsRef.current = Array.from(new Set([...deletedPlaylistIdsRef.current, playlistId])).slice(-40);
+        schedulePrefsCloudSync('playlists');
         return prev.filter((pl) => pl.id !== playlistId);
       });
       showMusicActionToast('🗑 Deleted playlist');
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const toggleSongInUserPlaylist = useCallback(
@@ -6637,32 +6987,39 @@ export default function CampusAIChat() {
           return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
         })
       );
+      schedulePrefsCloudSync('playlists');
+      schedulePrefsCloudSync('taste');
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
-  const moveUserPlaylistSong = useCallback((playlistId: string, index: number, direction: 'up' | 'down') => {
-    setUserPlaylists((prev) =>
-      prev.map((pl) => {
-        if (pl.id !== playlistId) return pl;
-        const targetIdx = direction === 'up' ? index - 1 : index + 1;
-        if (index < 0 || index >= pl.songs.length || targetIdx < 0 || targetIdx >= pl.songs.length) return pl;
-        const nextSongs = [...pl.songs];
-        const [moved] = nextSongs.splice(index, 1);
-        nextSongs.splice(targetIdx, 0, moved);
-        return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
-      })
-    );
-  }, []);
+  const moveUserPlaylistSong = useCallback(
+    (playlistId: string, index: number, direction: 'up' | 'down') => {
+      setUserPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const targetIdx = direction === 'up' ? index - 1 : index + 1;
+          if (index < 0 || index >= pl.songs.length || targetIdx < 0 || targetIdx >= pl.songs.length) return pl;
+          const nextSongs = [...pl.songs];
+          const [moved] = nextSongs.splice(index, 1);
+          nextSongs.splice(targetIdx, 0, moved);
+          return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
+        })
+      );
+      schedulePrefsCloudSync('playlists');
+    },
+    [schedulePrefsCloudSync]
+  );
 
   const clearUserPlaylist = useCallback(
     (playlistId: string) => {
       setUserPlaylists((prev) =>
         prev.map((pl) => (pl.id === playlistId ? { ...pl, songs: [], updatedAt: new Date().toISOString() } : pl))
       );
+      schedulePrefsCloudSync('playlists');
       showMusicActionToast('🧹 Cleared playlist tracks');
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const toggleLikeSong = useCallback(
@@ -6671,18 +7028,41 @@ export default function CampusAIChat() {
       setLikedSongs((prev) => {
         const exists = prev.some((s) => s.id === song.id);
         const next = exists ? prev.filter((s) => s.id !== song.id) : [song, ...prev];
-        if (!exists) setTasteProfile((tp) => recordTasteSignal(tp, song, 3));
+        if (!exists) {
+          setTasteProfile((tp) => recordTasteSignal(tp, song, 3));
+          schedulePrefsCloudSync('taste');
+        }
         showMusicActionToast(exists ? `Removed "${song.title}" from Liked Songs` : `💚 Added "${song.title}" to Liked Songs`);
         return next;
       });
+      schedulePrefsCloudSync('liked');
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const resetTasteProfile = useCallback(() => {
     setTasteProfile(EMPTY_TASTE_PROFILE);
+    schedulePrefsCloudSync('taste');
     showMusicActionToast('🧠 Taste profile reset — play songs you love to re-learn');
-  }, [showMusicActionToast]);
+  }, [showMusicActionToast, schedulePrefsCloudSync]);
+
+  const playOfflineInterMix = useCallback(async () => {
+    const excludeSet = playingTrack ? new Set([playingTrack.song.id]) : new Set<string>();
+    const interQueue = buildOfflineInterPlaylistQueue(
+      offlineCachedSongIds,
+      userPlaylists,
+      likedSongs,
+      tasteProfile,
+      excludeSet,
+      40
+    );
+    if (interQueue.length > 0) {
+      await playSongOnSite(interQueue[0], interQueue);
+      showMusicActionToast(`🎲 Playing shuffled inter-playlist offline mix (${interQueue.length} cached tracks)`);
+    } else {
+      showMusicActionToast('Connect online briefly so offline mixes warm up automatically.');
+    }
+  }, [playingTrack, offlineCachedSongIds, userPlaylists, likedSongs, tasteProfile, playSongOnSite, showMusicActionToast]);
 
   const playAnthemMix = useCallback(
     async (forceNewMix = false) => {
@@ -6690,6 +7070,10 @@ export default function CampusAIChat() {
       bgmAutoActiveRef.current = false;
       if (!forceNewMix && playingTrack) {
         toggleTrackPlayPause();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await playOfflineInterMix();
         return;
       }
       const tasteQueue = buildTasteMixQueue(tasteProfile, likedSongs);
@@ -6701,7 +7085,7 @@ export default function CampusAIChat() {
         showMusicActionToast('🎧 Pick or search any song you love — ikA will learn your taste!');
       }
     },
-    [playingTrack, toggleTrackPlayPause, playSongOnSite, tasteProfile, likedSongs, showMusicActionToast]
+    [playingTrack, toggleTrackPlayPause, playOfflineInterMix, playSongOnSite, tasteProfile, likedSongs, showMusicActionToast]
   );
 
   const playPrevTrack = useCallback(() => {
@@ -8556,7 +8940,9 @@ export default function CampusAIChat() {
             if (!userRequestedFileOrDownload && isSpecificTheoryOrSubQ) return false;
             if (
               !userRequestedFileOrDownload &&
-              !/\b(mt1|mt2|mt-1|mt-2|paper|calendar|syllabus|assignment)\b/i.test(effectiveQuery)
+              !/\b(mt1|mt2|mt-1|mt-2|paper|papers|pyq|calendar|syllabus|assignment|assign|timetable|time\s*table|schedule|datesheet|notes)\b/i.test(
+                effectiveQuery
+              )
             ) {
               return false;
             }
@@ -8627,14 +9013,17 @@ export default function CampusAIChat() {
           simulateStreaming(cleanSessionReply(songReply), updatedMessages, targetSessionId);
         }, 160);
       } else {
-        // Dynamic Live Play: search clean famous matches first, and disambiguate cleanly if multiple hits compete
+        // Dynamic Live Play: honors explicit user song name requests even if outside preset moods,
+        // while keeping website's auto-queued follow-up tracks strictly clean!
         try {
           const searchTitle = songCommand.requestedTitle || songCommand.requestedText;
           const searchArtist = songCommand.requestedArtist || '';
+          const allowExplicit = Boolean(songCommand.allowUserRequested);
           const params = new URLSearchParams({
             q: [searchTitle, searchArtist].filter(Boolean).join(' '),
             title: searchTitle,
             ...(searchArtist ? { artist: searchArtist } : {}),
+            ...(allowExplicit ? { userRequested: '1' } : {}),
           });
 
           type LivePickPayload = {
@@ -8670,7 +9059,12 @@ export default function CampusAIChat() {
               }>;
             };
             if (searchListData.ok && Array.isArray(searchListData.results) && searchListData.results.length > 0) {
-              const ranked = rankExternalSearchOptions(searchTitle, searchArtist || undefined, searchListData.results);
+              const ranked = rankExternalSearchOptions(
+                searchTitle,
+                searchArtist || undefined,
+                searchListData.results,
+                allowExplicit
+              );
               if (ranked?.kind === 'disambiguate') {
                 const optLines = ranked.options
                   .map((o, idx) => `${idx + 1}. 🎵 **${o.trackName}** — *${o.artistName}*${o.collectionName ? ` \`(${o.collectionName})\`` : ''}`)
@@ -8708,7 +9102,8 @@ export default function CampusAIChat() {
               moodName: 'Live Chat Play',
               moodIcon: '🎧',
             };
-            if (isCleanSong(dynamicSong)) {
+            const isCleanTrack = isCleanSong(dynamicSong);
+            if (isCleanTrack || allowExplicit) {
               songFetchCacheRef.current[songId] = {
                 song: dynamicSong,
                 previewUrl: chosenPick.previewUrl,
@@ -8723,15 +9118,19 @@ export default function CampusAIChat() {
                 sourceProvider: chosenPick.sourceProvider || 'jiosaavn',
               };
               const allClean = getAllCleanCatalogSongs();
-              const tasteMatched = buildTasteMixQueue(recordTasteSignal(tasteProfile, dynamicSong, 2), likedSongs, 8);
-              const queue = tasteMatched.length > 0 ? [dynamicSong, ...tasteMatched.filter((x) => x.id !== dynamicSong.id)] : [dynamicSong, ...allClean.slice(0, 4).filter((x) => x.id !== dynamicSong.id)];
-              void playSongOnSite(dynamicSong, queue);
+              const tasteMatched = isCleanTrack
+                ? buildTasteMixQueue(recordTasteSignal(tasteProfile, dynamicSong, 2), likedSongs, 8)
+                : buildTasteMixQueue(tasteProfile, likedSongs, 8);
+              const queue = tasteMatched.length > 0
+                ? [dynamicSong, ...tasteMatched.filter((x) => x.id !== dynamicSong.id && isCleanSong(x))]
+                : [dynamicSong, ...allClean.slice(0, 4).filter((x) => x.id !== dynamicSong.id)];
+              void playSongOnSite(dynamicSong, queue, { allowExplicitUserRequest: !isCleanTrack });
               const openedTutorial = !isFromSuggestion
                 ? triggerMusicSpotlightForPlay(dynamicSong.title)
                 : false;
               const s1 = songCommand.suggestedSongs[0] ? `Play ${songCommand.suggestedSongs[0].title}` : 'Play Kesariya';
               const s2 = songCommand.suggestedSongs[1] ? `Play ${songCommand.suggestedSongs[1].title}` : 'Play Yellow';
-              const liveReply = `### 🎧 Famous Match Found — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• 🧠 **Taste Engine:** Learned your preference for **${dynamicSong.artist}** & future songs will adapt automatically!\n• 🎚️ **Player Status:** Live stream started *(Repeat: Off by default — downloadable in Music Studio)*\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Similar vibes from **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}**:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
+              const liveReply = `### 🎧 ${isCleanTrack ? 'Famous Match Found' : 'User-Requested Song Ready'} — Now Playing! 🔥✨\n\n> 🎶 **Now Playing:** **${dynamicSong.title}** — *${dynamicSong.artist}*\n• ${isCleanTrack ? `🧠 **Taste Engine:** Learned your preference for **${dynamicSong.artist}** & future songs will adapt automatically!` : '🛡️ **Clean Auto-Queue:** Played because you explicitly asked for this song — Up-Next recommendations remain 100% clean!'}\n• 🎚️ **Player Status:** Live stream started *(Repeat: Off by default — downloadable in Music Studio)*\n\n${openedTutorial ? buttonGuideBlock : compactGuideHint}\n\n💡 *Clean vibes from **${songCommand.relatedMood.icon} ${songCommand.relatedMood.name}**:* 👇\n\n[SUGGESTIONS|${s1}|${s2}]`;
               simulateStreaming(cleanSessionReply(liveReply), updatedMessages, targetSessionId);
               return;
             }
@@ -8765,13 +9164,22 @@ export default function CampusAIChat() {
         .split(/\s+/)
         .filter((t) => (t.length >= 3 || ['ai', 'ml', 'os', 'db', 'cn'].includes(t)) && !contextStop.has(t));
       let attachedBinaryCount = 0;
-      // Trim client upload payload per message to save Vercel request bandwidth
+      // Prioritize query-matching uploads first before trimming to 28 items to save Vercel request bandwidth
+      const uploadMatchesQuery = (u: TileUploadItem): boolean => {
+        const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
+        const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
+        return qTokens.some((tok) => hay.includes(tok));
+      };
+      const prioritizedUploads = [...tileUploadsRef.current].sort((a, b) => {
+        const aM = uploadMatchesQuery(a) ? 1 : 0;
+        const bM = uploadMatchesQuery(b) ? 1 : 0;
+        if (aM !== bM) return bM - aM;
+        return (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0);
+      });
       const uploadedContext = activeAttachment
         ? []
-        : tileUploadsRef.current.slice(0, 28).map((u) => {
-            const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
-            const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
-            const isMatched = qTokens.some((tok) => hay.includes(tok));
+        : prioritizedUploads.slice(0, 28).map((u) => {
+            const isMatched = uploadMatchesQuery(u);
             const shouldSkipBinary = !userRequestedFileOrDownload && priorUploadIds.has(u.id);
             const includeInlineData =
               !shouldSkipBinary && isMatched && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_200_000);
@@ -13795,6 +14203,7 @@ export default function CampusAIChat() {
               offlineCachedSongIds={offlineCachedSongIds}
               onSyncMoodsOffline={syncPreFedMixesOffline}
               offlineSyncStatus={offlineSyncStatus}
+              onPlayOfflineInterMix={playOfflineInterMix}
               attachmentsSlot={
                 <TileAttachments
                   tileId="playlists"

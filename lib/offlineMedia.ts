@@ -126,15 +126,53 @@ export function buildOfflineAudioCachePath(
 }
 
 export function buildDeviceDownloadSongPath(
-  song: Pick<QueueSong, 'query' | 'title' | 'artist'>
+  song: Pick<QueueSong, 'query' | 'title' | 'artist'>,
+  userRequested = true
 ): string {
   const params = new URLSearchParams({
     mode: 'download',
     q: song.query || `${song.title} ${song.artist}`,
     title: song.title,
     artist: song.artist,
+    ...(userRequested ? { userRequested: '1' } : {}),
   });
   return `/api/song-preview?${params.toString()}`;
+}
+
+/**
+ * Interleaves songs round-robin across moods/playlists so background offline caching
+ * makes EVERY playlist playable offline within the first few seconds online.
+ */
+export function interleaveSongsAcrossMoods<
+  T extends Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }
+>(songs: T[]): T[] {
+  const buckets = new Map<string, T[]>();
+  for (const s of songs) {
+    const key = s.moodId || s.moodName || 'misc';
+    const list = buckets.get(key) || [];
+    list.push(s);
+    buckets.set(key, list);
+  }
+  const queues = Array.from(buckets.values());
+  const out: T[] = [];
+  const seen = new Set<string>();
+  let idx = 0;
+  let added = true;
+  while (added) {
+    added = false;
+    for (const q of queues) {
+      if (idx < q.length) {
+        const item = q[idx];
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          out.push(item);
+        }
+        added = true;
+      }
+    }
+    idx++;
+  }
+  return out;
 }
 
 export async function cacheDocumentOffline(rawUrl: string): Promise<boolean> {
@@ -314,26 +352,27 @@ export async function resolveOfflineSongBlobUrl(
 }
 
 export async function warmPreFedPlaylistsOffline(
-  songs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>>,
+  songs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>,
   onProgress?: (done: number, total: number) => void,
   shouldStop?: () => boolean,
-  concurrency = 3
+  concurrency = 5
 ): Promise<number> {
   if (typeof window === 'undefined' || !('caches' in window)) return 0;
-  await hydrateMemoryOfflineAudioBlobs(songs);
+  const interleaved = interleaveSongsAcrossMoods(songs);
+  await hydrateMemoryOfflineAudioBlobs(interleaved);
   if (!navigator.onLine) return 0;
 
   let nextIdx = 0;
-  let cachedCount = 0;
+  let cachedCount = getOfflineCachedSongIds().size;
   let completed = 0;
-  const total = songs.length;
+  const total = interleaved.length;
 
   const worker = async () => {
     while (nextIdx < total) {
       if (shouldStop?.() || !navigator.onLine) break;
       const myIdx = nextIdx++;
-      const ok = await cacheSongAudioOffline(songs[myIdx]);
-      if (ok) cachedCount++;
+      const ok = await cacheSongAudioOffline(interleaved[myIdx]);
+      if (ok) cachedCount = Math.max(cachedCount, getOfflineCachedSongIds().size);
       completed++;
       onProgress?.(completed, total);
     }
@@ -348,7 +387,7 @@ export async function warmPreFedPlaylistsOffline(
  * campus PDFs, solved paper images, and pre-caches ALL pre-fed playlist songs cleanly for offline use.
  */
 export async function captureAndWarmFullOfflineExperience(
-  allSongs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>>,
+  allSongs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>,
   extraDocUrls: string[] = [],
   onProgress?: (done: number, total: number) => void
 ): Promise<void> {
@@ -407,16 +446,15 @@ export async function captureAndWarmFullOfflineExperience(
       });
     }
 
-    // Ensure all official PDFs (timetables, syllabus, calendar, assignments) are cached before heavy song downloads
+    // Cache official core PDFs fast in parallel, then asynchronously warm remaining images/uploads
     const priorityDocs = CORE_CAMPUS_OFFLINE_DOCS.slice(0, 8);
     await Promise.allSettled(priorityDocs.map((d) => cacheDocumentOffline(d)));
-    for (const d of docUrls) {
-      void cacheDocumentOffline(d);
-    }
+    const remainingDocs = docUrls.filter((d) => !priorityDocs.includes(d));
+    void Promise.allSettled(remainingDocs.map((d) => cacheDocumentOffline(d)));
   } catch {}
 
   if (!activeWarmPromise) {
-    activeWarmPromise = warmPreFedPlaylistsOffline(allSongs, onProgress, undefined, 2).finally(() => {
+    activeWarmPromise = warmPreFedPlaylistsOffline(allSongs, onProgress, undefined, 5).finally(() => {
       activeWarmPromise = null;
     });
   }

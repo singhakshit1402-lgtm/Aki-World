@@ -1314,7 +1314,7 @@ export async function POST(req: NextRequest) {
       Array.from(priorAssistantText.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
     );
     const wantsFileExplicitly =
-      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|send\s*(?:file|pdf)|share\s*(?:file|pdf)|provide\s*file|show\s+all)\b/i.test(
+      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*(?:pdf|file)|question\s*(?:bank|paper)|timetable\s*(?:pdf|file)|syllabus\s*(?:pdf|file)|calendar\s*(?:pdf|file)|dikhao|bhejo|dedo|send\s*(?:file|pdf|notes)|share\s*(?:file|pdf|notes)|provide\s*file|show\s+all)\b/i.test(
         rawQuery
       );
     const wantsPdfOrRepeatExplicitly =
@@ -1384,7 +1384,7 @@ export async function POST(req: NextRequest) {
       isBoss
     );
     const hasResourceTopicIntent =
-      /\b(assignment|assign|asignment|assignments|notes|question\s*bank|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
+      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
         rawQuery
       );
     const isSpecificQuestionOrTheory =
@@ -1441,27 +1441,68 @@ export async function POST(req: NextRequest) {
         : '';
 
     const matchedFileNames = new Set(matchedFiles.map((f) => (f.fileName || '').toLowerCase()));
-    const wantCpp2Card =
-      !ephemeralAttachment &&
-      !isSpecificQuestionOrTheory &&
-      !isExplicitContinuation &&
-      !matchedFileNames.has('cpp_assignment_2.pdf') &&
-      (wantsFileExplicitly || (hasResourceTopicIntent && isAssign2Req)) &&
-      hasCppWord &&
-      hasAssignWord &&
-      (isAssign2Req || !isAssign3Req) &&
-      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'));
-    const wantCpp3Card =
-      !ephemeralAttachment &&
-      !isSpecificQuestionOrTheory &&
-      !isExplicitContinuation &&
-      !matchedFileNames.has('cpp_assignment_3.pdf') &&
-      (wantsFileExplicitly || (hasResourceTopicIntent && isAssign3Req)) &&
-      hasCppWord &&
-      hasAssignWord &&
-      (isAssign3Req || !isAssign2Req) &&
-      (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'));
-    const cppPdfBlock = `${wantCpp2Card ? '\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]' : ''}${wantCpp3Card ? '\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]' : ''}`;
+    const staticDocCandidates: Array<{ label: string; url: string }> = [];
+    const addStaticDoc = (label: string, url: string) => {
+      const baseName = url.split('/').pop()?.toLowerCase() || '';
+      if (baseName && matchedFileNames.has(baseName)) return;
+      if (!wantsPdfOrRepeatExplicitly && alreadyShownPaperUrls.has(url)) return;
+      if (!staticDocCandidates.some((d) => d.url === url)) {
+        staticDocCandidates.push({ label, url });
+      }
+    };
+
+    const allowStaticMatch = !ephemeralAttachment && !isSpecificQuestionOrTheory && !isExplicitContinuation && (wantsFileExplicitly || hasResourceTopicIntent);
+    if (allowStaticMatch) {
+      if (hasCppWord && hasAssignWord) {
+        if (isAssign2Req || !isAssign3Req) addStaticDoc('📘 C++ Solved Assignment No. 2 (PDF)', '/cpp_assignment_2.pdf');
+        if (isAssign3Req || !isAssign2Req) addStaticDoc('📙 C++ Solved Assignment No. 3 (PDF)', '/cpp_assignment_3.pdf');
+      }
+      if (/\b(ee|bee|electrical|25el101)\b/i.test(rawQuery) && (hasAssignWord || /\bunit[\s\-]*2\b/i.test(rawQuery) || wantsFileExplicitly)) {
+        addStaticDoc('⚡ EE Unit-2 Official Assignment (PDF)', '/Assignment_Unit-2_EE.pdf');
+        if (/\b(sol|solution|solutions|solved|answer)\b/i.test(rawQuery) || wantsFileExplicitly) {
+          addStaticDoc('⚡ EE Unit-2 Solved Assignment (PDF)', '/ee_assignment_2_solutions.pdf');
+        }
+      }
+      if (/\b(timetable|time\s*table|datesheet|schedule|class\s*timing)\b/i.test(rawQuery) && !/\b(exam\s*schedule|mid\s*term\s*schedule)\b/i.test(rawQuery)) {
+        const wantsCse8 = /\bcse[\s\-]*8\b/i.test(rawQuery) || (!/\bcse[\s\-]*2\b/i.test(rawQuery) && String(user?.section || '').toUpperCase().includes('CSE-8'));
+        if (wantsCse8) addStaticDoc('📅 Section CSE-8 Official Timetable (PDF)', '/cse8.pdf');
+        else addStaticDoc('📅 Section CSE-2 Official Timetable (PDF)', '/cse2.pdf');
+      }
+      if (/\b(academic\s*calendar|calendar|holiday\s*list|coe\s*notice)\b/i.test(rawQuery)) {
+        addStaticDoc('🗓️ Official ABES Academic Calendar & COE Notice (PDF)', '/academic_calendar.pdf');
+      }
+      if (/\b(syllabus|curriculum|25as101|25as102|25as103|25el101|25ec101|25me101|25cs101|25ai101|25hu101|25hu102)\b/i.test(rawQuery) && !hasAssignWord) {
+        addStaticDoc('📘 Official B.Tech 1st Year Autonomous Syllabus (PDF)', '/btech_syllabus.pdf');
+      }
+      if (/\b(mt[\s\-]?1|mt[\s\-]?2|paper|question\s*paper|pyq|sample\s*paper)\b/i.test(rawQuery)) {
+        const isMt1 = /\bmt[\s\-]?1\b/i.test(rawQuery) && !/\bmt[\s\-]?2\b/i.test(rawQuery);
+        const termTag = isMt1 ? 'mt1' : 'mt2';
+        const termTitle = isMt1 ? 'MT-1' : 'MT-2';
+        const subjectPaperMap: Array<{ rx: RegExp; key: string; title: string }> = [
+          { rx: /\b(math|maths|mathematics|flas|calculus|25as102)\b/i, key: 'maths', title: 'Maths' },
+          { rx: /\b(physics|25as101)\b/i, key: 'physics', title: 'Applied Physics' },
+          { rx: /\b(c\+\+|cpp|ds|data\s*structure|25cs101)\b/i, key: 'ds', title: 'C++ / DS' },
+          { rx: /\b(electrical|bee|ee|25el101)\b/i, key: 'electrical', title: 'Electrical (BEE)' },
+          { rx: /\b(electronics|ece|bec|25ec101)\b/i, key: 'electronics', title: 'Electronics' },
+          { rx: /\b(evs|environment|25as103)\b/i, key: 'evs', title: 'EVS' },
+          { rx: /\b(dt|design\s*thinking|25hu102)\b/i, key: 'dt', title: 'Design Thinking' },
+          { rx: /\b(mech|mechanical|25me101)\b/i, key: 'mechanical', title: 'Mechanical' },
+          { rx: /\b(soft\s*skill|softskills|25hu101)\b/i, key: 'softskills', title: 'Soft Skills' },
+          { rx: /\b(ai|artificial\s*intelligence|25ai101)\b/i, key: 'ai', title: 'Artificial Intelligence' },
+        ];
+        for (const sp of subjectPaperMap) {
+          if (sp.rx.test(rawQuery)) {
+            addStaticDoc(`📄 ${sp.title} Official ${termTitle} Paper`, `/papers/sem1/${sp.key}_${termTag}.jpg`);
+            break;
+          }
+        }
+      }
+    }
+
+    const cppPdfBlock = staticDocCandidates
+      .slice(0, 3)
+      .map((d) => `\n[DOWNLOAD_PAPER|${d.label}|${d.url}]`)
+      .join('');
 
     let geminiError: string | undefined;
     if (geminiActive) {
@@ -1553,7 +1594,7 @@ export async function POST(req: NextRequest) {
         reply: redactConfidentialIdentity(
           redactPrivateStudentForNonBoss(
             formatRoleReply(
-              `📂✨ **Uploaded File Match Found!** Yeh lo **${first}**, jo files tumhare search se match hui hain:\n\n${summaryLines}${fileTagsBlock}\n\n*Direct **Open File** ya **Download** par click karke dekh lo!* 👇`,
+              `📂✨ **Uploaded File Match Found!** Yeh lo **${first}**, jo files tumhare search se match hui hain:\n\n${summaryLines}${cppPdfBlock}${fileTagsBlock}\n\n*Direct **Open File** ya **Download** par click karke dekh lo!* 👇`,
               'Show all uploaded files 📂',
               'C++ Assignment 2 & 3 Solved 💻'
             ),
@@ -1590,13 +1631,16 @@ export async function POST(req: NextRequest) {
 
     // Smart Non-Gemini Fallback against extracted Learned Knowledge or Full Website Knowledge Base
     const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2, isBoss);
-    if (siteHits.length > 0) {
+    if (siteHits.length > 0 || staticDocCandidates.length > 0) {
       const combinedSite = siteHits.map((s) => `### ${s.title}\n${s.content.slice(0, 750)}`).join('\n\n---\n\n');
+      const baseText = combinedSite
+        ? `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}${cppPdfBlock}`
+        : `📄✨ **Official Campus Document / Resource Ready:**${cppPdfBlock}\n\n*Neeche button par tap karke direct **View** ya **Download** kar lo!* 👇`;
       return NextResponse.json({
         reply: redactConfidentialIdentity(
           redactPrivateStudentForNonBoss(
             formatRoleReply(
-              `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}`,
+              baseText,
               'Show all faculty',
               "Tea Men's Cafe ka menu dikhao ☕"
             ),
@@ -1607,7 +1651,7 @@ export async function POST(req: NextRequest) {
         geminiConfigured: geminiActive,
         geminiError,
         learnedCount: visibleLearnedTotal,
-        useLocalFallback: true,
+        useLocalFallback: staticDocCandidates.length === 0,
       });
     }
 

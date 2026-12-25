@@ -15,6 +15,7 @@ import {
   type UserPersonalPlaylist,
 } from '@/lib/musicTaste';
 import {
+  buildOfflineInterPlaylistQueue,
   buildTasteMixQueue,
   getAllCleanCatalogSongs,
   resolveChatSongCommand,
@@ -27,6 +28,7 @@ import { buildDeviceDownloadSongPath } from '@/lib/offlineMedia';
 
 export {
   STUDENT_MOOD_PLAYLISTS,
+  buildOfflineInterPlaylistQueue,
   buildTasteMixQueue,
   getAllCleanCatalogSongs,
   resolveChatSongCommand,
@@ -153,6 +155,7 @@ export default function StudentMoodPlaylists({
   offlineCachedSongIds,
   onSyncMoodsOffline,
   offlineSyncStatus,
+  onPlayOfflineInterMix,
 }: {
   userName?: string;
   onBackToOverview?: () => void;
@@ -172,7 +175,7 @@ export default function StudentMoodPlaylists({
   onSetSleepTimer?: (minutes: number | 'track_end' | 0) => void;
   onTogglePeakMode?: () => void;
   onJumpToPeak?: () => void;
-  onPlaySongOnSite?: (song: QueueSong, queue?: QueueSong[]) => void;
+  onPlaySongOnSite?: (song: QueueSong, queue?: QueueSong[], opts?: { allowExplicitUserRequest?: boolean }) => void;
   onToggleTrackPlayPause?: () => void;
   onNextTrack?: () => void;
   onPrevTrack?: () => void;
@@ -201,6 +204,7 @@ export default function StudentMoodPlaylists({
   offlineCachedSongIds?: Set<string>;
   onSyncMoodsOffline?: (songs?: QueueSong[]) => void;
   offlineSyncStatus?: string;
+  onPlayOfflineInterMix?: () => void;
 }) {
   const [stage, setStage] = useState<StudioStageView>({ kind: 'home' });
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'playlists' | 'moods'>('all');
@@ -295,28 +299,27 @@ export default function StudentMoodPlaylists({
     setIsSearchingWeb(true);
     setLiveWebError('');
     try {
-      const res = await fetch(`/api/song-preview?mode=search&q=${encodeURIComponent(clean)}`);
+      // Explicit user search honors requested song name while keeping website auto-picks/recommendations 100% clean
+      const res = await fetch(`/api/song-preview?mode=search&userRequested=1&q=${encodeURIComponent(clean)}`);
       const data = (await res.json()) as { ok?: boolean; error?: string; results?: LiveSearchResultItem[] };
       if (!res.ok || !Array.isArray(data.results) || data.results.length === 0) {
         setLiveWebResults([]);
-        setLiveWebError(data.error || `No clean playable stream matched "${clean}" — try exact song + artist name!`);
+        setLiveWebError(data.error || `No playable stream matched "${clean}" — try exact song + artist name!`);
         return;
       }
-      const mapped: QueueSong[] = data.results
-        .map((r, i) => ({
-          id: `web-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${i}-${(r.trackName || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10)}`,
-          title: r.trackName || clean,
-          artist: r.artistName || 'Web Stream',
-          sourceInfo: r.collectionName || 'Live Search • Zero Ads',
-          industry: 'Hindi Singles' as SongIndustry,
-          tag: 'Live',
-          query: `${r.trackName} ${r.artistName}`.trim(),
-          artworkUrl: r.artworkUrl,
-          durationSec: r.durationSec,
-          moodName: 'Web Search',
-          moodIcon: '🔍',
-        }))
-        .filter(isCleanSong);
+      const mapped: QueueSong[] = data.results.map((r, i) => ({
+        id: `web-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${i}-${(r.trackName || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10)}`,
+        title: r.trackName || clean,
+        artist: r.artistName || 'Web Stream',
+        sourceInfo: r.collectionName || 'Live Search • Zero Ads',
+        industry: 'Hindi Singles' as SongIndustry,
+        tag: 'Live',
+        query: `${r.trackName} ${r.artistName}`.trim(),
+        artworkUrl: r.artworkUrl,
+        durationSec: r.durationSec,
+        moodName: 'Web Search',
+        moodIcon: '🔍',
+      }));
       setLiveWebResults(mapped);
     } catch {
       setLiveWebResults([]);
@@ -326,29 +329,46 @@ export default function StudentMoodPlaylists({
     }
   };
 
-  const triggerPlayOnSite = (song: QueueSong, customQueue?: QueueSong[]) => {
+  const triggerPlayOnSite = (
+    song: QueueSong,
+    customQueue?: QueueSong[],
+    allowExplicitUserRequest = false
+  ) => {
     if (playingTrack?.song.id === song.id && onToggleTrackPlayPause) {
       onToggleTrackPlayPause();
       return;
     }
-    const fallbackQueue =
-      customQueue && customQueue.length > 0
-        ? customQueue
-        : tasteRecommended.length > 0
-        ? [song, ...tasteRecommended.filter((t) => t.id !== song.id)]
-        : [song];
-    onPlaySongOnSite?.(song, fallbackQueue);
+    const cleanRelated = tasteRecommended.filter((t) => t.id !== song.id && isCleanSong(t));
+    const fallbackQueue = allowExplicitUserRequest
+      ? [song, ...cleanRelated]
+      : customQueue && customQueue.length > 0
+      ? customQueue
+      : cleanRelated.length > 0
+      ? [song, ...cleanRelated]
+      : [song];
+    onPlaySongOnSite?.(song, fallbackQueue, allowExplicitUserRequest ? { allowExplicitUserRequest: true } : undefined);
   };
 
   const handlePlayCollectionHero = (songs: QueueSong[], shuffleStart = false) => {
     if (songs.length === 0) return;
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    const cachedSet = offlineCachedSongIds;
+    const playableList =
+      isOffline && cachedSet && cachedSet.size > 0
+        ? songs.filter((s) => cachedSet.has(s.id))
+        : songs;
+    if (isOffline && playableList.length === 0 && onPlayOfflineInterMix) {
+      onPlayOfflineInterMix();
+      return;
+    }
+    const effective = playableList.length > 0 ? playableList : songs;
     const isPlayingFromThisCollection =
-      playingTrack && songs.some((s) => s.id === playingTrack.song.id);
+      playingTrack && effective.some((s) => s.id === playingTrack.song.id);
     if (!shuffleStart && isPlayingFromThisCollection && onToggleTrackPlayPause) {
       onToggleTrackPlayPause();
       return;
     }
-    const queue = shuffleStart || isShuffleOn ? shuffleTracks(songs) : songs;
+    const queue = shuffleStart || isShuffleOn || isOffline ? shuffleTracks(effective) : effective;
     onPlaySongOnSite?.(queue[0], queue);
   };
 
@@ -378,7 +398,7 @@ export default function StudentMoodPlaylists({
     song: QueueSong,
     idx: number,
     queueContext: QueueSong[],
-    options?: { allowReorderPlaylistId?: string }
+    options?: { allowReorderPlaylistId?: string; allowExplicitUserRequest?: boolean }
   ) => {
     const isThisActive = playingTrack?.song.id === song.id;
     const isThisPlaying = isThisActive && Boolean(isTrackPlaying);
@@ -390,7 +410,7 @@ export default function StudentMoodPlaylists({
       <div
         key={`${song.id}-${idx}`}
         data-testid={idx === 0 ? 'first-song-actions' : undefined}
-        onClick={() => triggerPlayOnSite(song, queueContext)}
+        onClick={() => triggerPlayOnSite(song, queueContext, Boolean(options?.allowExplicitUserRequest))}
         className={`group relative rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition border ${
           isThisActive
             ? 'bg-emerald-500/15 border-emerald-400/45 shadow-[0_0_20px_-6px_rgba(29,185,84,0.45)]'
@@ -949,6 +969,18 @@ export default function StudentMoodPlaylists({
                     >
                       ＋ {userPlaylists.length > 0 ? `Playlists (${userPlaylists.length})` : 'New Playlist'}
                     </button>
+                    {onPlayOfflineInterMix && (offlineCachedSongIds?.size || 0) > 0 && (
+                      <button
+                        type="button"
+                        data-testid="play-offline-cross-playlist"
+                        onClick={() => onPlayOfflineInterMix()}
+                        title="Shuffle and play cached songs across all playlists & moods (never a fixed order)"
+                        className="px-3.5 py-1.5 rounded-full bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/50 text-xs font-bold text-indigo-100 cursor-pointer transition flex items-center gap-1"
+                      >
+                        <span>🎲</span>
+                        <span>Offline Mix ({offlineCachedSongIds?.size || 0})</span>
+                      </button>
+                    )}
                     {onSyncMoodsOffline && (
                       <button
                         type="button"
@@ -1206,7 +1238,7 @@ export default function StudentMoodPlaylists({
                   <div className="space-y-2">
                     <h3 className="text-sm font-extrabold text-white">Top Live Web Results ({liveWebResults.length})</h3>
                     <div className="space-y-1.5">
-                      {liveWebResults.map((s, idx) => renderSpotifyTrackRow(s, idx, liveWebResults))}
+                      {liveWebResults.map((s, idx) => renderSpotifyTrackRow(s, idx, liveWebResults, { allowExplicitUserRequest: true }))}
                     </div>
                   </div>
                 )}
@@ -1581,10 +1613,14 @@ export default function StudentMoodPlaylists({
                   onClick={() => {
                     if (playingTrack) {
                       onToggleTrackPlayPause?.();
+                    } else if (typeof navigator !== 'undefined' && !navigator.onLine && onPlayOfflineInterMix) {
+                      onPlayOfflineInterMix();
                     } else if (tasteRecommended.length > 0) {
                       triggerPlayOnSite(tasteRecommended[0], tasteRecommended);
                     } else if (likedSongs.length > 0) {
                       triggerPlayOnSite(likedSongs[0], likedSongs);
+                    } else if (onPlayOfflineInterMix && (offlineCachedSongIds?.size || 0) > 0) {
+                      onPlayOfflineInterMix();
                     } else {
                       setStage({ kind: 'search' });
                     }

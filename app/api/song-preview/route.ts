@@ -310,7 +310,8 @@ async function queryJioSaavnList(
   desiredTitle: string,
   desiredArtist: string,
   limit = 10,
-  preferLite = false
+  preferLite = false,
+  allowUserRequested = false
 ): Promise<ResolvedTrackPayload[]> {
   if (!term) return [];
   try {
@@ -332,7 +333,7 @@ async function queryJioSaavnList(
         const primaryArtists = item.more_info?.artistMap?.primary_artists?.map((p) => p.name).filter(Boolean).join(', ');
         const aName = decodeHtmlEntities(primaryArtists || item.subtitle || desiredArtist || 'Unknown Artist');
         const colName = decodeHtmlEntities(item.more_info?.album || '');
-        if (!isCleanNonVulgarText(`${tName} ${aName} ${colName}`)) return null;
+        if (!allowUserRequested && !isCleanNonVulgarText(`${tName} ${aName} ${colName}`)) return null;
         const durationSec = Number(item.more_info?.duration || 0) || 180;
         if (durationSec < 45) return null;
         const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 131 ? 15 : 0);
@@ -367,8 +368,14 @@ async function queryJioSaavnList(
   }
 }
 
-async function queryJioSaavnOnce(term: string, desiredTitle: string, desiredArtist: string, preferLite = false): Promise<ResolvedTrackPayload | null> {
-  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10, preferLite);
+async function queryJioSaavnOnce(
+  term: string,
+  desiredTitle: string,
+  desiredArtist: string,
+  preferLite = false,
+  allowUserRequested = false
+): Promise<ResolvedTrackPayload | null> {
+  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10, preferLite, allowUserRequested);
   if (list.length === 0) return null;
   const best = list[0];
   const bestScore = scoreNameMatch(
@@ -403,7 +410,7 @@ function extractYouTubeDurationFromHtml(html: string, vid: string): number {
   return 220;
 }
 
-async function searchYouTubeAudioTrack(term: string, title: string, artist: string): Promise<ResolvedTrackPayload | null> {
+async function searchYouTubeAudioTrack(term: string, title: string, artist: string, allowUserRequested = false): Promise<ResolvedTrackPayload | null> {
   try {
     const cleanQ = sanitizeQueryWords(`${title} ${artist}`.trim() || term);
     const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${cleanQ} official audio song`)}`;
@@ -419,7 +426,7 @@ async function searchYouTubeAudioTrack(term: string, title: string, artist: stri
       const oj = (await oe.json()) as { title?: string; thumbnail_url?: string; author_name?: string };
       const vidTitle = (oj.title || '').toLowerCase();
       if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('trailer') || vidTitle.includes('reaction')) continue;
-      if (!isCleanNonVulgarText(`${oj.title || ''} ${oj.author_name || ''}`)) continue;
+      if (!allowUserRequested && !isCleanNonVulgarText(`${oj.title || ''} ${oj.author_name || ''}`)) continue;
 
       const parsedDuration = extractYouTubeDurationFromHtml(html, vid);
       if (parsedDuration < 45) continue;
@@ -487,12 +494,15 @@ export async function GET(req: NextRequest) {
   const q = (searchParams.get('q') || '').trim();
   const title = (searchParams.get('title') || '').trim();
   const artist = (searchParams.get('artist') || '').trim();
+  // Explicit user request ONLY: website never auto-plays/recommends vulgar songs on its own,
+  // but honors direct user search/play requests for a specific named track.
+  const allowUserRequested = searchParams.get('userRequested') === '1';
 
   const searchTerm = q || `${title} ${artist}`.trim();
   if (!searchTerm) {
     return NextResponse.json({ ok: false, error: 'Missing query parameter' }, { status: 400 });
   }
-  if (!isCleanNonVulgarText(searchTerm)) {
+  if (!allowUserRequested && !isCleanNonVulgarText(searchTerm)) {
     return NextResponse.json({ ok: false, error: 'Clean songs only — explicit/vulgar queries are blocked on ikA Hub.' }, { status: 400 });
   }
 
@@ -503,20 +513,22 @@ export async function GET(req: NextRequest) {
       const cleanQ = sanitizeQueryWords(searchTerm);
       let directPayload: ResolvedTrackPayload | null = null;
       if (cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, isLite);
+        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, isLite, allowUserRequested);
       }
       if (!directPayload && cleanQ && cleanQ !== cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanQ, title, artist, isLite);
+        directPayload = await queryJioSaavnOnce(cleanQ, title, artist, isLite, allowUserRequested);
       }
       if (!directPayload && title) {
-        directPayload = await queryJioSaavnOnce(title, title, artist, isLite);
+        directPayload = await queryJioSaavnOnce(title, title, artist, isLite, allowUserRequested);
       }
       if (!directPayload?.previewUrl) {
         let candidates = await queryITunes(cleanTitleArtist || cleanQ, 'IN');
         if (candidates.length === 0) candidates = await queryITunes(cleanTitleArtist || cleanQ, 'US');
         if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
         const best = candidates.find(
-          (c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`)
+          (c) =>
+            Boolean(c.previewUrl) &&
+            (allowUserRequested || isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
         );
         if (best?.previewUrl) {
           directPayload = {
@@ -537,7 +549,7 @@ export async function GET(req: NextRequest) {
       if (!directPayload?.previewUrl || !isAllowedAudioStreamUrl(directPayload.previewUrl)) {
         return NextResponse.json({ ok: false, error: 'Direct downloadable audio stream unavailable for this track' }, { status: 404 });
       }
-      if (!isCleanNonVulgarText(`${directPayload.trackName} ${directPayload.artistName}`)) {
+      if (!allowUserRequested && !isCleanNonVulgarText(`${directPayload.trackName} ${directPayload.artistName}`)) {
         return NextResponse.json({ ok: false, error: 'Track blocked by clean policy' }, { status: 400 });
       }
 
@@ -578,15 +590,19 @@ export async function GET(req: NextRequest) {
   if (mode === 'search') {
     try {
       const cleanQ = sanitizeQueryWords(searchTerm);
-      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 10);
+      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 10, false, allowUserRequested);
       if (results.length === 0) {
-        const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist);
+        const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist, allowUserRequested);
         if (yt) results = [yt];
       }
       if (results.length < 3) {
         const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
         const extraItunes = itunes
-          .filter((c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
+          .filter(
+            (c) =>
+              Boolean(c.previewUrl) &&
+              (allowUserRequested || isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
+          )
           .slice(0, 6)
           .map((c) => ({
             previewUrl: c.previewUrl!,
@@ -618,7 +634,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const cacheKey = `${searchTerm.toLowerCase()}::${title.toLowerCase()}::${artist.toLowerCase()}`;
+  const cacheKey = `${allowUserRequested ? 'u1' : 'c0'}::${searchTerm.toLowerCase()}::${title.toLowerCase()}::${artist.toLowerCase()}`;
   const cached = previewCache.get(cacheKey);
   if (cached) {
     return NextResponse.json(
@@ -634,18 +650,18 @@ export async function GET(req: NextRequest) {
 
     let payload: ResolvedTrackPayload | null = null;
     if (cleanTitleArtist) {
-      payload = await queryJioSaavnOnce(cleanTitleArtist, title, artist);
+      payload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, false, allowUserRequested);
     }
     if (!payload && cleanQ && cleanQ !== cleanTitleArtist) {
-      payload = await queryJioSaavnOnce(cleanQ, title, artist);
+      payload = await queryJioSaavnOnce(cleanQ, title, artist, false, allowUserRequested);
     }
     if (!payload && title) {
-      payload = await queryJioSaavnOnce(title, title, artist);
+      payload = await queryJioSaavnOnce(title, title, artist, false, allowUserRequested);
     }
 
     // 2. Secondary Global Full-Length Engine: Verified Embeddable YouTube Track (plays full 2:11 peak drop globally, even if JioSaavn geo-blocks!)
     if (!payload) {
-      payload = await searchYouTubeAudioTrack(searchTerm, title, artist);
+      payload = await searchYouTubeAudioTrack(searchTerm, title, artist, allowUserRequested);
     }
 
     // 3. Last-resort iTunes Fallback (only if both full-length sources are unreachable)
@@ -655,7 +671,11 @@ export async function GET(req: NextRequest) {
       if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
 
       const playable = candidates
-        .filter((c) => Boolean(c.previewUrl) && isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
+        .filter(
+          (c) =>
+            Boolean(c.previewUrl) &&
+            (allowUserRequested || isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
+        )
         .sort(
           (a, b) =>
             scoreNameMatch(b.trackName || '', b.artistName || '', b.collectionName || '', title, artist) -

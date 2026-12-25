@@ -44,20 +44,21 @@ export interface EphemeralChatAttachment {
   extractedText?: string;
 }
 
-// Active free-tier Gemini models ordered by live verified availability & latency
+// Active Gemini models ordered by live verified 200 OK availability & speed
 const CHAT_GEMINI_MODELS = [
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
   'gemini-3-flash-preview',
+  'gemini-3.5-flash',
 ];
 
 const FAST_EXTRACT_MODELS = [
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
 ];
 
 export function getGeminiApiKey(): string {
@@ -121,10 +122,9 @@ async function callGeminiGenerateContent(
     const isPrimary = idx === 0;
     const isSecondary = idx === 1;
     const controller = new AbortController();
-    // Allow generous time (22s) for our two healthy models so rich Hinglish answers never get cut off prematurely,
-    // while failing fast (9s) across secondary backups.
+    // Allow comfortable headroom for primary/secondary healthy models, fail fast across secondary fallbacks
     const perCallTimeout =
-      isPrimary || isSecondary ? Math.max(timeoutMs, 22000) : Math.max(Math.min(timeoutMs, 10000), 8000);
+      isPrimary || isSecondary ? Math.max(timeoutMs, 15000) : Math.max(Math.min(timeoutMs, 10000), 8000);
     const timer = setTimeout(() => controller.abort(), perCallTimeout);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -561,7 +561,7 @@ CRITICAL INSTRUCTIONS & CAPABILITIES:
 8. BEHAVIOR-BASED SMART SUGGESTIONS (REQUIRED): Analyze the user's chat behavior, current subject/interest, and logical next step, and ALWAYS end your reply with a single line at the very bottom in this exact format:
 [SUGGESTIONS|Concise contextual next question 1|Concise contextual next question 2]
 Make both suggestions genuinely relevant to what this user just asked or uploaded (keep each under 48 characters).
-8. CONTINUOUS LEARNING MEMORY: Use verified learned facts shown below when directly relevant.
+9. CONTINUOUS LEARNING MEMORY & ACCURACY VERIFICATION: Use verified learned facts shown below when relevant. Double-check every formula, numerical sign, unit, code output, timetable slot, and file name before replying — never guess when exact data is in the prompt!
 
 === COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
 ${params.websiteKnowledgeDigest}
