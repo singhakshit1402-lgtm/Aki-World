@@ -699,9 +699,54 @@ Kindness personified! 🌷 Ma'am lecture hall me aati hain toh aadha exam anxiet
 ---
 🤖 **THE VIBE & DOMAIN MASTERY**
 • **Subject:** Essentials of AI (25AI101)
+• **Verified Cabin:** Aryabhatta Block — 1st Floor *(Walk through the dotted double glass doors near the FIRE EXIT sign & waiting benches to the Rahul Singh wooden desk cubicle)* 📍
 • **Focus Areas:** Python Programming, Search Algorithms (A*, BFS, DFS), Knowledge Representation & Autonomous AI Agents 🚀
 • **Classroom Survival Tip:** Practical Python implementation samjho aur state-space graph numericals step-by-step solve karo—full marks milenge! 💯`,
 };
+
+function matchVerifiedCabinChatQuery(qLower: string): { text: string; nextSugg: string } | null {
+  if (
+    qLower.includes('seep') ||
+    (qLower.includes('ccpd') &&
+      (qLower.includes('kahan') ||
+        qLower.includes('where') ||
+        qLower.includes('front') ||
+        qLower.includes('floor') ||
+        qLower.includes('cabin') ||
+        qLower.includes('kc')))
+  ) {
+    return {
+      text: `![SEEP Hall Opp. CCPD KC Ground](/cabins/kc-ground-seep.jpg)\n\n🚪 **SEEP HALL — KALPANA CHAWLA (KC) GROUND FLOOR (OPP. CCPD)** 📍\n\n• **Exact Location:** Kalpana Chawla Block (KC), **Ground Floor** — directly **in front of the Centre for Career Planning & Development (CCPD)**.\n• **How to spot it:** Look for the big white **ABES — STUDENTS EMPLOYABILITY ENHANCEMENT PROGRAM (SEEP)** board beside the wooden glass-panel doorway.\n\n🧭 *Open **🧭 Cabins** from Overview or Sidebar to view all 5 campus blocks & photo guides!*`,
+      nextSugg: 'Rahul Singh sir ka cabin kahan hai?',
+    };
+  }
+  if (
+    qLower.includes('rahul') &&
+    (qLower.includes('cabin') ||
+      qLower.includes('aryabhata') ||
+      qLower.includes('aryabhatta') ||
+      qLower.includes('kahan') ||
+      qLower.includes('where') ||
+      qLower.includes('floor'))
+  ) {
+    return {
+      text: `![Aryabhatta 1st Floor Outside Glass Door](/cabins/aryabhatta-1f-door.jpg) ![Rahul Singh Cabin Desk](/cabins/aryabhatta-1f-rahul-desk.jpg)\n\n🚪 **MR. RAHUL SINGH (RS) CABIN — ARYABHATTA BLOCK, 1ST FLOOR** 📍\n\n• **Block & Floor:** **Aryabhatta Block** (Top-Left behind Raman/KC), **1st Floor**.\n• **Landmark:** Walk past the waiting chairs & wall TV toward the **double dotted glass doors next to the green FIRE EXIT sign**, then step inside to **Rahul Singh Sir's** wooden desk cubicle.\n\n🧭 *Open **🧭 Cabins** to view both real photos and the 5-block map!*`,
+      nextSugg: 'Ms. Shailja Varshney ke baare me batao',
+    };
+  }
+  if (
+    qLower.includes('nainsi') ||
+    qLower.includes('beena') ||
+    qLower.includes('ashtha') ||
+    (qLower.includes('physics lab') && qLower.includes('cabin'))
+  ) {
+    return {
+      text: `![KC 3rd Floor Shared Cabin Door](/cabins/kc3-physics-front.jpg)\n\n🚪 **KALPANA CHAWLA (KC) BLOCK — 3RD FLOOR CABIN (OPP. PHYSICS LAB KC-310)** 📍\n\n• **Location:** Kalpana Chawla Block (KC), **3rd Floor** — directly **in front of Applied Physics Lab (KC-310)** across the corridor.\n• **4 Blue Door Nameplates:**\n  1. **Top-Left:** Nainsi Jain\n  2. **Bottom-Left:** Beena Srivastava\n  3. **Top-Right:** Shailja Varshney (SHV)\n  4. **Bottom-Right:** Ashtha Goyal\n\n🧭 *Open **🧭 Cabins** from Overview or Sidebar for all 5 blocks & photo guides!*`,
+      nextSugg: 'Ms. Shailja Varshney ke baare me batao',
+    };
+  }
+  return null;
+}
 
 // ============================================================================
 // SECTION CSE-8 OFFICIAL FACULTY DOSSIERS (FROM CSE-8 TIMETABLE w.e.f 28.10.2026)
@@ -2718,13 +2763,8 @@ function getOmniBrainHinglishReply(
 
     const c = clause.toLowerCase();
 
-    // Verified KC 3rd Floor 4-Faculty Shared Cabin (Opposite Physics Lab KC-310)
-    if (c.includes('nainsi') || c.includes('beena') || c.includes('ashtha') || (c.includes('physics lab') && c.includes('cabin'))) {
-      return {
-        text: `![KC 3rd Floor Shared Cabin Door](/cabins/kc3-physics-front.jpg)\n\n🚪 **KALPANA CHAWLA (KC) BLOCK — 3RD FLOOR CABIN (OPP. PHYSICS LAB KC-310)** 📍\n\n• **Location:** Kalpana Chawla Block (KC), **3rd Floor** — directly **in front of Applied Physics Lab (KC-310)** across the corridor.\n• **4 Blue Door Nameplates (Frosted-Glass PUSH Door):**\n  1. **Top-Left:** Nainsi Jain\n  2. **Bottom-Left:** Beena Srivastava\n  3. **Top-Right:** Shailja Varshney (SHV)\n  4. **Bottom-Right:** Ashtha Goyal\n\n🧭 *Sidebar/Home se **🧭 Cabins** open karo—interactive 5-block campus map aur door plate click viewer live hai!*`,
-        nextSugg: 'Ms. Shailja Varshney ke baare me batao',
-      };
-    }
+    const matchedCabin = matchVerifiedCabinChatQuery(c);
+    if (matchedCabin) return matchedCabin;
 
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
     if (c.includes('vimal') || (!c.includes('beena') && c.includes('srivastava')) || (c.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(c))) return { text: LOCAL_FACULTY_DOSSIERS.vimal, nextSugg: 'Prof. Kartika Maheshwari ke baare me batao' };
@@ -8843,13 +8883,8 @@ export default function CampusAIChat() {
       );
     }
 
-    // Verified KC 3rd Floor 4-Faculty Shared Cabin (Opposite Physics Lab KC-310)
-    if (clean.includes('nainsi') || clean.includes('beena') || clean.includes('ashtha') || (clean.includes('physics lab') && clean.includes('cabin'))) {
-      return wrapRoleReply(
-        `![KC 3rd Floor Shared Cabin Door](/cabins/kc3-physics-front.jpg)\n\n🚪 **KALPANA CHAWLA (KC) BLOCK — 3RD FLOOR CABIN (OPP. PHYSICS LAB KC-310)** 📍\n\n• **Location:** Kalpana Chawla Block (KC), **3rd Floor** — directly **in front of Applied Physics Lab (KC-310)**.\n• **4 Blue Nameplates:** **Nainsi Jain** (Top-Left) • **Beena Srivastava** (Bottom-Left) • **Shailja Varshney** (Top-Right) • **Ashtha Goyal** (Bottom-Right).\n\n🧭 *Use **🧭 Cabins** for the interactive 5-block map & KC 3rd Floor door viewer!*`,
-        'Ms. Shailja Varshney ke baare me batao'
-      );
-    }
+    const matchedCabin = matchVerifiedCabinChatQuery(clean);
+    if (matchedCabin) return wrapRoleReply(matchedCabin.text, matchedCabin.nextSugg);
 
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
     if (clean.includes('vimal') || (!clean.includes('beena') && clean.includes('srivastava')) || (clean.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(clean))) return wrapRoleReply(LOCAL_FACULTY_DOSSIERS.vimal, 'Prof. Kartika Maheshwari ke baare me batao');
@@ -14018,7 +14053,7 @@ export default function CampusAIChat() {
                       <div>🐍 <strong>Core Stack:</strong> Python &amp; Intelligent Agents</div>
                       <div>🔍 <strong>Algos:</strong> A*, BFS/DFS &amp; State-Space</div>
                       <div>🧠 <strong>Focus:</strong> Knowledge Representation</div>
-                      <div>🚀 <strong>Domain:</strong> Autonomous AI Agents</div>
+                      <div>🚪 <strong>Cabin:</strong> Aryabhatta 1st Floor (Inside Dotted Glass Door)</div>
                     </div>
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> Python practicals aur search algorithm graphs step-by-step solve karo—internals me full marks milenge!

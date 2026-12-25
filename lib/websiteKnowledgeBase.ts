@@ -181,6 +181,8 @@ Seeded P2P Marketplace Listings:
 
 Campus Rooms, Labs & Verified Cabins Map:
 - Kalpana Chawla Block (KC) 3rd Floor Verified Cabin (/cabins/kc3-physics-front.jpg): Directly in front of Applied Physics Lab (KC-310) is a frosted-glass PUSH cabin door with 4 blue nameplates — Nainsi Jain (Top-Left), Beena Srivastava (Bottom-Left), Shailja Varshney SHV (Top-Right), and Ashtha Goyal (Bottom-Right).
+- Kalpana Chawla Block (KC) Ground Floor SEEP / CCPD (/cabins/kc-ground-seep.jpg): Students Employability Enhancement Program (SEEP) wooden glass-panel doorway directly in front of the Centre for Career Planning & Development (CCPD) on KC Ground Floor.
+- Aryabhatta Block 1st Floor — Mr. Rahul Singh (RS) Cabin (/cabins/aryabhatta-1f-door.jpg & /cabins/aryabhatta-1f-rahul-desk.jpg): Walk through the double dotted glass doors near the green FIRE EXIT sign and waiting benches/TV on Aryabhatta 1st Floor to the Rahul Singh wooden desk cubicle inside.
 - Kalpana Chawla Block (KC) Other Floors: KCLG-03/04/05/06 (C++ / Web Ground Labs), KC-310 (Physics Lab 25AS151), KC-509 (Web Designing Workshop), KC-510 (Professional Communication Lab).
 - Ramanujan Block (RJ): RJ-102/RJ-101 (CSE-2), RJ-106 (CSE-2 C++ Lab 25CS151), RJ-204/RJ-205/RJ-207 (CSE-8), RJ-109 (CAD Lab 25ME152), RJ-Basement (BEE Lab 25EL151 & Mentor-Mentee).
 - Bhabha Block (BH): BH-115 & BH-216 (Basic Electronics Labs).

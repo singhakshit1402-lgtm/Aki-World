@@ -36,6 +36,9 @@ export const CORE_CAMPUS_OFFLINE_DOCS = [
   '/papers/sem1/ai_mt1.jpg',
   '/papers/sem1/ai_mt2.jpg',
   '/cabins/kc3-physics-front.jpg',
+  '/cabins/kc-ground-seep.jpg',
+  '/cabins/aryabhatta-1f-door.jpg',
+  '/cabins/aryabhatta-1f-rahul-desk.jpg',
 ];
 
 // Synchronous in-memory cache of Blob URLs & Docs for instant, zero-latency repeat opens
