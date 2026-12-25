@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildTasteMatchedSongs,
   EMPTY_TASTE_PROFILE,
@@ -98,6 +98,16 @@ interface LiveSearchResultItem {
   peakStartSec?: number;
   clipDurationSec?: number;
   sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+  releaseYear?: number;
+}
+
+interface LiveSearchSuggestion {
+  id: string;
+  label: string;
+  sublabel: string;
+  query: string;
+  kind: 'song' | 'artist';
+  artworkUrl?: string;
 }
 
 type StudioStageView =
@@ -216,8 +226,12 @@ export default function StudentMoodPlaylists({
   const [industryFilter, setIndustryFilter] = useState<'ALL' | SongIndustry>('ALL');
   const [liveWebQuery, setLiveWebQuery] = useState<string>('');
   const [liveWebResults, setLiveWebResults] = useState<QueueSong[]>([]);
+  const [liveSuggestions, setLiveSuggestions] = useState<LiveSearchSuggestion[]>([]);
   const [isSearchingWeb, setIsSearchingWeb] = useState<boolean>(false);
+  const [isSuggesting, setIsSuggesting] = useState<boolean>(false);
   const [liveWebError, setLiveWebError] = useState<string>('');
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const suggestAbortRef = useRef<AbortController | null>(null);
   const [showQueuePanel, setShowQueuePanel] = useState<boolean>(false);
   const [showSleepMenu, setShowSleepMenu] = useState<boolean>(false);
   const [playlistPickerSongId, setPlaylistPickerSongId] = useState<string | null>(null);
@@ -293,25 +307,33 @@ export default function StudentMoodPlaylists({
     });
   }, [stage, likedSongs, activeUserPlaylist, activeMood, playlistFilterText, industryFilter]);
 
-  const runLiveWebSearch = async (queryOverride?: string) => {
+  const runLiveWebSearch = async (queryOverride?: string, options?: { background?: boolean }) => {
     const clean = (queryOverride ?? liveWebQuery).trim();
     if (!clean) return;
+    if (searchAbortRef.current) searchAbortRef.current.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setIsSearchingWeb(true);
     setLiveWebError('');
     try {
       // Explicit user search honors requested song name while keeping website auto-picks/recommendations 100% clean
-      const res = await fetch(`/api/song-preview?mode=search&userRequested=1&q=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/song-preview?mode=search&userRequested=1&q=${encodeURIComponent(clean)}`, {
+        signal: controller.signal,
+      });
       const data = (await res.json()) as { ok?: boolean; error?: string; results?: LiveSearchResultItem[] };
+      if (controller.signal.aborted) return;
       if (!res.ok || !Array.isArray(data.results) || data.results.length === 0) {
-        setLiveWebResults([]);
-        setLiveWebError(data.error || `No playable stream matched "${clean}" — try exact song + artist name!`);
+        if (!options?.background) {
+          setLiveWebResults([]);
+          setLiveWebError(data.error || `No playable stream matched "${clean}" — try exact song + artist name!`);
+        }
         return;
       }
       const mapped: QueueSong[] = data.results.map((r, i) => ({
         id: `web-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${i}-${(r.trackName || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10)}`,
         title: r.trackName || clean,
         artist: r.artistName || 'Web Stream',
-        sourceInfo: r.collectionName || 'Live Search • Zero Ads',
+        sourceInfo: [r.releaseYear ? String(r.releaseYear) : '', r.collectionName || 'Live Search • Zero Ads'].filter(Boolean).join(' • '),
         industry: 'Hindi Singles' as SongIndustry,
         tag: 'Live',
         query: `${r.trackName} ${r.artistName}`.trim(),
@@ -321,13 +343,62 @@ export default function StudentMoodPlaylists({
         moodIcon: '🔍',
       }));
       setLiveWebResults(mapped);
-    } catch {
-      setLiveWebResults([]);
-      setLiveWebError('Network error while searching live songs.');
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      if (!options?.background) {
+        setLiveWebResults([]);
+        setLiveWebError('Network error while searching live songs.');
+      }
     } finally {
-      setIsSearchingWeb(false);
+      if (!controller.signal.aborted) {
+        setIsSearchingWeb(false);
+      }
     }
   };
+
+  // Spotify-style search-as-you-type autocomplete suggestions & auto live results
+  useEffect(() => {
+    const clean = liveWebQuery.trim();
+    if (suggestAbortRef.current) suggestAbortRef.current.abort();
+    if (clean.length < 2) {
+      if (searchAbortRef.current) searchAbortRef.current.abort();
+      setLiveSuggestions([]);
+      setLiveWebResults([]);
+      setLiveWebError('');
+      setIsSuggesting(false);
+      return;
+    }
+
+    const suggestTimer = window.setTimeout(async () => {
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
+      setIsSuggesting(true);
+      try {
+        const res = await fetch(`/api/song-preview?mode=suggest&userRequested=1&q=${encodeURIComponent(clean)}`, {
+          signal: controller.signal,
+        });
+        const data = (await res.json()) as { ok?: boolean; suggestions?: LiveSearchSuggestion[] };
+        if (!controller.signal.aborted && data.ok && Array.isArray(data.suggestions)) {
+          setLiveSuggestions(data.suggestions);
+        }
+      } catch {
+      } finally {
+        if (!controller.signal.aborted) setIsSuggesting(false);
+      }
+    }, 200);
+
+    const searchTimer =
+      stage.kind === 'search'
+        ? window.setTimeout(() => {
+            void runLiveWebSearch(clean, { background: true });
+          }, 320)
+        : undefined;
+
+    return () => {
+      window.clearTimeout(suggestTimer);
+      if (searchTimer !== undefined) window.clearTimeout(searchTimer);
+    };
+  }, [liveWebQuery, stage.kind]);
 
   const triggerPlayOnSite = (
     song: QueueSong,
@@ -1125,29 +1196,50 @@ export default function StudentMoodPlaylists({
                   </div>
 
                   {!tasteSummary.hasLearnedTaste ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!liveWebQuery.trim()) return;
-                        setStage({ kind: 'search' });
-                        void runLiveWebSearch();
-                      }}
-                      className="flex flex-col sm:flex-row gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={liveWebQuery}
-                        onChange={(e) => setLiveWebQuery(e.target.value)}
-                        placeholder="Type any song or artist you like (e.g. Arijit Singh, Anuv Jain, Coldplay, Believer)..."
-                        className="flex-1 bg-black/60 border border-white/15 focus:border-[#1DB954] rounded-full px-4 py-2 text-xs text-white placeholder-slate-400 outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                    <div className="space-y-2">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!liveWebQuery.trim()) return;
+                          setStage({ kind: 'search' });
+                          void runLiveWebSearch();
+                        }}
+                        className="flex flex-col sm:flex-row gap-2"
                       >
-                        🔍 Find &amp; Learn My Vibe
-                      </button>
-                    </form>
+                        <input
+                          type="text"
+                          value={liveWebQuery}
+                          onChange={(e) => setLiveWebQuery(e.target.value)}
+                          placeholder="Type any song or artist you like (e.g. Arijit Singh, Anuv Jain, Coldplay, Believer)..."
+                          className="flex-1 bg-black/60 border border-white/15 focus:border-[#1DB954] rounded-full px-4 py-2 text-xs text-white placeholder-slate-400 outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                        >
+                          🔍 Find &amp; Learn My Vibe
+                        </button>
+                      </form>
+                      {liveWebQuery.trim().length >= 2 && liveSuggestions.length > 0 && (
+                        <div data-testid="home-search-suggestions" className="flex flex-wrap gap-1.5 pt-0.5">
+                          {liveSuggestions.slice(0, 6).map((sug) => (
+                            <button
+                              key={`home-sug-${sug.id}`}
+                              type="button"
+                              onClick={() => {
+                                setLiveWebQuery(sug.query);
+                                setStage({ kind: 'search' });
+                                void runLiveWebSearch(sug.query);
+                              }}
+                              className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-[#1DB954]/25 border border-white/10 hover:border-[#1DB954]/60 text-[11px] text-slate-100 flex items-center gap-1.5 cursor-pointer transition"
+                            >
+                              <span>{sug.kind === 'artist' ? '🎤' : '🎵'}</span>
+                              <span className="font-semibold truncate max-w-[180px]">{sug.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       {tasteRecommended.slice(0, 6).map((song, idx) =>
@@ -1216,8 +1308,23 @@ export default function StudentMoodPlaylists({
                       value={liveWebQuery}
                       onChange={(e) => setLiveWebQuery(e.target.value)}
                       placeholder="What do you want to listen to? Search any song, singer, movie or vibe..."
-                      className="w-full bg-[#242424] focus:bg-[#2a2a2a] border border-white/15 focus:border-white rounded-full px-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
+                      className="w-full bg-[#242424] focus:bg-[#2a2a2a] border border-white/15 focus:border-white rounded-full px-4 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
                     />
+                    {liveWebQuery && (
+                      <button
+                        type="button"
+                        aria-label="Clear search"
+                        onClick={() => {
+                          setLiveWebQuery('');
+                          setLiveSuggestions([]);
+                          setLiveWebResults([]);
+                          setLiveWebError('');
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                   <button
                     type="submit"
@@ -1227,6 +1334,47 @@ export default function StudentMoodPlaylists({
                     {isSearchingWeb ? '⏳ Searching...' : '🔍 Search Web Catalog'}
                   </button>
                 </form>
+
+                {/* Spotify-Style Live Search-As-You-Type Suggestions */}
+                {liveWebQuery.trim().length >= 2 && (liveSuggestions.length > 0 || isSuggesting) && (
+                  <div
+                    data-testid="live-search-suggestions"
+                    className="rounded-2xl bg-[#181818]/90 border border-white/10 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        {isSuggesting && liveSuggestions.length === 0 ? 'Finding similar searches...' : 'Similar Searches (Typeahead)'}
+                      </span>
+                      <span className="text-[10px] text-slate-400">Originals Ranked First</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {liveSuggestions.map((sug) => (
+                        <button
+                          key={`sug-${sug.id}`}
+                          data-testid="live-search-suggestion-item"
+                          type="button"
+                          onClick={() => {
+                            setLiveWebQuery(sug.query);
+                            void runLiveWebSearch(sug.query);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-[#1DB954]/20 border border-white/[0.06] hover:border-[#1DB954]/50 flex items-center gap-2.5 cursor-pointer transition"
+                        >
+                          {sug.artworkUrl ? (
+                            <img src={sug.artworkUrl} alt="" className="w-8 h-8 rounded-md object-cover flex-shrink-0" />
+                          ) : (
+                            <span className="w-8 h-8 rounded-md bg-white/10 flex items-center justify-center text-sm flex-shrink-0">
+                              {sug.kind === 'artist' ? '🎤' : '🎵'}
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-white truncate">{sug.label}</div>
+                            <div className="text-[10px] text-slate-400 truncate">{sug.sublabel}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {liveWebError && (
                   <div className="px-3.5 py-2.5 rounded-xl bg-amber-950/60 border border-amber-400/40 text-xs text-amber-200">

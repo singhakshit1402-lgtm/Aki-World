@@ -115,9 +115,10 @@ self.addEventListener('fetch', (event) => {
   // 1. Offline Pre-Fed Audio Stream Cache with iOS/Android HTTP 206 Range Support
   if (url.origin === self.location.origin && url.pathname === '/api/song-preview' && url.searchParams.get('mode') === 'audio') {
     const canonicalPath = `${url.pathname}${url.search}`;
+    const altPath = canonicalPath.includes('&lite=1') ? canonicalPath.replace('&lite=1', '') : `${canonicalPath}&lite=1`;
     event.respondWith(
       caches.open(AUDIO_CACHE).then(async (cache) => {
-        const cached = (await cache.match(canonicalPath)) || (await cache.match(req.url));
+        const cached = (await cache.match(canonicalPath)) || (await cache.match(altPath)) || (await cache.match(req.url));
         if (cached) {
           return buildRangeAudioResponse(cached.clone(), req.headers.get('range'));
         }

@@ -6238,7 +6238,7 @@ export default function CampusAIChat() {
       );
     };
 
-    const idleTimer = window.setTimeout(runFastOfflineWarmup, 150);
+    const idleTimer = window.setTimeout(runFastOfflineWarmup, 50);
     window.addEventListener('online', runFastOfflineWarmup);
 
     return () => {
@@ -6254,7 +6254,7 @@ export default function CampusAIChat() {
     const missingUrls = getUploadDocumentUrls(tileUploads).filter((u) => !warmedUploadUrlsRef.current.has(u));
     if (missingUrls.length === 0) return;
     missingUrls.forEach((u) => warmedUploadUrlsRef.current.add(u));
-    void cacheDocListWithConcurrency(missingUrls, 4);
+    void cacheDocListWithConcurrency(missingUrls, 6);
   }, [tileUploads]);
 
   // Cache personal playlist & Liked Songs tracks right away online
@@ -6266,7 +6266,18 @@ export default function CampusAIChat() {
       ...userPlaylists.flatMap((p) => p.songs),
     ].filter((s) => s?.id && isCleanSong(s) && !cachedSet.has(s.id));
     if (uncachedPersonal.length === 0) return;
-    void Promise.allSettled(uncachedPersonal.slice(0, 6).map((s) => cacheSongAudioOffline(s)));
+    let cancelled = false;
+    let idx = 0;
+    const worker = async () => {
+      while (!cancelled && idx < uncachedPersonal.length && navigator.onLine) {
+        const cur = uncachedPersonal[idx++];
+        await cacheSongAudioOffline(cur);
+      }
+    };
+    void Promise.allSettled(Array.from({ length: Math.min(6, uncachedPersonal.length) }, () => worker()));
+    return () => {
+      cancelled = true;
+    };
   }, [likedSongs, userPlaylists]);
 
   const initialBunkSerializedRef = useRef<string | null>(null);
@@ -12136,7 +12147,47 @@ export default function CampusAIChat() {
                             onClick={() => {
                               const nextOpen = !showHomeFilesDropdown;
                               setShowHomeFilesDropdown(nextOpen);
-                              if (nextOpen) void syncUploadsFromServer(true);
+                              if (nextOpen) {
+                                void syncUploadsFromServer(true);
+                                if (typeof window !== 'undefined') {
+                                  window.setTimeout(() => {
+                                    const sectionEl = document.querySelector('[data-testid="shared-files-section"]') as HTMLElement | null;
+                                    const dropdownEl = document.querySelector('[data-testid="shared-files-dropdown"]') as HTMLElement | null;
+                                    const toggleEl = document.querySelector('[data-testid="shared-files-toggle"]') as HTMLElement | null;
+                                    const target = dropdownEl || sectionEl;
+                                    if (!target) return;
+                                    let scroller: HTMLElement | null = target.parentElement;
+                                    while (scroller && scroller !== document.documentElement) {
+                                      const st = window.getComputedStyle(scroller);
+                                      if (
+                                        (st.overflowY === 'auto' || st.overflowY === 'scroll') &&
+                                        scroller.scrollHeight > scroller.clientHeight + 4
+                                      ) {
+                                        break;
+                                      }
+                                      scroller = scroller.parentElement;
+                                    }
+                                    const ddRect = target.getBoundingClientRect();
+                                    const tRect = (toggleEl || target).getBoundingClientRect();
+                                    const viewH =
+                                      scroller && scroller !== document.documentElement ? scroller.clientHeight : window.innerHeight;
+                                    const desiredTop = Math.round(viewH * 0.28);
+                                    const rawDelta = Math.max(120, Math.round(ddRect.top - desiredTop));
+                                    const maxSafeDelta = Math.max(0, Math.round(tRect.top - 72));
+                                    const delta =
+                                      ddRect.bottom > viewH - 24 || ddRect.top > viewH * 0.45
+                                        ? Math.min(rawDelta, maxSafeDelta || rawDelta)
+                                        : Math.min(96, maxSafeDelta);
+                                    if (delta > 16) {
+                                      if (scroller && scroller !== document.documentElement) {
+                                        scroller.scrollBy({ top: delta, behavior: 'smooth' });
+                                      } else {
+                                        window.scrollBy({ top: delta, behavior: 'smooth' });
+                                      }
+                                    }
+                                  }, 90);
+                                }
+                              }
                             }}
                             className="px-4 py-1.5 rounded-full bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/15 hover:border-emerald-300/50 text-xs font-medium text-slate-100 hover:text-white transition cursor-pointer flex items-center gap-2"
                           >
@@ -12182,7 +12233,7 @@ export default function CampusAIChat() {
                       )}
 
                       {showHomeFilesDropdown && (
-                        <div className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                        <div data-testid="shared-files-dropdown" className="w-full text-left animate-in fade-in slide-in-from-top-2 duration-200 scroll-mt-16">
                           <TileAttachments
                             tileId="home"
                             tileName="All Uploaded Notes, Assignments & Shared Files"

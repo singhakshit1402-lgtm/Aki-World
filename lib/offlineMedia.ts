@@ -162,12 +162,24 @@ export function buildOfflineAudioCachePath(
 ): string {
   const params = new URLSearchParams({
     mode: 'audio',
+    lite: '1',
     id: song.id,
     q: song.query || `${song.title} ${song.artist}`,
     title: song.title,
     artist: song.artist,
   });
   return `/api/song-preview?${params.toString()}`;
+}
+
+export async function ensurePersistentOfflineStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  try {
+    const already = await navigator.storage.persisted?.();
+    if (already) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
 }
 
 export function buildDeviceDownloadSongPath(
@@ -327,7 +339,7 @@ export async function cacheSongAudioOffline(
   const audioUrl = buildOfflineAudioCachePath(song);
   try {
     const cache = await caches.open(OFFLINE_AUDIO_CACHE);
-    const existing = await cache.match(audioUrl);
+    const existing = (await cache.match(audioUrl)) || (await cache.match(audioUrl.replace('&lite=1', '')));
     if (existing) {
       recordOfflineSongId(song.id);
       if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
@@ -370,20 +382,39 @@ export async function hydrateMemoryOfflineAudioBlobs(
   if (typeof window === 'undefined' || !('caches' in window)) return;
   try {
     const cache = await caches.open(OFFLINE_AUDIO_CACHE);
-    for (const song of songs) {
-      const audioUrl = buildOfflineAudioCachePath(song);
-      const matched = await cache.match(audioUrl);
-      if (matched) {
-        recordOfflineSongId(song.id);
-        if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
-          try {
-            const blob = await matched.blob();
-            if (blob.size >= 1024) {
-              MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(blob));
-            }
-          } catch {}
+    const cachedKeySet = new Set(
+      (await cache.keys()).map((req) => {
+        try {
+          const u = new URL(req.url);
+          return `${u.pathname}${u.search}`;
+        } catch {
+          return req.url;
         }
-      }
+      })
+    );
+    const candidates = songs.filter((song) => {
+      const liteUrl = buildOfflineAudioCachePath(song);
+      const legacyUrl = liteUrl.replace('&lite=1', '');
+      return cachedKeySet.has(liteUrl) || cachedKeySet.has(legacyUrl);
+    });
+    const batchSize = 8;
+    for (let i = 0; i < candidates.length; i += batchSize) {
+      await Promise.allSettled(
+        candidates.slice(i, i + batchSize).map(async (song) => {
+          const audioUrl = buildOfflineAudioCachePath(song);
+          const matched = (await cache.match(audioUrl)) || (await cache.match(audioUrl.replace('&lite=1', '')));
+          if (!matched) return;
+          recordOfflineSongId(song.id);
+          if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
+            try {
+              const blob = await matched.blob();
+              if (blob.size >= 1024) {
+                MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(blob));
+              }
+            } catch {}
+          }
+        })
+      );
     }
   } catch {}
 }
@@ -397,7 +428,7 @@ export async function resolveOfflineSongBlobUrl(
   const audioUrl = buildOfflineAudioCachePath(song);
   try {
     const cache = await caches.open(OFFLINE_AUDIO_CACHE);
-    const matched = await cache.match(audioUrl);
+    const matched = (await cache.match(audioUrl)) || (await cache.match(audioUrl.replace('&lite=1', '')));
     if (!matched) return null;
     recordOfflineSongId(song.id);
     const blob = await matched.blob();
@@ -414,7 +445,7 @@ export async function warmPreFedPlaylistsOffline(
   songs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>,
   onProgress?: (done: number, total: number) => void,
   shouldStop?: () => boolean,
-  concurrency = 5
+  concurrency = 8
 ): Promise<number> {
   if (typeof window === 'undefined' || !('caches' in window)) return 0;
   const interleaved = interleaveSongsAcrossMoods(songs);
@@ -476,6 +507,8 @@ export async function captureAndWarmFullOfflineExperience(
 ): Promise<void> {
   if (typeof window === 'undefined' || !('caches' in window)) return;
 
+  void ensurePersistentOfflineStorage();
+
   const combinedSongsMap = new Map<string, Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>();
   for (const s of [...priorityUserSongs, ...interleaveSongsAcrossMoods(allSongs)]) {
     if (s?.id && !combinedSongsMap.has(s.id)) combinedSongsMap.set(s.id, s);
@@ -535,18 +568,17 @@ export async function captureAndWarmFullOfflineExperience(
       });
     }
 
-    // PRIORITY 1: ALL uploaded files FIRST (awaited before songs so repeat opens & offline access are instant)
+    // PRIORITY 1: ALL uploaded files FIRST at high concurrency so repeat opens & offline access are instant
     if (cleanUploads.length > 0) {
-      await cacheDocListWithConcurrency(cleanUploads, 4);
+      await cacheDocListWithConcurrency(cleanUploads, 6);
     }
 
-    // PRIORITY 2: Core official PDFs (timetables, calendar, syllabus, assignments) + remaining Sem-1 paper images
+    // PRIORITY 2: Warm official campus docs & past papers concurrently right while songs begin downloading
     const priorityCore = CORE_CAMPUS_OFFLINE_DOCS.slice(0, 8);
-    await Promise.allSettled(priorityCore.map((d) => cacheDocumentOffline(d)));
-    void cacheDocListWithConcurrency(cleanCore.filter((d) => !priorityCore.includes(d)), 3);
+    void cacheDocListWithConcurrency([...priorityCore, ...cleanCore], 5);
   } catch {}
 
-  // PRIORITY 3 & 4: User's Liked Songs & Own Playlists FIRST, then interleaved pre-fed mood catalog
+  // PRIORITY 3 & 4: User's Liked Songs & Own Playlists FIRST, then interleaved pre-fed mood catalog at fast concurrency
   if (!activeWarmPromise) {
     activeWarmPromise = (async () => {
       let cached = getOfflineCachedSongIds().size;
@@ -562,7 +594,7 @@ export async function captureAndWarmFullOfflineExperience(
             onProgress?.(myIdx + 1, total);
           }
         };
-        await Promise.all(Array.from({ length: Math.min(5, Math.max(1, total)) }, () => worker()));
+        await Promise.all(Array.from({ length: Math.min(8, Math.max(1, total)) }, () => worker()));
       }
       return cached;
     })().finally(() => {

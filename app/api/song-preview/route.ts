@@ -91,7 +91,7 @@ function feistel(R: Uint8Array, subkey: Uint8Array): Uint8Array {
   return permute(sOut, P_TBL);
 }
 
-function decryptJioSaavnUrl(encryptedB64: string, preferLite = false): string {
+function decryptJioSaavnUrl(encryptedB64: string, preferLite: boolean | 'ultra' = false): string {
   const raw = Buffer.from(encryptedB64, 'base64');
   if (raw.length === 0 || raw.length % 8 !== 0) return '';
   const data = Uint8Array.from(raw);
@@ -114,6 +114,9 @@ function decryptJioSaavnUrl(encryptedB64: string, preferLite = false): string {
   }
   const pad = out[out.length - 1];
   const decoded = out.subarray(0, out.length - (pad > 0 && pad <= 8 ? pad : 0)).toString('utf8').replace('http://', 'https://').trim();
+  if (preferLite === 'ultra') {
+    return decoded.replace(/_(96|160)\.mp4$/i, '_48.mp4');
+  }
   return preferLite ? decoded : decoded.replace('_96.mp4', '_160.mp4');
 }
 
@@ -220,6 +223,246 @@ interface ResolvedTrackPayload {
   clipDurationSec: number;
   sourceProvider: 'jiosaavn' | 'youtube' | 'itunes';
   playCount?: number;
+  releaseYear?: number;
+}
+
+interface CanonicalOriginalHint {
+  match: RegExp;
+  suggestLabel: string;
+  canonicalQueries: string[];
+  originalArtists: string[];
+  originalYear?: number;
+  displayTitleOverride?: string;
+  preferYouTubeIfArtistMissing?: boolean;
+}
+
+// High-priority original creator mappings for nickname/spelling-mismatch classics & cover-flooded hits
+const CANONICAL_ORIGINAL_HINTS: CanonicalOriginalHint[] = [
+  {
+    match: /\b(lol+ipop\s*lagel[ui]|lagawelu\s*jab\s*lip[ia]st|lagawe\s*tu\s*jab\s*lip[ia]st|lolly\s*pop\s*lagel[ui])\b/i,
+    suggestLabel: 'Lollipop Lagelu (Tu Lagawelu Jab Lipastic) — Pawan Singh',
+    canonicalQueries: ['Tu Lagawelu Jab Lipastic Pawan Singh', 'Lolly Pop Lageli Pawan Singh'],
+    originalArtists: ['pawan singh', 'indu sonali'],
+    originalYear: 2008,
+    displayTitleOverride: 'Lollipop Lagelu (Tu Lagawelu Jab Lipastic)',
+  },
+  {
+    match: /\bpasoori\b/i,
+    suggestLabel: 'Pasoori (Coke Studio Season 14) — Ali Sethi & Shae Gill',
+    canonicalQueries: ['Pasoori Ali Sethi Shae Gill Coke Studio'],
+    originalArtists: ['ali sethi', 'shae gill'],
+    originalYear: 2022,
+    preferYouTubeIfArtistMissing: true,
+  },
+  {
+    match: /\bafreen\s*afreen\b/i,
+    suggestLabel: 'Afreen Afreen (Coke Studio) — Rahat Fateh Ali Khan & Momina Mustehsan',
+    canonicalQueries: ['Afreen Afreen Rahat Fateh Ali Khan Momina Mustehsan Coke Studio'],
+    originalArtists: ['rahat fateh ali khan', 'momina mustehsan'],
+    originalYear: 2016,
+    preferYouTubeIfArtistMissing: true,
+  },
+  {
+    match: /\btajdar[\s-]*e[\s-]*haram\b/i,
+    suggestLabel: 'Tajdar-e-Haram (Coke Studio) — Atif Aslam',
+    canonicalQueries: ['Tajdar e Haram Atif Aslam Coke Studio'],
+    originalArtists: ['atif aslam'],
+    originalYear: 2015,
+    preferYouTubeIfArtistMissing: true,
+  },
+  {
+    match: /\bjhol\b/i,
+    suggestLabel: 'Jhol (Coke Studio) — Maanu & Annural Khalid',
+    canonicalQueries: ['Jhol Maanu Annural Khalid Coke Studio'],
+    originalArtists: ['maanu', 'annural khalid'],
+    originalYear: 2024,
+    preferYouTubeIfArtistMissing: true,
+  },
+  {
+    match: /\bmunni\s*badna+m(\s*hui)?\b/i,
+    suggestLabel: 'Munni Badnaam Hui — Mamta Sharma & Aishwarya Nigam',
+    canonicalQueries: ['Munni Badnaam Hui Mamta Sharma Dabangg'],
+    originalArtists: ['mamta sharma', 'aishwarya', 'lalit pandit'],
+    originalYear: 2010,
+    preferYouTubeIfArtistMissing: true,
+  },
+  {
+    match: /\bkala\s*chashma\b/i,
+    suggestLabel: 'Kala Chashma — Amar Arshi, Badshah & Neha Kakkar',
+    canonicalQueries: ['Kala Chashma Amar Arshi Baar Baar Dekho'],
+    originalArtists: ['amar arshi', 'badshah', 'neha kakkar'],
+    originalYear: 2016,
+  },
+  {
+    match: /\bchaiy+a\s*chaiy+a\b/i,
+    suggestLabel: 'Chaiyya Chaiyya — Sukhwinder Singh & Sapna Awasthi (Dil Se)',
+    canonicalQueries: ['Chaiyya Chaiyya Sukhwinder Singh Dil Se'],
+    originalArtists: ['sukhwinder singh', 'sapna awasthi', 'a.r. rahman'],
+    originalYear: 1998,
+  },
+  {
+    match: /\bkun\s*fa+ya\s*kun\b/i,
+    suggestLabel: 'Kun Faaya Kun — A.R. Rahman, Javed Ali & Mohit Chauhan (Rockstar)',
+    canonicalQueries: ['Kun Faaya Kun A.R. Rahman Rockstar'],
+    originalArtists: ['a.r. rahman', 'javed ali', 'mohit chauhan'],
+    originalYear: 2011,
+  },
+  {
+    match: /\btum\s*mile\b/i,
+    suggestLabel: 'Tum Mile — Pritam & Neeraj Shridhar',
+    canonicalQueries: ['Tum Mile Pritam Neeraj Shridhar'],
+    originalArtists: ['neeraj shridhar', 'pritam'],
+    originalYear: 2009,
+  },
+  {
+    match: /\btum\s*hi\s*ho\b/i,
+    suggestLabel: 'Tum Hi Ho — Arijit Singh & Mithoon',
+    canonicalQueries: ['Tum Hi Ho Arijit Singh Aashiqui 2'],
+    originalArtists: ['arijit singh', 'mithoon'],
+    originalYear: 2013,
+  },
+  {
+    match: /\bkesariya\b/i,
+    suggestLabel: 'Kesariya — Pritam & Arijit Singh',
+    canonicalQueries: ['Kesariya Pritam Arijit Singh Brahmastra'],
+    originalArtists: ['arijit singh', 'pritam'],
+    originalYear: 2022,
+  },
+  {
+    match: /\bapna\s*bana\s*le\b/i,
+    suggestLabel: 'Apna Bana Le — Arijit Singh & Sachin-Jigar',
+    canonicalQueries: ['Apna Bana Le Arijit Singh Bhediya'],
+    originalArtists: ['arijit singh', 'sachin-jigar'],
+    originalYear: 2022,
+  },
+  {
+    match: /\bchanna\s*mereya\b/i,
+    suggestLabel: 'Channa Mereya — Pritam & Arijit Singh',
+    canonicalQueries: ['Channa Mereya Pritam Arijit Singh'],
+    originalArtists: ['arijit singh', 'pritam'],
+    originalYear: 2016,
+  },
+  {
+    match: /\bpehla\s*nasha\b/i,
+    suggestLabel: 'Pehla Nasha — Udit Narayan & Sadhana Sargam',
+    canonicalQueries: ['Pehla Nasha Udit Narayan'],
+    originalArtists: ['udit narayan', 'sadhana sargam'],
+    originalYear: 1992,
+  },
+  {
+    match: /\blag\s*ja\s*gale\b/i,
+    suggestLabel: 'Lag Ja Gale — Lata Mangeshkar',
+    canonicalQueries: ['Lag Ja Gale Lata Mangeshkar'],
+    originalArtists: ['lata mangeshkar'],
+    originalYear: 1964,
+  },
+  {
+    match: /\bgulabi\s*aankh/i,
+    suggestLabel: 'Gulabi Aankhen — Mohammed Rafi',
+    canonicalQueries: ['Gulabi Aankhen Mohammed Rafi'],
+    originalArtists: ['mohammed rafi'],
+    originalYear: 1970,
+  },
+  {
+    match: /\bpal\s*pal\s*dil\s*ke\s*paas\b/i,
+    suggestLabel: 'Pal Pal Dil Ke Paas — Kishore Kumar',
+    canonicalQueries: ['Pal Pal Dil Ke Paas Kishore Kumar'],
+    originalArtists: ['kishore kumar'],
+    originalYear: 1973,
+  },
+  {
+    match: /\btujhe\s*dekha\s*to(\s*yeh\s*jaana\s*sanam)?\b/i,
+    suggestLabel: 'Tujhe Dekha To — Kumar Sanu & Lata Mangeshkar',
+    canonicalQueries: ['Tujhe Dekha To Kumar Sanu Lata Mangeshkar'],
+    originalArtists: ['kumar sanu', 'lata mangeshkar'],
+    originalYear: 1995,
+  },
+  {
+    match: /\bchoo\s*lo\b/i,
+    suggestLabel: 'Choo Lo — The Local Train',
+    canonicalQueries: ['Choo Lo The Local Train'],
+    originalArtists: ['the local train'],
+    originalYear: 2015,
+  },
+  {
+    match: /\bhusn\b/i,
+    suggestLabel: 'Husn — Anuv Jain',
+    canonicalQueries: ['Husn Anuv Jain'],
+    originalArtists: ['anuv jain'],
+    originalYear: 2023,
+  },
+  {
+    match: /\balag\s*aasmaan\b/i,
+    suggestLabel: 'Alag Aasmaan — Anuv Jain',
+    canonicalQueries: ['Alag Aasmaan Anuv Jain'],
+    originalArtists: ['anuv jain'],
+    originalYear: 2020,
+  },
+  {
+    match: /\bblinding\s*lights\b/i,
+    suggestLabel: 'Blinding Lights — The Weeknd',
+    canonicalQueries: ['Blinding Lights The Weeknd'],
+    originalArtists: ['the weeknd'],
+    originalYear: 2019,
+  },
+  {
+    match: /\bshape\s*of\s*you\b/i,
+    suggestLabel: 'Shape of You — Ed Sheeran',
+    canonicalQueries: ['Shape of You Ed Sheeran'],
+    originalArtists: ['ed sheeran'],
+    originalYear: 2017,
+  },
+  {
+    match: /\bbeliever\b/i,
+    suggestLabel: 'Believer — Imagine Dragons',
+    canonicalQueries: ['Believer Imagine Dragons'],
+    originalArtists: ['imagine dragons'],
+    originalYear: 2017,
+  },
+];
+
+function findCanonicalOriginalHint(text: string): CanonicalOriginalHint | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  for (const hint of CANONICAL_ORIGINAL_HINTS) {
+    if (!hint.match.test(clean)) continue;
+    const remainder = clean
+      .replace(hint.match, ' ')
+      .replace(/\b(song|songs|original|old|by|full|audio|video|hd|lyrics|coke|studio|season|hui|hai|ho|sanam|yeh|jaana|teri|dekhi|jab|lipistic|lipastic|pratigya|\d+)\b/gi, ' ')
+      .trim()
+      .toLowerCase();
+    if (remainder.length >= 3) {
+      const origJoined = hint.originalArtists.join(' ').toLowerCase();
+      const extraTokens = remainder.split(/\s+/).filter((w) => w.length >= 3);
+      if (extraTokens.some((tok) => !origJoined.includes(tok))) {
+        return null;
+      }
+    }
+    return hint;
+  }
+  return null;
+}
+
+function parseValidYear(raw?: string | number | null): number | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const match = String(raw).match(/\b(19\d{2}|20\d{2})\b/);
+  if (!match) return undefined;
+  const y = Number(match[1]);
+  const maxYear = new Date().getFullYear() + 1;
+  return y >= 1940 && y <= maxYear ? y : undefined;
+}
+
+function isCompilationAlbum(rawAlbum: string, userQuery = ''): boolean {
+  const lower = rawAlbum.toLowerCase();
+  const qLower = userQuery.toLowerCase();
+  const markers = [
+    'best of', 'all time hits', 'all time best', 'wrapped', 'party bash', 'party songs',
+    'party hits', 'chartbusters', 'dance floor hits', 'most viewed', 'most liked',
+    'world music day', 'top 10', 'top 20', 'weekend reset', 'trending bollywood',
+    '1 min mix', 'smash hits', 'non-stop', 'non stop', 'hits of ', 'moods of ',
+    'hit songs collection', 'essentials',
+  ];
+  return markers.some((m) => lower.includes(m) && !qLower.includes(m.trim()));
 }
 
 const previewCache = new Map<string, ResolvedTrackPayload>();
@@ -245,6 +488,9 @@ function hasRemakeOrVariantMarker(text: string, userQuery = ''): boolean {
     return true;
   }
   if (/\bnu\b/.test(lower) && !/\bnu\b/.test(qLower)) return true;
+  if (/(\bpart\s*2\b|\bpt\.?\s*2\b|\s2$|\sii$)/.test(lower) && !/(\b2\b|\bii\b|\bpart\s*2\b|\bpt\.?\s*2\b)/.test(qLower)) {
+    return true;
+  }
   return false;
 }
 
@@ -265,8 +511,8 @@ function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desi
       const words = wantT.split(/\s+/).filter((w) => w.length > 2);
       const matchedInTitle = words.filter((w) => t.includes(w)).length;
       const matchedAnywhere = words.filter((w) => combinedHay.includes(w)).length;
-      if (words.length > 0 && matchedAnywhere === 0) score -= 55;
-      else if (words.length > 0 && matchedInTitle === 0) score -= 20;
+      if (words.length > 0 && matchedAnywhere === 0) score -= 42;
+      else if (words.length > 0 && matchedInTitle === 0) score -= 12;
       else {
         score += matchedInTitle * 24 + (matchedAnywhere - matchedInTitle) * 14;
         if (matchedAnywhere === words.length) score += 18;
@@ -285,18 +531,96 @@ function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desi
     }
   }
 
-  // Strongly prioritize Authentic Original tracks FIRST, then remakes/recreations below
+  // Strongly prioritize Authentic Original tracks FIRST (keeping Coke Studio unpenalized & honored), then remakes/recreations below
   if (hasRemakeOrVariantMarker(`${t} ${col}`, `${wantT} ${wantA}`)) {
-    score -= 65;
+    score -= 68;
   } else {
     score += 35;
   }
+  if (isCompilationAlbum(col, `${wantT} ${wantA}`)) {
+    score -= 22;
+  }
+  if (combinedHay.includes('coke studio')) {
+    score += 10;
+  }
   return score;
+}
+
+function rankResolvedTrackCandidates(
+  items: ResolvedTrackPayload[],
+  searchTerm: string,
+  desiredTitle: string,
+  desiredArtist: string,
+  canonicalHint: CanonicalOriginalHint | null
+): ResolvedTrackPayload[] {
+  if (items.length === 0) return [];
+  const effectiveTitle = desiredTitle || searchTerm;
+  const effectiveArtist = desiredArtist || '';
+
+  let earliestCredibleYear: number | undefined;
+  for (const item of items) {
+    const isRemake = hasRemakeOrVariantMarker(
+      `${item.trackName} ${item.collectionName || ''}`,
+      `${effectiveTitle} ${effectiveArtist}`
+    );
+    const credible = item.playCount === undefined || item.playCount >= 5000 || item.sourceProvider !== 'jiosaavn';
+    if (!isRemake && credible && item.releaseYear) {
+      if (earliestCredibleYear === undefined || item.releaseYear < earliestCredibleYear) {
+        earliestCredibleYear = item.releaseYear;
+      }
+    }
+  }
+
+  return [...items]
+    .map((item, idx) => {
+      const hay = `${item.trackName} ${item.artistName} ${item.collectionName || ''}`.toLowerCase();
+      const isRemake = hasRemakeOrVariantMarker(
+        `${item.trackName} ${item.collectionName || ''}`,
+        `${effectiveTitle} ${effectiveArtist}`
+      );
+      let s =
+        scoreNameMatch(item.trackName, item.artistName, item.collectionName || '', effectiveTitle, effectiveArtist) +
+        (item.sourceProvider === 'jiosaavn' ? 12 : 0) +
+        ((item.durationSec || 0) >= 131 ? 12 : 0) +
+        (!isRemake && (item.playCount || 0) > 100 ? Math.min(75, Math.round(Math.log10(item.playCount!) * 9)) : 0) +
+        (item.playCount !== undefined && item.playCount < 5000 && item.sourceProvider === 'jiosaavn' ? -20 : 0) +
+        (isRemake ? 0 : Math.max(0, (items.length - idx) * 2));
+
+      if (!isRemake && item.releaseYear && earliestCredibleYear !== undefined) {
+        if (item.releaseYear <= earliestCredibleYear + 1) {
+          s += 28;
+        } else if (item.releaseYear > earliestCredibleYear + 2) {
+          s -= Math.min(44, (item.releaseYear - earliestCredibleYear) * 4);
+        }
+      }
+
+      if (canonicalHint) {
+        const artistLower = item.artistName.toLowerCase();
+        const matchesOrigArtist = canonicalHint.originalArtists.some((oa) => artistLower.includes(oa) || hay.includes(oa));
+        const withinOrigEra =
+          !canonicalHint.originalYear || !item.releaseYear || item.releaseYear <= canonicalHint.originalYear + 2;
+        if (matchesOrigArtist && !isRemake && withinOrigEra) {
+          s += 140;
+          if (canonicalHint.originalYear && item.releaseYear && item.releaseYear <= canonicalHint.originalYear + 1) {
+            s += 28;
+          }
+        } else if (matchesOrigArtist && canonicalHint.originalYear && item.releaseYear && item.releaseYear > canonicalHint.originalYear + 3) {
+          s -= 35;
+        } else if (!desiredArtist) {
+          s -= 36;
+        }
+      }
+
+      return { item, s };
+    })
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.item);
 }
 
 interface JioSaavnSongRaw {
   title?: string;
   subtitle?: string;
+  year?: string | number;
   image?: string;
   perma_url?: string;
   play_count?: string | number;
@@ -313,7 +637,7 @@ async function queryJioSaavnList(
   desiredTitle: string,
   desiredArtist: string,
   limit = 10,
-  preferLite = false,
+  preferLite: boolean | 'ultra' = false,
   allowUserRequested = false
 ): Promise<ResolvedTrackPayload[]> {
   if (!term) return [];
@@ -327,8 +651,8 @@ async function queryJioSaavnList(
     const data = (await res.json()) as { results?: JioSaavnSongRaw[] };
     const candidates = Array.isArray(data?.results) ? data.results : [];
 
-    const scored = candidates
-      .map((item, candIdx) => {
+    const mapped = candidates
+      .map((item) => {
         const enc = item.more_info?.encrypted_media_url || '';
         const streamUrl = enc ? decryptJioSaavnUrl(enc, preferLite) : '';
         if (!streamUrl.startsWith('https://')) return null;
@@ -340,14 +664,7 @@ async function queryJioSaavnList(
         const durationSec = Number(item.more_info?.duration || 0) || 180;
         if (durationSec < 45) return null;
         const playCountNum = Number(item.play_count || 0) || 0;
-        const isRemake = hasRemakeOrVariantMarker(`${tName} ${colName}`, `${desiredTitle || term} ${desiredArtist}`);
-        const streamPopularityBonus = !isRemake && playCountNum > 100 ? Math.min(75, Math.round(Math.log10(playCountNum) * 9)) : 0;
-        const popularityRankBonus = isRemake ? 0 : Math.max(0, (candidates.length - candIdx) * 2);
-        const score =
-          scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) +
-          (durationSec >= 131 ? 15 : 0) +
-          streamPopularityBonus +
-          popularityRankBonus;
+        const releaseYear = parseValidYear(item.year);
         const artworkRaw = item.image || '';
         const artworkUrl = artworkRaw
           ? artworkRaw.replace('150x150', '500x500').replace('50x50', '500x500').replace('http://', 'https://')
@@ -355,26 +672,24 @@ async function queryJioSaavnList(
         const peakStartSec = computePeakStart(tName || desiredTitle || term, durationSec);
         const clipDurationSec = Math.min(TARGET_CLIP_SEC, Math.max(45, durationSec - peakStartSec));
         return {
-          score,
-          payload: {
-            previewUrl: streamUrl,
-            artworkUrl,
-            trackName: tName,
-            artistName: aName,
-            collectionName: colName,
-            itunesUrl: item.perma_url || '',
-            durationSec,
-            peakStartSec,
-            clipDurationSec,
-            sourceProvider: 'jiosaavn' as const,
-            playCount: playCountNum,
-          },
-        };
+          previewUrl: streamUrl,
+          artworkUrl,
+          trackName: tName,
+          artistName: aName,
+          collectionName: colName,
+          itunesUrl: item.perma_url || '',
+          durationSec,
+          peakStartSec,
+          clipDurationSec,
+          sourceProvider: 'jiosaavn' as const,
+          playCount: playCountNum,
+          releaseYear,
+        } satisfies ResolvedTrackPayload;
       })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x))
-      .sort((a, b) => b.score - a.score);
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-    return scored.map((s) => s.payload);
+    const hint = findCanonicalOriginalHint(`${desiredTitle || term} ${desiredArtist}`);
+    return rankResolvedTrackCandidates(mapped, term, desiredTitle || term, desiredArtist, hint);
   } catch {
     return [];
   }
@@ -384,19 +699,21 @@ async function queryJioSaavnOnce(
   term: string,
   desiredTitle: string,
   desiredArtist: string,
-  preferLite = false,
+  preferLite: boolean | 'ultra' = false,
   allowUserRequested = false
 ): Promise<ResolvedTrackPayload | null> {
-  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 10, preferLite, allowUserRequested);
+  const list = await queryJioSaavnList(term, desiredTitle, desiredArtist, 12, preferLite, allowUserRequested);
   if (list.length === 0) return null;
   const best = list[0];
+  const hint = findCanonicalOriginalHint(`${desiredTitle || term} ${desiredArtist}`);
+  const matchesHint = hint?.originalArtists.some((oa) => best.artistName.toLowerCase().includes(oa));
   const bestScore = scoreNameMatch(
     best.trackName,
     best.artistName,
     best.collectionName,
     desiredTitle || term,
     desiredArtist
-  ) + (best.durationSec >= 131 ? 15 : 0);
+  ) + (best.durationSec >= 131 ? 15 : 0) + (matchesHint ? 80 : 0);
   if (bestScore < 12) return null;
   return best;
 }
@@ -437,7 +754,14 @@ async function searchYouTubeAudioTrack(term: string, title: string, artist: stri
       if (!oe.ok) continue;
       const oj = (await oe.json()) as { title?: string; thumbnail_url?: string; author_name?: string };
       const vidTitle = (oj.title || '').toLowerCase();
-      if (vidTitle.includes('#shorts') || vidTitle.includes('teaser') || vidTitle.includes('trailer') || vidTitle.includes('reaction')) continue;
+      const userAskedLive = /\b(live|concert|unplugged)\b/i.test(`${title} ${term}`);
+      if (
+        vidTitle.includes('#shorts') ||
+        vidTitle.includes('teaser') ||
+        vidTitle.includes('trailer') ||
+        vidTitle.includes('reaction') ||
+        (!userAskedLive && (vidTitle.includes('live in concert') || vidTitle.includes('live concert') || vidTitle.includes('live performance')))
+      ) continue;
       if (!allowUserRequested && !isCleanNonVulgarText(`${oj.title || ''} ${oj.author_name || ''}`)) continue;
 
       const parsedDuration = extractYouTubeDurationFromHtml(html, vid);
@@ -478,10 +802,117 @@ interface ITunesResult {
   artworkUrl100?: string;
   artworkUrl60?: string;
   trackViewUrl?: string;
+  releaseDate?: string;
+}
+
+interface SearchSuggestionItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  query: string;
+  kind: 'song' | 'artist';
+  artworkUrl?: string;
+}
+
+async function queryJioSaavnAutocomplete(term: string, allowUserRequested = false): Promise<SearchSuggestionItem[]> {
+  const suggestions: SearchSuggestionItem[] = [];
+  const seen = new Set<string>();
+  const addSuggestion = (item: SearchSuggestionItem) => {
+    const k = `${item.kind}::${item.query.toLowerCase()}`;
+    if (!item.label || seen.has(k)) return;
+    if (!allowUserRequested && !isCleanNonVulgarText(`${item.label} ${item.sublabel}`)) return;
+    seen.add(k);
+    suggestions.push(item);
+  };
+
+  // Surface canonical original singer suggestion first if user types part or full of a classic nickname/title
+  const qLower = term.toLowerCase().trim();
+  for (const hint of CANONICAL_ORIGINAL_HINTS) {
+    if (
+      hint.match.test(qLower) ||
+      hint.suggestLabel.toLowerCase().includes(qLower) ||
+      hint.canonicalQueries.some((cq) => cq.toLowerCase().includes(qLower))
+    ) {
+      addSuggestion({
+        id: `hint-${hint.canonicalQueries[0].slice(0, 16)}`,
+        label: hint.suggestLabel.split(' — ')[0] || hint.suggestLabel,
+        sublabel: `Original • ${hint.suggestLabel.split(' — ')[1] || hint.originalArtists.join(', ')}`,
+        query: hint.displayTitleOverride ? term : hint.canonicalQueries[0],
+        kind: 'song',
+      });
+    }
+  }
+
+  try {
+    const url = `https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=${encodeURIComponent(term)}`;
+    const res = await fetch(url, {
+      headers: { ...BROWSER_HEADERS, Referer: 'https://www.jiosaavn.com/' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return suggestions.slice(0, 8);
+    const data = (await res.json()) as {
+      topquery?: { data?: Array<{ id?: string; title?: string; description?: string; image?: string; type?: string }> };
+      artists?: { data?: Array<{ id?: string; title?: string; description?: string; image?: string }> };
+      songs?: { data?: Array<{ id?: string; title?: string; description?: string; image?: string; more_info?: { primary_artists?: string } }> };
+    };
+
+    for (const tq of data.topquery?.data || []) {
+      const title = decodeHtmlEntities(tq.title || '');
+      if (!title) continue;
+      const isArtist = tq.type === 'artist';
+      addSuggestion({
+        id: `tq-${tq.id || title}`,
+        label: title,
+        sublabel: isArtist ? 'Original Artist' : decodeHtmlEntities(tq.description || 'Song'),
+        query: title,
+        kind: isArtist ? 'artist' : 'song',
+        artworkUrl: tq.image?.replace('50x50', '150x150').replace('http://', 'https://'),
+      });
+    }
+
+    for (const art of (data.artists?.data || []).slice(0, 3)) {
+      const name = decodeHtmlEntities(art.title || '').replace(/\|/g, ', ');
+      if (!name) continue;
+      addSuggestion({
+        id: `art-${art.id || name}`,
+        label: name,
+        sublabel: 'Artist',
+        query: name,
+        kind: 'artist',
+        artworkUrl: art.image?.replace('50x50', '150x150').replace('http://', 'https://'),
+      });
+    }
+
+    const rawSongs = (data.songs?.data || []).map((s) => ({
+      id: s.id || '',
+      title: decodeHtmlEntities(s.title || ''),
+      artists: decodeHtmlEntities(s.more_info?.primary_artists || s.description || ''),
+      image: s.image?.replace('50x50', '150x150').replace('http://', 'https://'),
+    }));
+    // Place non-remake song suggestions before covers/reprises
+    rawSongs.sort((a, b) => {
+      const ra = hasRemakeOrVariantMarker(a.title, term) ? 1 : 0;
+      const rb = hasRemakeOrVariantMarker(b.title, term) ? 1 : 0;
+      return ra - rb;
+    });
+    for (const s of rawSongs.slice(0, 6)) {
+      if (!s.title) continue;
+      const cleanDesc = s.artists.includes('·') ? s.artists.split('·').slice(1).join('·').trim() : s.artists;
+      addSuggestion({
+        id: `sg-${s.id || s.title}`,
+        label: s.title,
+        sublabel: cleanDesc ? `Song • ${cleanDesc}` : 'Song',
+        query: `${s.title} ${cleanDesc.split(',')[0] || ''}`.trim(),
+        kind: 'song',
+        artworkUrl: s.image,
+      });
+    }
+  } catch {}
+  return suggestions.slice(0, 8);
 }
 
 async function queryITunes(term: string, country: string): Promise<ITunesResult[]> {
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&media=music&entity=song&limit=6`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&media=music&entity=song&limit=8`;
   const res = await fetch(url, { next: { revalidate: 86400 } });
   if (!res.ok) return [];
   const data = (await res.json()) as { results?: ITunesResult[] };
@@ -518,24 +949,43 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Clean songs only — explicit/vulgar queries are blocked on ikA Hub.' }, { status: 400 });
   }
 
+  if (mode === 'suggest') {
+    try {
+      const cleanQ = sanitizeQueryWords(searchTerm) || searchTerm;
+      const suggestions = await queryJioSaavnAutocomplete(cleanQ, allowUserRequested);
+      return NextResponse.json(
+        { ok: true, suggestions },
+        { headers: { 'Cache-Control': 'public, max-age=600' } }
+      );
+    } catch {
+      return NextResponse.json({ ok: true, suggestions: [] });
+    }
+  }
+
   if (mode === 'audio' || mode === 'download') {
     try {
-      const isLite = mode === 'audio';
+      const wantUltraLite = searchParams.get('lite') === '1';
+      const liteMode: boolean | 'ultra' = mode === 'audio' ? (wantUltraLite ? 'ultra' : true) : false;
       const cleanTitleArtist = sanitizeQueryWords(`${title} ${artist}`);
       const cleanQ = sanitizeQueryWords(searchTerm);
+      const hint = findCanonicalOriginalHint(`${title} ${searchTerm}`);
+
       let directPayload: ResolvedTrackPayload | null = null;
-      if (cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, isLite, allowUserRequested);
+      if (hint && hint.canonicalQueries.length > 0) {
+        directPayload = await queryJioSaavnOnce(hint.canonicalQueries[0], hint.canonicalQueries[0], hint.originalArtists[0] || '', liteMode, allowUserRequested);
+      }
+      if (!directPayload && cleanTitleArtist) {
+        directPayload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, liteMode, allowUserRequested);
       }
       if (!directPayload && cleanQ && cleanQ !== cleanTitleArtist) {
-        directPayload = await queryJioSaavnOnce(cleanQ, title, artist, isLite, allowUserRequested);
+        directPayload = await queryJioSaavnOnce(cleanQ, title, artist, liteMode, allowUserRequested);
       }
       if (!directPayload && title) {
-        directPayload = await queryJioSaavnOnce(title, title, artist, isLite, allowUserRequested);
+        directPayload = await queryJioSaavnOnce(title, title, artist, liteMode, allowUserRequested);
       }
       if (!directPayload?.previewUrl) {
-        let candidates = await queryITunes(cleanTitleArtist || cleanQ, 'IN');
-        if (candidates.length === 0) candidates = await queryITunes(cleanTitleArtist || cleanQ, 'US');
+        let candidates = await queryITunes(hint?.canonicalQueries[0] || cleanTitleArtist || cleanQ, 'IN');
+        if (candidates.length === 0) candidates = await queryITunes(hint?.canonicalQueries[0] || cleanTitleArtist || cleanQ, 'US');
         if (candidates.length === 0 && title) candidates = await queryITunes(title, 'IN');
         const best = candidates.find(
           (c) =>
@@ -554,6 +1004,7 @@ export async function GET(req: NextRequest) {
             peakStartSec: 0,
             clipDurationSec: 30,
             sourceProvider: 'itunes',
+            releaseYear: parseValidYear(best.releaseDate),
           };
         }
       }
@@ -567,6 +1018,10 @@ export async function GET(req: NextRequest) {
 
       let upstream = await fetch(directPayload.previewUrl, { cache: 'force-cache' });
       let usedUrl = directPayload.previewUrl;
+      if (!upstream.ok && usedUrl.includes('_48.mp4')) {
+        usedUrl = usedUrl.replace('_48.mp4', '_96.mp4');
+        upstream = await fetch(usedUrl, { cache: 'force-cache' });
+      }
       if (!upstream.ok && usedUrl.includes('_96.mp4')) {
         usedUrl = usedUrl.replace('_96.mp4', '_160.mp4');
         upstream = await fetch(usedUrl, { cache: 'force-cache' });
@@ -601,63 +1056,153 @@ export async function GET(req: NextRequest) {
 
   if (mode === 'search') {
     try {
-      const cleanQ = sanitizeQueryWords(searchTerm);
-      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 16, false, allowUserRequested);
-      if (results.length === 0) {
-        const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist, allowUserRequested);
-        if (yt) results = [yt];
+      const cleanQ = sanitizeQueryWords(searchTerm) || searchTerm;
+      const hint = findCanonicalOriginalHint(`${title || cleanQ} ${artist}`);
+
+      const primaryPromise = queryJioSaavnList(cleanQ, searchTerm, artist, 16, false, allowUserRequested);
+      const hintPromise = hint?.canonicalQueries[0]
+        ? queryJioSaavnList(hint.canonicalQueries[0], searchTerm, hint.originalArtists[0] || artist, 8, false, allowUserRequested)
+        : Promise.resolve([] as ResolvedTrackPayload[]);
+
+      const [primaryResults, hintResults] = await Promise.all([primaryPromise, hintPromise]);
+      let results: ResolvedTrackPayload[] = [...hintResults, ...primaryResults];
+
+      // Apply clean display label for nickname/spelling-mismatch originals (e.g. Lollipop Lagelu -> Tu Lagawelu Jab Lipastic)
+      if (hint?.displayTitleOverride) {
+        results = results.map((r) => {
+          const matchesOrig = hint.originalArtists.some((oa) => r.artistName.toLowerCase().includes(oa));
+          const isPart2 = /\b2\b/.test(r.trackName);
+          if (matchesOrig && !isPart2 && !hasRemakeOrVariantMarker(r.trackName, searchTerm)) {
+            return { ...r, trackName: hint.displayTitleOverride! };
+          }
+          return r;
+        });
       }
-      if (results.length < 4) {
-        const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
-        const extraItunes = itunes
+
+      // If canonical original artists (from original era) aren't on JioSaavn, pull original YouTube & iTunes streams cleanly
+      const hasHintArtistInJio = Boolean(
+        hint &&
+          results.some(
+            (r) =>
+              hint.originalArtists.some((oa) => r.artistName.toLowerCase().includes(oa)) &&
+              !hasRemakeOrVariantMarker(`${r.trackName} ${r.collectionName}`, searchTerm) &&
+              (!hint.originalYear || !r.releaseYear || r.releaseYear <= hint.originalYear + 2)
+          )
+      );
+      if (hint && !hasHintArtistInJio) {
+        const [ytOrig, itOrig] = await Promise.all([
+          searchYouTubeAudioTrack(hint.canonicalQueries[0], '', '', allowUserRequested),
+          queryITunes(hint.canonicalQueries[0], 'IN'),
+        ]);
+        const formattedOrigArtists = hint.originalArtists
+          .slice(0, 2)
+          .map((oa) => oa.replace(/\b\w/g, (c) => c.toUpperCase()))
+          .join(', ');
+        if (ytOrig) {
+          const hasCoke = `${ytOrig.trackName} ${ytOrig.artistName}`.toLowerCase().includes('coke studio');
+          const hasOrigAlready = hint.originalArtists.some((oa) => ytOrig.artistName.toLowerCase().includes(oa));
+          const resolvedArtistLabel = ytOrig.artistName.toLowerCase().includes('coke studio')
+            ? `${ytOrig.artistName} • ${formattedOrigArtists}`
+            : hasOrigAlready
+            ? ytOrig.artistName
+            : formattedOrigArtists;
+          results.unshift({
+            ...ytOrig,
+            trackName: ytOrig.trackName.toLowerCase().includes(cleanQ.toLowerCase()) ? ytOrig.trackName : `${title || cleanQ} — Original`,
+            artistName: resolvedArtistLabel,
+            collectionName: hasCoke ? 'Coke Studio • Original' : ytOrig.collectionName,
+            releaseYear: hint.originalYear,
+          });
+        }
+        const firstIt = itOrig.find(
+          (c) =>
+            Boolean(c.previewUrl) &&
+            hint.originalArtists.some((oa) => (c.artistName || '').toLowerCase().includes(oa)) &&
+            (allowUserRequested || isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''}`))
+        );
+        if (firstIt?.previewUrl) {
+          results.push({
+            previewUrl: firstIt.previewUrl,
+            artworkUrl: (firstIt.artworkUrl100 || firstIt.artworkUrl60 || '').replace(/\d+x\d+bb/, '300x300bb'),
+            trackName: firstIt.trackName || title || cleanQ,
+            artistName: firstIt.artistName || formattedOrigArtists,
+            collectionName: firstIt.collectionName || '',
+            itunesUrl: firstIt.trackViewUrl || '',
+            durationSec: 30,
+            peakStartSec: 0,
+            clipDurationSec: 30,
+            sourceProvider: 'itunes',
+            releaseYear: parseValidYear(firstIt.releaseDate) || hint.originalYear,
+          });
+        }
+      }
+
+      // Dynamic discovery for ANY unlisted song whose JioSaavn matches lack high-play original candidates:
+      const maxPlay = results.reduce((mx, r) => Math.max(mx, r.playCount || 0), 0);
+      if (!hint && (results.length === 0 || maxPlay < 250000)) {
+        const itunes = await queryITunes(cleanQ, 'IN');
+        const sortedITunes = itunes
           .filter(
             (c) =>
               Boolean(c.previewUrl) &&
               (allowUserRequested || isCleanNonVulgarText(`${c.trackName || ''} ${c.artistName || ''} ${c.collectionName || ''}`))
           )
-          .slice(0, 6)
-          .map((c) => ({
-            previewUrl: c.previewUrl!,
-            artworkUrl: (c.artworkUrl100 || c.artworkUrl60 || '').replace(/\d+x\d+bb/, '300x300bb'),
-            trackName: c.trackName || searchTerm,
-            artistName: c.artistName || 'Unknown Artist',
-            collectionName: c.collectionName || '',
-            itunesUrl: c.trackViewUrl || '',
-            durationSec: 30,
-            peakStartSec: 0,
-            clipDurationSec: 30,
-            sourceProvider: 'itunes' as const,
-          }));
-        const seen = new Set(results.map((r) => `${r.trackName.toLowerCase()}::${r.artistName.toLowerCase()}`));
-        for (const item of extraItunes) {
-          const k = `${item.trackName.toLowerCase()}::${item.artistName.toLowerCase()}`;
-          if (!seen.has(k)) {
-            seen.add(k);
-            results.push(item);
-          }
+          .sort((a, b) => (parseValidYear(a.releaseDate) || 9999) - (parseValidYear(b.releaseDate) || 9999));
+
+        const topEarliest = sortedITunes.find(
+          (c) => !hasRemakeOrVariantMarker(`${c.trackName || ''} ${c.collectionName || ''}`, searchTerm)
+        );
+        if (topEarliest?.artistName && !results.some((r) => r.artistName.toLowerCase().includes(topEarliest.artistName!.split(/[,&]/)[0].trim().toLowerCase()))) {
+          const jioByOrigArtist = await queryJioSaavnList(
+            `${cleanQ} ${topEarliest.artistName.split(/[,&]/)[0].trim()}`,
+            searchTerm,
+            topEarliest.artistName,
+            6,
+            false,
+            allowUserRequested
+          );
+          results.push(...jioByOrigArtist);
+        }
+
+        const extraItunes = sortedITunes.slice(0, 6).map((c) => ({
+          previewUrl: c.previewUrl!,
+          artworkUrl: (c.artworkUrl100 || c.artworkUrl60 || '').replace(/\d+x\d+bb/, '300x300bb'),
+          trackName: c.trackName || searchTerm,
+          artistName: c.artistName || 'Unknown Artist',
+          collectionName: c.collectionName || '',
+          itunesUrl: c.trackViewUrl || '',
+          durationSec: 30,
+          peakStartSec: 0,
+          clipDurationSec: 30,
+          sourceProvider: 'itunes' as const,
+          releaseYear: parseValidYear(c.releaseDate),
+        }));
+        results.push(...extraItunes);
+      }
+
+      if (results.length === 0) {
+        const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist, allowUserRequested);
+        if (yt) results = [yt];
+      }
+
+      // Deduplicate by normalized (title, artist) preferring JioSaavn full stream + earlier release
+      const dedupMap = new Map<string, ResolvedTrackPayload>();
+      for (const item of results) {
+        const key = `${item.trackName.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${item.artistName.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+        const prev = dedupMap.get(key);
+        if (!prev || (item.releaseYear && (!prev.releaseYear || item.releaseYear < prev.releaseYear))) {
+          dedupMap.set(key, item);
         }
       }
-      // Strictly rank Original versions first, then remakes/covers/lofi
-      const rankedResults = [...results]
-        .map((item, idx) => {
-          const isRemake = hasRemakeOrVariantMarker(
-            `${item.trackName} ${item.collectionName || ''}`,
-            `${title || cleanQ || searchTerm} ${artist}`
-          );
-          const streamBonus =
-            !isRemake && (item.playCount || 0) > 100 ? Math.min(75, Math.round(Math.log10(item.playCount!) * 9)) : 0;
-          return {
-            item,
-            score:
-              scoreNameMatch(item.trackName, item.artistName, item.collectionName || '', title || cleanQ || searchTerm, artist) +
-              (item.sourceProvider === 'jiosaavn' ? 12 : 0) +
-              ((item.durationSec || 0) >= 150 ? 10 : 0) +
-              streamBonus +
-              (isRemake ? 0 : Math.max(0, (results.length - idx) * 2)),
-          };
-        })
-        .sort((a, b) => b.score - a.score)
-        .map((x) => x.item);
+
+      const rankedResults = rankResolvedTrackCandidates(
+        Array.from(dedupMap.values()),
+        searchTerm,
+        title || cleanQ || searchTerm,
+        artist,
+        hint
+      );
+
       return NextResponse.json(
         { ok: true, results: rankedResults.slice(0, 8) },
         { headers: { 'Cache-Control': 'public, max-age=1800' } }
@@ -680,9 +1225,16 @@ export async function GET(req: NextRequest) {
     // 1. Primary: Full-Length JioSaavn Audio Stream (clean title+artist first, then cleaned q, then title)
     const cleanTitleArtist = sanitizeQueryWords(`${title} ${artist}`);
     const cleanQ = sanitizeQueryWords(searchTerm);
+    const hint = findCanonicalOriginalHint(`${title} ${searchTerm}`);
 
     let payload: ResolvedTrackPayload | null = null;
-    if (cleanTitleArtist) {
+    if (hint && hint.canonicalQueries.length > 0 && !hint.preferYouTubeIfArtistMissing) {
+      payload = await queryJioSaavnOnce(hint.canonicalQueries[0], hint.canonicalQueries[0], hint.originalArtists[0] || '', false, allowUserRequested);
+    }
+    if (!payload && hint?.preferYouTubeIfArtistMissing) {
+      payload = await searchYouTubeAudioTrack(hint.canonicalQueries[0], '', '', allowUserRequested);
+    }
+    if (!payload && cleanTitleArtist) {
       payload = await queryJioSaavnOnce(cleanTitleArtist, title, artist, false, allowUserRequested);
     }
     if (!payload && cleanQ && cleanQ !== cleanTitleArtist) {
@@ -694,7 +1246,7 @@ export async function GET(req: NextRequest) {
 
     // 2. Secondary Global Full-Length Engine: Verified Embeddable YouTube Track (plays full 2:11 peak drop globally, even if JioSaavn geo-blocks!)
     if (!payload) {
-      payload = await searchYouTubeAudioTrack(searchTerm, title, artist, allowUserRequested);
+      payload = await searchYouTubeAudioTrack(hint?.canonicalQueries[0] || searchTerm, title, artist, allowUserRequested);
     }
 
     // 3. Last-resort iTunes Fallback (only if both full-length sources are unreachable)
