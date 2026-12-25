@@ -168,8 +168,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Document / PDF / Uploaded Media / MP3 Cache-First Offline Support
-  if (/\.(pdf|png|jpe?g|webp|svg|mp3|m4a|mjs)$/i.test(url.pathname)) {
+  // 2. Document / PDF / Uploaded Media / MP3 / WAV Cache-First Offline Support
+  if (/\.(pdf|png|jpe?g|webp|svg|mp3|m4a|wav|mjs)$/i.test(url.pathname)) {
     const pathKey = url.origin === self.location.origin ? `${url.pathname}${url.search}` : req.url;
     const isMediaRange = Boolean(req.headers.get('range')) && /\.(mp3|m4a|mp4)$/i.test(url.pathname);
     event.respondWith(

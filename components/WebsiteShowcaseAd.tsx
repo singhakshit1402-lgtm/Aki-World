@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   COMMERCIAL_ACTS,
   COMMERCIAL_TOTAL_SEC,
+  COMMERCIAL_VOICE_CUES,
   CommercialSoundtrackEngine,
+  getActiveVoiceCue,
   preloadCommercialAssets,
   renderCommercialFrame,
   type CommercialAspect,
@@ -65,6 +67,8 @@ export default function WebsiteShowcaseAd({
   const [aspect, setAspect] = useState<CommercialAspect>('16:9');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(true);
   const [displayTimeSec, setDisplayTimeSec] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);
   const [copyToast, setCopyToast] = useState<string>('');
@@ -105,6 +109,7 @@ export default function WebsiteShowcaseAd({
   }, [displayTimeSec]);
 
   const currentAct = COMMERCIAL_ACTS[currentActIdx];
+  const activeVoiceInfo = useMemo(() => getActiveVoiceCue(displayTimeSec), [displayTimeSec]);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,7 +124,7 @@ export default function WebsiteShowcaseAd({
     };
   }, []);
 
-  // Pure Sample-Exact Web Audio Soundtrack Engine (Zero external fetches, 100% offline + iOS safe)
+  // Dual-Stem Audio Engine (/ad_bg_exact.mp3 + /ad_voice_studio.wav)
   useEffect(() => {
     if (exportState.active || !isPlaying || !soundEnabled) {
       if (audioRef.current) {
@@ -132,7 +137,8 @@ export default function WebsiteShowcaseAd({
     try {
       const engine = new CommercialSoundtrackEngine(() => timeSecRef.current, false);
       engine.setMuted(false);
-      engine.start();
+      engine.setVoiceEnabled(voiceEnabled);
+      void engine.start();
       audioRef.current = engine;
     } catch {}
 
@@ -144,7 +150,11 @@ export default function WebsiteShowcaseAd({
     };
   }, [isPlaying, soundEnabled, exportState.active]);
 
-  // 60fps Audio-Reactive Silk Canvas Render Loop
+  useEffect(() => {
+    audioRef.current?.setVoiceEnabled(voiceEnabled);
+  }, [voiceEnabled]);
+
+  // 60fps Canvas Motion Loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -175,10 +185,11 @@ export default function WebsiteShowcaseAd({
         timeSecRef.current,
         liveData,
         assetsRef.current,
-        bars
+        bars,
+        captionsEnabled
       );
 
-      if (now - lastUiSync > 90) {
+      if (now - lastUiSync > 70) {
         lastUiSync = now;
         setDisplayTimeSec(timeSecRef.current);
       }
@@ -188,7 +199,7 @@ export default function WebsiteShowcaseAd({
 
     rafId = window.requestAnimationFrame(renderLoop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [aspect, isPlaying, liveData, assetsReady, exportState.active]);
+  }, [aspect, isPlaying, liveData, assetsReady, exportState.active, captionsEnabled]);
 
   const seekToTime = useCallback(
     (targetSec: number) => {
@@ -207,12 +218,14 @@ export default function WebsiteShowcaseAd({
             canvas.height,
             clamped,
             liveData,
-            assetsRef.current
+            assetsRef.current,
+            null,
+            captionsEnabled
           );
         }
       }
     },
-    [liveData]
+    [liveData, captionsEnabled]
   );
 
   const cycleAspect = () => {
@@ -277,6 +290,8 @@ export default function WebsiteShowcaseAd({
     try {
       exportAudio = new CommercialSoundtrackEngine(() => exportElapsed, true);
       exportAudio.setMuted(false);
+      exportAudio.setVoiceEnabled(voiceEnabled);
+      await exportAudio.preloadAudioBuffers();
       const aStream = exportAudio.getAudioStream();
       if (aStream) {
         aStream.getAudioTracks().forEach((tr) => combinedStream.addTrack(tr));
@@ -285,7 +300,7 @@ export default function WebsiteShowcaseAd({
 
     const recorder = new MediaRecorder(combinedStream, {
       mimeType: picked.mime,
-      videoBitsPerSecond: 8_000_000,
+      videoBitsPerSecond: 8_500_000,
     });
     const chunks: BlobPart[] = [];
     recorder.ondataavailable = (ev) => {
@@ -302,7 +317,7 @@ export default function WebsiteShowcaseAd({
     });
 
     recorder.start(250);
-    exportAudio?.start();
+    await exportAudio?.start();
 
     const startWall = performance.now();
     await new Promise<void>((resolveRender) => {
@@ -310,7 +325,7 @@ export default function WebsiteShowcaseAd({
         exportElapsed = (performance.now() - startWall) / 1000;
         const clampedT = Math.min(exportDurationSec - 0.01, exportElapsed);
         const bars = exportAudio?.getFrequencyBars(18) || null;
-        renderCommercialFrame(octx, w, h, clampedT, liveData, assetsRef.current, bars);
+        renderCommercialFrame(octx, w, h, clampedT, liveData, assetsRef.current, bars, captionsEnabled);
 
         const prevCanvas = canvasRef.current;
         const pctx = prevCanvas?.getContext('2d');
@@ -351,7 +366,7 @@ export default function WebsiteShowcaseAd({
     setExportState({
       active: false,
       pct: 100,
-      note: `✓ Exported 20s ${picked.ext.toUpperCase()} (${(blob.size / (1024 * 1024)).toFixed(2)} MB)!`,
+      note: `✓ Ready! Exported 20s ${picked.ext.toUpperCase()} (${(blob.size / (1024 * 1024)).toFixed(2)} MB)!`,
     });
     window.setTimeout(() => setExportState({ active: false, pct: 0, note: '' }), 5000);
   };
@@ -366,10 +381,10 @@ export default function WebsiteShowcaseAd({
       className="fixed inset-0 z-[920] bg-black/95 backdrop-blur-2xl flex flex-col items-center justify-center p-2 sm:p-4 select-none animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label="ikA World 20s Showcase Ad"
+      aria-label="ikA World 20s Interactive Showcase Ad"
     >
-      <div className="w-full max-w-5xl flex flex-col gap-2.5 max-h-[98vh]">
-        {/* MINIMAL HEADER BAR */}
+      <div className="w-full max-w-5xl flex flex-col gap-2 max-h-[98vh]">
+        {/* STUDIO HEADER BAR */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-bold text-[11px] tracking-wide flex items-center gap-1.5">
@@ -393,6 +408,34 @@ export default function WebsiteShowcaseAd({
 
             <button
               type="button"
+              data-testid="ad-voice-toggle"
+              onClick={() => setVoiceEnabled((v) => !v)}
+              className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                voiceEnabled && soundEnabled
+                  ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-100'
+                  : 'bg-white/[0.08] border-white/15 text-slate-300 hover:text-white'
+              }`}
+              title="Toggle Natural Studio Voiceover"
+            >
+              {voiceEnabled && soundEnabled ? '🎙️ Studio Voice' : '🎙️ Voice Off'}
+            </button>
+
+            <button
+              type="button"
+              data-testid="ad-captions-toggle"
+              onClick={() => setCaptionsEnabled((c) => !c)}
+              className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                captionsEnabled
+                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-100'
+                  : 'bg-white/[0.08] border-white/15 text-slate-300 hover:text-white'
+              }`}
+              title="Toggle Interactive Kinetic Captions"
+            >
+              {captionsEnabled ? '💬 Captions ON' : '💬 Captions Off'}
+            </button>
+
+            <button
+              type="button"
               data-testid="ad-audio-toggle"
               onClick={() => setSoundEnabled((s) => !s)}
               className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
@@ -401,7 +444,7 @@ export default function WebsiteShowcaseAd({
                   : 'bg-white/[0.08] border-white/15 text-slate-300 hover:text-white'
               }`}
             >
-              {soundEnabled ? '🔊 Sound ON' : '🔇 Muted'}
+              {soundEnabled ? '🔊 Sound' : '🔇 Muted'}
             </button>
 
             <button
@@ -411,7 +454,7 @@ export default function WebsiteShowcaseAd({
               onClick={handleExportVideoAd}
               className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-60 border border-emerald-300/40 text-[11px] font-bold text-white cursor-pointer transition"
             >
-              {exportState.active ? `Exporting ${exportState.pct}%` : '⬇️ Export Video'}
+              {exportState.active ? `Exporting ${exportState.pct}%` : '⬇️ Export MP4'}
             </button>
 
             <button
@@ -429,10 +472,10 @@ export default function WebsiteShowcaseAd({
         <div
           className={`relative mx-auto rounded-2xl overflow-hidden border border-emerald-400/30 bg-[#03090b] shadow-[0_20px_70px_rgba(16,185,129,0.2)] flex items-center justify-center ${
             aspect === '9:16'
-              ? 'h-[62vh] sm:h-[68vh] aspect-[9/16]'
+              ? 'h-[58vh] sm:h-[64vh] aspect-[9/16]'
               : aspect === '1:1'
-              ? 'h-[58vh] sm:h-[64vh] aspect-square'
-              : 'w-full aspect-video max-h-[68vh]'
+              ? 'h-[55vh] sm:h-[61vh] aspect-square'
+              : 'w-full aspect-video max-h-[63vh]'
           }`}
         >
           <canvas
@@ -452,14 +495,78 @@ export default function WebsiteShowcaseAd({
           )}
         </div>
 
+        {/* INTERACTIVE LIVE KINETIC CAPTION BAR (TAP WORDS OR ACTION CHIP TO JUMP STRAIGHT TO PORTAL MODULE!) */}
+        {captionsEnabled && (
+          <div
+            data-testid="ad-interactive-caption-bar"
+            className="rounded-xl bg-emerald-950/35 border border-emerald-400/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                🎙️ Live Cue
+              </span>
+              {activeVoiceInfo ? (
+                <div className="flex flex-wrap items-center gap-1 text-xs font-semibold">
+                  {activeVoiceInfo.cue.words.map((word, wIdx) => {
+                    const litIdx = Math.floor(activeVoiceInfo.progress * activeVoiceInfo.cue.words.length);
+                    return (
+                      <button
+                        key={`${activeVoiceInfo.cue.id}-${wIdx}`}
+                        type="button"
+                        onClick={() => {
+                          const wRatio = wIdx / Math.max(1, activeVoiceInfo.cue.words.length);
+                          const span = activeVoiceInfo.cue.adEndSec - activeVoiceInfo.cue.adStartSec;
+                          seekToTime(activeVoiceInfo.cue.adStartSec + wRatio * span);
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          wIdx < litIdx
+                            ? 'text-emerald-300'
+                            : wIdx === litIdx
+                            ? 'text-white underline decoration-emerald-400 decoration-2 underline-offset-4'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {word}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
+                  {COMMERCIAL_VOICE_CUES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => seekToTime(c.adStartSec + 0.05)}
+                      className="px-2 py-0.5 rounded-lg bg-white/[0.05] hover:bg-emerald-500/25 border border-white/10 hover:border-emerald-400/40 text-slate-300 hover:text-white transition cursor-pointer"
+                    >
+                      {c.chipLabel}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {activeVoiceInfo && onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate(activeVoiceInfo.cue.targetView)}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/45 border border-emerald-400/45 text-[11px] font-bold text-emerald-100 cursor-pointer transition shrink-0"
+              >
+                {activeVoiceInfo.cue.chipLabel}
+              </button>
+            )}
+          </div>
+        )}
+
         {exportState.note && (
           <div className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-100 text-center font-medium">
             {exportState.note}
           </div>
         )}
 
-        {/* CLEAN TRANSPORT + TIMELINE CHAPTER PILLS */}
-        <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2 flex flex-col gap-2">
+        {/* TRANSPORT + TIMELINE CHAPTER PILLS */}
+        <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2 flex flex-col gap-1.5">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
