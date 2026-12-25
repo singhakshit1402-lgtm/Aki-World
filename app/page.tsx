@@ -576,6 +576,7 @@ Sheer kindness aur academic royalty personified! 🌷 Inki class me kabhi wo ter
 • 🎓 **Ph.D. in Power Electronics** | NIT Rourkela (2019 – Jun 2025) | **9.21 CGPA** ⚛️
 • 📘 **Dual Degree (Power Systems & Power Electronics)** | ITER, Bhubaneswar | **9.64 CGPA** ⚡
 • 🥇 **B.Tech in Electrical & Electronics Engineering** | SOA University | **9.65 CGPA** 🏆
+• 🚪 **Verified Cabin:** Aryabhatta Block — 3rd Floor *(Department of Electrical & Electronic Engineering wing beside FIRE EXIT & Notice Board; Dr. Prerana Mohapatra desk cubicle inside)* 📍
 • 🔋 **Research Focus:** PV Grid Integration, EV Charging Stations Control, Smart Microgrids & AI/ML in Power Engineering
 
 💡 **CLASSROOM SURVIVAL GUIDE**
@@ -705,6 +706,20 @@ Kindness personified! 🌷 Ma'am lecture hall me aati hain toh aadha exam anxiet
 };
 
 function matchVerifiedCabinChatQuery(qLower: string): { text: string; nextSugg: string } | null {
+  if (
+    (qLower.includes('prerna') || qLower.includes('prerana') || qLower.includes('mohapatra')) &&
+    (qLower.includes('cabin') ||
+      qLower.includes('aryabhata') ||
+      qLower.includes('aryabhatta') ||
+      qLower.includes('kahan') ||
+      qLower.includes('where') ||
+      qLower.includes('floor'))
+  ) {
+    return {
+      text: `![Aryabhatta 3rd Floor EEE Dept Entrance](/cabins/aryabhatta-3f-eee-door.jpg) ![Dr Prerana Mohapatra Cabin Desk](/cabins/aryabhatta-3f-prerna-desk.jpg)\n\n🚪 **DR. PRERANA MOHAPATRA (PRM) CABIN — ARYABHATTA BLOCK, 3RD FLOOR** 📍\n\n• **Block & Floor:** **Aryabhatta Block**, **3rd Floor** (**Department of Electrical & Electronic Engineering** wing).\n• **Landmark:** Look for the burgundy **Department of Electrical & Electronic Engineering** board, green **FIRE EXIT** sign, fire extinguisher, waiting chairs & TV, then step through the glass doorway inside to the **Dr. Prerana Mohapatra** wooden desk cubicle.\n\n🧭 *Open **🧭 Cabins** from Overview or Sidebar for all teacher photos & 5-block map!*`,
+      nextSugg: 'Rahul Singh sir ka cabin kahan hai?',
+    };
+  }
   if (
     qLower.includes('seep') ||
     (qLower.includes('ccpd') &&
@@ -13840,7 +13855,7 @@ export default function CampusAIChat() {
                       <div>🎓 <strong>Ph.D:</strong> Power Electronics (NIT Rourkela, 9.21 CGPA)</div>
                       <div>📘 <strong>M.Tech / Dual:</strong> Power Systems (ITER, 9.64 CGPA)</div>
                       <div>🥇 <strong>B.Tech:</strong> EEE (SOA University, 9.65 CGPA)</div>
-                      <div>🔋 <strong>Focus:</strong> EV Charging, PV Grid Integration &amp; AI/ML</div>
+                      <div>🚪 <strong>Cabin:</strong> Aryabhatta 3rd Floor (EEE Wing)</div>
                     </div>
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> Pay genuine attention, maintain class decorum, and ask thoughtful questions—her polite demeanor makes doubt-clearing stress-free!

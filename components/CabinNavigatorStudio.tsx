@@ -4,17 +4,27 @@ import React, { useMemo, useState } from 'react';
 
 export type CampusBlockId = 'aryabhatta' | 'bhabha' | 'raman' | 'kc' | 'ramanujan';
 
-interface VerifiedPhotoSpot {
+interface VerifiedTeacherCabinCard {
   id: string;
   blockId: CampusBlockId;
+  teacherTitle: string;
+  subjectRole: string;
   floorLabel: string;
-  title: string;
   landmarkLine: string;
   plainDirections: string;
-  people?: Array<{ name: string; role: string; plateSpot: string; askPrompt?: string }>;
+  sharedDoorNote?: string;
   photos: Array<{ src: string; caption: string }>;
   copyText: string;
+  askPrompt: string;
   keywords: string;
+}
+
+interface RemainingTeacherNote {
+  name: string;
+  shortCode: string;
+  subject: string;
+  knownRoomHint: string;
+  askPrompt: string;
 }
 
 interface CampusBlockSimple {
@@ -30,98 +40,107 @@ interface CampusBlockSimple {
   rooms: Array<{ code: string; title: string; where: string }>;
 }
 
-const VERIFIED_PHOTO_SPOTS: VerifiedPhotoSpot[] = [
+const VERIFIED_TEACHER_CABINS: VerifiedTeacherCabinCard[] = [
   {
-    id: 'kc3-physics-cabin',
-    blockId: 'kc',
-    floorLabel: 'KC Block • 3rd Floor',
-    title: 'Shared Faculty Cabin (Nainsi Jain, Beena Srivastava, Shailja Varshney & Ashtha Goyal)',
-    landmarkLine: 'Directly in front of Applied Physics Lab (KC-310)',
-    plainDirections:
-      'Go to Kalpana Chawla (KC) Block 3rd Floor and find Applied Physics Lab (KC-310). Look straight across the corridor — the brown frosted-glass PUSH door right opposite Physics Lab has all 4 blue nameplates.',
-    people: [
-      {
-        name: 'Nainsi Jain',
-        role: 'Asst. Prof, CSE',
-        plateSpot: 'Top-Left nameplate',
-        askPrompt: 'Where is Nainsi Jain maam cabin in KC Block 3rd floor?',
-      },
-      {
-        name: 'Beena Srivastava',
-        role: 'Faculty Member',
-        plateSpot: 'Bottom-Left nameplate',
-        askPrompt: 'Where is Beena Srivastava maam cabin in KC Block 3rd floor?',
-      },
-      {
-        name: 'Shailja Varshney (SHV)',
-        role: 'Asst. Prof • CSE-2 C++ (25CS101)',
-        plateSpot: 'Top-Right nameplate',
-        askPrompt: 'Shailja Varshney maam ke baare me batao aur unka cabin kahan hai?',
-      },
-      {
-        name: 'Ashtha Goyal',
-        role: 'Asst. Prof, CSE',
-        plateSpot: 'Bottom-Right nameplate',
-        askPrompt: 'Where is Ashtha Goyal maam cabin in KC Block 3rd floor?',
-      },
-    ],
-    photos: [
-      {
-        src: '/cabins/kc3-physics-front.jpg',
-        caption: 'KC 3rd Floor Cabin Door (Opp. Physics Lab)',
-      },
-    ],
-    copyText:
-      'Kalpana Chawla Block (KC), 3rd Floor — Directly in front of Applied Physics Lab (KC-310). Shared Door Nameplates: Nainsi Jain (Top-Left), Beena Srivastava (Bottom-Left), Shailja Varshney (Top-Right), Ashtha Goyal (Bottom-Right).',
-    keywords: 'nainsi jain beena srivastava shailja varshney shv ashtha goyal physics lab kc-310 kc3 3rd floor c++',
-  },
-  {
-    id: 'kc0-seep-ccpd',
-    blockId: 'kc',
-    floorLabel: 'KC Block • Ground Floor',
-    title: 'SEEP Hall — Students Employability Enhancement Program',
-    landmarkLine: 'In front of Centre for Career Planning & Development (CCPD)',
-    plainDirections:
-      'Walk onto the Ground Floor of Kalpana Chawla (KC) Block near the Centre for Career Planning & Development (CCPD). Right in front of CCPD, look for the wooden glass-panel door beside the big white ABES SEEP board on the wall.',
-    photos: [
-      {
-        src: '/cabins/kc-ground-seep.jpg',
-        caption: 'SEEP Door (Opp. CCPD, KC Ground Floor)',
-      },
-    ],
-    copyText:
-      'SEEP (Students Employability Enhancement Program) — Kalpana Chawla Block (KC), Ground Floor, directly in front of Centre for Career Planning & Development (CCPD).',
-    keywords: 'seep ccpd centre for career planning development employability placement kc ground floor kc0',
-  },
-  {
-    id: 'aryabhatta-1f-rahul',
+    id: 'prerna-mohapatra',
     blockId: 'aryabhatta',
-    floorLabel: 'Aryabhatta Block • 1st Floor',
-    title: 'Rahul Singh Sir (RS) Cabin — Essentials of AI',
-    landmarkLine: '1st Floor inside dotted double glass doors (near FIRE EXIT & waiting benches)',
+    teacherTitle: 'Dr. Prerana Mohapatra (PRM)',
+    subjectRole: 'Electrical Engg. (25EL101) • CSE-2 Class Mentor-1',
+    floorLabel: 'Aryabhatta Block • 3rd Floor',
+    landmarkLine: 'Department of Electrical & Electronic Engineering (near FIRE EXIT & Notice Board)',
     plainDirections:
-      'Go to Aryabhatta Block (Top-Left behind Raman/KC) and take stairs/lift to the 1st Floor. Near the waiting chairs and wall TV, walk through the double black-framed dotted glass doors next to the green FIRE EXIT sign — Rahul Singh Sir’s wooden desk cubicle is inside.',
-    people: [
+      'Go up to the 3rd Floor of Aryabhatta Block. Look for the Department of Electrical & Electronic Engineering board, green FIRE EXIT sign & wall TV — walk through the glass doorway to Dr. Prerana Mohapatra’s wooden cubicle desk inside.',
+    photos: [
       {
-        name: 'Rahul Singh (RS)',
-        role: 'Asst. Prof & CSE-2 Mentor-3 • Essentials of AI (25AI101)',
-        plateSpot: 'Wooden desk cubicle inside hall',
-        askPrompt: 'Mr. Rahul Singh sir ke baare me batao aur unka Aryabhatta cabin kahan hai?',
+        src: '/cabins/aryabhatta-3f-eee-door.jpg',
+        caption: '1. Outside 3F Hallway (EEE Dept Board & FIRE EXIT Door)',
+      },
+      {
+        src: '/cabins/aryabhatta-3f-prerna-desk.jpg',
+        caption: '2. Inside Cubicle — Dr. Prerana Mohapatra Desk',
       },
     ],
+    copyText:
+      'Dr. Prerana Mohapatra (PRM) Cabin — Aryabhatta Block, 3rd Floor (Department of Electrical & Electronic Engineering wing, glass doorway near FIRE EXIT & notice board).',
+    askPrompt: 'Dr. Prerana Mohapatra mam ka cabin kahan hai?',
+    keywords: 'prerna prerana mohapatra prm electrical bee eee aryabhatta aryabhata 3rd floor mentor',
+  },
+  {
+    id: 'rahul-singh',
+    blockId: 'aryabhatta',
+    teacherTitle: 'Mr. Rahul Singh (RS)',
+    subjectRole: 'Essentials of AI (25AI101) • CSE-2 Class Mentor-3',
+    floorLabel: 'Aryabhatta Block • 1st Floor',
+    landmarkLine: 'Inside dotted double glass doors (near FIRE EXIT & waiting benches)',
+    plainDirections:
+      'Go to the 1st Floor of Aryabhatta Block. Walk past the waiting chairs and black wall TV toward the double dotted glass doors next to the green FIRE EXIT sign — Rahul Singh Sir’s wooden desk cubicle is inside.',
     photos: [
       {
         src: '/cabins/aryabhatta-1f-door.jpg',
-        caption: '1. Outside Door (1F Aryabhatta, near Fire Exit & Chairs)',
+        caption: '1. Outside 1F Door (near FIRE EXIT & Waiting Benches)',
       },
       {
         src: '/cabins/aryabhatta-1f-rahul-desk.jpg',
-        caption: '2. Inside Hall — Rahul Singh Desk Cabin',
+        caption: '2. Inside Cubicle — Rahul Singh Desk',
       },
     ],
     copyText:
-      'Rahul Singh Sir (RS) Cabin — Aryabhatta Block, 1st Floor (walk through the dotted glass double doors near the FIRE EXIT sign & waiting benches to the Rahul Singh wooden cubicle).',
-    keywords: 'rahul singh rs essentials of ai cabin aryabhatta 1st floor fire exit mentor cse-2',
+      'Mr. Rahul Singh (RS) Cabin — Aryabhatta Block, 1st Floor (dotted double glass doors near FIRE EXIT sign & waiting benches).',
+    askPrompt: 'Mr. Rahul Singh sir ke baare me batao aur unka cabin kahan hai?',
+    keywords: 'rahul singh rs ai essentials aryabhatta aryabhata 1st floor fire exit mentor',
+  },
+  {
+    id: 'shailja-varshney',
+    blockId: 'kc',
+    teacherTitle: 'Ms. Shailja Varshney (SHV)',
+    subjectRole: 'Programming in C++ (25CS101) & C++ Lab (RJ-106)',
+    floorLabel: 'Kalpana Chawla (KC) Block • 3rd Floor',
+    landmarkLine: 'Directly in front of Applied Physics Lab (KC-310)',
+    plainDirections:
+      'Go up to the 3rd Floor of Kalpana Chawla (KC) Block and reach Applied Physics Lab (KC-310). Look directly across the hallway — the frosted-glass PUSH door right in front of Physics Lab has 4 blue nameplates, with Shailja Varshney on the Top-Right.',
+    sharedDoorNote:
+      'Shared door with Nainsi Jain (Top-Left), Beena Srivastava (Bottom-Left) & Ashtha Goyal (Bottom-Right).',
+    photos: [
+      {
+        src: '/cabins/kc3-physics-front.jpg',
+        caption: 'KC 3rd Floor Cabin Door (Directly in Front of Physics Lab)',
+      },
+    ],
+    copyText:
+      'Ms. Shailja Varshney (SHV) Cabin — Kalpana Chawla (KC) Block, 3rd Floor, directly in front of Physics Lab (KC-310). Top-Right nameplate (shared door with Nainsi Jain, Beena Srivastava & Ashtha Goyal).',
+    askPrompt: 'Shailja Varshney maam ke baare me batao aur unka cabin kahan hai?',
+    keywords: 'shailja varshney shv c++ nainsi jain beena srivastava ashtha goyal kc 3rd floor physics lab kc-310',
+  },
+];
+
+const OTHER_OUR_TEACHERS: RemainingTeacherNote[] = [
+  {
+    name: 'Dr. Kartika Maheshwari (KM)',
+    shortCode: 'KM',
+    subject: 'Applied Physics (25AS101)',
+    knownRoomHint: 'Physics Lab KC-310 (KC 3F Mon P8–P9) • Cabin photo adding soon',
+    askPrompt: 'Prof. Kartika Maheshwari ke baare me batao',
+  },
+  {
+    name: 'Prof. Vimal Srivastava (VSV)',
+    shortCode: 'VSV',
+    subject: 'Maths / FLAS (25AS102)',
+    knownRoomHint: 'Lectures in RJ-102 / RJ-101 • Cabin photo adding soon',
+    askPrompt: 'Prof. Vimal Srivastava ke baare me batao',
+  },
+  {
+    name: 'Dr. Divyanshi Sharma (DSH)',
+    shortCode: 'DSH',
+    subject: 'EVS (25AS103) • CSE-2 Mentor-2',
+    knownRoomHint: 'RJ-102 & Wed Mentor-Mentee • Cabin photo adding soon',
+    askPrompt: 'Dr. Divyanshi Sharma ke baare me batao',
+  },
+  {
+    name: 'Mr. Shivam Mittal (SHM)',
+    shortCode: 'SHM',
+    subject: 'Web Designing Workshop (25VA151)',
+    knownRoomHint: 'Web Design Lab KCLG-03 (KC Ground) • Cabin photo adding soon',
+    askPrompt: 'Prof. Shivam Mittal ke baare me batao',
   },
 ];
 
@@ -133,18 +152,19 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
     positionLabel: 'Top-Left',
     badgeColor: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
     activeBorder: 'border-sky-400 ring-2 ring-sky-400/35 bg-sky-950/35',
-    shortTag: '1F Rahul Sir Cabin • Senior CSE/IT',
-    about: 'Stands behind Raman & Kalpana Chawla on the back-left side. Houses senior CSE/IT classrooms, labs, and Rahul Singh Sir’s 1st Floor cabin.',
+    shortTag: '3F Prerana Ma’am • 1F Rahul Sir',
+    about: 'Stands behind Raman & Kalpana Chawla on the back-left side. Houses Dr. Prerana Mohapatra’s cabin on 3rd Floor (EEE Dept) and Mr. Rahul Singh’s cabin on 1st Floor.',
     walkNoteFrom: {
       gate: 'Walk past KC / Raman across the Central Lawn toward the back-left building.',
-      kc: 'Step out to the back lawn and walk slightly North-West (~1.5 min).',
+      kc: 'Step out toward the back lawn and walk slightly North-West (~1.5 min).',
       raman: 'Walk straight behind Raman Block (~1 min).',
       ramanujan: 'Cross the Central Lawn diagonally toward the top-left (~2 min).',
       bhabha: 'Walk straight West along the rear walkway (~1 min).',
-      aryabhatta: 'You are in Aryabhatta Block — take stairs/lift to the 1st Floor for Rahul Sir’s cabin.',
+      aryabhatta: 'You are in Aryabhatta Block — 1st Floor = Rahul Sir • 3rd Floor = Dr. Prerana Mohapatra.',
     },
     rooms: [
-      { code: '1st Floor', title: 'Rahul Singh Sir (RS) Cabin', where: 'Inside dotted double glass doors near FIRE EXIT & benches' },
+      { code: '3rd Floor', title: 'Dr. Prerana Mohapatra (PRM) Cabin', where: 'EEE Dept wing beside FIRE EXIT & Notice Board' },
+      { code: '1st Floor', title: 'Mr. Rahul Singh (RS) Cabin', where: 'Dotted glass double doors near FIRE EXIT & benches' },
       { code: 'Upper Floors', title: 'Senior CSE / IT Classrooms & Labs', where: '2nd Year+ lectures & computing labs' },
     ],
   },
@@ -159,15 +179,14 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
     about: 'Stands behind Kalpana Chawla & Ramanujan on the back-right side. Houses Administrative offices and Basic Electronics Labs.',
     walkNoteFrom: {
       gate: 'Walk through the Central Lawn toward the back-right building.',
-      kc: 'Head out toward the back courtyard and walk North-East (~1.5 min).',
+      kc: 'Head toward the back courtyard and walk North-East (~1.5 min).',
       ramanujan: 'Walk straight behind Ramanujan Block (~1 min).',
       aryabhatta: 'Walk straight East along the back path (~1 min).',
       raman: 'Cross the Central Lawn diagonally toward the top-right (~2 min).',
       bhabha: 'You are in Bhabha Block — check 1st/2nd floor for Electronics Labs.',
     },
     rooms: [
-      { code: 'BH-115', title: 'Basic Electronics Lab (25EC151)', where: '1st Floor (Shahbaz Alam CSE-8 Lab)' },
-      { code: 'BH-216', title: 'Basic Electronics Lab II (25EC151)', where: '2nd Floor ECE Hardware Lab' },
+      { code: 'BH-115 / BH-216', title: 'Basic Electronics Labs (25EC151)', where: '1st & 2nd Floor ECE Hardware Labs' },
       { code: 'Ground / Offices', title: 'Administrative & Admissions Wing', where: 'Student inquiries & official desk work' },
     ],
   },
@@ -199,21 +218,21 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
     positionLabel: 'Front-Center ★',
     badgeColor: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
     activeBorder: 'border-emerald-400 ring-2 ring-emerald-400/45 bg-emerald-950/40',
-    shortTag: 'CCPD/SEEP • Physics Lab Cabin • KCLG',
-    about: 'Main center block between Raman (left) and Ramanujan (right). Houses CCPD & SEEP on Ground Floor, Physics Lab + 4-Teacher Cabin on 3rd Floor, and Web/Communication labs on Ground & 5th Floors.',
+    shortTag: '3F Physics Lab & Shailja Ma’am • KCLG',
+    about: 'Main center block between Raman (left) and Ramanujan (right). Houses KC-310 Physics Lab & Shailja Varshney Ma’am’s 3rd Floor Cabin (opposite Physics Lab), plus KCLG coding labs & CCPD/SEEP on Ground Floor.',
     walkNoteFrom: {
       gate: 'Walk straight to the center building in the front row.',
-      ramanujan: 'Walk out of Ramanujan toward the Left (West, ~45m) straight into KC center entrance.',
-      raman: 'Walk out of Raman toward the Right (East, ~45m) straight into KC entrance.',
+      ramanujan: 'Exit Ramanujan heading Left (West, ~45m) straight into KC center entrance.',
+      raman: 'Exit Raman heading Right (East, ~45m) straight into KC entrance.',
       aryabhatta: 'Walk South-East across the Central Lawn (~1.5 min).',
       bhabha: 'Walk South-West across the Central Lawn (~1.5 min).',
-      kc: 'You are inside KC Block! Ground: CCPD & SEEP • 3rd Floor: Physics Lab & 4-Teacher Cabin • 5th Floor: KC-509/510.',
+      kc: 'You are inside KC Block! Ground: KCLG Labs & CCPD • 3rd Floor: Physics Lab & Shailja Ma’am Cabin • 5th Floor: KC-509/510.',
     },
     rooms: [
-      { code: 'Ground (Opp. CCPD)', title: 'SEEP Hall & Career Cell Area', where: 'Verified Photo Spot — wooden glass door right opposite CCPD' },
-      { code: 'KCLG-03 to 06', title: 'C++ & Web Designing Ground Labs', where: 'Lower Ground Floor (CSE-2 Friday & CSE-8 Mon Coding Labs)' },
-      { code: 'KC-310 (3rd Floor)', title: 'Applied Physics Lab & Opp. 4-Faculty Cabin', where: 'Verified Photo Spot — Nainsi Jain, Beena Srivastava, Shailja Varshney, Ashtha Goyal' },
-      { code: 'KC-509 / KC-510', title: 'Web Workshop & Communication Lab', where: '5th Floor labs (Mr. Rohit Pratap & Dr. Shruti Singh)' },
+      { code: 'KC-310 (3rd Floor)', title: 'Physics Lab & Shailja Ma’am Cabin Opp. Door', where: 'Shared door: Nainsi Jain, Beena Srivastava, Shailja Varshney, Ashtha Goyal' },
+      { code: 'KCLG-03 to 06', title: 'C++ & Web Designing Ground Labs', where: 'Lower Ground Floor (Web Design 25VA151 & C++ Lab)' },
+      { code: 'Ground (Opp. CCPD)', title: 'SEEP Hall & Career Cell Area', where: 'Wooden glass doorway in front of CCPD' },
+      { code: 'KC-509 / KC-510', title: 'Web Workshop & Communication Lab', where: '5th Floor labs' },
     ],
   },
   {
@@ -224,7 +243,7 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
     badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
     activeBorder: 'border-amber-400 ring-2 ring-amber-400/35 bg-amber-950/35',
     shortTag: 'RJ-102 (CSE-2) • RJ-204 (CSE-8)',
-    about: 'Rightmost block in the front row beside Kalpana Chawla Block. Main classroom building for CSE-2 (1st floor) and CSE-8 (2nd floor).',
+    about: 'Rightmost block in the front row beside Kalpana Chawla Block. Main lecture building for CSE-2 (1st floor) and CSE-8 (2nd floor).',
     walkNoteFrom: {
       gate: 'Walk along the front row to the rightmost building.',
       kc: 'Exit KC heading Right (East, ~45m) directly into Ramanujan Block.',
@@ -234,7 +253,7 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
       ramanujan: 'You are in Ramanujan Block — 1st Floor is RJ-101/102/106/109, 2nd Floor is RJ-204/205/207.',
     },
     rooms: [
-      { code: 'RJ-Basement', title: 'Electrical BEE Lab & Mentor Room', where: 'Dr. Prerana Mohapatra (PRM), CSE-2 Wed Mentor counseling' },
+      { code: 'RJ-Basement', title: 'Electrical BEE Lab & Mentor Room', where: 'Dr. Prerana Mohapatra (PRM) BEE Lab & Wed Mentor-Mentee' },
       { code: 'RJ-101 / RJ-102', title: 'CSE-2 Main Lecture Halls', where: '1st Floor primary classrooms' },
       { code: 'RJ-106 & RJ-109', title: 'CSE-2 C++ Lab (SHV) & CAD Lab', where: '1st Floor labs' },
       { code: 'RJ-204 / 205 / 207', title: 'CSE-8 Lecture Classrooms', where: '2nd Floor classrooms' },
@@ -250,39 +269,35 @@ export default function CabinNavigatorStudio({
   attachmentsSlot?: React.ReactNode;
 }) {
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedBlockId, setSelectedBlockId] = useState<CampusBlockId>('kc');
+  const [selectedBlockId, setSelectedBlockId] = useState<CampusBlockId>('aryabhatta');
   const [originBlockId, setOriginBlockId] = useState<CampusBlockId | 'gate'>('gate');
-  const [showAllPhotos, setShowAllPhotos] = useState<boolean>(true);
   const [zoomPhoto, setZoomPhoto] = useState<{ src: string; caption: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string>('');
 
   const selectedBlock = useMemo(
-    () => CAMPUS_BLOCKS.find((b) => b.id === selectedBlockId) || CAMPUS_BLOCKS[3],
+    () => CAMPUS_BLOCKS.find((b) => b.id === selectedBlockId) || CAMPUS_BLOCKS[0],
     [selectedBlockId]
   );
 
-  const visibleSpots = useMemo(() => {
+  const visibleTeacherCabins = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      return VERIFIED_PHOTO_SPOTS.filter((spot) =>
-        `${spot.title} ${spot.landmarkLine} ${spot.plainDirections} ${spot.floorLabel} ${spot.keywords}`.toLowerCase().includes(q)
-      );
-    }
-    if (showAllPhotos) return VERIFIED_PHOTO_SPOTS;
-    return VERIFIED_PHOTO_SPOTS.filter((spot) => spot.blockId === selectedBlockId);
-  }, [searchQuery, showAllPhotos, selectedBlockId]);
-
-  const matchedBlocks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return CAMPUS_BLOCKS.filter((blk) =>
-      `${blk.name} ${blk.shortCode} ${blk.about} ${blk.rooms.map((r) => `${r.code} ${r.title} ${r.where}`).join(' ')}`
+    if (!q) return VERIFIED_TEACHER_CABINS;
+    return VERIFIED_TEACHER_CABINS.filter((card) =>
+      `${card.teacherTitle} ${card.subjectRole} ${card.floorLabel} ${card.landmarkLine} ${card.plainDirections} ${card.sharedDoorNote || ''} ${card.keywords}`
         .toLowerCase()
         .includes(q)
     );
   }, [searchQuery]);
 
-  const copySpotText = async (id: string, text: string) => {
+  const visibleOtherTeachers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return OTHER_OUR_TEACHERS;
+    return OTHER_OUR_TEACHERS.filter((t) =>
+      `${t.name} ${t.shortCode} ${t.subject} ${t.knownRoomHint}`.toLowerCase().includes(q)
+    );
+  }, [searchQuery]);
+
+  const copyText = async (id: string, text: string) => {
     try {
       await navigator.clipboard?.writeText(text);
       setCopiedId(id);
@@ -297,10 +312,7 @@ export default function CabinNavigatorStudio({
         key={blk.id}
         type="button"
         data-testid={`map-block-${blk.id}`}
-        onClick={() => {
-          setSelectedBlockId(blk.id);
-          setShowAllPhotos(false);
-        }}
+        onClick={() => setSelectedBlockId(blk.id)}
         className={`w-full text-left rounded-2xl p-3.5 border transition cursor-pointer flex flex-col justify-between gap-2 ${
           active
             ? blk.activeBorder
@@ -322,39 +334,22 @@ export default function CabinNavigatorStudio({
   };
 
   return (
-    <div data-testid="cabin-navigator-studio" className="space-y-5 text-left">
+    <div data-testid="cabin-navigator-studio" className="space-y-6 text-left">
       {/* 1. SIMPLE SEARCH BAR */}
-      <div className="glossy-tile rounded-2xl border border-white/15 bg-black/60 backdrop-blur-md p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-extrabold text-white">Find Teacher Cabin, Lab, or Block</h2>
-            <p className="text-xs text-slate-300">
-              Simple campus guide with real door photos — tap any block or search by name.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery('');
-              setShowAllPhotos(true);
-            }}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition ${
-              showAllPhotos && !searchQuery
-                ? 'bg-emerald-500 text-black border-emerald-400'
-                : 'bg-white/[0.07] text-slate-200 border-white/15 hover:bg-white/15'
-            }`}
-          >
-            All Verified Photos ({VERIFIED_PHOTO_SPOTS.length})
-          </button>
+      <div className="glossy-tile rounded-2xl border border-white/15 bg-black/60 backdrop-blur-md p-4 space-y-2.5">
+        <div>
+          <h2 className="text-base font-extrabold text-white">Our Teachers’ Cabins &amp; Real Photos</h2>
+          <p className="text-xs text-slate-300">
+            Find where your teachers sit, tap any photo to zoom, or check the 5-block campus layout right below.
+          </p>
         </div>
-
         <div className="relative">
           <input
             type="text"
             data-testid="cabin-search-input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search teacher or place (e.g. Rahul Singh, Shailja, Nainsi, SEEP, CCPD, Physics Lab)..."
+            placeholder="Search teacher or block (e.g. Prerna, Rahul, Shailja, Aryabhatta, KC 3rd Floor)..."
             className="w-full bg-black/75 border border-white/15 focus:border-emerald-400 rounded-xl px-4 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
           />
           {searchQuery && (
@@ -370,12 +365,132 @@ export default function CabinNavigatorStudio({
         </div>
       </div>
 
-      {/* 2. EASY REAL-LIFE 5-BLOCK MAP (EXACT POSITIONS) */}
-      <div className="glossy-tile rounded-2xl border border-white/15 bg-black/60 backdrop-blur-md p-4 space-y-3.5">
+      {/* 2. ALL OUR TEACHERS' CABIN LOCATIONS & PHOTOS FIRST */}
+      <div data-testid="our-teachers-cabins-section" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm sm:text-base font-extrabold text-white">
+            👩‍🏫 Verified Teacher Cabin Photos ({visibleTeacherCabins.length})
+          </h3>
+          <span className="text-[11px] text-emerald-300 font-medium">Tap any photo to open fullscreen</span>
+        </div>
+
+        {visibleTeacherCabins.length === 0 ? (
+          <div className="glossy-tile rounded-2xl border border-white/10 p-4 text-center text-xs text-slate-300">
+            No verified cabin photo matched &ldquo;{searchQuery}&rdquo;. Check remaining faculty or blocks below!
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {visibleTeacherCabins.map((card) => (
+              <div
+                key={card.id}
+                data-testid={`cabin-spot-${card.id}`}
+                className="glossy-tile rounded-2xl border border-white/15 bg-black/65 backdrop-blur-md p-4 sm:p-5 space-y-3.5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-flex px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-200">
+                      {card.floorLabel}
+                    </span>
+                    <h4 className="text-base font-extrabold text-white mt-1.5">{card.teacherTitle}</h4>
+                    <p className="text-[11px] text-sky-200 font-medium">{card.subjectRole}</p>
+                    <p className="text-xs font-semibold text-amber-200 mt-1">📍 {card.landmarkLine}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void copyText(card.id, card.copyText)}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer transition"
+                    >
+                      {copiedId === card.id ? '✓ Copied' : '📋 Copy'}
+                    </button>
+                    {onAskAi && (
+                      <button
+                        type="button"
+                        onClick={() => onAskAi(card.askPrompt)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 cursor-pointer transition"
+                      >
+                        Ask AI
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-200 leading-relaxed bg-white/[0.04] border border-white/10 rounded-xl p-3">
+                  {card.plainDirections}
+                </p>
+
+                {card.sharedDoorNote && (
+                  <p className="text-[11px] text-slate-300 px-1">
+                    ℹ️ {card.sharedDoorNote}
+                  </p>
+                )}
+
+                <div className={`grid gap-3 ${card.photos.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 max-w-md'}`}>
+                  {card.photos.map((ph) => (
+                    <button
+                      key={ph.src}
+                      type="button"
+                      onClick={() => setZoomPhoto(ph)}
+                      className="group relative rounded-xl overflow-hidden border border-white/15 bg-black text-left cursor-zoom-in"
+                    >
+                      <img
+                        src={ph.src}
+                        alt={ph.caption}
+                        className="w-full h-56 sm:h-64 object-cover group-hover:scale-[1.02] transition duration-200"
+                      />
+                      <div className="inset-x-0 bottom-0 px-3 py-2 bg-black/80 text-[11px] font-semibold text-slate-100 flex items-center justify-between gap-2">
+                        <span className="truncate">{ph.caption}</span>
+                        <span className="text-[10px] text-emerald-300 flex-shrink-0">Tap to zoom</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Remaining Section Teachers (Photo adding soon) */}
+        {visibleOtherTeachers.length > 0 && (
+          <div className="glossy-tile rounded-2xl border border-white/12 bg-black/50 p-4 space-y-2.5">
+            <div className="text-xs font-extrabold text-slate-200">
+              📋 Other CSE-2 Faculty (Cabin Photos Adding Soon)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {visibleOtherTeachers.map((t) => (
+                <div
+                  key={t.shortCode}
+                  className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">{t.name}</div>
+                    <div className="text-[10px] text-slate-300 truncate">{t.subject} • {t.knownRoomHint}</div>
+                  </div>
+                  {onAskAi && (
+                    <button
+                      type="button"
+                      onClick={() => onAskAi(t.askPrompt)}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-100 cursor-pointer flex-shrink-0"
+                    >
+                      Ask AI
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. UNDER THAT: REAL-LIFE 5-BLOCK LAYOUT (TAP ANY BLOCK) */}
+      <div
+        data-testid="real-life-5-block-layout"
+        className="glossy-tile rounded-2xl border border-white/15 bg-black/60 backdrop-blur-md p-4 space-y-3.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-white">🗺️ Real-Life 5-Block Layout (Tap Any Block)</h3>
-            <p className="text-[11px] text-slate-400">Arranged exactly as the buildings stand on campus</p>
+            <p className="text-[11px] text-slate-400">Exact campus block positions — tap any building to see inside &amp; directions</p>
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="simple-origin-select" className="text-[11px] text-slate-400">
@@ -418,7 +533,7 @@ export default function CabinNavigatorStudio({
           {renderBlockCard(CAMPUS_BLOCKS[4])}
         </div>
 
-        {/* Simple 1-line Selected Block Explanation & Rooms */}
+        {/* Selected Block Rooms & Walking Directions */}
         <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-extrabold text-white">{selectedBlock.name} — Inside &amp; Directions</h4>
@@ -439,137 +554,15 @@ export default function CabinNavigatorStudio({
         </div>
       </div>
 
-      {/* Matching Blocks when searching */}
-      {searchQuery.trim() && matchedBlocks.length > 0 && visibleSpots.length === 0 && (
-        <div data-testid="cabin-search-results" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {matchedBlocks.map((b) => (
-            <button
-              key={`match-${b.id}`}
-              type="button"
-              onClick={() => {
-                setSelectedBlockId(b.id);
-                setShowAllPhotos(false);
-                setSearchQuery('');
-              }}
-              className="text-left p-3 rounded-xl bg-white/[0.05] hover:bg-emerald-500/20 border border-white/15 cursor-pointer"
-            >
-              <div className="text-xs font-bold text-white">{b.name}</div>
-              <div className="text-[11px] text-slate-300">{b.shortTag}</div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* 3. REAL PHOTO CABIN & LANDMARK CARDS (PLAIN ENGLISH) */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm sm:text-base font-extrabold text-white">
-            📸 Verified Cabin &amp; Door Photo Guides ({visibleSpots.length})
-          </h3>
-          {!showAllPhotos && !searchQuery && (
-            <button
-              type="button"
-              onClick={() => setShowAllPhotos(true)}
-              className="text-xs text-emerald-300 hover:text-emerald-200 underline cursor-pointer"
-            >
-              Show all verified photos
-            </button>
-          )}
-        </div>
-
-        {visibleSpots.length === 0 ? (
-          <div className="glossy-tile rounded-2xl border border-white/10 p-5 text-center text-xs text-slate-300">
-            No cabin photo matched &ldquo;{searchQuery}&rdquo; yet — check the block room directory above or ask ikA in chat!
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {visibleSpots.map((spot) => (
-              <div
-                key={spot.id}
-                data-testid={`cabin-spot-${spot.id}`}
-                className="glossy-tile rounded-2xl border border-white/15 bg-black/65 backdrop-blur-md p-4 sm:p-5 space-y-3.5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-flex px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-200">
-                      {spot.floorLabel}
-                    </span>
-                    <h4 className="text-base font-extrabold text-white mt-1.5">{spot.title}</h4>
-                    <p className="text-xs font-semibold text-amber-200 mt-0.5">📍 {spot.landmarkLine}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void copySpotText(spot.id, spot.copyText)}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer transition flex-shrink-0"
-                  >
-                    {copiedId === spot.id ? '✓ Copied' : '📋 Copy Location'}
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-200 leading-relaxed bg-white/[0.04] border border-white/10 rounded-xl p-3">
-                  {spot.plainDirections}
-                </p>
-
-                {spot.people && spot.people.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {spot.people.map((person) => (
-                      <div
-                        key={person.name}
-                        className="rounded-xl bg-[#163675]/25 border border-sky-400/30 px-3 py-2 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-white truncate">{person.name}</div>
-                          <div className="text-[10px] text-slate-300 truncate">{person.role} • {person.plateSpot}</div>
-                        </div>
-                        {onAskAi && person.askPrompt && (
-                          <button
-                            type="button"
-                            onClick={() => onAskAi(person.askPrompt!)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-bold text-emerald-200 cursor-pointer flex-shrink-0"
-                          >
-                            Ask AI
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className={`grid gap-3 ${spot.photos.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 max-w-md'}`}>
-                  {spot.photos.map((ph) => (
-                    <button
-                      key={ph.src}
-                      type="button"
-                      onClick={() => setZoomPhoto(ph)}
-                      className="group relative rounded-xl overflow-hidden border border-white/15 bg-black text-left cursor-zoom-in"
-                    >
-                      <img
-                        src={ph.src}
-                        alt={ph.caption}
-                        className="w-full h-56 sm:h-64 object-cover group-hover:scale-[1.02] transition duration-200"
-                      />
-                      <div className="inset-x-0 bottom-0 px-3 py-2 bg-black/80 text-[11px] font-semibold text-slate-100 flex items-center justify-between gap-2">
-                        <span className="truncate">{ph.caption}</span>
-                        <span className="text-[10px] text-emerald-300 flex-shrink-0">Tap to zoom</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* 4. BOSS / COMMUNITY UPLOADED CABIN GUIDES */}
+      {/* 4. EXTRA BOSS / UPLOADED CABIN PHOTOS */}
       {attachmentsSlot && (
         <div className="glossy-tile rounded-2xl border border-white/12 bg-black/55 backdrop-blur-md p-4 space-y-2">
-          <div className="text-xs font-extrabold text-white">📁 Extra Uploaded Block Maps &amp; Photos</div>
+          <div className="text-xs font-extrabold text-white">📁 Extra Uploaded Block Maps &amp; Cabin Photos</div>
           {attachmentsSlot}
         </div>
       )}
 
-      {/* Simple Lightbox */}
+      {/* Fullscreen Image Lightbox */}
       {zoomPhoto && (
         <div
           role="dialog"
