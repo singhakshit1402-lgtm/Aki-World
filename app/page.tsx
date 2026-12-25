@@ -8307,7 +8307,8 @@ export default function CampusAIChat() {
   const handleToggleAgrimaHeart = async () => {
     if (!isBoss) return;
     const nextVal = !agrimaHeartEnabled;
-    agrimaHeartLockUntilRef.current = Date.now() + 5000;
+    // Outlast server-side 15s matrix cache TTL across serverless containers so Boss UI never flickers back
+    agrimaHeartLockUntilRef.current = Date.now() + 20000;
     setAgrimaHeartEnabled(nextVal);
     try {
       localStorage.setItem('ika_agrima_heart_v1', String(nextVal));
@@ -8325,7 +8326,7 @@ export default function CampusAIChat() {
         body: JSON.stringify({ action: 'SET_AGRIMA_HEART', enabled: nextVal, user: currentUser }),
       });
       if (res.ok) {
-        agrimaHeartLockUntilRef.current = Date.now() + 1500;
+        agrimaHeartLockUntilRef.current = Math.max(agrimaHeartLockUntilRef.current, Date.now() + 16000);
       }
     } catch {}
   };
