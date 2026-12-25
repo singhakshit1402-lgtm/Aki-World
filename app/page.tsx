@@ -12143,7 +12143,7 @@ export default function CampusAIChat() {
                     className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-rose-500/20 to-pink-500/25 hover:from-amber-500/40 hover:to-pink-500/40 backdrop-blur-md border border-amber-400/55 text-xs font-semibold text-amber-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] shadow-[0_0_16px_-4px_rgba(251,191,36,0.5)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🎬</span>
-                    <span>Promo Ad</span>
+                    <span>TV Video Ad</span>
                   </button>
                   <button
                     type="button"
