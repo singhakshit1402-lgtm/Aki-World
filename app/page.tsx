@@ -6314,6 +6314,7 @@ export default function CampusAIChat() {
 
     const runFastOfflineWarmup = () => {
       if (!navigator.onLine) return;
+      if (!localStorage.getItem('campus_user') && !sessionStorage.getItem('campus_tab_user')) return;
       const uploadUrls = getUploadDocumentUrls(tileUploadsRef.current);
       uploadUrls.forEach((u) => warmedUploadUrlsRef.current.add(u));
       const priorityUserSongs = [
@@ -6344,7 +6345,7 @@ export default function CampusAIChat() {
       window.removeEventListener('online', runFastOfflineWarmup);
       window.clearTimeout(idleTimer);
     };
-  }, []);
+  }, [currentUser?.admissionNo]);
 
   // Priority cache newly fetched/uploaded files immediately when tileUploads updates online
   useEffect(() => {
@@ -6785,7 +6786,7 @@ export default function CampusAIChat() {
               };
               songFetchCacheRef.current[song.id] = info;
               if (info.previewUrl) {
-                void cacheSongAudioOffline(song);
+                void cacheSongAudioOffline(song, info.previewUrl);
               }
             } catch (fetchErr) {
               const fallbackBlob = await resolveOfflineSongBlobUrl(song);
@@ -7572,7 +7573,10 @@ export default function CampusAIChat() {
 
     // Pre-warm #1 featured track silently so tapping Play Ishq Di Bajiyaan starts in 0ms
     const featuredSong = STUDENT_MOOD_PLAYLISTS[0]?.songs[0];
-    if (featuredSong && !songFetchCacheRef.current[featuredSong.id]) {
+    const hasActiveUserSession =
+      typeof window !== 'undefined' &&
+      Boolean(localStorage.getItem('campus_user') || sessionStorage.getItem('campus_tab_user'));
+    if (featuredSong && hasActiveUserSession && !songFetchCacheRef.current[featuredSong.id]) {
       const params = new URLSearchParams({
         q: featuredSong.query,
         title: featuredSong.title,

@@ -955,7 +955,7 @@ export async function GET(req: NextRequest) {
       const suggestions = await queryJioSaavnAutocomplete(cleanQ, allowUserRequested);
       return NextResponse.json(
         { ok: true, suggestions },
-        { headers: { 'Cache-Control': 'public, max-age=600' } }
+        { headers: { 'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400' } }
       );
     } catch {
       return NextResponse.json({ ok: true, suggestions: [] });
@@ -1016,15 +1016,32 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Track blocked by clean policy' }, { status: 400 });
       }
 
-      let upstream = await fetch(directPayload.previewUrl, { cache: 'force-cache' });
+      // Edge-cached zero-proxy JSON lookup so browsers download audio bytes straight from CDN (0 Vercel Fast Origin bytes!)
+      if (mode === 'audio' && searchParams.get('direct') === 'json') {
+        return NextResponse.json(
+          {
+            ok: true,
+            cdnUrl: directPayload.previewUrl,
+            trackName: directPayload.trackName,
+            artistName: directPayload.artistName,
+            collectionName: directPayload.collectionName || '',
+            durationSec: directPayload.durationSec,
+            peakStartSec: directPayload.peakStartSec,
+            sourceProvider: directPayload.sourceProvider || 'jiosaavn',
+          },
+          { headers: { 'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000' } }
+        );
+      }
+
+      let upstream = await fetch(directPayload.previewUrl, { cache: 'no-store' });
       let usedUrl = directPayload.previewUrl;
       if (!upstream.ok && usedUrl.includes('_48.mp4')) {
         usedUrl = usedUrl.replace('_48.mp4', '_96.mp4');
-        upstream = await fetch(usedUrl, { cache: 'force-cache' });
+        upstream = await fetch(usedUrl, { cache: 'no-store' });
       }
       if (!upstream.ok && usedUrl.includes('_96.mp4')) {
         usedUrl = usedUrl.replace('_96.mp4', '_160.mp4');
-        upstream = await fetch(usedUrl, { cache: 'force-cache' });
+        upstream = await fetch(usedUrl, { cache: 'no-store' });
       }
       if (!upstream.ok) {
         return NextResponse.json({ ok: false, error: 'Upstream audio fetch failed' }, { status: 502 });
@@ -1040,7 +1057,7 @@ export async function GET(req: NextRequest) {
         'Content-Type': contentType,
         'Content-Length': String(audioBuffer.byteLength),
         'Accept-Ranges': 'bytes',
-        'Cache-Control': 'public, max-age=604800',
+        'Cache-Control': 'public, max-age=604800, s-maxage=604800',
         'X-Track-Title': encodeURIComponent(directPayload.trackName),
       };
       if (mode === 'download') {
@@ -1205,7 +1222,7 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json(
         { ok: true, results: rankedResults.slice(0, 8) },
-        { headers: { 'Cache-Control': 'public, max-age=1800' } }
+        { headers: { 'Cache-Control': 'public, max-age=1800, s-maxage=86400, stale-while-revalidate=604800' } }
       );
     } catch {
       return NextResponse.json({ ok: false, results: [] }, { status: 502 });
@@ -1217,7 +1234,7 @@ export async function GET(req: NextRequest) {
   if (cached) {
     return NextResponse.json(
       { ok: true, ...cached, cached: true },
-      { headers: { 'Cache-Control': 'public, max-age=86400' } }
+      { headers: { 'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000' } }
     );
   }
 
@@ -1291,7 +1308,7 @@ export async function GET(req: NextRequest) {
     previewCache.set(cacheKey, payload);
     return NextResponse.json(
       { ok: true, ...payload },
-      { headers: { 'Cache-Control': 'public, max-age=86400' } }
+      { headers: { 'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000' } }
     );
   } catch (err) {
     console.error('Song preview lookup error:', err);

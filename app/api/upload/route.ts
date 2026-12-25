@@ -93,6 +93,12 @@ export async function GET(req: NextRequest) {
       const remoteUrl =
         item.blobUrl || (item.fileUrl && item.fileUrl.startsWith('https://') ? item.fileUrl : '');
       if (remoteUrl) {
+        if (!wantDownload && !remoteUrl.includes('.private.blob.vercel-storage.com')) {
+          return NextResponse.redirect(remoteUrl, {
+            status: 307,
+            headers: { 'Cache-Control': 'public, max-age=3600' },
+          });
+        }
         const proxied = await fetchVercelBlobBinary(remoteUrl);
         if (proxied) {
           return new NextResponse(new Uint8Array(proxied.buffer), {

@@ -339,8 +339,29 @@ export async function readDocumentBytesOfflineOrNetwork(
   return { bytes: null, displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
 }
 
+async function fetchAudioDirectFromCdn(cdnUrl: string): Promise<{ blob: Blob; contentType: string } | null> {
+  const candidates = [cdnUrl];
+  if (cdnUrl.includes('_48.mp4')) {
+    candidates.push(cdnUrl.replace('_48.mp4', '_96.mp4'));
+    candidates.push(cdnUrl.replace('_48.mp4', '_160.mp4'));
+  }
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { mode: 'cors', cache: 'force-cache' });
+      if (!res.ok) continue;
+      const ct = res.headers.get('content-type') || 'audio/mp4';
+      const blob = await res.blob();
+      if (blob && blob.size >= 1024) {
+        return { blob, contentType: ct.includes('audio') || ct.includes('mp4') ? ct : 'audio/mp4' };
+      }
+    } catch {}
+  }
+  return null;
+}
+
 export async function cacheSongAudioOffline(
-  song: Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>
+  song: Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>,
+  directPreviewUrl?: string
 ): Promise<boolean> {
   if (typeof window === 'undefined' || !('caches' in window)) return false;
   const audioUrl = buildOfflineAudioCachePath(song);
@@ -360,6 +381,44 @@ export async function cacheSongAudioOffline(
       return true;
     }
     if (!navigator.onLine) return false;
+
+    // 1. Zero-Origin-Transfer Path: resolve small (~250B Edge-cached) JSON CDN URL and fetch audio direct from CDN
+    let resolvedCdnUrl = directPreviewUrl?.trim() || '';
+    if (resolvedCdnUrl && /_(96|160)\.mp4$/i.test(resolvedCdnUrl)) {
+      resolvedCdnUrl = resolvedCdnUrl.replace(/_(96|160)\.mp4$/i, '_48.mp4');
+    }
+    if (!resolvedCdnUrl || !/^https:\/\//i.test(resolvedCdnUrl)) {
+      try {
+        const metaRes = await fetch(`${audioUrl}&direct=json`, { cache: 'force-cache' });
+        if (metaRes.ok) {
+          const metaJson = (await metaRes.json()) as { ok?: boolean; cdnUrl?: string };
+          if (metaJson?.ok && metaJson.cdnUrl && /^https:\/\//i.test(metaJson.cdnUrl)) {
+            resolvedCdnUrl = metaJson.cdnUrl;
+          }
+        }
+      } catch {}
+    }
+
+    if (resolvedCdnUrl && /^https:\/\//i.test(resolvedCdnUrl)) {
+      const directHit = await fetchAudioDirectFromCdn(resolvedCdnUrl);
+      if (directHit) {
+        const cacheResp = new Response(directHit.blob, {
+          status: 200,
+          headers: {
+            'Content-Type': directHit.contentType,
+            'Content-Length': String(directHit.blob.size),
+          },
+        });
+        await cache.put(audioUrl, cacheResp);
+        recordOfflineSongId(song.id);
+        if (!MEMORY_OFFLINE_AUDIO_BLOBS.has(song.id)) {
+          MEMORY_OFFLINE_AUDIO_BLOBS.set(song.id, URL.createObjectURL(directHit.blob));
+        }
+        return true;
+      }
+    }
+
+    // 2. Resilient Fallback Proxy ONLY if direct CDN CORS fetch was blocked
     const res = await fetch(audioUrl, { cache: 'force-cache' });
     if (!res.ok) return false;
     const contentType = res.headers.get('content-type') || '';
