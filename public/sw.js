@@ -131,7 +131,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never serve stale data API responses from HTML cache
+  // 1B. Immutable Uploaded Binary Files (/api/upload?fileId=...) Cache-First for fast instant repeat open & offline
+  if (
+    url.origin === self.location.origin &&
+    url.pathname === '/api/upload' &&
+    url.searchParams.has('fileId') &&
+    !url.searchParams.has('download')
+  ) {
+    const fileKey = `${url.pathname}?fileId=${encodeURIComponent(url.searchParams.get('fileId') || '')}`;
+    event.respondWith(
+      caches.open(DOCS_CACHE).then(async (cache) => {
+        const cached =
+          (await cache.match(fileKey)) ||
+          (await cache.match(req.url)) ||
+          (await cache.match(req, { ignoreVary: true }));
+        if (cached) {
+          return cached;
+        }
+        try {
+          const net = await fetch(req);
+          if (net.ok) {
+            cache.put(fileKey, net.clone()).catch(() => {});
+          }
+          return net;
+        } catch {
+          throw new Error('Offline uploaded file uncached');
+        }
+      })
+    );
+    return;
+  }
+
+  // Never serve stale dynamic data API responses from HTML cache
   if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
     return;
   }

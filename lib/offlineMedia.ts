@@ -37,9 +37,54 @@ export const CORE_CAMPUS_OFFLINE_DOCS = [
   '/papers/sem1/ai_mt2.jpg',
 ];
 
-// Synchronous in-memory cache of Blob URLs for instant, gesture-safe mobile offline playback
+// Synchronous in-memory cache of Blob URLs & Docs for instant, zero-latency repeat opens
 const MEMORY_OFFLINE_AUDIO_BLOBS = new Map<string, string>();
+const MEMORY_OFFLINE_DOC_BYTES = new Map<string, { bytes: Uint8Array; mime: string }>();
+const IN_FLIGHT_UPLOAD_WARMS = new Set<string>();
 let activeWarmPromise: Promise<number> | null = null;
+
+export function getUploadDocumentUrls(
+  uploads: Array<{ id?: string; dataUrl?: string; fileUrl?: string; blobUrl?: string }>
+): string[] {
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const u of uploads) {
+    if (!u) continue;
+    let target = '';
+    if (
+      u.fileUrl &&
+      !u.fileUrl.startsWith('data:') &&
+      !u.fileUrl.includes('.private.blob.vercel-storage.com')
+    ) {
+      target = normalizeDocCacheKey(u.fileUrl);
+    } else if (
+      u.blobUrl &&
+      !u.blobUrl.startsWith('data:') &&
+      !u.blobUrl.includes('.private.blob.vercel-storage.com')
+    ) {
+      target = normalizeDocCacheKey(u.blobUrl);
+    } else if (u.id) {
+      target = `/api/upload?fileId=${encodeURIComponent(u.id)}`;
+    }
+    if (target && !seen.has(target)) {
+      seen.add(target);
+      urls.push(target);
+    }
+  }
+  return urls;
+}
+
+function rememberDocBytesInMemory(key: string, bytes: Uint8Array, mime: string): void {
+  if (!key || bytes.byteLength === 0) return;
+  if (MEMORY_OFFLINE_DOC_BYTES.has(key)) {
+    MEMORY_OFFLINE_DOC_BYTES.delete(key);
+  }
+  if (MEMORY_OFFLINE_DOC_BYTES.size >= 24) {
+    const oldestKey = MEMORY_OFFLINE_DOC_BYTES.keys().next().value;
+    if (oldestKey) MEMORY_OFFLINE_DOC_BYTES.delete(oldestKey);
+  }
+  MEMORY_OFFLINE_DOC_BYTES.set(key, { bytes, mime });
+}
 
 function notifyOfflineRegistryUpdated(): void {
   if (typeof window !== 'undefined') {
@@ -218,6 +263,18 @@ export async function readDocumentBytesOfflineOrNetwork(
   }
 
   const key = normalizeDocCacheKey(rawUrl);
+  const memHit = MEMORY_OFFLINE_DOC_BYTES.get(key);
+  if (memHit && memHit.bytes.byteLength > 0) {
+    const copy = new Uint8Array(memHit.bytes.byteLength);
+    copy.set(memHit.bytes);
+    return {
+      bytes: memHit.bytes,
+      displayUrl: URL.createObjectURL(new Blob([copy.buffer], { type: memHit.mime || 'application/octet-stream' })),
+      isOfflineCached: true,
+      isBlobUrl: true,
+    };
+  }
+
   if ('caches' in window) {
     try {
       const cache = await caches.open(OFFLINE_DOC_CACHE);
@@ -226,6 +283,7 @@ export async function readDocumentBytesOfflineOrNetwork(
         recordOfflineDocKey(key);
         const blob = await matched.blob();
         const bytes = new Uint8Array(await blob.arrayBuffer());
+        rememberDocBytesInMemory(key, bytes, blob.type || matched.headers.get('content-type') || 'application/octet-stream');
         return {
           bytes,
           displayUrl: URL.createObjectURL(blob),
@@ -244,6 +302,7 @@ export async function readDocumentBytesOfflineOrNetwork(
         const clone = net.clone();
         const blob = await net.blob();
         const bytes = new Uint8Array(await blob.arrayBuffer());
+        rememberDocBytesInMemory(key, bytes, blob.type || net.headers.get('content-type') || 'application/octet-stream');
         if ('caches' in window) {
           caches.open(OFFLINE_DOC_CACHE).then((c) => c.put(key, clone)).catch(() => {});
           recordOfflineDocKey(key);
@@ -383,17 +442,47 @@ export async function warmPreFedPlaylistsOffline(
 }
 
 /**
- * Captures the live app shell HTML, all Next.js JS/CSS bundles already loaded by the page,
- * campus PDFs, solved paper images, and pre-caches ALL pre-fed playlist songs cleanly for offline use.
+ * Priority-ordered background warmup:
+ * 1) Uploaded files (ALL shared/course uploads — awaited FIRST so they open instantaneously next time)
+ * 2) Core campus PDFs & solved paper images
+ * 3) User's own playlists + Liked Songs (awaited before mood catalog)
+ * 4) Remaining pre-fed mood catalog tracks (interleaved across moods)
  */
+export async function cacheDocListWithConcurrency(urls: string[], concurrency = 4): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window) || !navigator.onLine) return;
+  const clean = Array.from(new Set(urls.map(normalizeDocCacheKey).filter(Boolean)));
+  let idx = 0;
+  const worker = async () => {
+    while (idx < clean.length) {
+      if (!navigator.onLine) break;
+      const cur = clean[idx++];
+      if (IN_FLIGHT_UPLOAD_WARMS.has(cur)) continue;
+      IN_FLIGHT_UPLOAD_WARMS.add(cur);
+      try {
+        await cacheDocumentOffline(cur);
+      } finally {
+        IN_FLIGHT_UPLOAD_WARMS.delete(cur);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, clean.length)) }, () => worker()));
+}
+
 export async function captureAndWarmFullOfflineExperience(
   allSongs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>,
-  extraDocUrls: string[] = [],
-  onProgress?: (done: number, total: number) => void
+  uploadDocUrls: string[] = [],
+  onProgress?: (done: number, total: number) => void,
+  priorityUserSongs: Array<Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }> = []
 ): Promise<void> {
   if (typeof window === 'undefined' || !('caches' in window)) return;
 
-  await hydrateMemoryOfflineAudioBlobs(allSongs);
+  const combinedSongsMap = new Map<string, Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'> & { moodId?: string; moodName?: string }>();
+  for (const s of [...priorityUserSongs, ...interleaveSongsAcrossMoods(allSongs)]) {
+    if (s?.id && !combinedSongsMap.has(s.id)) combinedSongsMap.set(s.id, s);
+  }
+  const orderedSongs = Array.from(combinedSongsMap.values());
+
+  await hydrateMemoryOfflineAudioBlobs(orderedSongs);
   if (!navigator.onLine) return;
 
   // Ensure PDF.js chunk is loaded while online so its _next/static chunk gets captured below
@@ -423,9 +512,9 @@ export async function captureAndWarmFullOfflineExperience(
       });
     }
 
-    const docUrls = Array.from(
-      new Set([...CORE_CAMPUS_OFFLINE_DOCS, ...extraDocUrls.map(normalizeDocCacheKey).filter(Boolean)])
-    );
+    const cleanUploads = Array.from(new Set(uploadDocUrls.map(normalizeDocCacheKey).filter(Boolean)));
+    const cleanCore = CORE_CAMPUS_OFFLINE_DOCS.filter((d) => !cleanUploads.includes(d));
+    const docUrls = Array.from(new Set([...cleanUploads, ...cleanCore]));
 
     const shellCache = await caches.open(OFFLINE_SHELL_CACHE);
     await Promise.allSettled(
@@ -446,15 +535,37 @@ export async function captureAndWarmFullOfflineExperience(
       });
     }
 
-    // Cache official core PDFs fast in parallel, then asynchronously warm remaining images/uploads
-    const priorityDocs = CORE_CAMPUS_OFFLINE_DOCS.slice(0, 8);
-    await Promise.allSettled(priorityDocs.map((d) => cacheDocumentOffline(d)));
-    const remainingDocs = docUrls.filter((d) => !priorityDocs.includes(d));
-    void Promise.allSettled(remainingDocs.map((d) => cacheDocumentOffline(d)));
+    // PRIORITY 1: ALL uploaded files FIRST (awaited before songs so repeat opens & offline access are instant)
+    if (cleanUploads.length > 0) {
+      await cacheDocListWithConcurrency(cleanUploads, 4);
+    }
+
+    // PRIORITY 2: Core official PDFs (timetables, calendar, syllabus, assignments) + remaining Sem-1 paper images
+    const priorityCore = CORE_CAMPUS_OFFLINE_DOCS.slice(0, 8);
+    await Promise.allSettled(priorityCore.map((d) => cacheDocumentOffline(d)));
+    void cacheDocListWithConcurrency(cleanCore.filter((d) => !priorityCore.includes(d)), 3);
   } catch {}
 
+  // PRIORITY 3 & 4: User's Liked Songs & Own Playlists FIRST, then interleaved pre-fed mood catalog
   if (!activeWarmPromise) {
-    activeWarmPromise = warmPreFedPlaylistsOffline(allSongs, onProgress, undefined, 5).finally(() => {
+    activeWarmPromise = (async () => {
+      let cached = getOfflineCachedSongIds().size;
+      const total = orderedSongs.length;
+      if (orderedSongs.length > 0) {
+        let nextIdx = 0;
+        const worker = async () => {
+          while (nextIdx < total) {
+            if (!navigator.onLine) break;
+            const myIdx = nextIdx++;
+            const ok = await cacheSongAudioOffline(orderedSongs[myIdx]);
+            if (ok) cached = Math.max(cached, getOfflineCachedSongIds().size);
+            onProgress?.(myIdx + 1, total);
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(5, Math.max(1, total)) }, () => worker()));
+      }
+      return cached;
+    })().finally(() => {
       activeWarmPromise = null;
     });
   }

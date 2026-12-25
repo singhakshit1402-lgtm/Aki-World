@@ -672,6 +672,21 @@ export function rankExternalSearchOptions(
 
   if (cleanList.length === 0) return null;
 
+  const isRemakeVariant = (c: ExternalTrackCandidate) => {
+    const hay = `${c.trackName} ${c.collectionName || ''} ${c.artistName}`.toLowerCase();
+    const reqCombined = `${requestedTitle} ${requestedArtist || ''}`.toLowerCase();
+    return ['remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental', 'cover', '8d', 'mashup', 'unplugged', 'reprise', 'recreated', 'recreation', 'remake', 'mixtape', 'medley', 'acoustic', 'female version', 'male version', 'sad version', 'club mix', '2.0', 'reloaded']
+      .some((m) => hay.includes(m) && !reqCombined.includes(m));
+  };
+
+  // Always sort Original tracks strictly before remakes/lofi/covers when user did not request a remake
+  cleanList.sort((a, b) => {
+    const aRemake = isRemakeVariant(a) ? 1 : 0;
+    const bRemake = isRemakeVariant(b) ? 1 : 0;
+    if (aRemake !== bRemake) return aRemake - bRemake;
+    return 0;
+  });
+
   const reqTitleNorm = normalizeMusicText(requestedTitle);
   const reqArtistNorm = normalizeMusicText(requestedArtist || '');
   const reqTokens = reqTitleNorm.split(' ').filter((w) => w.length >= 2);

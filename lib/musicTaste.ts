@@ -217,7 +217,8 @@ const MOOD_FRIENDLY_NAME: Record<MoodId, string> = {
 };
 
 export function summarizeTasteProfile(profile: MusicTasteProfile): TasteSummaryInfo {
-  const positiveCount = (profile.events || []).filter((e) => e.weight > 0).length;
+  const positiveEvents = (profile.events || []).filter((e) => e.weight > 0);
+  const distinctPositiveIds = new Set(positiveEvents.map((e) => e.id).filter(Boolean));
   const topMoods = (Object.entries(profile.moodScores || {}) as Array<[MoodId, number]>)
     .filter(([, score]) => score > 0)
     .sort((a, b) => b[1] - a[1])
@@ -236,13 +237,18 @@ export function summarizeTasteProfile(profile: MusicTasteProfile): TasteSummaryI
     .slice(0, 3)
     .map(([a]) => a);
 
-  if (positiveCount === 0 || (topMoods.length === 0 && topArtists.length === 0)) {
+  // Require at least 2 distinct listened/liked tracks before unlocking personalized taste playlist
+  if (distinctPositiveIds.size < 2 || (topMoods.length === 0 && topArtists.length === 0)) {
+    const firstSongTitle = positiveEvents[0]?.title;
     return {
       hasLearnedTaste: false,
       topMoods: [],
       topIndustries: [],
       topArtists: [],
-      label: 'Play or search any song you love — ikA will analyze your taste automatically',
+      label:
+        distinctPositiveIds.size === 1 && firstSongTitle
+          ? `1/2 songs heard (${firstSongTitle}) — listen to 1 more song to unlock your personal playlist!`
+          : 'Listen to 1–2 songs completely — ikA will unlock a personal playlist matching your vibe',
     };
   }
 

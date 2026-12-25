@@ -48,16 +48,19 @@ import {
   sanitizeStudentPrefs,
   type StudentPrefsTimestamps,
   type StudentSyncedPrefs,
+  type SyncedThemeMode,
 } from '@/lib/studentPrefsSync';
 import { rankExternalSearchOptions } from '@/lib/musicCatalog';
 import InAppDocumentModal from '@/components/InAppDocumentModal';
 import {
   CORE_CAMPUS_OFFLINE_DOCS,
   buildOfflineAudioCachePath,
+  cacheDocListWithConcurrency,
   cacheSongAudioOffline,
   captureAndWarmFullOfflineExperience,
   getMemoryOfflineAudioUrl,
   getOfflineCachedSongIds,
+  getUploadDocumentUrls,
   resolveOfflineSongBlobUrl,
   warmPreFedPlaylistsOffline,
 } from '@/lib/offlineMedia';
@@ -4034,6 +4037,8 @@ export default function CampusAIChat() {
     settings: 0,
     papers: 0,
     bunk: 0,
+    theme: 0,
+    chat: 0,
   });
   const deletedPlaylistIdsRef = useRef<string[]>([]);
   const isApplyingRemotePrefsRef = useRef<boolean>(false);
@@ -4042,6 +4047,11 @@ export default function CampusAIChat() {
   const lastCloudPrefsFetchAtRef = useRef<number>(0);
   const prefsSyncTimerRef = useRef<number | null>(null);
   const latestPrefsSnapshotRef = useRef<StudentSyncedPrefs>(createEmptyStudentPrefs());
+  const schedulePrefsCloudSyncRef = useRef<
+    (domain?: keyof StudentPrefsTimestamps, override?: Partial<StudentSyncedPrefs>) => void
+  >(() => {});
+  const listenedTasteRecordedRef = useRef<Set<string>>(new Set());
+  const warmedUploadUrlsRef = useRef<Set<string>>(new Set());
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
   const peakAutoAdvancedRef = useRef<boolean>(false);
@@ -4180,6 +4190,7 @@ export default function CampusAIChat() {
     try {
       localStorage.setItem('ika_portal_theme_v1', mode);
     } catch {}
+    schedulePrefsCloudSyncRef.current('theme', { userThemeMode: mode });
   }, []);
 
   const cyclePortalTheme = useCallback(() => {
@@ -5863,6 +5874,8 @@ export default function CampusAIChat() {
             settings: Number(parsedMeta.sectionTimestamps?.settings) || 0,
             papers: Number(parsedMeta.sectionTimestamps?.papers) || 0,
             bunk: Number(parsedMeta.sectionTimestamps?.bunk) || 0,
+            theme: Number(parsedMeta.sectionTimestamps?.theme) || 0,
+            chat: Number(parsedMeta.sectionTimestamps?.chat) || 0,
           };
           deletedPlaylistIdsRef.current = Array.isArray(parsedMeta.deletedPlaylistIds)
             ? parsedMeta.deletedPlaylistIds.filter((x) => typeof x === 'string').slice(-40)
@@ -5906,16 +5919,68 @@ export default function CampusAIChat() {
       tasteProfile,
       loopMode,
       isShuffleOn,
+      playPeakMode,
+      upNextQueue,
+      userThemeMode,
       revisedPapersMap,
       bunkSgpa: { totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore },
+      chatSessions: sessions.slice(0, 4).map((s) => ({
+        id: s.id,
+        title: s.title,
+        createdAt: s.createdAt,
+        messages: s.messages.slice(-14).map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, 700),
+          ...(m.attachmentLabel ? { attachmentLabel: m.attachmentLabel } : {}),
+        })),
+      })),
       musicSpotlightSeen: typeof window !== 'undefined' && localStorage.getItem(MUSIC_TUTORIAL_SEEN_KEY) === '1',
       sectionTimestamps: prefsTimestampsRef.current,
       updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), 0),
     });
-  }, [userPlaylists, likedSongs, tasteProfile, loopMode, isShuffleOn, revisedPapersMap, totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore]);
+  }, [userPlaylists, likedSongs, tasteProfile, loopMode, isShuffleOn, playPeakMode, upNextQueue, userThemeMode, revisedPapersMap, totalClasses, attendedClasses, mt1Score, mt2Score, taScore, endSemScore, sessions]);
+
+  const flushPrefsCloudSyncNow = useCallback(
+    (useBeacon = false) => {
+      if (isApplyingRemotePrefsRef.current || typeof window === 'undefined' || !navigator.onLine) return;
+      const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+      if (!syncAdm) return;
+      const payloadPrefs = sanitizeStudentPrefs({
+        ...latestPrefsSnapshotRef.current,
+        deletedPlaylistIds: deletedPlaylistIdsRef.current,
+        sectionTimestamps: prefsTimestampsRef.current,
+        updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), 0),
+      });
+      const nextHash = JSON.stringify(payloadPrefs);
+      if (nextHash === lastCloudPrefsHashRef.current) return;
+
+      const bodyStr = JSON.stringify({ admissionNo: syncAdm, prefs: payloadPrefs });
+      if (useBeacon && typeof navigator.sendBeacon === 'function') {
+        try {
+          const ok = navigator.sendBeacon('/api/student-prefs', new Blob([bodyStr], { type: 'application/json' }));
+          if (ok) {
+            lastCloudPrefsHashRef.current = nextHash;
+            return;
+          }
+        } catch {}
+      }
+
+      fetch('/api/student-prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyStr,
+        keepalive: true,
+      })
+        .then((res) => {
+          if (res.ok) lastCloudPrefsHashRef.current = nextHash;
+        })
+        .catch(() => {});
+    },
+    [currentUser?.admissionNo]
+  );
 
   const schedulePrefsCloudSync = useCallback(
-    (domain?: keyof StudentPrefsTimestamps) => {
+    (domain?: keyof StudentPrefsTimestamps, override?: Partial<StudentSyncedPrefs>) => {
       if (isApplyingRemotePrefsRef.current || typeof window === 'undefined') return;
       const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
       if (!syncAdm) return;
@@ -5935,6 +6000,7 @@ export default function CampusAIChat() {
 
       latestPrefsSnapshotRef.current = sanitizeStudentPrefs({
         ...latestPrefsSnapshotRef.current,
+        ...(override || {}),
         deletedPlaylistIds: deletedPlaylistIdsRef.current,
         sectionTimestamps: prefsTimestampsRef.current,
         updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), now),
@@ -5943,41 +6009,23 @@ export default function CampusAIChat() {
       if (prefsSyncTimerRef.current !== null) {
         window.clearTimeout(prefsSyncTimerRef.current);
       }
-      prefsSyncTimerRef.current = window.setTimeout(async () => {
+      prefsSyncTimerRef.current = window.setTimeout(() => {
         prefsSyncTimerRef.current = null;
-        if (!navigator.onLine) return;
-        const payloadPrefs = sanitizeStudentPrefs({
-          ...latestPrefsSnapshotRef.current,
-          deletedPlaylistIds: deletedPlaylistIdsRef.current,
-          sectionTimestamps: prefsTimestampsRef.current,
-          updatedAtMs: Math.max(...Object.values(prefsTimestampsRef.current), 0),
-        });
-        const nextHash = JSON.stringify(payloadPrefs);
-        if (nextHash === lastCloudPrefsHashRef.current) return;
-        try {
-          const res = await fetch('/api/student-prefs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ admissionNo: syncAdm, prefs: payloadPrefs }),
-          });
-          if (res.ok) {
-            lastCloudPrefsHashRef.current = nextHash;
-          }
-        } catch {}
-      }, 4000);
+        flushPrefsCloudSyncNow(false);
+      }, 900);
     },
-    [currentUser?.admissionNo]
+    [currentUser?.admissionNo, flushPrefsCloudSyncNow]
   );
 
-  // Zero-Auth Cross-Device Sync: load once on student session mount + on tab focus (>=90s cooldown, zero polling)
-  useEffect(() => {
-    const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
-    if (!syncAdm || typeof window === 'undefined') return;
+  schedulePrefsCloudSyncRef.current = schedulePrefsCloudSync;
 
-    const pullAndMerge = async (force = false) => {
-      if (!navigator.onLine) return;
+  const pullAndMergePrefsNow = useCallback(
+    async (force = false) => {
+      if (typeof window === 'undefined' || !navigator.onLine) return;
+      const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+      if (!syncAdm) return;
       const now = Date.now();
-      if (!force && now - lastCloudPrefsFetchAtRef.current < 90_000) return;
+      if (!force && now - lastCloudPrefsFetchAtRef.current < 10_000) return;
       lastCloudPrefsFetchAtRef.current = now;
       try {
         const res = await fetch(`/api/student-prefs?admissionNo=${encodeURIComponent(syncAdm)}`, { cache: 'no-store' });
@@ -6017,6 +6065,16 @@ export default function CampusAIChat() {
         loopModeRef.current = merged.loopMode;
         setIsShuffleOn(merged.isShuffleOn);
         isShuffleOnRef.current = merged.isShuffleOn;
+        setPlayPeakMode(merged.playPeakMode);
+        playPeakModeRef.current = merged.playPeakMode;
+        if (merged.upNextQueue.length > 0 || remoteSnap.sectionTimestamps.settings > localSnap.sectionTimestamps.settings) {
+          upNextQueueRef.current = merged.upNextQueue;
+          setUpNextQueue(merged.upNextQueue);
+        }
+        if (merged.sectionTimestamps.theme > 0 || remoteSnap.sectionTimestamps.theme > 0) {
+          setUserThemeMode(merged.userThemeMode);
+          try { localStorage.setItem('ika_portal_theme_v1', merged.userThemeMode); } catch {}
+        }
         setRevisedPapersMap(merged.revisedPapersMap);
         try { localStorage.setItem('ika_papers_revised_v1', JSON.stringify(merged.revisedPapersMap)); } catch {}
         if (merged.sectionTimestamps.bunk > 0 || remoteSnap.sectionTimestamps.bunk > 0) {
@@ -6026,6 +6084,24 @@ export default function CampusAIChat() {
           setMt2Score(merged.bunkSgpa.mt2Score);
           setTaScore(merged.bunkSgpa.taScore);
           setEndSemScore(merged.bunkSgpa.endSemScore);
+        }
+        if (merged.chatSessions.length > 0) {
+          setSessions((prev) => {
+            const byId = new Map<string, ChatSession>();
+            prev.forEach((s) => byId.set(s.id, s));
+            merged.chatSessions.forEach((rs) => {
+              const cur = byId.get(rs.id);
+              if (!cur || rs.messages.length > cur.messages.length) {
+                byId.set(rs.id, {
+                  id: rs.id,
+                  title: rs.title,
+                  createdAt: rs.createdAt,
+                  messages: rs.messages,
+                });
+              }
+            });
+            return Array.from(byId.values()).slice(0, 12);
+          });
         }
 
         lastCloudPrefsHashRef.current = JSON.stringify(remoteSnap);
@@ -6058,28 +6134,57 @@ export default function CampusAIChat() {
       } catch {
         isApplyingRemotePrefsRef.current = false;
       }
-    };
+    },
+    [currentUser?.admissionNo, schedulePrefsCloudSync]
+  );
+
+  // Zero-Auth Cross-Device Sync: initial pull + focus/pagehide flush (zero polling timers!)
+  useEffect(() => {
+    const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
+    if (!syncAdm || typeof window === 'undefined') return;
 
     if (prefsLoadedAdmRef.current !== syncAdm) {
       lastCloudPrefsFetchAtRef.current = 0;
-      void pullAndMerge(true);
+      void pullAndMergePrefsNow(true);
     }
 
-    const onFocusSync = () => {
-      if (document.visibilityState === 'visible') {
-        void pullAndMerge(false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPrefsCloudSyncNow(true);
+      } else if (document.visibilityState === 'visible') {
+        void pullAndMergePrefsNow(false);
       }
     };
-    document.addEventListener('visibilitychange', onFocusSync);
-    window.addEventListener('online', onFocusSync);
+    const onOnline = () => {
+      flushPrefsCloudSyncNow(false);
+      void pullAndMergePrefsNow(false);
+    };
+    const onPageHide = () => flushPrefsCloudSyncNow(true);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
-      document.removeEventListener('visibilitychange', onFocusSync);
-      window.removeEventListener('online', onFocusSync);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pagehide', onPageHide);
       if (prefsSyncTimerRef.current !== null) {
         window.clearTimeout(prefsSyncTimerRef.current);
       }
     };
-  }, [currentUser?.admissionNo, schedulePrefsCloudSync]);
+  }, [currentUser?.admissionNo, pullAndMergePrefsNow, flushPrefsCloudSyncNow]);
+
+  // Pull fresh cross-device state when entering activity views (no background timer polling)
+  useEffect(() => {
+    if (
+      currentWindow === 'playlists' ||
+      currentWindow === 'bunk_sgpa' ||
+      currentWindow === 'papers' ||
+      currentWindow === 'chat'
+    ) {
+      void pullAndMergePrefsNow(false);
+    }
+  }, [currentWindow, pullAndMergePrefsNow]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -6111,20 +6216,26 @@ export default function CampusAIChat() {
 
     const runFastOfflineWarmup = () => {
       if (!navigator.onLine) return;
-      const uploadUrls = tileUploadsRef.current
-        .map((u) => u.blobUrl || u.fileUrl || '')
-        .filter((u): u is string => Boolean(u) && !u.startsWith('data:') && isSafeHrefOrSrc(u))
-        .slice(0, 20);
-      const extraDocs = [...CORE_CAMPUS_OFFLINE_DOCS, ...uploadUrls];
+      const uploadUrls = getUploadDocumentUrls(tileUploadsRef.current);
+      uploadUrls.forEach((u) => warmedUploadUrlsRef.current.add(u));
+      const priorityUserSongs = [
+        ...latestPrefsSnapshotRef.current.likedSongs,
+        ...latestPrefsSnapshotRef.current.userPlaylists.flatMap((pl) => pl.songs),
+      ].filter(isCleanSong);
       const allSongs = getAllCleanCatalogSongs();
-      void captureAndWarmFullOfflineExperience(allSongs, extraDocs, (done, total) => {
-        setOfflineCachedSongIds(getOfflineCachedSongIds());
-        if (done < total) {
-          setOfflineSyncStatus(`Offline Pack: ${done}/${total}`);
-        } else {
-          setOfflineSyncStatus('');
-        }
-      });
+      void captureAndWarmFullOfflineExperience(
+        allSongs,
+        uploadUrls,
+        (done, total) => {
+          setOfflineCachedSongIds(getOfflineCachedSongIds());
+          if (done < total) {
+            setOfflineSyncStatus(`Offline Pack: ${done}/${total}`);
+          } else {
+            setOfflineSyncStatus('');
+          }
+        },
+        priorityUserSongs
+      );
     };
 
     const idleTimer = window.setTimeout(runFastOfflineWarmup, 150);
@@ -6136,6 +6247,27 @@ export default function CampusAIChat() {
       window.clearTimeout(idleTimer);
     };
   }, []);
+
+  // Priority cache newly fetched/uploaded files immediately when tileUploads updates online
+  useEffect(() => {
+    if (typeof window === 'undefined' || !navigator.onLine || tileUploads.length === 0) return;
+    const missingUrls = getUploadDocumentUrls(tileUploads).filter((u) => !warmedUploadUrlsRef.current.has(u));
+    if (missingUrls.length === 0) return;
+    missingUrls.forEach((u) => warmedUploadUrlsRef.current.add(u));
+    void cacheDocListWithConcurrency(missingUrls, 4);
+  }, [tileUploads]);
+
+  // Cache personal playlist & Liked Songs tracks right away online
+  useEffect(() => {
+    if (typeof window === 'undefined' || !navigator.onLine) return;
+    const cachedSet = getOfflineCachedSongIds();
+    const uncachedPersonal = [
+      ...likedSongs,
+      ...userPlaylists.flatMap((p) => p.songs),
+    ].filter((s) => s?.id && isCleanSong(s) && !cachedSet.has(s.id));
+    if (uncachedPersonal.length === 0) return;
+    void Promise.allSettled(uncachedPersonal.slice(0, 6).map((s) => cacheSongAudioOffline(s)));
+  }, [likedSongs, userPlaylists]);
 
   const initialBunkSerializedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -6403,13 +6535,14 @@ export default function CampusAIChat() {
     async (
       song: QueueSong,
       queue?: QueueSong[],
-      opts?: { allowExplicitUserRequest?: boolean }
+      opts?: { allowExplicitUserRequest?: boolean; countExplicitTaste?: boolean }
     ) => {
       const allowExplicit = Boolean(opts?.allowExplicitUserRequest);
-      if (song && isCleanSong(song)) {
+      if (opts?.countExplicitTaste && song && isCleanSong(song)) {
+        listenedTasteRecordedRef.current.add(song.id);
         setTasteProfile((prev) => {
           const updated = recordTasteSignal(prev, song, 2);
-          if (updated !== prev) schedulePrefsCloudSync('taste');
+          if (updated !== prev) schedulePrefsCloudSync('taste', { tasteProfile: updated });
           return updated;
         });
       }
@@ -6833,7 +6966,7 @@ export default function CampusAIChat() {
     setLoopMode((prev) => {
       const next: LoopMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
       loopModeRef.current = next;
-      schedulePrefsCloudSync('settings');
+      schedulePrefsCloudSync('settings', { loopMode: next });
       showMusicActionToast(
         next === 'one'
           ? '🔂 Repeat: Repeating Current Song'
@@ -6849,7 +6982,7 @@ export default function CampusAIChat() {
     setIsShuffleOn((prev) => {
       const next = !prev;
       isShuffleOnRef.current = next;
-      schedulePrefsCloudSync('settings');
+      schedulePrefsCloudSync('settings', { isShuffleOn: next });
       showMusicActionToast(next ? '🔀 Shuffle: On' : '🔀 Shuffle: Off');
       return next;
     });
@@ -6881,40 +7014,50 @@ export default function CampusAIChat() {
         const filtered = prev.filter((item) => item.id !== song.id);
         const next = position === 'next' ? [song, ...filtered] : [...filtered, song];
         upNextQueueRef.current = next;
+        schedulePrefsCloudSync('settings', { upNextQueue: next });
         return next;
       });
       showMusicActionToast(
         position === 'next' ? `⚡ Playing Next: ${song.title}` : `📋 Added to Queue: ${song.title}`
       );
     },
-    [showMusicActionToast]
+    [showMusicActionToast, schedulePrefsCloudSync]
   );
 
-  const removeQueuedSong = useCallback((index: number) => {
-    setUpNextQueue((prev) => {
-      const next = prev.filter((_, idx) => idx !== index);
-      upNextQueueRef.current = next;
-      return next;
-    });
-  }, []);
+  const removeQueuedSong = useCallback(
+    (index: number) => {
+      setUpNextQueue((prev) => {
+        const next = prev.filter((_, idx) => idx !== index);
+        upNextQueueRef.current = next;
+        schedulePrefsCloudSync('settings', { upNextQueue: next });
+        return next;
+      });
+    },
+    [schedulePrefsCloudSync]
+  );
 
-  const moveQueuedSong = useCallback((index: number, direction: 'up' | 'down') => {
-    setUpNextQueue((prev) => {
-      const targetIdx = direction === 'up' ? index - 1 : index + 1;
-      if (index < 0 || index >= prev.length || targetIdx < 0 || targetIdx >= prev.length) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(index, 1);
-      next.splice(targetIdx, 0, moved);
-      upNextQueueRef.current = next;
-      return next;
-    });
-  }, []);
+  const moveQueuedSong = useCallback(
+    (index: number, direction: 'up' | 'down') => {
+      setUpNextQueue((prev) => {
+        const targetIdx = direction === 'up' ? index - 1 : index + 1;
+        if (index < 0 || index >= prev.length || targetIdx < 0 || targetIdx >= prev.length) return prev;
+        const next = [...prev];
+        const [moved] = next.splice(index, 1);
+        next.splice(targetIdx, 0, moved);
+        upNextQueueRef.current = next;
+        schedulePrefsCloudSync('settings', { upNextQueue: next });
+        return next;
+      });
+    },
+    [schedulePrefsCloudSync]
+  );
 
   const clearUpNextQueue = useCallback(() => {
     upNextQueueRef.current = [];
     setUpNextQueue([]);
+    schedulePrefsCloudSync('settings', { upNextQueue: [] });
     showMusicActionToast('🧹 Up-Next Queue cleared');
-  }, [showMusicActionToast]);
+  }, [showMusicActionToast, schedulePrefsCloudSync]);
 
   const playQueuedItemNow = useCallback(
     (index: number) => {
@@ -6923,9 +7066,10 @@ export default function CampusAIChat() {
       const next = upNextQueueRef.current.filter((_, idx) => idx !== index);
       upNextQueueRef.current = next;
       setUpNextQueue(next);
+      schedulePrefsCloudSync('settings', { upNextQueue: next });
       void playSongOnSite(item, songQueueRef.current);
     },
-    [playSongOnSite]
+    [playSongOnSite, schedulePrefsCloudSync]
   );
 
   const createUserPlaylist = useCallback(
@@ -6938,8 +7082,11 @@ export default function CampusAIChat() {
         songs: [],
         updatedAt: new Date().toISOString(),
       };
-      setUserPlaylists((prev) => [created, ...prev]);
-      schedulePrefsCloudSync('playlists');
+      setUserPlaylists((prev) => {
+        const next = [created, ...prev];
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
+      });
       showMusicActionToast(`✨ Created playlist "${clean}"`);
       return created;
     },
@@ -6950,10 +7097,13 @@ export default function CampusAIChat() {
     (playlistId: string, newName: string) => {
       const clean = newName.trim().slice(0, 42);
       if (!clean) return;
-      setUserPlaylists((prev) =>
-        prev.map((pl) => (pl.id === playlistId ? { ...pl, name: clean, updatedAt: new Date().toISOString() } : pl))
-      );
-      schedulePrefsCloudSync('playlists');
+      setUserPlaylists((prev) => {
+        const next = prev.map((pl) =>
+          pl.id === playlistId ? { ...pl, name: clean, updatedAt: new Date().toISOString() } : pl
+        );
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
+      });
       showMusicActionToast(`✏️ Renamed playlist to "${clean}"`);
     },
     [showMusicActionToast, schedulePrefsCloudSync]
@@ -6964,8 +7114,9 @@ export default function CampusAIChat() {
       setUserPlaylists((prev) => {
         if (prev.length <= 1) return prev;
         deletedPlaylistIdsRef.current = Array.from(new Set([...deletedPlaylistIdsRef.current, playlistId])).slice(-40);
-        schedulePrefsCloudSync('playlists');
-        return prev.filter((pl) => pl.id !== playlistId);
+        const next = prev.filter((pl) => pl.id !== playlistId);
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
       });
       showMusicActionToast('🗑 Deleted playlist');
     },
@@ -6975,9 +7126,13 @@ export default function CampusAIChat() {
   const toggleSongInUserPlaylist = useCallback(
     (playlistId: string, song: QueueSong) => {
       if (!isCleanSong(song)) return;
-      setTasteProfile((prev) => recordTasteSignal(prev, song, 3));
-      setUserPlaylists((prev) =>
-        prev.map((pl) => {
+      setTasteProfile((prev) => {
+        const nextTaste = recordTasteSignal(prev, song, 3);
+        schedulePrefsCloudSync('taste', { tasteProfile: nextTaste });
+        return nextTaste;
+      });
+      setUserPlaylists((prev) => {
+        const next = prev.map((pl) => {
           if (pl.id !== playlistId) return pl;
           const exists = pl.songs.some((s) => s.id === song.id);
           const nextSongs = exists ? pl.songs.filter((s) => s.id !== song.id) : [song, ...pl.songs];
@@ -6985,18 +7140,18 @@ export default function CampusAIChat() {
             exists ? `Removed "${song.title}" from ${pl.name}` : `✅ Added "${song.title}" to ${pl.name}`
           );
           return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
-        })
-      );
-      schedulePrefsCloudSync('playlists');
-      schedulePrefsCloudSync('taste');
+        });
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
+      });
     },
     [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const moveUserPlaylistSong = useCallback(
     (playlistId: string, index: number, direction: 'up' | 'down') => {
-      setUserPlaylists((prev) =>
-        prev.map((pl) => {
+      setUserPlaylists((prev) => {
+        const next = prev.map((pl) => {
           if (pl.id !== playlistId) return pl;
           const targetIdx = direction === 'up' ? index - 1 : index + 1;
           if (index < 0 || index >= pl.songs.length || targetIdx < 0 || targetIdx >= pl.songs.length) return pl;
@@ -7004,19 +7159,23 @@ export default function CampusAIChat() {
           const [moved] = nextSongs.splice(index, 1);
           nextSongs.splice(targetIdx, 0, moved);
           return { ...pl, songs: nextSongs, updatedAt: new Date().toISOString() };
-        })
-      );
-      schedulePrefsCloudSync('playlists');
+        });
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
+      });
     },
     [schedulePrefsCloudSync]
   );
 
   const clearUserPlaylist = useCallback(
     (playlistId: string) => {
-      setUserPlaylists((prev) =>
-        prev.map((pl) => (pl.id === playlistId ? { ...pl, songs: [], updatedAt: new Date().toISOString() } : pl))
-      );
-      schedulePrefsCloudSync('playlists');
+      setUserPlaylists((prev) => {
+        const next = prev.map((pl) =>
+          pl.id === playlistId ? { ...pl, songs: [], updatedAt: new Date().toISOString() } : pl
+        );
+        schedulePrefsCloudSync('playlists', { userPlaylists: next });
+        return next;
+      });
       showMusicActionToast('🧹 Cleared playlist tracks');
     },
     [showMusicActionToast, schedulePrefsCloudSync]
@@ -7029,21 +7188,25 @@ export default function CampusAIChat() {
         const exists = prev.some((s) => s.id === song.id);
         const next = exists ? prev.filter((s) => s.id !== song.id) : [song, ...prev];
         if (!exists) {
-          setTasteProfile((tp) => recordTasteSignal(tp, song, 3));
-          schedulePrefsCloudSync('taste');
+          setTasteProfile((tp) => {
+            const nextTaste = recordTasteSignal(tp, song, 3);
+            schedulePrefsCloudSync('taste', { tasteProfile: nextTaste });
+            return nextTaste;
+          });
         }
+        schedulePrefsCloudSync('liked', { likedSongs: next });
         showMusicActionToast(exists ? `Removed "${song.title}" from Liked Songs` : `💚 Added "${song.title}" to Liked Songs`);
         return next;
       });
-      schedulePrefsCloudSync('liked');
     },
     [showMusicActionToast, schedulePrefsCloudSync]
   );
 
   const resetTasteProfile = useCallback(() => {
+    listenedTasteRecordedRef.current.clear();
     setTasteProfile(EMPTY_TASTE_PROFILE);
-    schedulePrefsCloudSync('taste');
-    showMusicActionToast('🧠 Taste profile reset — play songs you love to re-learn');
+    schedulePrefsCloudSync('taste', { tasteProfile: EMPTY_TASTE_PROFILE });
+    showMusicActionToast('🧠 Taste profile reset — listen to 1–2 songs to re-learn');
   }, [showMusicActionToast, schedulePrefsCloudSync]);
 
   const playOfflineInterMix = useCallback(async () => {
@@ -7227,9 +7390,26 @@ export default function CampusAIChat() {
     el.preload = 'auto';
     songAudioRef.current = el;
 
+    const maybeRecordListenedSong = (curSec: number, durSec: number) => {
+      const curTrack = playingTrackRef.current;
+      if (!curTrack || !isCleanSong(curTrack.song)) return;
+      if (listenedTasteRecordedRef.current.has(curTrack.song.id)) return;
+      const thresholdSec = Math.min(20, Math.max(8, (durSec || 180) * 0.35));
+      if (curSec >= thresholdSec) {
+        listenedTasteRecordedRef.current.add(curTrack.song.id);
+        setTasteProfile((prev) => {
+          const updated = recordTasteSignal(prev, curTrack.song, 2);
+          if (updated !== prev) schedulePrefsCloudSyncRef.current('taste', { tasteProfile: updated });
+          return updated;
+        });
+      }
+    };
+
     const onTime = () => {
       const cur = el.currentTime || 0;
+      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180;
       setTrackCurrentTime(cur);
+      maybeRecordListenedSong(cur, dur);
       if (
         playPeakModeRef.current &&
         peakWindowEndRef.current !== null &&
@@ -7253,6 +7433,7 @@ export default function CampusAIChat() {
       }
     };
     const onEnded = () => {
+      maybeRecordListenedSong(el.duration || 30, el.duration || 30);
       setIsTrackPlaying(false);
       playNextRef.current(true);
     };
@@ -7325,6 +7506,20 @@ export default function CampusAIChat() {
       if (activeEngineRef.current !== 'youtube' || !ytPlayerRef.current?.getCurrentTime) return;
       const cur = ytPlayerRef.current.getCurrentTime() || 0;
       setTrackCurrentTime(cur);
+      const curTrack = playingTrackRef.current;
+      if (
+        curTrack &&
+        isCleanSong(curTrack.song) &&
+        !listenedTasteRecordedRef.current.has(curTrack.song.id) &&
+        cur >= Math.min(20, Math.max(8, (curTrack.durationSec || 180) * 0.35))
+      ) {
+        listenedTasteRecordedRef.current.add(curTrack.song.id);
+        setTasteProfile((prev) => {
+          const updated = recordTasteSignal(prev, curTrack.song, 2);
+          if (updated !== prev) schedulePrefsCloudSyncRef.current('taste', { tasteProfile: updated });
+          return updated;
+        });
+      }
       if (
         playPeakModeRef.current &&
         peakWindowEndRef.current !== null &&
@@ -7400,6 +7595,7 @@ export default function CampusAIChat() {
     setPlayPeakMode((prev) => {
       const next = !prev;
       playPeakModeRef.current = next;
+      schedulePrefsCloudSyncRef.current('settings', { playPeakMode: next });
       const el = songAudioRef.current;
       if (playingTrack && (playingTrack.durationSec || 0) > 45) {
         const peakStart = playingTrack.peakStartSec || 0;
@@ -7723,8 +7919,10 @@ export default function CampusAIChat() {
     }
   };
 
+  const initialChatCountRef = useRef<number | null>(null);
   useEffect(() => {
     if (!currentUser || sessions.length === 0) return;
+    const totalMsgs = sessions.reduce((acc, s) => acc + s.messages.length, 0);
     const saveTimer = window.setTimeout(() => {
       try {
         const isSecretBoss = currentUser.email.toLowerCase().trim().startsWith('1402akshit');
@@ -7733,6 +7931,24 @@ export default function CampusAIChat() {
           JSON.stringify(sessions)
         );
       } catch {}
+      if (initialChatCountRef.current === null) {
+        initialChatCountRef.current = totalMsgs;
+        return;
+      }
+      if (!isApplyingRemotePrefsRef.current && totalMsgs !== initialChatCountRef.current) {
+        initialChatCountRef.current = totalMsgs;
+        const compactChats = sessions.slice(0, 4).map((s) => ({
+          id: s.id,
+          title: s.title,
+          createdAt: s.createdAt,
+          messages: s.messages.slice(-14).map((m) => ({
+            role: m.role,
+            content: m.content.slice(0, 700),
+            ...(m.attachmentLabel ? { attachmentLabel: m.attachmentLabel } : {}),
+          })),
+        }));
+        schedulePrefsCloudSyncRef.current('chat', { chatSessions: compactChats });
+      }
     }, 260);
     return () => window.clearTimeout(saveTimer);
   }, [sessions, currentUser]);
@@ -8990,7 +9206,9 @@ export default function CampusAIChat() {
           simulateStreaming(cleanSessionReply(disambigReply), updatedMessages, targetSessionId);
         }, 140);
       } else if (songCommand.status === 'play') {
-        void playSongOnSite(songCommand.song, songCommand.queue);
+        void playSongOnSite(songCommand.song, songCommand.queue, {
+          countExplicitTaste: songCommand.mode === 'specific',
+        });
         const openedTutorial = !isFromSuggestion
           ? triggerMusicSpotlightForPlay(songCommand.song.title)
           : false;
@@ -9124,7 +9342,10 @@ export default function CampusAIChat() {
               const queue = tasteMatched.length > 0
                 ? [dynamicSong, ...tasteMatched.filter((x) => x.id !== dynamicSong.id && isCleanSong(x))]
                 : [dynamicSong, ...allClean.slice(0, 4).filter((x) => x.id !== dynamicSong.id)];
-              void playSongOnSite(dynamicSong, queue, { allowExplicitUserRequest: !isCleanTrack });
+              void playSongOnSite(dynamicSong, queue, {
+                allowExplicitUserRequest: !isCleanTrack,
+                countExplicitTaste: isCleanTrack,
+              });
               const openedTutorial = !isFromSuggestion
                 ? triggerMusicSpotlightForPlay(dynamicSong.title)
                 : false;
@@ -9583,7 +9804,7 @@ export default function CampusAIChat() {
           handleMobileEdgeBack();
         }
       }}
-      className={`flex h-[100dvh] w-full max-w-[100vw] overflow-x-hidden bg-transparent text-slate-100 font-sans overflow-hidden select-none relative ${
+      className={`flex h-[100dvh] w-full max-w-[100vw] overflow-x-hidden bg-transparent text-slate-100 font-sans overflow-hidden select-text relative ${
         myCursedSpoof?.screenGlitch && !isBoss ? 'invert hue-rotate-180 animate-pulse' : ''
       }`}
       style={

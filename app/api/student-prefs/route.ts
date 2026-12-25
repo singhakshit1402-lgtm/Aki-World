@@ -89,8 +89,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Invalid admissionNo' }, { status: 400 });
   }
 
-  const force = searchParams.get('force') === '1';
-  const store = await getPrefsStore(force);
+  // Always check ETag-backed cloud store so Laptop & Mobile never read stale cross-lambda copies
+  // (readCloudJson uses If-None-Match 304 on Blob when nothing changed -> minimal bandwidth!)
+  const store = await getPrefsStore(true);
   const prefs = store.byStudent[adm] ? sanitizeStudentPrefs(store.byStudent[adm]) : createEmptyStudentPrefs();
 
   return NextResponse.json(
@@ -101,7 +102,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      const txt = await req.text();
+      rawBody = txt ? JSON.parse(txt) : {};
+    }
+    const body = rawBody as {
       admissionNo?: string;
       prefs?: unknown;
     };

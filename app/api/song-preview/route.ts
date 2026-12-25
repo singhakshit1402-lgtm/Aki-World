@@ -219,6 +219,7 @@ interface ResolvedTrackPayload {
   peakStartSec: number;
   clipDurationSec: number;
   sourceProvider: 'jiosaavn' | 'youtube' | 'itunes';
+  playCount?: number;
 }
 
 const previewCache = new Map<string, ResolvedTrackPayload>();
@@ -228,6 +229,24 @@ const BROWSER_HEADERS = {
   Accept: 'application/json, text/plain, */*',
   'Accept-Language': 'en-IN,en;q=0.9',
 };
+
+function hasRemakeOrVariantMarker(text: string, userQuery = ''): boolean {
+  const lower = text.toLowerCase();
+  const qLower = userQuery.toLowerCase();
+  const variantMarkers = [
+    'remix', 'lofi', 'lo-fi', 'slowed', 'reverb', 'karaoke', 'instrumental',
+    'cover', '8d', 'mashup', 'unplugged', 'ringtone', 'status', 'bgm', 'dj mix',
+    'reaction', 'reprise', 'recreated', 'recreation', 'remake', 'female version',
+    'male version', 'sad version', 'acoustic', 'mixtape', 'medley', 'bootleg',
+    'tribute', 'sped up', 'speed up', 'nightcore', 'club mix', 'originally performed by',
+    'party mix', 'reimagined', 'redux', 'jhankar', '2.0', 'reloaded', 'returns',
+  ];
+  if (variantMarkers.some((m) => lower.includes(m) && !qLower.includes(m))) {
+    return true;
+  }
+  if (/\bnu\b/.test(lower) && !/\bnu\b/.test(qLower)) return true;
+  return false;
+}
 
 function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desiredTitle: string, desiredArtist: string): number {
   const norm = (s: string) => s.toLowerCase().replace(/paaro/g, 'paro').replace(/jaaniye/g, 'janiye');
@@ -240,14 +259,14 @@ function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desi
 
   let score = 0;
   if (wantT) {
-    if (t === wantT) score += 85;
-    else if (t.startsWith(wantT) || t.includes(wantT)) score += 55;
+    if (t === wantT) score += 90;
+    else if (t.startsWith(wantT) || t.includes(wantT)) score += 58;
     else {
       const words = wantT.split(/\s+/).filter((w) => w.length > 2);
       const matchedInTitle = words.filter((w) => t.includes(w)).length;
       const matchedAnywhere = words.filter((w) => combinedHay.includes(w)).length;
-      if (words.length > 0 && matchedAnywhere === 0) score -= 50;
-      else if (words.length > 0 && matchedInTitle === 0) score -= 18;
+      if (words.length > 0 && matchedAnywhere === 0) score -= 55;
+      else if (words.length > 0 && matchedInTitle === 0) score -= 20;
       else {
         score += matchedInTitle * 24 + (matchedAnywhere - matchedInTitle) * 14;
         if (matchedAnywhere === words.length) score += 18;
@@ -266,28 +285,11 @@ function scoreNameMatch(rawTitle: string, rawSub: string, rawAlbum: string, desi
     }
   }
 
-  const penalizedVariants = [
-    'remix',
-    'lofi',
-    'lo-fi',
-    'slowed',
-    'reverb',
-    'karaoke',
-    'instrumental',
-    'cover',
-    '8d',
-    'mashup',
-    'unplugged',
-    'ringtone',
-    'status',
-    'bgm',
-    'dj mix',
-    'reaction',
-  ];
-  for (const bad of penalizedVariants) {
-    if ((t.includes(bad) || col.includes(bad)) && !wantT.includes(bad)) {
-      score -= 42;
-    }
+  // Strongly prioritize Authentic Original tracks FIRST, then remakes/recreations below
+  if (hasRemakeOrVariantMarker(`${t} ${col}`, `${wantT} ${wantA}`)) {
+    score -= 65;
+  } else {
+    score += 35;
   }
   return score;
 }
@@ -297,6 +299,7 @@ interface JioSaavnSongRaw {
   subtitle?: string;
   image?: string;
   perma_url?: string;
+  play_count?: string | number;
   more_info?: {
     duration?: string | number;
     encrypted_media_url?: string;
@@ -325,7 +328,7 @@ async function queryJioSaavnList(
     const candidates = Array.isArray(data?.results) ? data.results : [];
 
     const scored = candidates
-      .map((item) => {
+      .map((item, candIdx) => {
         const enc = item.more_info?.encrypted_media_url || '';
         const streamUrl = enc ? decryptJioSaavnUrl(enc, preferLite) : '';
         if (!streamUrl.startsWith('https://')) return null;
@@ -336,7 +339,15 @@ async function queryJioSaavnList(
         if (!allowUserRequested && !isCleanNonVulgarText(`${tName} ${aName} ${colName}`)) return null;
         const durationSec = Number(item.more_info?.duration || 0) || 180;
         if (durationSec < 45) return null;
-        const score = scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) + (durationSec >= 131 ? 15 : 0);
+        const playCountNum = Number(item.play_count || 0) || 0;
+        const isRemake = hasRemakeOrVariantMarker(`${tName} ${colName}`, `${desiredTitle || term} ${desiredArtist}`);
+        const streamPopularityBonus = !isRemake && playCountNum > 100 ? Math.min(75, Math.round(Math.log10(playCountNum) * 9)) : 0;
+        const popularityRankBonus = isRemake ? 0 : Math.max(0, (candidates.length - candIdx) * 2);
+        const score =
+          scoreNameMatch(tName, aName, colName, desiredTitle || term, desiredArtist) +
+          (durationSec >= 131 ? 15 : 0) +
+          streamPopularityBonus +
+          popularityRankBonus;
         const artworkRaw = item.image || '';
         const artworkUrl = artworkRaw
           ? artworkRaw.replace('150x150', '500x500').replace('50x50', '500x500').replace('http://', 'https://')
@@ -356,6 +367,7 @@ async function queryJioSaavnList(
             peakStartSec,
             clipDurationSec,
             sourceProvider: 'jiosaavn' as const,
+            playCount: playCountNum,
           },
         };
       })
@@ -590,12 +602,12 @@ export async function GET(req: NextRequest) {
   if (mode === 'search') {
     try {
       const cleanQ = sanitizeQueryWords(searchTerm);
-      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 10, false, allowUserRequested);
+      let results = await queryJioSaavnList(cleanQ || searchTerm, searchTerm, artist, 16, false, allowUserRequested);
       if (results.length === 0) {
         const yt = await searchYouTubeAudioTrack(searchTerm, title || searchTerm, artist, allowUserRequested);
         if (yt) results = [yt];
       }
-      if (results.length < 3) {
+      if (results.length < 4) {
         const itunes = await queryITunes(cleanQ || searchTerm, 'IN');
         const extraItunes = itunes
           .filter(
@@ -625,8 +637,29 @@ export async function GET(req: NextRequest) {
           }
         }
       }
+      // Strictly rank Original versions first, then remakes/covers/lofi
+      const rankedResults = [...results]
+        .map((item, idx) => {
+          const isRemake = hasRemakeOrVariantMarker(
+            `${item.trackName} ${item.collectionName || ''}`,
+            `${title || cleanQ || searchTerm} ${artist}`
+          );
+          const streamBonus =
+            !isRemake && (item.playCount || 0) > 100 ? Math.min(75, Math.round(Math.log10(item.playCount!) * 9)) : 0;
+          return {
+            item,
+            score:
+              scoreNameMatch(item.trackName, item.artistName, item.collectionName || '', title || cleanQ || searchTerm, artist) +
+              (item.sourceProvider === 'jiosaavn' ? 12 : 0) +
+              ((item.durationSec || 0) >= 150 ? 10 : 0) +
+              streamBonus +
+              (isRemake ? 0 : Math.max(0, (results.length - idx) * 2)),
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.item);
       return NextResponse.json(
-        { ok: true, results: results.slice(0, 8) },
+        { ok: true, results: rankedResults.slice(0, 8) },
         { headers: { 'Cache-Control': 'public, max-age=1800' } }
       );
     } catch {

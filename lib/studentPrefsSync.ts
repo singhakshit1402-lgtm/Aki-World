@@ -16,6 +16,21 @@ export interface SyncedBunkSgpa {
   endSemScore: number;
 }
 
+export type SyncedThemeMode = 'auto' | 'death_note' | 'sakura_pink' | 'l_sapphire' | 'kira_gold';
+
+export interface SyncedChatMessageSummary {
+  role: 'user' | 'assistant';
+  content: string;
+  attachmentLabel?: string;
+}
+
+export interface SyncedChatSessionSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  messages: SyncedChatMessageSummary[];
+}
+
 export interface StudentPrefsTimestamps {
   playlists: number;
   liked: number;
@@ -23,6 +38,8 @@ export interface StudentPrefsTimestamps {
   settings: number;
   papers: number;
   bunk: number;
+  theme: number;
+  chat: number;
 }
 
 export interface StudentSyncedPrefs {
@@ -32,8 +49,12 @@ export interface StudentSyncedPrefs {
   tasteProfile: MusicTasteProfile;
   loopMode: LoopMode;
   isShuffleOn: boolean;
+  playPeakMode: boolean;
+  upNextQueue: QueueSong[];
+  userThemeMode: SyncedThemeMode;
   revisedPapersMap: Record<string, boolean>;
   bunkSgpa: SyncedBunkSgpa;
+  chatSessions: SyncedChatSessionSummary[];
   musicSpotlightSeen: boolean;
   sectionTimestamps: StudentPrefsTimestamps;
   updatedAtMs: number;
@@ -56,10 +77,23 @@ export function createEmptyStudentPrefs(): StudentSyncedPrefs {
     tasteProfile: { ...EMPTY_TASTE_PROFILE },
     loopMode: 'off',
     isShuffleOn: false,
+    playPeakMode: false,
+    upNextQueue: [],
+    userThemeMode: 'auto',
     revisedPapersMap: {},
     bunkSgpa: { ...DEFAULT_SYNCED_BUNK_SGPA },
+    chatSessions: [],
     musicSpotlightSeen: false,
-    sectionTimestamps: { playlists: 0, liked: 0, taste: 0, settings: 0, papers: 0, bunk: 0 },
+    sectionTimestamps: {
+      playlists: 0,
+      liked: 0,
+      taste: 0,
+      settings: 0,
+      papers: 0,
+      bunk: 0,
+      theme: 0,
+      chat: 0,
+    },
     updatedAtMs: 0,
   };
 }
@@ -119,6 +153,10 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
     ? obj.likedSongs.filter(isCleanSong).slice(0, 120).map(compactQueueSong)
     : [];
 
+  const upNextQueue: QueueSong[] = Array.isArray(obj.upNextQueue)
+    ? obj.upNextQueue.filter(isCleanSong).slice(0, 20).map(compactQueueSong)
+    : [];
+
   const rawTaste = obj.tasteProfile as Partial<MusicTasteProfile> | undefined;
   const tasteProfile: MusicTasteProfile = rawTaste && Array.isArray(rawTaste.events)
     ? {
@@ -144,6 +182,14 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
 
   const loopMode: LoopMode = obj.loopMode === 'all' || obj.loopMode === 'one' || obj.loopMode === 'off' ? obj.loopMode : 'off';
   const isShuffleOn = Boolean(obj.isShuffleOn);
+  const playPeakMode = Boolean(obj.playPeakMode);
+  const userThemeMode: SyncedThemeMode =
+    obj.userThemeMode === 'death_note' ||
+    obj.userThemeMode === 'sakura_pink' ||
+    obj.userThemeMode === 'l_sapphire' ||
+    obj.userThemeMode === 'kira_gold'
+      ? obj.userThemeMode
+      : 'auto';
 
   const revisedPapersMap: Record<string, boolean> = {};
   if (obj.revisedPapersMap && typeof obj.revisedPapersMap === 'object') {
@@ -164,6 +210,27 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
     endSemScore: num(rawBunk?.endSemScore, DEFAULT_SYNCED_BUNK_SGPA.endSemScore, 0, 70),
   };
 
+  const chatSessions: SyncedChatSessionSummary[] = Array.isArray(obj.chatSessions)
+    ? obj.chatSessions
+        .slice(0, 4)
+        .filter((s): s is SyncedChatSessionSummary => Boolean(s && typeof s === 'object' && typeof (s as SyncedChatSessionSummary).id === 'string'))
+        .map((s) => ({
+          id: String(s.id).slice(0, 64),
+          title: String(s.title || 'Chat').slice(0, 48),
+          createdAt: String(s.createdAt || 'Today').slice(0, 32),
+          messages: Array.isArray(s.messages)
+            ? s.messages
+                .slice(-14)
+                .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+                .map((m) => ({
+                  role: m.role,
+                  content: String(m.content).slice(0, 700),
+                  ...(m.attachmentLabel ? { attachmentLabel: String(m.attachmentLabel).slice(0, 80) } : {}),
+                }))
+            : [],
+        }))
+    : [];
+
   const rawTs = (obj.sectionTimestamps || {}) as Partial<StudentPrefsTimestamps>;
   const tsVal = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
   const sectionTimestamps: StudentPrefsTimestamps = {
@@ -173,6 +240,8 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
     settings: tsVal(rawTs.settings),
     papers: tsVal(rawTs.papers),
     bunk: tsVal(rawTs.bunk),
+    theme: tsVal(rawTs.theme),
+    chat: tsVal(rawTs.chat),
   };
 
   return {
@@ -182,15 +251,33 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
     tasteProfile,
     loopMode,
     isShuffleOn,
+    playPeakMode,
+    upNextQueue,
+    userThemeMode,
     revisedPapersMap,
     bunkSgpa,
+    chatSessions,
     musicSpotlightSeen: Boolean(obj.musicSpotlightSeen),
     sectionTimestamps,
     updatedAtMs: tsVal(obj.updatedAtMs) || Math.max(...Object.values(sectionTimestamps), 0),
   };
 }
 
-/** Merges local & remote student preferences cleanly per domain so edits on Phone & Laptop never clobber each other. */
+function getPlaylistTs(pl: UserPersonalPlaylist, fallbackTs: number): number {
+  const parsed = pl.updatedAt ? Date.parse(pl.updatedAt) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackTs;
+}
+
+function isUntouchedDefaultPlaylist(pl: UserPersonalPlaylist): boolean {
+  return (
+    pl.id === 'pl-default' &&
+    pl.songs.length === 0 &&
+    !pl.updatedAt &&
+    (pl.name === 'My Playlist' || pl.name.endsWith("'s Favorites"))
+  );
+}
+
+/** Merges local & remote student preferences cleanly per playlist ID & activity domain across Phone & Laptop. */
 export function mergeStudentPrefs(localRaw: StudentSyncedPrefs, remoteRaw: StudentSyncedPrefs): StudentSyncedPrefs {
   const local = sanitizeStudentPrefs(localRaw);
   const remote = sanitizeStudentPrefs(remoteRaw);
@@ -199,19 +286,36 @@ export function mergeStudentPrefs(localRaw: StudentSyncedPrefs, remoteRaw: Stude
   const rTs = remote.sectionTimestamps;
 
   const deletedSet = new Set([...local.deletedPlaylistIds, ...remote.deletedPlaylistIds]);
-  const primaryPlaylists = lTs.playlists >= rTs.playlists ? local.userPlaylists : remote.userPlaylists;
-  const secondaryPlaylists = lTs.playlists >= rTs.playlists ? remote.userPlaylists : local.userPlaylists;
-  const mergedPlaylistMap = new Map<string, UserPersonalPlaylist>();
-  for (const pl of [...primaryPlaylists, ...secondaryPlaylists]) {
-    if (deletedSet.has(pl.id)) continue;
-    const prev = mergedPlaylistMap.get(pl.id);
-    if (!prev) {
-      mergedPlaylistMap.set(pl.id, pl);
-    } else if (prev.songs.length === 0 && pl.songs.length > 0 && lTs.playlists === 0) {
-      mergedPlaylistMap.set(pl.id, pl);
+  const playlistById = new Map<string, { pl: UserPersonalPlaylist; ts: number }>();
+
+  const considerPlaylist = (pl: UserPersonalPlaylist, fallbackTs: number) => {
+    if (deletedSet.has(pl.id)) return;
+    const plTs = getPlaylistTs(pl, fallbackTs);
+    const existing = playlistById.get(pl.id);
+    if (!existing) {
+      playlistById.set(pl.id, { pl, ts: plTs });
+      return;
     }
+    if (isUntouchedDefaultPlaylist(existing.pl) && !isUntouchedDefaultPlaylist(pl)) {
+      playlistById.set(pl.id, { pl, ts: plTs });
+      return;
+    }
+    if (!isUntouchedDefaultPlaylist(existing.pl) && isUntouchedDefaultPlaylist(pl)) {
+      return;
+    }
+    if (plTs > existing.ts || (plTs === existing.ts && pl.songs.length > existing.pl.songs.length)) {
+      playlistById.set(pl.id, { pl, ts: plTs });
+    }
+  };
+
+  if (lTs.playlists >= rTs.playlists) {
+    local.userPlaylists.forEach((pl) => considerPlaylist(pl, lTs.playlists));
+    remote.userPlaylists.forEach((pl) => considerPlaylist(pl, rTs.playlists));
+  } else {
+    remote.userPlaylists.forEach((pl) => considerPlaylist(pl, rTs.playlists));
+    local.userPlaylists.forEach((pl) => considerPlaylist(pl, lTs.playlists));
   }
-  const userPlaylists = Array.from(mergedPlaylistMap.values()).slice(0, 30);
+  const userPlaylists = Array.from(playlistById.values()).map((x) => x.pl).slice(0, 30);
 
   const likedSongs =
     lTs.liked > rTs.liked
@@ -232,10 +336,27 @@ export function mergeStudentPrefs(localRaw: StudentSyncedPrefs, remoteRaw: Stude
   const useLocalSettings = lTs.settings >= rTs.settings;
   const loopMode = useLocalSettings ? local.loopMode : remote.loopMode;
   const isShuffleOn = useLocalSettings ? local.isShuffleOn : remote.isShuffleOn;
+  const playPeakMode = useLocalSettings ? local.playPeakMode : remote.playPeakMode;
+  const upNextQueue = useLocalSettings ? local.upNextQueue : remote.upNextQueue;
   const musicSpotlightSeen = Boolean(local.musicSpotlightSeen || remote.musicSpotlightSeen);
 
+  const userThemeMode = lTs.theme >= rTs.theme ? local.userThemeMode : remote.userThemeMode;
   const revisedPapersMap = lTs.papers >= rTs.papers ? local.revisedPapersMap : remote.revisedPapersMap;
   const bunkSgpa = lTs.bunk >= rTs.bunk ? local.bunkSgpa : remote.bunkSgpa;
+
+  // Merge recent AI chat sessions keeping fresher/richer conversations across devices
+  const chatMap = new Map<string, SyncedChatSessionSummary>();
+  const orderedChats =
+    lTs.chat >= rTs.chat
+      ? [...local.chatSessions, ...remote.chatSessions]
+      : [...remote.chatSessions, ...local.chatSessions];
+  for (const s of orderedChats) {
+    const prev = chatMap.get(s.id);
+    if (!prev || s.messages.length > prev.messages.length) {
+      chatMap.set(s.id, s);
+    }
+  }
+  const chatSessions = Array.from(chatMap.values()).slice(0, 4);
 
   const sectionTimestamps: StudentPrefsTimestamps = {
     playlists: Math.max(lTs.playlists, rTs.playlists),
@@ -244,6 +365,8 @@ export function mergeStudentPrefs(localRaw: StudentSyncedPrefs, remoteRaw: Stude
     settings: Math.max(lTs.settings, rTs.settings),
     papers: Math.max(lTs.papers, rTs.papers),
     bunk: Math.max(lTs.bunk, rTs.bunk),
+    theme: Math.max(lTs.theme, rTs.theme),
+    chat: Math.max(lTs.chat, rTs.chat),
   };
 
   return {
@@ -253,8 +376,12 @@ export function mergeStudentPrefs(localRaw: StudentSyncedPrefs, remoteRaw: Stude
     tasteProfile,
     loopMode,
     isShuffleOn,
+    playPeakMode,
+    upNextQueue,
+    userThemeMode,
     revisedPapersMap,
     bunkSgpa,
+    chatSessions,
     musicSpotlightSeen,
     sectionTimestamps,
     updatedAtMs: Math.max(local.updatedAtMs, remote.updatedAtMs, ...Object.values(sectionTimestamps)),

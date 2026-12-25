@@ -299,7 +299,7 @@ export default function ShinigamiUploadModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[9995] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none">
+    <div className="fixed inset-0 z-[9995] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-text">
       <div className="w-full max-w-lg rounded-3xl bg-zinc-950 border-2 border-red-600/80 shadow-[0_0_80px_rgba(220,38,38,0.7)] overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col">
         {/* Modal Header */}
         <div className="px-6 py-4 bg-gradient-to-r from-red-950/80 via-black to-amber-950/60 border-b border-red-500/40 flex items-center justify-between">

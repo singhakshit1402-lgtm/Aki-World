@@ -709,7 +709,7 @@ export default function TileAttachments({
       {selectedPreviewImage && (
         <div
           onClick={() => setSelectedPreviewImage(null)}
-          className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex items-center justify-center p-4 select-none cursor-zoom-out"
+          className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex items-center justify-center p-4 select-text cursor-zoom-out"
         >
           <div
             onClick={(e) => e.stopPropagation()}
