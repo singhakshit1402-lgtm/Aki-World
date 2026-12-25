@@ -79,13 +79,19 @@ export interface CommercialAdConfig {
   sfxMode: CommercialSfxMode;
   showVoiceCaptions: boolean;
   customTagline?: string;
+  customSongLabel?: string;
+  customSongArtist?: string;
+  songStartSec?: number;
 }
 
 export const DEFAULT_AD_CONFIG: CommercialAdConfig = {
   themeId: 'emerald_silk',
   sfxMode: 'saas_glass',
-  showVoiceCaptions: false,
+  showVoiceCaptions: true,
   customTagline: 'ABES CSE Super Portal • Offline First',
+  customSongLabel: 'Heeriye',
+  customSongArtist: 'Jasleen Royal • Arijit Singh',
+  songStartSec: 44,
 };
 
 export interface CommercialSfxCue {
@@ -98,15 +104,53 @@ export interface CommercialSfxCue {
 export interface CommercialSongPreset {
   id: string;
   label: string;
+  title: string;
+  artist: string;
   query: string | null;
+  defaultDropSec: number;
 }
 
 export const COMMERCIAL_SONG_PRESETS: CommercialSongPreset[] = [
-  { id: 'heeriye', label: '✨ Heeriye (Silk Remix Fit)', query: 'Heeriye Jasleen Royal Arijit Singh' },
-  { id: 'ishq', label: '🎵 Ishq Di Bajiyaan (Anthem)', query: 'Ishq Di Bajiyaan Diljit Dosanjh' },
-  { id: 'apna', label: '💜 Apna Bana Le (Chill)', query: 'Apna Bana Le Arijit Singh' },
-  { id: 'chashma', label: '🕶️ Kala Chashma (Hype)', query: 'Kala Chashma Badshah Neha Kakkar' },
-  { id: 'synth', label: '🎛️ Silk Studio Lounge Beat Only', query: null },
+  {
+    id: 'heeriye',
+    label: '✨ Heeriye (Chorus Drop)',
+    title: 'Heeriye',
+    artist: 'Jasleen Royal • Arijit Singh',
+    query: 'Heeriye Jasleen Royal Arijit Singh',
+    defaultDropSec: 44,
+  },
+  {
+    id: 'ishq',
+    label: '🎵 Ishq Di Bajiyaan (Anthem)',
+    title: 'Ishq Di Bajiyaan',
+    artist: 'Diljit Dosanjh',
+    query: 'Ishq Di Bajiyaan Diljit Dosanjh',
+    defaultDropSec: 52,
+  },
+  {
+    id: 'apna',
+    label: '💜 Apna Bana Le (Hook)',
+    title: 'Apna Bana Le',
+    artist: 'Arijit Singh • Sachin-Jigar',
+    query: 'Apna Bana Le Arijit Singh',
+    defaultDropSec: 48,
+  },
+  {
+    id: 'chashma',
+    label: '🕶️ Kala Chashma (Party Beat)',
+    title: 'Kala Chashma',
+    artist: 'Badshah • Neha Kakkar',
+    query: 'Kala Chashma Badshah Neha Kakkar',
+    defaultDropSec: 36,
+  },
+  {
+    id: 'synth',
+    label: '🎛️ Silk Studio Lounge Beat Only',
+    title: 'Studio Lounge Pulse',
+    artist: 'ikA Live Synth (120 BPM)',
+    query: null,
+    defaultDropSec: 0,
+  },
 ];
 
 export type CommercialTargetView =
@@ -133,106 +177,116 @@ export interface CommercialActSpec {
   ctaLabel: string;
   ctaView: CommercialTargetView;
   voiceScript: string;
+  spokenPhonetic: string;
   captionLine: string;
   cues: CommercialSfxCue[];
 }
 
-export const COMMERCIAL_TOTAL_SEC = 26;
+export const COMMERCIAL_TOTAL_SEC = 32;
 
+// Calibrated cleanly (3.6s - 4.4s per Act) so natural human speech finishes cleanly before scene cuts!
 export const COMMERCIAL_ACTS: CommercialActSpec[] = [
   {
     id: 'hero_aurora',
     label: '01 Aurora Open',
     startSec: 0,
-    endSec: 2.6,
+    endSec: 3.8,
     ctaLabel: 'Open Portal Overview →',
     ctaView: 'home',
-    captionLine: "Meet ikA's World — ABES CSE's AI-first campus super portal.",
-    voiceScript: "Meet ikA's World — your campus super A.I., built for zero limits.",
-    cues: [{ id: 'c1', atSec: 0.15, saasSfx: 'aurora_whoosh', memeSfx: 'record_scratch' }],
+    captionLine: "Meet ikA's World — your ABES CSE super portal, reimagined.",
+    voiceScript: "Meet ikA's World, ABES CSE's campus super portal.",
+    spokenPhonetic: "Meet Ee-ka's World, A B E S campus super portal.",
+    cues: [{ id: 'c1', atSec: 0.2, saasSfx: 'aurora_whoosh', memeSfx: 'record_scratch' }],
   },
   {
     id: 'stacked_windows',
     label: '02 Stack 3D',
-    startSec: 2.6,
-    endSec: 6.4,
+    startSec: 3.8,
+    endSec: 8.2,
     ctaLabel: 'Open End-Term Desk →',
     ctaView: 'papers',
-    captionLine: 'Exam Command Desk, Offline Spotify & Hinglish Oracle unified in one place.',
-    voiceScript: 'Ten last-year End-Term papers, offline global music, and Hinglish intelligence in one workspace.',
-    cues: [{ id: 'c2', atSec: 3.1, saasSfx: 'sparkle_chime', memeSfx: 'alert' }],
+    captionLine: 'Exam Desk PDFs, custom offline music & Hinglish AI in one workspace.',
+    voiceScript: 'Ten End-Term papers, offline music, and Hinglish AI unified.',
+    spokenPhonetic: 'Ten end term papers, offline music, and Hinglish A I unified.',
+    cues: [{ id: 'c2', atSec: 4.3, saasSfx: 'sparkle_chime', memeSfx: 'alert' }],
   },
   {
     id: 'macro_click',
     label: '03 Macro Zoom',
-    startSec: 6.4,
-    endSec: 9.4,
+    startSec: 8.2,
+    endSec: 11.8,
     ctaLabel: 'Open AI Chat →',
     ctaView: 'chat',
-    captionLine: 'One tap on Ask ikA triggers instant exam PDFs, answers & calculations.',
-    voiceScript: 'Just type what you need, tap Ask ikA, and watch everything resolve instantly.',
+    captionLine: 'Use Case: One search resolves solved papers, bunks, or any custom song.',
+    voiceScript: 'One tap finds papers, safe bunks, or your favorite song.',
+    spokenPhonetic: 'One tap finds papers, safe bunks, or your favorite song.',
     cues: [
-      { id: 'c3a', atSec: 7.75, saasSfx: 'glass_click', memeSfx: 'vine_boom' },
-      { id: 'c3b', atSec: 8.75, saasSfx: 'prism_drop', memeSfx: 'cash_ching' },
+      { id: 'c3a', atSec: 9.7, saasSfx: 'glass_click', memeSfx: 'vine_boom' },
+      { id: 'c3b', atSec: 10.9, saasSfx: 'prism_drop', memeSfx: 'cash_ching' },
     ],
   },
   {
     id: 'ai_reply',
-    label: '04 AI Response',
-    startSec: 9.4,
-    endSec: 12.8,
+    label: '04 Use Case: AI',
+    startSec: 11.8,
+    endSec: 16.0,
     ctaLabel: 'Try AI Solver →',
     ctaView: 'chat',
-    captionLine: 'Returns verified Maths & C++ End-Term PDFs + exact 75% safe bunk math.',
-    voiceScript: 'Get verified End-Term P.Y.Q. PDFs and exact seventy five percent bunk math right inside chat.',
-    cues: [{ id: 'c4', atSec: 10.45, saasSfx: 'sparkle_chime', memeSfx: 'cash_ching' }],
+    captionLine: 'Exam Night Savior: Last-year Maths & C++ PDFs + 75% safe bunk math.',
+    voiceScript: 'Exam night savior: instant End-Term PDFs plus safe bunk math.',
+    spokenPhonetic: 'Exam night savior: instant end term PDFs plus safe bunk math.',
+    cues: [{ id: 'c4', atSec: 13.0, saasSfx: 'sparkle_chime', memeSfx: 'cash_ching' }],
   },
   {
     id: 'device_carousel',
-    label: '05 Showcase',
-    startSec: 12.8,
-    endSec: 16.6,
-    ctaLabel: 'Explore Cabin Map →',
-    ctaView: 'cabin',
-    captionLine: 'Split Exam Desk, Direct-CDN Offline Spotify & 5-Block Photo Cabin Map.',
-    voiceScript: 'Explore the Split Exam Desk, zero-origin offline Spotify, and real doorway photo cabin maps.',
+    label: '05 Song & Map',
+    startSec: 16.0,
+    endSec: 20.6,
+    ctaLabel: 'Open Music Studio →',
+    ctaView: 'playlists',
+    captionLine: 'Customize any song chorus offline for hours, plus 5-block photo cabins.',
+    voiceScript: 'Customize any song offline for hours, plus real photo cabin maps.',
+    spokenPhonetic: 'Customize any song offline for hours, plus real photo cabin maps.',
     cues: [
-      { id: 'c5a', atSec: 13.0, saasSfx: 'aurora_whoosh', memeSfx: 'airhorn' },
-      { id: 'c5b', atSec: 15.1, saasSfx: 'glass_click', memeSfx: 'bonk' },
+      { id: 'c5a', atSec: 16.4, saasSfx: 'aurora_whoosh', memeSfx: 'airhorn' },
+      { id: 'c5b', atSec: 18.8, saasSfx: 'glass_click', memeSfx: 'bonk' },
     ],
   },
   {
     id: 'superpower_matrix',
-    label: '06 Ecosystem',
-    startSec: 16.6,
-    endSec: 20.6,
+    label: '06 Unique Tech',
+    startSec: 20.6,
+    endSec: 25.0,
     ctaLabel: 'Open Bunk & Sync →',
     ctaView: 'bunk_sgpa',
-    captionLine: 'Every student tool synced mobile to laptop with ultra-minimal server usage.',
-    voiceScript: 'Every campus essential synced effortlessly between mobile and laptop, engineered to sip zero wasted bandwidth.',
-    cues: [{ id: 'c6', atSec: 18.85, saasSfx: 'prism_drop', memeSfx: 'vine_boom' }],
+    captionLine: 'Unique Tech: 6-second offline edge cache & mobile-laptop sync.',
+    voiceScript: 'Unique tech: six-second offline caching and zero-origin streaming.',
+    spokenPhonetic: 'Unique tech: six second offline caching and zero origin streaming.',
+    cues: [{ id: 'c6', atSec: 23.0, saasSfx: 'prism_drop', memeSfx: 'vine_boom' }],
   },
   {
     id: 'prism_statement',
     label: '07 Vision',
-    startSec: 20.6,
-    endSec: 23.6,
+    startSec: 25.0,
+    endSec: 28.6,
     ctaLabel: 'Open Portal Overview →',
     ctaView: 'home',
-    captionLine: "Campus life, reimagined — with ikA's World.",
-    voiceScript: "The future of your campus is already here — with ikA's World.",
-    cues: [{ id: 'c7', atSec: 21.1, saasSfx: 'sparkle_chime', memeSfx: 'alert' }],
+    captionLine: "Everyday campus chaos solved — with ikA's World.",
+    voiceScript: "Campus life reimagined, only inside ikA's World.",
+    spokenPhonetic: "Campus life reimagined, only inside Ee-ka's World.",
+    cues: [{ id: 'c7', atSec: 25.5, saasSfx: 'sparkle_chime', memeSfx: 'alert' }],
   },
   {
     id: 'aurora_outro',
     label: '08 Finale CTA',
-    startSec: 23.6,
-    endSec: 26.0,
+    startSec: 28.6,
+    endSec: 32.0,
     ctaLabel: 'Get Started Now →',
     ctaView: 'home',
-    captionLine: "ikA's World — Get started at ki-world.vercel.app",
-    voiceScript: "Get started today on ikA's World.",
-    cues: [{ id: 'c8', atSec: 23.9, saasSfx: 'aurora_whoosh', memeSfx: 'airhorn' }],
+    captionLine: "Get started today at ki-world.vercel.app",
+    voiceScript: 'Launch ki-world right now.',
+    spokenPhonetic: 'Launch key world right now.',
+    cues: [{ id: 'c8', atSec: 29.0, saasSfx: 'aurora_whoosh', memeSfx: 'airhorn' }],
   },
 ];
 
@@ -319,28 +373,28 @@ function rgba(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-// ---------- CINEMATIC DRAWING PRIMITIVES (INSPIRED BY DOKS.AI) ----------
+// ---------- CINEMATIC DRAWING PRIMITIVES (SILK MOTION + SONG REACTIVITY) ----------
 function drawStudioBackdrop(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   tSec: number,
   pal: CommercialThemePalette,
-  unit: number
+  unit: number,
+  beatPulse: number
 ) {
   ctx.fillStyle = pal.bgCore;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle volumetric aurora glow pools
   const g1 = ctx.createRadialGradient(
     w * (0.28 + Math.sin(tSec * 0.45) * 0.08),
     h * 0.72,
-    unit * 10,
+    unit * (10 + beatPulse * 14),
     w * 0.3,
     h * 0.75,
-    w * 0.72
+    w * (0.72 + beatPulse * 0.08)
   );
-  g1.addColorStop(0, rgba(pal.primary, 0.28));
+  g1.addColorStop(0, rgba(pal.primary, 0.25 + beatPulse * 0.1));
   g1.addColorStop(0.5, rgba(pal.secondary, 0.08));
   g1.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g1;
@@ -354,7 +408,7 @@ function drawStudioBackdrop(
     h * 0.25,
     w * 0.55
   );
-  g2.addColorStop(0, rgba(pal.bright, 0.16));
+  g2.addColorStop(0, rgba(pal.bright, 0.14 + beatPulse * 0.06));
   g2.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g2;
   ctx.fillRect(0, 0, w, h);
@@ -404,26 +458,41 @@ function drawAuroraWaveArc(
   tSec: number,
   pal: CommercialThemePalette,
   unit: number,
-  mode: 'open' | 'close'
+  mode: 'open' | 'close',
+  beatPulse: number
 ) {
   ctx.save();
   const phase = mode === 'open' ? Math.sin(tSec * 1.1) * 18 : Math.cos(tSec * 0.9) * 14;
   ctx.beginPath();
   if (mode === 'open') {
     ctx.moveTo(-w * 0.1, h * 0.95);
-    ctx.bezierCurveTo(w * 0.25, h * 0.58 + phase, w * 0.62, h * 0.36 - phase, w * 1.15, h * 0.72);
+    ctx.bezierCurveTo(
+      w * 0.25,
+      h * 0.58 + phase - beatPulse * 14,
+      w * 0.62,
+      h * 0.36 - phase,
+      w * 1.15,
+      h * 0.72
+    );
     ctx.lineTo(w * 1.15, h * 1.15);
     ctx.lineTo(-w * 0.1, h * 1.15);
   } else {
     ctx.moveTo(-w * 0.1, h * 0.68);
-    ctx.bezierCurveTo(w * 0.3, h * 0.94 + phase, w * 0.7, h * 0.94 - phase, w * 1.1, h * 0.68);
+    ctx.bezierCurveTo(
+      w * 0.3,
+      h * 0.94 + phase - beatPulse * 10,
+      w * 0.7,
+      h * 0.94 - phase,
+      w * 1.1,
+      h * 0.68
+    );
     ctx.lineTo(w * 1.1, h * 1.15);
     ctx.lineTo(-w * 0.1, h * 1.15);
   }
   ctx.closePath();
 
   const grd = ctx.createLinearGradient(0, h * 0.45, w, h);
-  grd.addColorStop(0, rgba(pal.bright, 0.52));
+  grd.addColorStop(0, rgba(pal.bright, 0.48 + beatPulse * 0.14));
   grd.addColorStop(0.5, rgba(pal.primary, 0.34));
   grd.addColorStop(1, rgba(pal.secondary, 0.12));
   ctx.filter = `blur(${Math.round(unit * 26)}px)`;
@@ -432,7 +501,6 @@ function drawAuroraWaveArc(
   ctx.restore();
 }
 
-/** Signature rotating 3D faceted 4-point star prism (✦) */
 function drawSpinningSparklePrism(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -446,16 +514,14 @@ function drawSpinningSparklePrism(
   const scaleX = 0.45 + 0.55 * Math.abs(Math.cos(spinRad));
   ctx.scale(scaleX, 1);
 
-  // Outer aura bloom
-  const halo = ctx.createRadialGradient(0, 0, size * 0.1, 0, 0, size * 1.35);
+  const halo = ctx.createRadialGradient(0, 0, size * 0.1, 0, 0, size * 1.4);
   halo.addColorStop(0, rgba(pal.bright, 0.65));
   halo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(0, 0, size * 1.35, 0, Math.PI * 2);
+  ctx.arc(0, 0, size * 1.4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Four shaded triangular facets for crisp 3D gem depth
   const pts: Array<[number, number]> = [
     [0, -size],
     [size * 0.28, -size * 0.28],
@@ -467,7 +533,6 @@ function drawSpinningSparklePrism(
     [-size * 0.28, -size * 0.28],
   ];
 
-  // Top-left bright facet, bottom-right deep facet
   const facetColors = [
     '#ecfdf5',
     pal.bright,
@@ -577,18 +642,15 @@ function drawSearchPillBar(
   buttonPressed = 0
 ) {
   const x = cx - pillW * 0.5;
-  const y = cy - pillH * 0.5;
 
   ctx.save();
-  // Outer faint concentric ring behind button when hovered/clicked
   if (buttonHoverGlow > 0.05) {
     const bx = x + pillW - unit * 68;
-    const by = cy;
     const rad = unit * (42 + buttonHoverGlow * 36);
     ctx.strokeStyle = rgba(pal.bright, (1 - buttonHoverGlow) * 0.45);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(bx, by, rad, 0, Math.PI * 2);
+    ctx.arc(bx, cy, rad, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -596,11 +658,10 @@ function drawSearchPillBar(
   ctx.strokeStyle = rgba(pal.bright, 0.36);
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(x, y, pillW, pillH, 999);
+  ctx.roundRect(x, cy - pillH * 0.5, pillW, pillH, 999);
   ctx.fill();
   ctx.stroke();
 
-  // Search icon + Query text
   ctx.font = `600 ${Math.round(unit * 14.5)}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -610,11 +671,9 @@ function drawSearchPillBar(
   ctx.fillStyle = '#cbd5e1';
   ctx.fillText(queryText, x + unit * 44, cy, pillW - unit * 182);
 
-  // Right luminous Ask ikA button
   const btnW = unit * 116;
   const btnH = pillH - unit * 12;
   const btnX = x + pillW - btnW - unit * 7;
-  const btnY = cy - btnH * 0.5;
   const pressScale = 1 - buttonPressed * 0.08;
 
   ctx.save();
@@ -643,7 +702,7 @@ function drawSearchPillBar(
   ctx.restore();
 }
 
-function getCurrentAct(tSec: number): CommercialActSpec {
+export function getCurrentCommercialAct(tSec: number): CommercialActSpec {
   return (
     COMMERCIAL_ACTS.find((a) => tSec >= a.startSec && tSec < a.endSec) ||
     COMMERCIAL_ACTS[COMMERCIAL_ACTS.length - 1]
@@ -651,8 +710,8 @@ function getCurrentAct(tSec: number): CommercialActSpec {
 }
 
 /**
- * Renders an exact frame (0..26s) of the Doks.ai-inspired Silk SaaS Commercial
- * with custom ikA's World personality, configurable theme palettes, real UI screens, and 60fps 3D motion.
+ * Renders an exact frame (0..32s) of the Doks.ai-inspired Silk SaaS Commercial
+ * reacting live to configured song FFT beat energy + customizable palette/tagline/song.
  */
 export function renderCommercialFrame(
   ctx: CanvasRenderingContext2D,
@@ -661,31 +720,43 @@ export function renderCommercialFrame(
   tSec: number,
   data: CommercialLiveData,
   images: CommercialImageMap,
-  config: CommercialAdConfig = DEFAULT_AD_CONFIG
+  config: CommercialAdConfig = DEFAULT_AD_CONFIG,
+  audioBars: number[] | null = null
 ): void {
   const safeT = ((tSec % COMMERCIAL_TOTAL_SEC) + COMMERCIAL_TOTAL_SEC) % COMMERCIAL_TOTAL_SEC;
   const pal = COMMERCIAL_THEMES[config.themeId] || COMMERCIAL_THEMES.emerald_silk;
-  const act = getCurrentAct(safeT);
+  const act = getCurrentCommercialAct(safeT);
   const actDur = Math.max(0.5, act.endSec - act.startSec);
   const actLocal = clamp01((safeT - act.startSec) / actDur);
   const isPortrait = h > w * 1.15;
   const unit = Math.min(w, h) / (isPortrait ? 520 : 600);
 
+  const beatPulse =
+    audioBars && audioBars.length >= 4
+      ? clamp01((audioBars[0] + audioBars[1] + audioBars[2]) / 3)
+      : Math.max(0, Math.sin(safeT * Math.PI * 4) * 0.28);
+
   ctx.clearRect(0, 0, w, h);
-  drawStudioBackdrop(ctx, w, h, safeT, pal, unit);
+  drawStudioBackdrop(ctx, w, h, safeT, pal, unit, beatPulse);
 
   // =========================================================================
-  // SCENE 1: EMERALD AURORA SWEEP + BIG HERO TITLE (0.0s .. 2.6s)
+  // SCENE 1: EMERALD AURORA SWEEP + BIG HERO TITLE (0.0s .. 3.8s)
   // =========================================================================
   if (act.id === 'hero_aurora') {
     const p = easeOutCubic(actLocal);
-    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open');
+    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open', beatPulse);
 
-    // Subtle crest pill + spinning prism above huge hero headline
     const iconY = h * 0.34 - (1 - p) * 20;
     ctx.save();
     ctx.globalAlpha = easeOutCubic(actLocal * 1.6);
-    drawSpinningSparklePrism(ctx, w * 0.5 - unit * 68, iconY, unit * 15, safeT * 3.1, pal);
+    drawSpinningSparklePrism(
+      ctx,
+      w * 0.5 - unit * 68,
+      iconY,
+      unit * (15 + beatPulse * 3),
+      safeT * 3.1,
+      pal
+    );
     drawCenteredText(
       ctx,
       "ikA's WORLD",
@@ -714,27 +785,26 @@ export function renderCommercialFrame(
     );
     ctx.restore();
 
-    ctx.globalAlpha = easeOutCubic((actLocal - 0.25) / 0.55);
+    ctx.globalAlpha = easeOutCubic((actLocal - 0.22) / 0.5);
     drawCenteredText(
       ctx,
       config.customTagline?.trim() || `${data.totalStudents} ABES CSE Students • 0 Origin Waste • Offline Ready`,
       w * 0.5,
       h * 0.61,
       `600 ${Math.round(unit * (isPortrait ? 14.5 : 17.5))}px system-ui, sans-serif`,
-      '#94a3b8',
+      '#cbd5e1',
       w * 0.88
     );
     ctx.restore();
   }
 
   // =========================================================================
-  // SCENE 2: 3D TILTED STACKED GLASS WINDOWS + SEARCH BAR (2.6s .. 6.4s)
+  // SCENE 2: 3D LAYERED GLASS WINDOWS + SEARCH BAR (3.8s .. 8.2s)
   // =========================================================================
   else if (act.id === 'stacked_windows') {
     const p = easeOutCubic(actLocal);
-    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open');
+    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open', beatPulse);
 
-    // Floating Ask Pill descending cleanly near top
     const pillY = h * 0.15 + (1 - p) * -22;
     ctx.save();
     ctx.globalAlpha = clamp01(actLocal * 2.8);
@@ -750,10 +820,9 @@ export function renderCommercialFrame(
     );
     ctx.restore();
 
-    // 3 Layered Glass UI Windows cascading smoothly with colored header tabs
     const cards = [
       { headerBg: pal.tabA, title: '📄 Exam Command Desk • 10 End-Term PDFs', sub: '2p–6p verified papers • Instant In-App Viewer & AI Keys' },
-      { headerBg: pal.tabB, title: '🎧 Direct-CDN Music • 89 Offline Songs', sub: 'Play playlists for hours with 0 Vercel Origin audio transfer' },
+      { headerBg: pal.tabB, title: `🎧 Custom Music • ${config.customSongLabel || '89 Offline Songs'}`, sub: 'Play playlists for hours with 0 Vercel Origin transfer' },
       { headerBg: '#0b141a', title: '✦ ikA Hinglish Oracle — Live Portal AI', sub: 'How do I get CSE-2 Maths End-Term & safe bunk @ 74%?', isMain: true },
     ];
 
@@ -771,7 +840,6 @@ export function renderCommercialFrame(
       ctx.globalAlpha = clamp01((actLocal - idx * 0.05) * 3.8);
       drawObsidianGlassFrame(ctx, cx - cw * 0.5, cy, cw, ch, 18, c.isMain ? pal.bright : c.headerBg, c.isMain ? 0.62 : 0.48, 0.94);
 
-      // Sleek Colored Header Tab (signature Doks.ai layered look!)
       ctx.fillStyle = c.isMain ? 'rgba(16, 185, 129, 0.2)' : c.headerBg;
       ctx.beginPath();
       ctx.roundRect(cx - cw * 0.5 + 1.5, cy + 1.5, cw - 3, unit * 34, [17, 17, 0, 0]);
@@ -806,7 +874,7 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 3: MACRO ZOOM INTO GLOWING PILL + CURSOR CLICK RIPPLE (6.4s .. 9.4s)
+  // SCENE 3: MACRO ZOOM INTO GLOWING PILL + CURSOR CLICK RIPPLE (8.2s .. 11.8s)
   // =========================================================================
   else if (act.id === 'macro_click') {
     drawSubtleDotMatrixGrid(ctx, w, h, pal, 0.25);
@@ -820,7 +888,6 @@ export function renderCommercialFrame(
 
     ctx.save();
     if (barMorph < 0.99) {
-      // Smooth camera pan + zoom right toward the Ask ikA button on the pill
       const camScale = 1 + zoomPhase * (isPortrait ? 0.62 : 0.95);
       const shiftX = -zoomPhase * w * (isPortrait ? 0.16 : 0.18);
       ctx.translate(w * 0.5 + shiftX, h * 0.5);
@@ -842,7 +909,6 @@ export function renderCommercialFrame(
         btnPress
       );
 
-      // Sleek circular translucent cursor ring gliding onto button
       const pillW = w * (isPortrait ? 0.85 : 0.58);
       const targetX = pillW * 0.5 - unit * 64;
       const curProgress = easeOutCubic(clamp01(tNorm / 0.42));
@@ -856,7 +922,6 @@ export function renderCommercialFrame(
       ctx.fill();
       ctx.stroke();
 
-      // Concentric click sonar ripples
       if (isClicked) {
         [0, 1].forEach((ring) => {
           const wP = clamp01(clickWave - ring * 0.16);
@@ -872,7 +937,6 @@ export function renderCommercialFrame(
     }
     ctx.restore();
 
-    // Morph into glowing horizontal cyan/emerald energy bar (5.2s shot in sample_ad)
     if (barMorph > 0.01) {
       const m = easeOutQuart(barMorph);
       const bw = unit * (isPortrait ? 260 : 320) * (0.7 + m * 0.3);
@@ -896,16 +960,15 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 4: CLEAN AI CONVERSATION + PAPER/BUNK ANSWER (9.4s .. 12.8s)
+  // SCENE 4: CLEAN AI CONVERSATION + PAPER/BUNK ANSWER (11.8s .. 16.0s)
   // =========================================================================
   else if (act.id === 'ai_reply') {
     drawSubtleDotMatrixGrid(ctx, w, h, pal, 0.36);
 
     const cardW = w * (isPortrait ? 0.86 : 0.54);
     const cardX = w * 0.5 - cardW * 0.5;
-    const topY = h * 0.28;
+    const topY = h * 0.25;
 
-    // 1. User query bubble
     ctx.save();
     ctx.globalAlpha = easeOutCubic(actLocal * 3);
     drawObsidianGlassFrame(ctx, cardX + unit * 42, topY, cardW - unit * 42, unit * 52, 14, pal.bright, 0.45, 0.88);
@@ -921,9 +984,8 @@ export function renderCommercialFrame(
     ctx.fillStyle = '#f8fafc';
     ctx.fillText('Maths End-Term PYQ + safe bunk @ 74%?', cardX + unit * 60, topY + unit * 26, cardW - unit * 80);
 
-    // 2. AI Typing dots -> Expanded Crisp Result Box
     const aiY = topY + unit * 70;
-    const expand = easeOutCubic(clamp01((actLocal - 0.24) / 0.35));
+    const expand = easeOutCubic(clamp01((actLocal - 0.22) / 0.32));
     const aiH = unit * (48 + expand * 145);
 
     drawObsidianGlassFrame(ctx, cardX + unit * 42, aiY, cardW - unit * 42, aiH, 16, pal.bright, 0.5, 0.9);
@@ -937,7 +999,6 @@ export function renderCommercialFrame(
     drawCenteredText(ctx, '✦', cardX + unit * 18, aiY + unit * 24, `900 ${Math.round(unit * 15)}px system-ui`, pal.bright);
 
     if (expand < 0.15) {
-      // Three animated dots
       for (let d = 0; d < 3; d++) {
         const bounce = Math.sin(safeT * 10 - d * 1.1) * 0.5 + 0.5;
         ctx.fillStyle = rgba(pal.bright, 0.4 + bounce * 0.6);
@@ -959,7 +1020,6 @@ export function renderCommercialFrame(
         ctx.fillText(ln.t, ax, aiY + unit * (34 + idx * 36), cardW - unit * 85);
       });
 
-      // Interactive action pill inside reply
       drawObsidianGlassFrame(ctx, ax, aiY + unit * 136, unit * 180, unit * 32, 8, pal.secondary, 0.55, 0.7);
       drawCenteredText(
         ctx,
@@ -974,26 +1034,33 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 5: ANGLED HORIZONTAL DEVICE/FEATURE CAROUSEL (12.8s .. 16.6s)
+  // SCENE 5: ANGLED HORIZONTAL CAROUSEL WITH LIVE SONG REACTIVITY (16.0s .. 20.6s)
   // =========================================================================
   else if (act.id === 'device_carousel') {
-    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open');
+    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'open', beatPulse);
     const slideShift = easeInOutCubic(actLocal) * (isPortrait ? w * 1.15 : w * 0.42);
 
     const panels = [
       { pill: 'Split Exam Desk', title: '10 End-Term PYQs', sub: '8/10 Subjects Verified • Instant PDF', img: images.paperMaths, col: pal.tabA },
-      { pill: 'Zero-Origin Spotify', title: 'Hours of Music', sub: 'Direct CDN • Persistent Metadata Cache', img: images.paperAi, col: pal.bright, isMusic: true },
+      {
+        pill: 'Custom Song Studio',
+        title: config.customSongLabel || 'Custom Offline Mix',
+        sub: `${config.customSongArtist || 'Direct CDN'} • 0 Origin`,
+        img: images.paperAi,
+        col: pal.bright,
+        isMusic: true,
+      },
       { pill: '5-Block Cabins', title: 'Real Doorway Map', sub: 'Aryabhatta, KC, Ramanujan, BH & VB', img: images.cabinPrerna, col: pal.secondary },
     ];
 
     const pw = unit * (isPortrait ? 270 : 320);
-    const ph = unit * (isPortrait ? 310 : 340);
+    const ph = unit * (isPortrait ? 305 : 332);
     const spacing = pw + unit * 42;
     const baseCenterX = w * 0.5 + (isPortrait ? pw * 0.35 : pw * 0.3) - slideShift;
 
     panels.forEach((pn, idx) => {
       const px = baseCenterX + idx * spacing;
-      const py = h * 0.53;
+      const py = h * 0.51;
       const dist = Math.abs(px - w * 0.5) / w;
       const sc = 1 - Math.min(0.18, dist * 0.25);
 
@@ -1003,7 +1070,6 @@ export function renderCommercialFrame(
       ctx.scale(sc, sc);
       ctx.globalAlpha = 1 - Math.min(0.5, dist * 0.65);
 
-      // Clean floating label pill directly above card (7.8s/8.7s style from sample_ad!)
       drawObsidianGlassFrame(ctx, -unit * 95, -ph * 0.5 - unit * 48, unit * 190, unit * 34, 999, pn.col, 0.5, 0.9);
       drawCenteredText(
         ctx,
@@ -1014,9 +1080,7 @@ export function renderCommercialFrame(
         '#f8fafc'
       );
 
-      // Main card body
       drawObsidianGlassFrame(ctx, -pw * 0.5, -ph * 0.5, pw, ph, 22, pn.col, 0.52, 0.92);
-      // Top accent bar inside panel
       ctx.fillStyle = pn.col;
       ctx.beginPath();
       ctx.roundRect(-pw * 0.5 + 1.5, -ph * 0.5 + 1.5, pw - 3, unit * 38, [20, 20, 0, 0]);
@@ -1027,20 +1091,25 @@ export function renderCommercialFrame(
         0,
         -ph * 0.5 + unit * 20,
         `800 ${Math.round(unit * 14)}px system-ui, sans-serif`,
-        '#031014'
+        '#031014',
+        pw - 24
       );
 
       if (pn.isMusic) {
-        // Sleek emerald equalizer + offline playlist pill
-        for (let b = 0; b < 18; b++) {
-          const bh = unit * (24 + Math.abs(Math.sin(safeT * 5 + b * 0.55)) * 75);
+        const barCount = 18;
+        for (let b = 0; b < barCount; b++) {
+          const liveAmp =
+            audioBars && audioBars.length > b
+              ? audioBars[b]
+              : 0.22 + 0.72 * Math.abs(Math.sin(safeT * 5.2 + b * 0.55));
+          const bh = unit * (18 + liveAmp * 95);
           const bx = -pw * 0.36 + b * (pw * 0.042);
           ctx.fillStyle = pal.bright;
           ctx.beginPath();
-          ctx.roundRect(bx, unit * 15 - bh * 0.5, unit * 6.5, bh, 4);
+          ctx.roundRect(bx, unit * 10 - bh * 0.5, unit * 6.5, bh, 4);
           ctx.fill();
         }
-        drawCenteredText(ctx, '🎵 89 Songs Offline • 0 Origin Transfer', 0, ph * 0.32, `700 ${Math.round(unit * 12)}px ui-monospace, monospace`, '#a7f3d0', pw - 24);
+        drawCenteredText(ctx, `🎵 ${pn.sub}`, 0, ph * 0.32, `700 ${Math.round(unit * 11.5)}px ui-monospace, monospace`, '#a7f3d0', pw - 24);
       } else {
         drawCoverImage(ctx, pn.img, -pw * 0.44, -ph * 0.5 + unit * 52, pw * 0.88, ph * 0.62, 14, 1.05);
         drawCenteredText(ctx, pn.sub, 0, ph * 0.36, `600 ${Math.round(unit * 12.5)}px system-ui, sans-serif`, '#cbd5e1', pw - 24);
@@ -1050,47 +1119,39 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 6: "EVERY CAMPUS SUPERPOWER" MATRIX + 3D SKEW PUSH (16.6s .. 20.6s)
+  // SCENE 6: "CONNECT EVERY FEATURE" MATRIX + 3D SKEW PUSH (20.6s .. 25.0s)
   // =========================================================================
   else if (act.id === 'superpower_matrix') {
-    const pushOut = clamp01((actLocal - 0.58) / 0.42);
+    const pushOut = clamp01((actLocal - 0.62) / 0.38);
     const camZoom = 1 + easeInOutCubic(pushOut) * 1.15;
     const tiltRad = easeInOutCubic(pushOut) * -0.18;
 
     ctx.save();
-    ctx.translate(w * 0.5, h * 0.55);
+    ctx.translate(w * 0.5, h * 0.53);
     ctx.rotate(tiltRad);
     ctx.scale(camZoom, camZoom);
-    ctx.translate(-w * 0.5, -h * 0.55);
+    ctx.translate(-w * 0.5, -h * 0.53);
 
-    // Header above Matrix (measured dynamically so spinning prism sits cleanly left of title)
     ctx.globalAlpha = 1 - pushOut * 0.7;
     const headFont = `800 ${Math.round(unit * (isPortrait ? 25 : 35))}px system-ui, -apple-system, sans-serif`;
     ctx.font = headFont;
     const headTxt = 'Connect Every Feature';
     const headWidth = ctx.measureText(headTxt).width;
-    drawSpinningSparklePrism(ctx, w * 0.5 - headWidth * 0.5 - unit * 12, h * 0.16, unit * 13, safeT * 3, pal);
-    drawCenteredText(
-      ctx,
-      headTxt,
-      w * 0.5 + unit * 14,
-      h * 0.16,
-      headFont,
-      '#f8fafc'
-    );
+    drawSpinningSparklePrism(ctx, w * 0.5 - headWidth * 0.5 - unit * 12, h * 0.15, unit * 13, safeT * 3, pal);
+    drawCenteredText(ctx, headTxt, w * 0.5 + unit * 14, h * 0.15, headFont, '#f8fafc');
     drawCenteredText(
       ctx,
       'Zero wasted origin limits • Fast on any network',
       w * 0.5,
-      h * 0.24,
+      h * 0.23,
       `600 ${Math.round(unit * 15)}px system-ui, sans-serif`,
       pal.bright
     );
 
     const frameW = w * (isPortrait ? 0.88 : 0.56);
-    const frameH = unit * (isPortrait ? 260 : 285);
+    const frameH = unit * (isPortrait ? 255 : 275);
     const fx = w * 0.5 - frameW * 0.5;
-    const fy = h * 0.31;
+    const fy = h * 0.29;
     drawObsidianGlassFrame(ctx, fx, fy, frameW, frameH, 24, pal.primary, 0.4, 0.82);
 
     const tiles = [
@@ -1099,7 +1160,7 @@ export function renderCommercialFrame(
       { ico: '🎧', t: `${data.catalogSongsCount} Songs`, c: '#22c55e' },
       { ico: '🧭', t: '5-Block Map', c: '#38bdf8' },
       { ico: '⚖️', t: '75% Bunk', c: '#f43f5e' },
-      { ico: '⚡', t: 'Delta Sync', c: '#22d3ee' },
+      { ico: '⚡', t: '6s Offline', c: '#22d3ee' },
       { ico: '🍱', t: 'Canteen/P2P', c: '#d946ef' },
       { ico: '🎨', t: '4 Sky Themes', c: '#a78bfa' },
     ];
@@ -1128,7 +1189,7 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 7: SPINNING 3D PRISM + SPLIT SENTENCE REVEAL (20.6s .. 23.6s)
+  // SCENE 7: SPINNING 3D PRISM + SPLIT SENTENCE REVEAL (25.0s .. 28.6s)
   // =========================================================================
   else if (act.id === 'prism_statement') {
     const isSecondLine = actLocal >= 0.52;
@@ -1140,7 +1201,14 @@ export function renderCommercialFrame(
     ctx.globalAlpha = fadeOut;
 
     const gapOffset = unit * (isPortrait ? 52 : 76) * (0.65 + p * 0.35);
-    drawSpinningSparklePrism(ctx, w * 0.5, h * 0.5, unit * (isPortrait ? 22 : 28), safeT * 4.2, pal);
+    drawSpinningSparklePrism(
+      ctx,
+      w * 0.5,
+      h * 0.5,
+      unit * (isPortrait ? 22 : 28 + beatPulse * 4),
+      safeT * 4.2,
+      pal
+    );
 
     ctx.textBaseline = 'middle';
     const fontSz = Math.round(unit * (isPortrait ? 22 : 34));
@@ -1166,16 +1234,15 @@ export function renderCommercialFrame(
   }
 
   // =========================================================================
-  // SCENE 8: CURVED AURORA HORIZON FINALE + CLEAN CTA (23.6s .. 26.0s)
+  // SCENE 8: CURVED AURORA HORIZON FINALE + CLEAN CTA (28.6s .. 32.0s)
   // =========================================================================
   else {
     const p = easeOutCubic(actLocal);
-    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'close');
+    drawAuroraWaveArc(ctx, w, h, safeT, pal, unit, 'close', beatPulse);
 
     ctx.save();
     ctx.globalAlpha = clamp01(p * 1.4);
 
-    // Subtle crest emblem above brand title
     if (images.icon) {
       const sz = unit * 44;
       drawCoverImage(ctx, images.icon, w * 0.5 - sz * 0.5, h * 0.28, sz, sz, 12);
@@ -1185,7 +1252,7 @@ export function renderCommercialFrame(
       ctx,
       "ikA's World",
       w * 0.5,
-      h * 0.46,
+      h * 0.45,
       `900 ${Math.round(unit * (isPortrait ? 44 : 64))}px system-ui, -apple-system, sans-serif`,
       pal.bright
     );
@@ -1194,25 +1261,32 @@ export function renderCommercialFrame(
       ctx,
       '✦ Launch  •  ki-world.vercel.app',
       w * 0.5,
-      h * 0.57,
+      h * 0.56,
       `700 ${Math.round(unit * (isPortrait ? 15 : 20))}px ui-monospace, monospace`,
       '#cbd5e1'
     );
     ctx.restore();
   }
 
-  // Subtle clean voice caption strip ONLY when enabled by configurator
+  // Sleek translucent voiceover caption bar at lower center (fits cleanly above CTA button)
   if (config.showVoiceCaptions) {
     ctx.save();
-    ctx.font = `600 ${Math.round(unit * 12)}px system-ui, sans-serif`;
-    const cw = Math.min(w * 0.72, ctx.measureText(act.captionLine).width + unit * 36);
-    const cy = h - unit * 34;
-    drawObsidianGlassFrame(ctx, w * 0.5 - cw * 0.5, cy - unit * 15, cw, unit * 30, 999, pal.bright, 0.35, 0.78);
-    drawCenteredText(ctx, act.captionLine, w * 0.5, cy, `600 ${Math.round(unit * 12)}px system-ui, sans-serif`, '#e2e8f0', cw - 20);
+    ctx.font = `600 ${Math.round(unit * (isPortrait ? 11 : 12))}px system-ui, sans-serif`;
+    const cw = Math.min(w * (isPortrait ? 0.86 : 0.62), ctx.measureText(act.captionLine).width + unit * 36);
+    const cy = h - unit * (isPortrait ? 52 : 34);
+    drawObsidianGlassFrame(ctx, w * 0.5 - cw * 0.5, cy - unit * 15, cw, unit * 30, 999, pal.bright, 0.3, 0.72);
+    drawCenteredText(
+      ctx,
+      act.captionLine,
+      w * 0.5,
+      cy,
+      `600 ${Math.round(unit * (isPortrait ? 11 : 12))}px system-ui, sans-serif`,
+      '#f1f5f9',
+      cw - 24
+    );
     ctx.restore();
   }
 
-  // Razor-thin minimalist bottom progress hairline
   const prog = clamp01(safeT / COMMERCIAL_TOTAL_SEC);
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
   ctx.fillRect(0, h - 3, w, 3);
@@ -1221,11 +1295,12 @@ export function renderCommercialFrame(
 }
 
 /**
- * Dynamic Commercial Soundtrack Mixer:
- * - Warm 120 BPM Electronic SaaS Lounge Groove (matching Doks.ai ad energy)
- * - Direct-to-CDN Real Song Mixer (0 Origin bytes) with voiceover ducking
- * - Sleek UI Glass SFX ('glass_click', 'aurora_whoosh', 'sparkle_chime', 'prism_drop') + Meme SFX Mode
- * - Automatic clean 1.8s end-of-spot audio fade-out (24.2s .. 26.0s)
+ * Dynamic Commercial Soundtrack + Custom Song Chorus Seeker + Custom Voiceover Mixer:
+ * - Resolves Direct-CDN song stream (or custom local audio file) starting directly at Chorus/Drop (`songStartSec`)
+ * - Live Web Audio FFT AnalyserNode (`getAudioReactivity()`) drives pulsing graphics at 60fps
+ * - Optional Custom Recorded/Uploaded Voiceover track mixed cleanly alongside song (and baked into exported MP4!)
+ * - Sidechain ducking (`setVoiceDucking(true)`) so music automatically lowers softly whenever voiceover speaks
+ * - Clean 1.8s outro fade-out at the end of the 32s commercial
  */
 export class CommercialSoundtrackEngine {
   private ctx: AudioContext;
@@ -1234,6 +1309,9 @@ export class CommercialSoundtrackEngine {
   private musicDuckGain: GainNode;
   private synthMixGain: GainNode;
   private sfxGain: GainNode;
+  private voiceTrackGain: GainNode;
+  private analyser: AnalyserNode;
+  private freqBuf: Uint8Array<ArrayBuffer>;
   private streamDest: MediaStreamAudioDestinationNode | null = null;
   private timerId: number | null = null;
   private isRunning = false;
@@ -1243,7 +1321,10 @@ export class CommercialSoundtrackEngine {
   private firedCues = new Set<string>();
   private sfxMode: CommercialSfxMode = 'saas_glass';
   private songEl: HTMLAudioElement | null = null;
+  private songStartSec = 0;
   private songReady = false;
+  private customVoiceEl: HTMLAudioElement | null = null;
+  private customVoiceReady = false;
 
   constructor(getTimeSec: () => number, captureAudioStream = false) {
     const AudioCtx =
@@ -1251,12 +1332,17 @@ export class CommercialSoundtrackEngine {
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AudioCtx();
 
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 64;
+    this.freqBuf = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+
     this.fadeOutGain = this.ctx.createGain();
     this.fadeOutGain.gain.value = 1;
-    this.fadeOutGain.connect(this.ctx.destination);
+    this.fadeOutGain.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.42;
+    this.masterGain.gain.value = 0.44;
     this.masterGain.connect(this.fadeOutGain);
 
     this.musicDuckGain = this.ctx.createGain();
@@ -1264,12 +1350,16 @@ export class CommercialSoundtrackEngine {
     this.musicDuckGain.connect(this.masterGain);
 
     this.synthMixGain = this.ctx.createGain();
-    this.synthMixGain.gain.value = 0.48;
+    this.synthMixGain.gain.value = 0.45;
     this.synthMixGain.connect(this.musicDuckGain);
 
     this.sfxGain = this.ctx.createGain();
     this.sfxGain.gain.value = 0.78;
     this.sfxGain.connect(this.masterGain);
+
+    this.voiceTrackGain = this.ctx.createGain();
+    this.voiceTrackGain.gain.value = 1.05;
+    this.voiceTrackGain.connect(this.masterGain);
 
     if (captureAudioStream && typeof this.ctx.createMediaStreamDestination === 'function') {
       this.streamDest = this.ctx.createMediaStreamDestination();
@@ -1278,33 +1368,58 @@ export class CommercialSoundtrackEngine {
     this.getTimeSec = getTimeSec;
   }
 
+  public getFrequencyBars(count = 18): number[] | null {
+    if (!this.isRunning) return null;
+    try {
+      this.analyser.getByteFrequencyData(this.freqBuf);
+      const out: number[] = [];
+      const len = this.freqBuf.length;
+      for (let i = 0; i < count; i++) {
+        const idx = Math.min(len - 1, Math.floor((i / count) * len * 0.85));
+        out.push(this.freqBuf[idx] / 255);
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   public getAudioStream(): MediaStream | null {
     return this.streamDest ? this.streamDest.stream : null;
   }
 
   public setMuted(muted: boolean) {
-    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.44, this.ctx.currentTime, 0.04);
     if (this.songEl) this.songEl.muted = muted;
+    if (this.customVoiceEl) this.customVoiceEl.muted = muted;
   }
 
   public setSfxMode(mode: CommercialSfxMode) {
     this.sfxMode = mode;
   }
 
-  public setMemeSfxEnabled(enabled: boolean) {
-    this.sfxMode = enabled ? 'saas_glass' : 'off';
-  }
-
   public setVoiceDucking(speaking: boolean) {
-    this.musicDuckGain.gain.setTargetAtTime(speaking ? 0.36 : 1.0, this.ctx.currentTime, 0.09);
+    this.musicDuckGain.gain.setTargetAtTime(speaking ? 0.3 : 1.0, this.ctx.currentTime, 0.08);
   }
 
   public notifySeek(sec: number) {
     this.lastClockSec = sec;
     this.firedCues.clear();
+    if (this.songEl && this.songReady) {
+      try {
+        const dur = this.songEl.duration || 180;
+        const target = Math.min(Math.max(0, dur - 5), this.songStartSec + sec);
+        this.songEl.currentTime = target;
+      } catch {}
+    }
+    if (this.customVoiceEl && this.customVoiceReady) {
+      try {
+        this.customVoiceEl.currentTime = Math.max(0, Math.min(this.customVoiceEl.duration || sec, sec));
+      } catch {}
+    }
   }
 
-  public attachSongCdnUrl(cdnUrl: string | null) {
+  public attachSongCdnUrl(cdnUrl: string | null, startOffsetSec = 0) {
     if (this.songEl) {
       try {
         this.songEl.pause();
@@ -1313,8 +1428,9 @@ export class CommercialSoundtrackEngine {
       this.songEl = null;
       this.songReady = false;
     }
+    this.songStartSec = Math.max(0, startOffsetSec || 0);
     if (!cdnUrl || typeof Audio === 'undefined') {
-      this.synthMixGain.gain.setTargetAtTime(0.48, this.ctx.currentTime, 0.08);
+      this.synthMixGain.gain.setTargetAtTime(0.45, this.ctx.currentTime, 0.08);
       return;
     }
 
@@ -1326,7 +1442,7 @@ export class CommercialSoundtrackEngine {
       el.src = cdnUrl;
       const node = this.ctx.createMediaElementSource(el);
       const songGain = this.ctx.createGain();
-      songGain.gain.value = 0.72;
+      songGain.gain.value = 0.78;
       node.connect(songGain);
       songGain.connect(this.musicDuckGain);
       el.addEventListener(
@@ -1334,7 +1450,11 @@ export class CommercialSoundtrackEngine {
         () => {
           if (this.songEl !== el) return;
           this.songReady = true;
-          this.synthMixGain.gain.setTargetAtTime(0.12, this.ctx.currentTime, 0.18);
+          try {
+            const dur = el.duration || 180;
+            el.currentTime = Math.min(Math.max(0, dur - 8), this.songStartSec + (this.getTimeSec() % 20));
+          } catch {}
+          this.synthMixGain.gain.setTargetAtTime(0.1, this.ctx.currentTime, 0.16);
           if (this.isRunning) {
             void el.play().catch(() => {});
           }
@@ -1346,8 +1466,53 @@ export class CommercialSoundtrackEngine {
         void el.play().catch(() => {});
       }
     } catch {
-      this.synthMixGain.gain.setTargetAtTime(0.48, this.ctx.currentTime, 0.08);
+      this.synthMixGain.gain.setTargetAtTime(0.45, this.ctx.currentTime, 0.08);
     }
+  }
+
+  public attachCustomVoiceUrl(voiceUrl: string | null) {
+    if (this.customVoiceEl) {
+      try {
+        this.customVoiceEl.pause();
+        this.customVoiceEl.src = '';
+      } catch {}
+      this.customVoiceEl = null;
+      this.customVoiceReady = false;
+    }
+    if (!voiceUrl || typeof Audio === 'undefined') {
+      this.setVoiceDucking(false);
+      return;
+    }
+
+    try {
+      const el = new Audio();
+      el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      el.src = voiceUrl;
+      const node = this.ctx.createMediaElementSource(el);
+      node.connect(this.voiceTrackGain);
+      el.onplay = () => this.setVoiceDucking(true);
+      el.onended = () => this.setVoiceDucking(false);
+      el.onpause = () => this.setVoiceDucking(false);
+      el.addEventListener(
+        'canplay',
+        () => {
+          if (this.customVoiceEl !== el) return;
+          this.customVoiceReady = true;
+          try {
+            el.currentTime = this.getTimeSec();
+          } catch {}
+          if (this.isRunning) {
+            void el.play().catch(() => {});
+          }
+        },
+        { once: true }
+      );
+      this.customVoiceEl = el;
+      if (this.isRunning) {
+        void el.play().catch(() => {});
+      }
+    } catch {}
   }
 
   public triggerMemeSfx(sfx: MemeSfxId) {
@@ -1377,8 +1542,7 @@ export class CommercialSoundtrackEngine {
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const ch = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
-        const env = Math.sin((i / len) * Math.PI);
-        ch[i] = (Math.random() * 2 - 1) * env;
+        ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
       }
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
@@ -1526,23 +1690,32 @@ export class CommercialSoundtrackEngine {
     if (this.songEl && this.songReady) {
       void this.songEl.play().catch(() => {});
     }
-    const eighthSec = 60 / 120 / 2; // Silky 120 BPM electronic SaaS promo groove
+    if (this.customVoiceEl && this.customVoiceReady) {
+      void this.customVoiceEl.play().catch(() => {});
+    }
+    const eighthSec = 60 / 120 / 2;
     this.timerId = window.setInterval(() => {
       if (!this.isRunning) return;
       const t = this.getTimeSec();
       if (t + 0.5 < this.lastClockSec) {
         this.firedCues.clear();
+        if (this.customVoiceEl && this.customVoiceReady) {
+          try {
+            this.customVoiceEl.currentTime = 0;
+            void this.customVoiceEl.play().catch(() => {});
+          } catch {}
+        }
       }
       this.lastClockSec = t;
 
-      // Mirror sample_ad.mp4 clean end fade-out (24.0s .. 26.0s)
-      const fadeTarget = t >= COMMERCIAL_TOTAL_SEC - 2.0
-        ? Math.max(0.04, 1 - (t - (COMMERCIAL_TOTAL_SEC - 2.0)) / 1.9)
-        : 1;
+      const fadeTarget =
+        t >= COMMERCIAL_TOTAL_SEC - 2.0
+          ? Math.max(0.03, 1 - (t - (COMMERCIAL_TOTAL_SEC - 2.0)) / 1.8)
+          : 1;
       this.fadeOutGain.gain.setTargetAtTime(fadeTarget, this.ctx.currentTime, 0.08);
 
       if (this.sfxMode !== 'off') {
-        const act = getCurrentAct(t);
+        const act = getCurrentCommercialAct(t);
         for (const cue of act.cues) {
           if (!this.firedCues.has(cue.id) && t >= cue.atSec && t - cue.atSec < 0.45) {
             this.firedCues.add(cue.id);
@@ -1562,14 +1735,13 @@ export class CommercialSoundtrackEngine {
     const now = this.ctx.currentTime;
     const isDrop = tSec >= 0.8 && tSec < COMMERCIAL_TOTAL_SEC - 1.5;
 
-    // 1. Warm mellow electronic kick
     if (isDrop && step % 2 === 0) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(108, now);
       osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-      g.gain.setValueAtTime(0.48, now);
+      g.gain.setValueAtTime(0.45, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
       osc.connect(g);
       g.connect(this.synthMixGain);
@@ -1577,7 +1749,6 @@ export class CommercialSoundtrackEngine {
       osc.stop(now + 0.19);
     }
 
-    // 2. Soft crisp shaker hi-hat
     if (isDrop && step % 2 === 1) {
       const len = Math.floor(this.ctx.sampleRate * 0.035);
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -1589,7 +1760,7 @@ export class CommercialSoundtrackEngine {
       hp.type = 'highpass';
       hp.frequency.value = 7200;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.09, now);
+      g.gain.setValueAtTime(0.08, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
       src.connect(hp);
       hp.connect(g);
@@ -1597,7 +1768,6 @@ export class CommercialSoundtrackEngine {
       src.start(now);
     }
 
-    // 3. Modern Apple/Doks-style Dream-Tech Chord Progression (Em9 -> Cmaj7 -> G6 -> Dadd9)
     const progression = [
       [82.41, 164.81, 246.94, 329.63, 369.99],
       [65.41, 130.81, 261.63, 329.63, 392.0],
@@ -1614,7 +1784,7 @@ export class CommercialSoundtrackEngine {
       osc.frequency.setValueAtTime(chord[0], now);
       flt.type = 'lowpass';
       flt.frequency.setValueAtTime(420, now);
-      g.gain.setValueAtTime(0.32, now);
+      g.gain.setValueAtTime(0.3, now);
       g.gain.exponentialRampToValueAtTime(0.002, now + 0.55);
       osc.connect(flt);
       flt.connect(g);
@@ -1628,7 +1798,7 @@ export class CommercialSoundtrackEngine {
     const arpG = this.ctx.createGain();
     arp.type = 'sine';
     arp.frequency.setValueAtTime(noteFreq, now);
-    arpG.gain.setValueAtTime(0.1, now);
+    arpG.gain.setValueAtTime(0.09, now);
     arpG.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     arp.connect(arpG);
     arpG.connect(this.synthMixGain);
@@ -1648,6 +1818,13 @@ export class CommercialSoundtrackEngine {
         this.songEl.src = '';
       } catch {}
       this.songEl = null;
+    }
+    if (this.customVoiceEl) {
+      try {
+        this.customVoiceEl.pause();
+        this.customVoiceEl.src = '';
+      } catch {}
+      this.customVoiceEl = null;
     }
     if (this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => {});
