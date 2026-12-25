@@ -21,6 +21,10 @@ import {
 import ShinigamiUploadModal from '@/components/ShinigamiUploadModal';
 import WhatsAppMessagesStudio from '@/components/WhatsAppMessagesStudio';
 import CabinNavigatorStudio from '@/components/CabinNavigatorStudio';
+import PapersHubStudio, {
+  type PaperCatalogEntry,
+  type PaperTermTab,
+} from '@/components/PapersHubStudio';
 import CinematicSkyBackground, {
   getCelestialTimeInfo,
   useIsDesktopSkyScreen,
@@ -268,17 +272,125 @@ type WindowView =
   | 'nuisance_cert'
   | 'whatsapp';
 
-const ALL_PAPERS = [
-  { id: 'maths', name: 'Fundamentals of Linear Algebra & Statistics', code: '25AS102', short: 'Maths / FLAS', icon: '📐', mt1: '/papers/sem1/maths_mt1.jpg', mt2: '/papers/sem1/maths_mt2.jpg' },
-  { id: 'physics', name: 'Applied Physics', code: '25AS101', short: 'Physics', icon: '🔭', mt1: '/papers/sem1/physics_mt1.jpg', mt2: '/papers/sem1/physics_mt2.jpg' },
-  { id: 'ds', name: 'Data Structure / Programming in C++', code: '25CS101', short: 'DSA / C++', icon: '💻', mt1: '/papers/sem1/ds_mt1.jpg', mt2: '/papers/sem1/ds_mt2.jpg' },
-  { id: 'dt', name: 'Design Thinking, Innovation & Entrepreneurship', code: '25HU102', short: 'Design Thinking', icon: '💡', mt1: '/papers/sem1/dt_mt1.jpg', mt2: '/papers/sem1/dt_mt2.jpg' },
-  { id: 'bee', name: 'Basics of Electrical Engineering', code: '25EL101', short: 'Electrical (BEE)', icon: '⚡', mt1: '/papers/sem1/electrical_mt1.jpg', mt2: '/papers/sem1/electrical_mt2.jpg' },
-  { id: 'electronics', name: 'Basics of Electronics Engineering', code: '25EC101', short: 'Electronics (BEC)', icon: '🔌', mt1: '/papers/sem1/electronics_mt1.jpg', mt2: '/papers/sem1/electronics_mt2.jpg' },
-  { id: 'evs', name: 'Environment and Sustainability', code: '25AS103', short: 'EVS', icon: '🌱', mt1: '/papers/sem1/evs_mt1.jpg', mt2: '/papers/sem1/evs_mt2.jpg' },
-  { id: 'softskills', name: 'Soft Skills', code: '25HU101', short: 'Soft Skills', icon: '🗣️', mt1: '/papers/sem1/softskills_mt1.jpg', mt2: '/papers/sem1/softskills_mt2.jpg' },
-  { id: 'mech', name: 'Basics of Mechanical & Automation Engineering', code: '25ME101', short: 'Mechanical', icon: '⚙️', mt1: '/papers/sem1/mechanical_mt1.jpg', mt2: '/papers/sem1/mechanical_mt2.jpg' },
-  { id: 'ai', name: 'Essentials of AI (Python & Agents)', code: '25AI101', short: 'Essentials of AI', icon: '🤖', mt1: '/papers/sem1/ai_mt1.jpg', mt2: '/papers/sem1/ai_mt2.jpg' },
+const ALL_PAPERS: PaperCatalogEntry[] = [
+  {
+    id: 'maths',
+    name: 'Fundamentals of Linear Algebra & Statistics',
+    code: '25AS102',
+    short: 'Maths / FLAS',
+    icon: '📐',
+    mt1: '/papers/sem1/maths_mt1.jpg',
+    mt2: '/papers/sem1/maths_mt2.jpg',
+    endTerm: [
+      { label: 'End-Term PYQ Set-1', url: '/papers/endterm/maths_end.pdf', sizeLabel: '744 KB' },
+      { label: 'End-Term PYQ Set-2 Pack', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '7.4 MB' },
+    ],
+  },
+  {
+    id: 'physics',
+    name: 'Applied Physics',
+    code: '25AS101',
+    short: 'Physics',
+    icon: '🔭',
+    mt1: '/papers/sem1/physics_mt1.jpg',
+    mt2: '/papers/sem1/physics_mt2.jpg',
+    endTerm: [
+      { label: 'End-Term Last-Year PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '505 KB' },
+    ],
+  },
+  {
+    id: 'ds',
+    name: 'Data Structure / Programming in C++',
+    code: '25CS101',
+    short: 'DSA / C++',
+    icon: '💻',
+    mt1: '/papers/sem1/ds_mt1.jpg',
+    mt2: '/papers/sem1/ds_mt2.jpg',
+    endTerm: [
+      { label: 'C++ End-Term PYQ Paper', url: '/papers/endterm/cpp_end.pdf', sizeLabel: '468 KB' },
+      { label: 'C++ Complete PYQ Bundle', url: '/papers/endterm/cpp_all_end.pdf', sizeLabel: '8.9 MB' },
+    ],
+  },
+  {
+    id: 'dt',
+    name: 'Design Thinking, Innovation & Entrepreneurship',
+    code: '25HU102',
+    short: 'Design Thinking',
+    icon: '💡',
+    mt1: '/papers/sem1/dt_mt1.jpg',
+    mt2: '/papers/sem1/dt_mt2.jpg',
+    endTerm: [],
+  },
+  {
+    id: 'bee',
+    name: 'Basics of Electrical Engineering',
+    code: '25EL101',
+    short: 'Electrical (BEE)',
+    icon: '⚡',
+    mt1: '/papers/sem1/electrical_mt1.jpg',
+    mt2: '/papers/sem1/electrical_mt2.jpg',
+    endTerm: [
+      { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '624 KB' },
+    ],
+  },
+  {
+    id: 'electronics',
+    name: 'Basics of Electronics Engineering',
+    code: '25EC101',
+    short: 'Electronics (BEC)',
+    icon: '🔌',
+    mt1: '/papers/sem1/electronics_mt1.jpg',
+    mt2: '/papers/sem1/electronics_mt2.jpg',
+    endTerm: [
+      { label: 'Electronics End-Term PYQ', url: '/papers/endterm/electronics_end.pdf', sizeLabel: '520 KB' },
+    ],
+  },
+  {
+    id: 'evs',
+    name: 'Environment and Sustainability',
+    code: '25AS103',
+    short: 'EVS',
+    icon: '🌱',
+    mt1: '/papers/sem1/evs_mt1.jpg',
+    mt2: '/papers/sem1/evs_mt2.jpg',
+    endTerm: [
+      { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '505 KB' },
+    ],
+  },
+  {
+    id: 'softskills',
+    name: 'Soft Skills',
+    code: '25HU101',
+    short: 'Soft Skills',
+    icon: '🗣️',
+    mt1: '/papers/sem1/softskills_mt1.jpg',
+    mt2: '/papers/sem1/softskills_mt2.jpg',
+    endTerm: [],
+  },
+  {
+    id: 'mech',
+    name: 'Basics of Mechanical & Automation Engineering',
+    code: '25ME101',
+    short: 'Mechanical',
+    icon: '⚙️',
+    mt1: '/papers/sem1/mechanical_mt1.jpg',
+    mt2: '/papers/sem1/mechanical_mt2.jpg',
+    endTerm: [
+      { label: 'Mechanical End-Term PYQ', url: '/papers/endterm/mechanical_end.pdf', sizeLabel: '1.6 MB' },
+    ],
+  },
+  {
+    id: 'ai',
+    name: 'Essentials of AI (Python & Agents)',
+    code: '25AI101',
+    short: 'Essentials of AI',
+    icon: '🤖',
+    mt1: '/papers/sem1/ai_mt1.jpg',
+    mt2: '/papers/sem1/ai_mt2.jpg',
+    endTerm: [
+      { label: 'AI / Python End-Term PYQ', url: '/papers/endterm/ai_end.pdf', sizeLabel: '532 KB' },
+    ],
+  },
 ];
 
 const DEFAULT_MARKETPLACE: MarketplaceItem[] = [
@@ -3872,7 +3984,7 @@ export default function CampusAIChat() {
   const [isLoading, setIsLoading] = useState(false);
   const [activeThinkingQuery, setActiveThinkingQuery] = useState('');
   const [streamingText, setStreamingText] = useState('');
-  const [selectedTerm, setSelectedTerm] = useState<'both' | 'mt1' | 'mt2'>('both');
+  const [selectedTerm, setSelectedTerm] = useState<PaperTermTab>('all');
   const [paperSearch, setPaperSearch] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [sidebarDropdowns, setSidebarDropdowns] = useState<{
@@ -9056,14 +9168,39 @@ export default function CampusAIChat() {
       );
     }
 
-    const matchedPaper = ALL_PAPERS.find((p) => q.includes(p.id) || q.includes(p.code.toLowerCase()) || q.includes(p.short.toLowerCase().split('/')[0].trim()));
-    if (matchedPaper && (q.includes('paper') || q.includes('mt 1') || q.includes('mt 2') || q.includes('mt1') || q.includes('mt2') || q.includes('both'))) {
-      const wantsMT1 = q.includes('mt 1') || q.includes('mt1') || q.includes('both') || (!q.includes('mt 2') && !q.includes('mt2'));
-      const wantsMT2 = q.includes('mt 2') || q.includes('mt2') || q.includes('both') || (!q.includes('mt 1') && !q.includes('mt1'));
+    const wantsEndTermQ = /\b(end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|pyq|pyqs)\b/i.test(q);
+    const matchedPaper = ALL_PAPERS.find(
+      (p) =>
+        q.includes(p.id) ||
+        q.includes(p.code.toLowerCase()) ||
+        q.includes(p.short.toLowerCase().split('/')[0].trim()) ||
+        (p.id === 'ds' && (q.includes('c++') || q.includes('cpp'))) ||
+        (p.id === 'bee' && q.includes('electrical')) ||
+        (p.id === 'electronics' && (q.includes('electronics') || q.includes('bec'))) ||
+        (p.id === 'mech' && q.includes('mechanical'))
+    );
+    if (matchedPaper && (wantsEndTermQ || q.includes('paper') || q.includes('mt 1') || q.includes('mt 2') || q.includes('mt1') || q.includes('mt2') || q.includes('both'))) {
+      const wantsMT1 = q.includes('mt 1') || q.includes('mt1') || q.includes('both') || (!wantsEndTermQ && !q.includes('mt 2') && !q.includes('mt2'));
+      const wantsMT2 = q.includes('mt 2') || q.includes('mt2') || q.includes('both') || (!wantsEndTermQ && !q.includes('mt 1') && !q.includes('mt1'));
       const cards: string[] = [];
-      if (wantsMT1) cards.push(`📄 **${matchedPaper.name} (${matchedPaper.code}) — MT 1 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 1|${matchedPaper.mt1}]`);
-      if (wantsMT2) cards.push(`📄 **${matchedPaper.name} (${matchedPaper.code}) — MT 2 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 2|${matchedPaper.mt2}]`);
+      if ((wantsEndTermQ || (!q.includes('mt 1') && !q.includes('mt1') && !q.includes('mt 2') && !q.includes('mt2'))) && matchedPaper.endTerm?.length) {
+        matchedPaper.endTerm.forEach((ef) => {
+          cards.push(`🎓 **${matchedPaper.name} (${matchedPaper.code}) — ${ef.label} (${ef.sizeLabel}):**\n\n[DOWNLOAD_PAPER|🎓 ${matchedPaper.short} ${ef.label} (PDF)|${ef.url}]`);
+        });
+      }
+      if (wantsMT1) cards.push(`📘 **${matchedPaper.name} (${matchedPaper.code}) — MT 1 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 1|${matchedPaper.mt1}]`);
+      if (wantsMT2) cards.push(`🟣 **${matchedPaper.name} (${matchedPaper.code}) — MT 2 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 2|${matchedPaper.mt2}]`);
       return wrapRoleReply(`${cards.join('\n\n---\n\n')}\n\n💡 **Exam Tip:** Type **"Solve full ${matchedPaper.short} MT2 paper"** to view the complete solved answer key! 🎯`, `Solve full ${matchedPaper.short} MT2 paper`);
+    }
+    if (wantsEndTermQ && !q.includes('mt 1') && !q.includes('mt1') && !q.includes('mt 2') && !q.includes('mt2')) {
+      const endCards = ALL_PAPERS.filter((p) => p.endTerm && p.endTerm.length > 0).map((p) => {
+        const ef = p.endTerm![0];
+        return `[DOWNLOAD_PAPER|🎓 ${p.short} — ${ef.label} (${ef.sizeLabel})|${ef.url}]`;
+      });
+      return wrapRoleReply(
+        `🎓✨ **All 8 Subject Last-Year End-Term PYQs (PDF Vault):**\n*Tap **View** to open inside the portal or **📥 Download** for offline study!* 👇\n\n${endCards.join('\n')}`,
+        'Maths end term paper do'
+      );
     }
 
     const isExplicitMarketplaceQuery =
@@ -9325,7 +9462,7 @@ export default function CampusAIChat() {
             if (!userRequestedFileOrDownload && isSpecificTheoryOrSubQ) return false;
             if (
               !userRequestedFileOrDownload &&
-              !/\b(mt1|mt2|mt-1|mt-2|paper|papers|pyq|calendar|syllabus|assignment|assign|timetable|time\s*table|schedule|datesheet|notes)\b/i.test(
+              !/\b(mt1|mt2|mt-1|mt-2|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|paper|papers|pyq|pyqs|calendar|syllabus|assignment|assign|timetable|time\s*table|schedule|datesheet|notes)\b/i.test(
                 effectiveQuery
               )
             ) {
@@ -9734,13 +9871,6 @@ export default function CampusAIChat() {
     e.preventDefault();
     sendQuery(input, false);
   };
-
-  const filteredPapers = useMemo(() => {
-    const q = paperSearch.toLowerCase();
-    return ALL_PAPERS.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.short.toLowerCase().includes(q)
-    );
-  }, [paperSearch]);
 
   const filteredCanteenItems = useMemo(() => {
     return ALL_CANTEEN_ITEMS.filter((item) => {
@@ -12204,11 +12334,11 @@ export default function CampusAIChat() {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-lg">📄</span>
-                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200">ALL 10</span>
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200">+ END-TERM</span>
                         </div>
                         <div className="mt-2">
-                          <h3 className="text-xs sm:text-sm font-bold text-white">Solved Papers</h3>
-                          <p className="text-[10px] text-slate-300 truncate">MT-1, MT-2 &amp; full keys</p>
+                          <h3 className="text-xs sm:text-sm font-bold text-white">Papers &amp; PYQs</h3>
+                          <p className="text-[10px] text-slate-300 truncate">MT-1, MT-2 &amp; Last-Year PDFs</p>
                         </div>
                       </button>
 
@@ -14269,127 +14399,24 @@ export default function CampusAIChat() {
             </div>
           )}
 
-          {/* VIEW: SAMPLE PAPERS (ALL 10 SUBJECTS WITH ONE-CLICK SOLVED MT-2 ANSWER KEY) */}
+          {/* VIEW: FUTURISTIC PAPERS HUB STUDIO (MT-1, MT-2 & LAST-YEAR END-TERM PYQs) */}
           {currentWindow === 'papers' && (
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl laptop-campus-content-back-subtle space-y-5 animate-in fade-in duration-200 pb-10">
-                <ViewHeader
-                  title="Question Papers & Answer Keys"
-                  subtitle={`All 10 subjects • MT-1 & MT-2 • Prep Revised: ${Object.values(revisedPapersMap).filter(Boolean).length}/10`}
-                  onBack={() => setCurrentWindow('home')}
-                  rightSlot={
-                    <div className="glossy-tile flex items-center gap-1 p-1 rounded-xl border">
-                      <button onClick={() => setSelectedTerm('both')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'both' ? 'bg-white/15 text-white' : 'text-slate-300'}`}>Both</button>
-                      <button onClick={() => setSelectedTerm('mt1')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt1' ? 'bg-sky-500/30 text-sky-100' : 'text-slate-300'}`}>MT-1</button>
-                      <button onClick={() => setSelectedTerm('mt2')} className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${selectedTerm === 'mt2' ? 'bg-purple-500/30 text-purple-100' : 'text-slate-300'}`}>MT-2</button>
-                    </div>
-                  }
-                />
-                <TileAttachments
-                  tileId="papers"
-                  tileName="Sample Papers & Notes"
-                  uploads={tileUploads}
-                  isBoss={isBoss}
-                  userSection={currentUser?.section}
-                  onDelete={handleDeleteUpload}
-                  onOpenUploadModal={handleOpenUploadModal}
-                />
-                <input type="text" value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search subject (e.g. Maths, Physics, C++, AI, BEE)..." className="glossy-panel w-full border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-400 outline-none focus:border-white/35" />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredPapers.map((paper) => {
-                    const isRevised = Boolean(revisedPapersMap[paper.id]);
-                    const openPaperUrl = (rawCsv: string, label: string) => {
-                      const firstUrl = rawCsv.split(',')[0]?.trim();
-                      if (!firstUrl || !isSafeHrefOrSrc(firstUrl)) return;
-                      const isPdfFile = /\.pdf(\?|$)/i.test(firstUrl);
-                      openInAppDocument({
-                        url: firstUrl,
-                        downloadUrl: firstUrl,
-                        title: `${paper.name} — ${label}`,
-                        fileName: firstUrl.split('/').pop() || `${paper.short}_${label}.${isPdfFile ? 'pdf' : 'jpg'}`,
-                        mimeType: isPdfFile ? 'application/pdf' : 'image/jpeg',
-                      });
-                    };
-
-                    return (
-                    <div key={paper.id} className={`glossy-tile p-4 rounded-2xl border flex flex-col justify-between space-y-3 ${isRevised ? 'border-emerald-400/50' : ''}`}>
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-200 border border-sky-400/25">{paper.code}</span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => togglePaperRevised(paper.id)}
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border cursor-pointer transition ${
-                                isRevised
-                                  ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
-                                  : 'bg-white/[0.06] text-slate-300 border-white/15 hover:text-white'
-                              }`}
-                            >
-                              {isRevised ? '✅ Revised' : '○ Mark Done'}
-                            </button>
-                            <span className="text-lg">{paper.icon}</span>
-                          </div>
-                        </div>
-                        <h4 className="font-semibold text-sm text-white mt-2">{paper.name}</h4>
-                      </div>
-                      <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-                        <button
-                          onClick={() => {
-                            const cmdMap: Record<string, string> = {
-                              maths: 'Solve full Maths MT2 paper',
-                              physics: 'Solve full Physics MT2 paper',
-                              ds: 'Solve full C++ MT2 paper',
-                              dt: 'Solve full DT MT2 paper',
-                              bee: 'Solve full Electrical MT2 paper',
-                              electronics: 'Solve full Electronics MT2 paper',
-                              evs: 'Solve full EVS MT2 paper',
-                              softskills: 'Solve full Soft Skills MT2 paper',
-                              mech: 'Solve full Mechanical MT2 paper',
-                              ai: 'Solve full AI MT2 paper',
-                            };
-                            sendQuery(cmdMap[paper.id] || `Solve full ${paper.short} MT2 paper`, true);
-                          }}
-                          className="w-full px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 hover:text-white text-xs font-semibold border border-emerald-400/30 transition cursor-pointer"
-                        >
-                          ✅ View Solved MT-2 Key
-                        </button>
-                        <button onClick={() => sendQuery(selectedTerm === 'mt1' ? `${paper.short} MT 1 paper dikhao` : selectedTerm === 'mt2' ? `${paper.short} MT 2 paper dikhao` : `${paper.short} both MT 1 and MT 2 paper dikhao`, true)} className="w-full px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] text-slate-100 text-xs font-medium border border-white/15 transition cursor-pointer">
-                          💬 Open {selectedTerm === 'mt1' ? 'MT 1' : selectedTerm === 'mt2' ? 'MT 2' : 'Both'} in Chat
-                        </button>
-                        <div className="grid grid-cols-2 gap-2">
-                          {(selectedTerm === 'both' || selectedTerm === 'mt1') && (
-                            <div className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} flex gap-1`}>
-                              <button
-                                type="button"
-                                onClick={() => openPaperUrl(paper.mt1, 'MT-1')}
-                                className="flex-1 text-center py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/30 text-sky-200 text-xs font-medium transition border border-sky-400/25 cursor-pointer"
-                              >
-                                👁️ MT 1
-                              </button>
-                              <a href={paper.mt1.split(',')[0]?.trim()} download className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-sky-200 text-xs font-medium transition border border-white/10" title="Download MT 1">📥</a>
-                            </div>
-                          )}
-                          {(selectedTerm === 'both' || selectedTerm === 'mt2') && (
-                            <div className={`${selectedTerm === 'both' ? 'col-span-1' : 'col-span-2'} flex gap-1`}>
-                              <button
-                                type="button"
-                                onClick={() => openPaperUrl(paper.mt2, 'MT-2')}
-                                className="flex-1 text-center py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/30 text-purple-200 text-xs font-medium transition border border-purple-400/25 cursor-pointer"
-                              >
-                                👁️ MT 2
-                              </button>
-                              <a href={paper.mt2.split(',')[0]?.trim()} download className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-purple-200 text-xs font-medium transition border border-white/10" title="Download MT 2">📥</a>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                  })}
-                </div>
-              </div>
-            </div>
+            <PapersHubStudio
+              papers={ALL_PAPERS}
+              selectedTerm={selectedTerm}
+              onSelectTerm={setSelectedTerm}
+              revisedPapersMap={revisedPapersMap}
+              onToggleRevised={togglePaperRevised}
+              paperSearch={paperSearch}
+              onPaperSearchChange={setPaperSearch}
+              tileUploads={tileUploads}
+              isBoss={isBoss}
+              userSection={currentUser?.section}
+              onDeleteUpload={handleDeleteUpload}
+              onOpenUploadModal={handleOpenUploadModal}
+              onSendQuery={sendQuery}
+              onBack={() => setCurrentWindow('home')}
+            />
           )}
 
           {/* VIEW: CHAT VIEW (AIRY EDITORIAL CONVERSATION WORKSPACE) */}

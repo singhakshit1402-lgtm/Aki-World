@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   COMMERCIAL_ACTS,
+  COMMERCIAL_SONG_PRESETS,
   COMMERCIAL_TOTAL_SEC,
   CommercialSoundtrackEngine,
   preloadCommercialAssets,
@@ -11,6 +12,7 @@ import {
   type CommercialImageMap,
   type CommercialLiveData,
   type CommercialTargetView,
+  type MemeSfxId,
 } from '@/lib/commercialAdRenderer';
 
 export type AdTargetView = CommercialTargetView;
@@ -65,6 +67,10 @@ export default function WebsiteShowcaseAd({
   const [aspect, setAspect] = useState<CommercialAspect>('16:9');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [memeSfxEnabled, setMemeSfxEnabled] = useState<boolean>(true);
+  const [songPresetId, setSongPresetId] = useState<string>('ishq');
+  const [resolvedSongUrl, setResolvedSongUrl] = useState<string | null>(null);
   const [displayTimeSec, setDisplayTimeSec] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);
   const [copyToast, setCopyToast] = useState<string>('');
@@ -73,6 +79,7 @@ export default function WebsiteShowcaseAd({
     pct: number;
     note: string;
   }>({ active: false, pct: 0, note: '' });
+  const lastSpokenActRef = useRef<string>('');
 
   const liveData: CommercialLiveData = useMemo(
     () => ({
@@ -120,7 +127,34 @@ export default function WebsiteShowcaseAd({
     };
   }, []);
 
-  // Manage live procedural 124 BPM Broadcast Soundtrack synchronized to playback clock
+  // Resolve direct-to-CDN upbeat website song cleanly (0 Origin audio bytes!)
+  useEffect(() => {
+    const preset = COMMERCIAL_SONG_PRESETS.find((p) => p.id === songPresetId);
+    if (!preset?.query) {
+      setResolvedSongUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/song-preview?mode=audio&lite=1&direct=json&q=${encodeURIComponent(preset.query)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setResolvedSongUrl(
+            data && typeof data.audioUrl === 'string' && data.audioUrl.startsWith('https://')
+              ? data.audioUrl
+              : null
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedSongUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [songPresetId]);
+
+  // Manage live Direct-CDN Song + Procedural Beat + Choreographed Meme SFX synchronized to playback clock
   useEffect(() => {
     if (exportState.active || !isPlaying || !soundEnabled) {
       if (audioRef.current) {
@@ -133,6 +167,8 @@ export default function WebsiteShowcaseAd({
     try {
       const engine = new CommercialSoundtrackEngine(() => timeSecRef.current, false);
       engine.setMuted(false);
+      engine.setMemeSfxEnabled(memeSfxEnabled);
+      engine.attachSongCdnUrl(resolvedSongUrl);
       engine.start();
       audioRef.current = engine;
     } catch {}
@@ -143,7 +179,54 @@ export default function WebsiteShowcaseAd({
         audioRef.current = null;
       }
     };
-  }, [isPlaying, soundEnabled, exportState.active]);
+  }, [isPlaying, soundEnabled, exportState.active, resolvedSongUrl, memeSfxEnabled]);
+
+  // Dynamic Broadcast Voiceover via Web Speech Synthesis telling Use Cases & Unique Use Cases
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+
+    if (exportState.active || !isPlaying || !soundEnabled || !voiceEnabled) {
+      try {
+        synth.cancel();
+      } catch {}
+      audioRef.current?.setVoiceDucking(false);
+      lastSpokenActRef.current = '';
+      return;
+    }
+
+    if (lastSpokenActRef.current === currentAct.id) return;
+    lastSpokenActRef.current = currentAct.id;
+
+    try {
+      synth.cancel();
+      const utt = new SpeechSynthesisUtterance(currentAct.voiceScript);
+      utt.rate = 1.12;
+      utt.pitch = 1.03;
+      utt.volume = 0.95;
+      const voices = synth.getVoices?.() || [];
+      const pickedVoice =
+        voices.find((v) => /en[-_](in|gb|us)/i.test(v.lang) && /natural|google|aria|zira|heera|ravi/i.test(v.name)) ||
+        voices.find((v) => /^en/i.test(v.lang));
+      if (pickedVoice) utt.voice = pickedVoice;
+      utt.onstart = () => audioRef.current?.setVoiceDucking(true);
+      utt.onend = () => audioRef.current?.setVoiceDucking(false);
+      utt.onerror = () => audioRef.current?.setVoiceDucking(false);
+      synth.speak(utt);
+    } catch {
+      audioRef.current?.setVoiceDucking(false);
+    }
+  }, [currentAct.id, currentAct.voiceScript, isPlaying, soundEnabled, voiceEnabled, exportState.active]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {}
+    };
+  }, []);
 
   // 60fps Canvas Broadcast Playback Loop
   useEffect(() => {
@@ -185,6 +268,8 @@ export default function WebsiteShowcaseAd({
   const seekToTime = useCallback((targetSec: number) => {
     const clamped = Math.max(0, Math.min(COMMERCIAL_TOTAL_SEC - 0.05, targetSec));
     timeSecRef.current = clamped;
+    lastSpokenActRef.current = '';
+    audioRef.current?.notifySeek(clamped);
     setDisplayTimeSec(clamped);
     const canvas = canvasRef.current;
     if (canvas) {
@@ -192,6 +277,24 @@ export default function WebsiteShowcaseAd({
       if (ctx) renderCommercialFrame(ctx, canvas.width, canvas.height, clamped, liveData, assetsRef.current);
     }
   }, [liveData]);
+
+  const handleFireLiveMemeSfx = useCallback(
+    (sfx: MemeSfxId) => {
+      if (!soundEnabled) setSoundEnabled(true);
+      if (!memeSfxEnabled) setMemeSfxEnabled(true);
+      if (audioRef.current) {
+        audioRef.current.setMemeSfxEnabled(true);
+        audioRef.current.triggerMemeSfx(sfx);
+      } else {
+        try {
+          const oneShot = new CommercialSoundtrackEngine(() => timeSecRef.current, false);
+          oneShot.triggerMemeSfx(sfx);
+          window.setTimeout(() => oneShot.stop(), 900);
+        } catch {}
+      }
+    },
+    [soundEnabled, memeSfxEnabled]
+  );
 
   const cycleAspect = () => {
     setAspect((cur) => (cur === '16:9' ? '9:16' : cur === '9:16' ? '1:1' : '16:9'));
@@ -267,6 +370,8 @@ export default function WebsiteShowcaseAd({
     try {
       exportAudio = new CommercialSoundtrackEngine(() => exportElapsed, true);
       exportAudio.setMuted(false);
+      exportAudio.setMemeSfxEnabled(memeSfxEnabled);
+      exportAudio.attachSongCdnUrl(resolvedSongUrl);
       const aStream = exportAudio.getAudioStream();
       if (aStream) {
         aStream.getAudioTracks().forEach((tr) => combinedStream.addTrack(tr));
@@ -363,14 +468,28 @@ export default function WebsiteShowcaseAd({
         <div className="flex flex-wrap items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 text-black font-black text-[10px] sm:text-xs tracking-wider uppercase shadow">
-              🎬 BROADCAST TV COMMERCIAL • 32s SPOT
+              🎬 MEME + SONG + VOICE AD • {COMMERCIAL_TOTAL_SEC}s SPOT
             </span>
-            <span className="text-xs font-mono text-slate-300 hidden sm:inline">
-              {currentAct.label}
+            <span className="text-xs font-mono text-slate-300 hidden md:inline">
+              {currentAct.label} • {currentAct.useCaseTag}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              aria-label="Choose Ad Song"
+              data-testid="ad-song-select"
+              value={songPresetId}
+              onChange={(e) => setSongPresetId(e.target.value)}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-semibold text-white outline-none cursor-pointer"
+              title="Choose Direct-CDN Website Song or Synth Beat"
+            >
+              {COMMERCIAL_SONG_PRESETS.map((p) => (
+                <option key={p.id} value={p.id} className="bg-slate-900 text-white">
+                  {p.label}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               data-testid="ad-aspect-toggle"
@@ -378,19 +497,45 @@ export default function WebsiteShowcaseAd({
               className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white cursor-pointer transition"
               title="Switch broadcast format: 16:9 TV HD, 9:16 Reels/Shorts, 1:1 Square"
             >
-              {aspect === '16:9' ? '📺 16:9 TV HD' : aspect === '9:16' ? '📱 9:16 Shorts/Reels' : '🟦 1:1 Square'}
+              {aspect === '16:9' ? '📺 16:9' : aspect === '9:16' ? '📱 9:16' : '🟦 1:1'}
+            </button>
+            <button
+              type="button"
+              data-testid="ad-voice-toggle"
+              onClick={() => setVoiceEnabled((v) => !v)}
+              className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
+                voiceEnabled && soundEnabled
+                  ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-100'
+                  : 'bg-white/10 border-white/15 text-slate-300 hover:text-white'
+              }`}
+              title="Toggle Dynamic Voiceover telling Use Cases & Unique Features"
+            >
+              {voiceEnabled && soundEnabled ? '🎙️ Voice' : '🎙️ Off'}
+            </button>
+            <button
+              type="button"
+              data-testid="ad-meme-toggle"
+              onClick={() => setMemeSfxEnabled((m) => !m)}
+              className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
+                memeSfxEnabled && soundEnabled
+                  ? 'bg-amber-500/25 border-amber-400/50 text-amber-100'
+                  : 'bg-white/10 border-white/15 text-slate-300 hover:text-white'
+              }`}
+              title="Toggle Choreographed Meme Sound Effects"
+            >
+              {memeSfxEnabled && soundEnabled ? '💥 Memes' : '💥 Off'}
             </button>
             <button
               type="button"
               onClick={() => setSoundEnabled((s) => !s)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
+              className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
                 soundEnabled
                   ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-100'
                   : 'bg-white/10 border-white/15 text-slate-300 hover:text-white'
               }`}
-              title="Toggle synthesized commercial soundtrack"
+              title="Master audio toggle"
             >
-              {soundEnabled ? '🔊 Soundtrack ON' : '🔇 Muted'}
+              {soundEnabled ? '🔊 Audio' : '🔇 Muted'}
             </button>
             <button
               type="button"
@@ -449,7 +594,12 @@ export default function WebsiteShowcaseAd({
                 <button
                   key={actItem.id}
                   type="button"
-                  onClick={() => seekToTime(actItem.startSec + 0.05)}
+                  onClick={() =>
+                    seekToTime(
+                      actItem.startSec +
+                        Math.min(0.85, (actItem.endSec - actItem.startSec) * 0.22)
+                    )
+                  }
                   className={`px-1.5 py-1 rounded-lg text-[10px] font-bold truncate cursor-pointer border transition ${
                     active
                       ? 'bg-white text-black border-white shadow'
@@ -462,13 +612,51 @@ export default function WebsiteShowcaseAd({
             })}
           </div>
 
+          {/* Live Interactive Meme SFX Pad */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 border-t border-white/[0.08]">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-200/90 mr-1">
+                Live Meme SFX:
+              </span>
+              {(
+                [
+                  { id: 'vine_boom', label: '💥 Boom' },
+                  { id: 'record_scratch', label: '💿 Scratch' },
+                  { id: 'alert', label: '🚨 Alert!' },
+                  { id: 'cash_ching', label: '💸 Cha-Ching' },
+                  { id: 'bonk', label: '🔨 Bonk' },
+                  { id: 'airhorn', label: '📣 Airhorn' },
+                ] as const
+              ).map((pad) => (
+                <button
+                  key={pad.id}
+                  type="button"
+                  data-testid={`meme-sfx-${pad.id}`}
+                  onClick={() => handleFireLiveMemeSfx(pad.id)}
+                  className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/35 border border-amber-300/30 text-[10px] font-bold text-amber-100 cursor-pointer active:scale-95 transition"
+                >
+                  {pad.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[10px] text-slate-400">
+              {resolvedSongUrl ? '🎵 Song Stream Ready (CDN 0 Origin)' : '🎹 Synth Groove + Web Audio Memes'}
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() =>
-                  seekToTime(COMMERCIAL_ACTS[(currentActIdx - 1 + COMMERCIAL_ACTS.length) % COMMERCIAL_ACTS.length].startSec + 0.05)
-                }
+                onClick={() => {
+                  const target =
+                    COMMERCIAL_ACTS[
+                      (currentActIdx - 1 + COMMERCIAL_ACTS.length) % COMMERCIAL_ACTS.length
+                    ];
+                  seekToTime(
+                    target.startSec + Math.min(0.85, (target.endSec - target.startSec) * 0.22)
+                  );
+                }}
                 className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
               >
                 ⏮ Prev
@@ -483,9 +671,12 @@ export default function WebsiteShowcaseAd({
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  seekToTime(COMMERCIAL_ACTS[(currentActIdx + 1) % COMMERCIAL_ACTS.length].startSec + 0.05)
-                }
+                onClick={() => {
+                  const target = COMMERCIAL_ACTS[(currentActIdx + 1) % COMMERCIAL_ACTS.length];
+                  seekToTime(
+                    target.startSec + Math.min(0.85, (target.endSec - target.startSec) * 0.22)
+                  );
+                }}
                 className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
               >
                 Next ⏭

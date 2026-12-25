@@ -144,6 +144,7 @@ interface PaperDef {
   aliases: string[];
   mt1Files: string[];
   mt2Files: string[];
+  endTermFiles: Array<{ label: string; url: string }>;
 }
 
 interface MarketplaceItem {
@@ -383,17 +384,28 @@ loadMatrixFromDisk();
 // COMPLETE SAMPLE PAPERS CATALOG (MT-1 & MT-2)
 // ============================================================================
 const SEM1_PAPERS: PaperDef[] = [
-  { id: 'maths', subjectName: 'Fundamentals of Linear Algebra & Statistics', shortName: 'Maths / FLAS', code: '25AS102', aliases: ['linear algebra', 'statistics', 'flas', 'mathematics', 'maths', 'math', '25as102'], mt1Files: ['/papers/sem1/maths_mt1.jpg'], mt2Files: ['/papers/sem1/maths_mt2.jpg'] },
-  { id: 'physics', subjectName: 'Applied Physics', shortName: 'Physics', code: '25AS101', aliases: ['applied physics', 'physics', 'phy', '25as101'], mt1Files: ['/papers/sem1/physics_mt1.jpg'], mt2Files: ['/papers/sem1/physics_mt2.jpg'] },
-  { id: 'ds', subjectName: 'Data Structure / Programming in C++', shortName: 'DSA / C++', code: '25CS101', aliases: ['data structure', 'dsa', 'ds', 'c++', 'cpp', 'programming', '25cs101'], mt1Files: ['/papers/sem1/ds_mt1.jpg'], mt2Files: ['/papers/sem1/ds_mt2.jpg'] },
-  { id: 'dt', subjectName: 'Design Thinking, Innovation & Entrepreneurship', shortName: 'Design Thinking', code: '25HU102', aliases: ['design thinking', 'dtie', 'dt', '25hu102'], mt1Files: ['/papers/sem1/dt_mt1.jpg'], mt2Files: ['/papers/sem1/dt_mt2.jpg'] },
-  { id: 'bee', subjectName: 'Basics of Electrical Engineering', shortName: 'Electrical (BEE)', code: '25EL101', aliases: ['electrical engineering', 'electrical', 'bee', '25el101'], mt1Files: ['/papers/sem1/electrical_mt1.jpg'], mt2Files: ['/papers/sem1/electrical_mt2.jpg'] },
-  { id: 'electronics', subjectName: 'Basics of Electronics Engineering', shortName: 'Electronics (BEC)', code: '25EC101', aliases: ['electronics', 'bec', 'ece', '25ec101'], mt1Files: ['/papers/sem1/electronics_mt1.jpg'], mt2Files: ['/papers/sem1/electronics_mt2.jpg'] },
-  { id: 'evs', subjectName: 'Environment and Sustainability', shortName: 'EVS', code: '25AS103', aliases: ['environment', 'sustainability', 'evs', '25as103'], mt1Files: ['/papers/sem1/evs_mt1.jpg'], mt2Files: ['/papers/sem1/evs_mt2.jpg'] },
-  { id: 'softskills', subjectName: 'Soft Skills', shortName: 'Soft Skills', code: '25HU101', aliases: ['soft skills', 'softskill', 'ss', 'english', '25hu101'], mt1Files: ['/papers/sem1/softskills_mt1.jpg'], mt2Files: ['/papers/sem1/softskills_mt2.jpg'] },
-  { id: 'mech', subjectName: 'Basics of Mechanical & Automation Engineering', shortName: 'Mechanical', code: '25ME101', aliases: ['mechanical', 'bmae', 'fme', 'mech', '25me101'], mt1Files: ['/papers/sem1/mechanical_mt1.jpg'], mt2Files: ['/papers/sem1/mechanical_mt2.jpg'] },
-  { id: 'ai', subjectName: 'Essentials of AI (Python & Agents)', shortName: 'Essentials of AI', code: '25AI101', aliases: ['essentials of ai', 'python', 'ai', '25ai101'], mt1Files: ['/papers/sem1/ai_mt1.jpg'], mt2Files: ['/papers/sem1/ai_mt2.jpg'] },
+  { id: 'maths', subjectName: 'Fundamentals of Linear Algebra & Statistics', shortName: 'Maths / FLAS', code: '25AS102', aliases: ['linear algebra', 'statistics', 'flas', 'mathematics', 'maths', 'math', 'calculus', '25as102'], mt1Files: ['/papers/sem1/maths_mt1.jpg'], mt2Files: ['/papers/sem1/maths_mt2.jpg'], endTermFiles: [{ label: '🎓 Maths (25AS102) Last-Year End-Term PYQ — Set 1 (PDF)', url: '/papers/endterm/maths_end.pdf' }, { label: '🎓 Maths (25AS102) Last-Year End-Term PYQ — Set 2 Pack (PDF)', url: '/papers/endterm/maths2_end.pdf' }] },
+  { id: 'physics', subjectName: 'Applied Physics', shortName: 'Physics', code: '25AS101', aliases: ['applied physics', 'physics', 'phy', '25as101'], mt1Files: ['/papers/sem1/physics_mt1.jpg'], mt2Files: ['/papers/sem1/physics_mt2.jpg'], endTermFiles: [{ label: '🎓 Applied Physics (25AS101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/physics_end.pdf' }] },
+  { id: 'ds', subjectName: 'Data Structure / Programming in C++', shortName: 'DSA / C++', code: '25CS101', aliases: ['data structure', 'dsa', 'ds', 'c++', 'cpp', 'programming', '25cs101'], mt1Files: ['/papers/sem1/ds_mt1.jpg'], mt2Files: ['/papers/sem1/ds_mt2.jpg'], endTermFiles: [{ label: '🎓 C++ / Programming (25CS101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/cpp_end.pdf' }, { label: '📦 C++ Complete End-Term PYQ Bundle Pack (PDF)', url: '/papers/endterm/cpp_all_end.pdf' }] },
+  { id: 'dt', subjectName: 'Design Thinking, Innovation & Entrepreneurship', shortName: 'Design Thinking', code: '25HU102', aliases: ['design thinking', 'dtie', 'dt', '25hu102'], mt1Files: ['/papers/sem1/dt_mt1.jpg'], mt2Files: ['/papers/sem1/dt_mt2.jpg'], endTermFiles: [] },
+  { id: 'bee', subjectName: 'Basics of Electrical Engineering', shortName: 'Electrical (BEE)', code: '25EL101', aliases: ['electrical engineering', 'electrical', 'bee', 'ee', '25el101'], mt1Files: ['/papers/sem1/electrical_mt1.jpg'], mt2Files: ['/papers/sem1/electrical_mt2.jpg'], endTermFiles: [{ label: '🎓 Electrical BEE (25EL101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/bee_end.pdf' }] },
+  { id: 'electronics', subjectName: 'Basics of Electronics Engineering', shortName: 'Electronics (BEC)', code: '25EC101', aliases: ['electronics', 'bec', 'ece', '25ec101'], mt1Files: ['/papers/sem1/electronics_mt1.jpg'], mt2Files: ['/papers/sem1/electronics_mt2.jpg'], endTermFiles: [{ label: '🎓 Electronics (25EC101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/electronics_end.pdf' }] },
+  { id: 'evs', subjectName: 'Environment and Sustainability', shortName: 'EVS', code: '25AS103', aliases: ['environment', 'sustainability', 'evs', '25as103'], mt1Files: ['/papers/sem1/evs_mt1.jpg'], mt2Files: ['/papers/sem1/evs_mt2.jpg'], endTermFiles: [{ label: '🎓 EVS (25AS103) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/evs_end.pdf' }] },
+  { id: 'softskills', subjectName: 'Soft Skills', shortName: 'Soft Skills', code: '25HU101', aliases: ['soft skills', 'softskill', 'ss', 'english', '25hu101'], mt1Files: ['/papers/sem1/softskills_mt1.jpg'], mt2Files: ['/papers/sem1/softskills_mt2.jpg'], endTermFiles: [] },
+  { id: 'mech', subjectName: 'Basics of Mechanical & Automation Engineering', shortName: 'Mechanical', code: '25ME101', aliases: ['mechanical', 'bmae', 'fme', 'mech', '25me101'], mt1Files: ['/papers/sem1/mechanical_mt1.jpg'], mt2Files: ['/papers/sem1/mechanical_mt2.jpg'], endTermFiles: [{ label: '🎓 Mechanical BMAE (25ME101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/mechanical_end.pdf' }] },
+  { id: 'ai', subjectName: 'Essentials of AI (Python & Agents)', shortName: 'Essentials of AI', code: '25AI101', aliases: ['essentials of ai', 'artificial intelligence', 'python', 'ai', '25ai101'], mt1Files: ['/papers/sem1/ai_mt1.jpg'], mt2Files: ['/papers/sem1/ai_mt2.jpg'], endTermFiles: [{ label: '🎓 Artificial Intelligence (25AI101) Last-Year End-Term PYQ (PDF)', url: '/papers/endterm/ai_end.pdf' }] },
 ];
+
+function matchSem1Paper(query: string): PaperDef | undefined {
+  const qLower = ` ${query.toLowerCase()} `;
+  return SEM1_PAPERS.find((p) =>
+    p.aliases.some((alias) => {
+      if (alias === 'c++') return /(?:^|[\s,.;:!?(\[])c\+\+(?=$|[\s,.;:!?)])/i.test(qLower);
+      const esc = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      return new RegExp(`\\b${esc}\\b`, 'i').test(qLower);
+    })
+  );
+}
 
 // ============================================================================
 // COMPLETE FACULTY DOSSIERS (ALL 7 FACULTY MEMBERS)
@@ -1419,7 +1431,7 @@ export async function POST(req: NextRequest) {
       isBoss
     );
     const hasResourceTopicIntent =
-      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
+      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
         rawQuery
       );
     const isSpecificQuestionOrTheory =
@@ -1506,36 +1518,52 @@ export async function POST(req: NextRequest) {
       if (/\b(academic\s*calendar|calendar|holiday\s*list|coe\s*notice)\b/i.test(rawQuery)) {
         addStaticDoc('🗓️ Official ABES Academic Calendar & COE Notice (PDF)', '/academic_calendar.pdf');
       }
-      if (/\b(syllabus|curriculum|25as101|25as102|25as103|25el101|25ec101|25me101|25cs101|25ai101|25hu101|25hu102)\b/i.test(rawQuery) && !hasAssignWord) {
+      if (/\b(syllabus|curriculum|25as101|25as102|25as103|25el101|25ec101|25me101|25cs101|25ai101|25hu101|25hu102)\b/i.test(rawQuery) && !hasAssignWord && !/\b(paper|papers|pyq|end[\s\-]*(?:term|sem)|endterm|last[\s\-]*year|mt[\s\-]?[12])\b/i.test(rawQuery)) {
         addStaticDoc('📘 Official B.Tech 1st Year Autonomous Syllabus (PDF)', '/btech_syllabus.pdf');
       }
-      if (/\b(mt[\s\-]?1|mt[\s\-]?2|paper|question\s*paper|pyq|sample\s*paper)\b/i.test(rawQuery)) {
-        const isMt1 = /\bmt[\s\-]?1\b/i.test(rawQuery) && !/\bmt[\s\-]?2\b/i.test(rawQuery);
-        const termTag = isMt1 ? 'mt1' : 'mt2';
-        const termTitle = isMt1 ? 'MT-1' : 'MT-2';
-        const subjectPaperMap: Array<{ rx: RegExp; key: string; title: string }> = [
-          { rx: /\b(math|maths|mathematics|flas|calculus|25as102)\b/i, key: 'maths', title: 'Maths' },
-          { rx: /\b(physics|25as101)\b/i, key: 'physics', title: 'Applied Physics' },
-          { rx: /\b(c\+\+|cpp|ds|data\s*structure|25cs101)\b/i, key: 'ds', title: 'C++ / DS' },
-          { rx: /\b(electrical|bee|ee|25el101)\b/i, key: 'electrical', title: 'Electrical (BEE)' },
-          { rx: /\b(electronics|ece|bec|25ec101)\b/i, key: 'electronics', title: 'Electronics' },
-          { rx: /\b(evs|environment|25as103)\b/i, key: 'evs', title: 'EVS' },
-          { rx: /\b(dt|design\s*thinking|25hu102)\b/i, key: 'dt', title: 'Design Thinking' },
-          { rx: /\b(mech|mechanical|25me101)\b/i, key: 'mechanical', title: 'Mechanical' },
-          { rx: /\b(soft\s*skill|softskills|25hu101)\b/i, key: 'softskills', title: 'Soft Skills' },
-          { rx: /\b(ai|artificial\s*intelligence|25ai101)\b/i, key: 'ai', title: 'Artificial Intelligence' },
-        ];
-        for (const sp of subjectPaperMap) {
-          if (sp.rx.test(rawQuery)) {
-            addStaticDoc(`📄 ${sp.title} Official ${termTitle} Paper`, `/papers/sem1/${sp.key}_${termTag}.jpg`);
-            break;
+      if (/\b(mt[\s\-]?1|mt[\s\-]?2|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|paper|papers|question\s*paper|pyq|pyqs|sample\s*paper)\b/i.test(rawQuery)) {
+        const asksEndTerm = /\b(end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|pue|university\s*exam)\b/i.test(rawQuery);
+        const asksMt1 = /\bmt[\s\-]?1\b/i.test(rawQuery);
+        const asksMt2 = /\bmt[\s\-]?2\b/i.test(rawQuery);
+        const asksAll = /\b(all|sabhi|saare|sare|every|complete|both|sab)\b/i.test(rawQuery);
+        const matchedPaper = matchSem1Paper(rawQuery);
+
+        if (matchedPaper) {
+          if (asksEndTerm && !asksMt1 && !asksMt2) {
+            if (matchedPaper.endTermFiles.length > 0) {
+              matchedPaper.endTermFiles.forEach((ef) => addStaticDoc(ef.label, ef.url));
+            } else {
+              addStaticDoc(`📄 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
+            }
+          } else if (asksMt1 && !asksMt2 && !asksEndTerm) {
+            addStaticDoc(`📘 ${matchedPaper.shortName} Official MT-1 Paper`, matchedPaper.mt1Files[0]);
+          } else if (asksMt2 && !asksMt1 && !asksEndTerm) {
+            addStaticDoc(`🟣 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
+          } else {
+            // Return End-Term PYQs + MT-2 / MT-1 cleanly when user asks generally or asks for all
+            matchedPaper.endTermFiles.forEach((ef) => addStaticDoc(ef.label, ef.url));
+            if (asksAll || (!asksMt1 && !asksMt2)) {
+              addStaticDoc(`🟣 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
+              addStaticDoc(`📘 ${matchedPaper.shortName} Official MT-1 Paper`, matchedPaper.mt1Files[0]);
+            } else {
+              if (asksMt2) addStaticDoc(`🟣 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
+              if (asksMt1) addStaticDoc(`📘 ${matchedPaper.shortName} Official MT-1 Paper`, matchedPaper.mt1Files[0]);
+            }
           }
+        } else if (asksEndTerm || (/\bpyq|pyqs\b/i.test(rawQuery) && !asksMt1 && !asksMt2)) {
+          // Return all End-Term last-year PYQ PDFs directly in Chat
+          SEM1_PAPERS.forEach((p) => {
+            if (p.endTermFiles.length > 0) {
+              addStaticDoc(p.endTermFiles[0].label, p.endTermFiles[0].url);
+            }
+          });
         }
       }
     }
 
+    const paperLimit = /\b(end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|pyq|all|sabhi|saare)\b/i.test(rawQuery) ? 10 : 3;
     const cppPdfBlock = staticDocCandidates
-      .slice(0, 3)
+      .slice(0, paperLimit)
       .map((d) => `\n[DOWNLOAD_PAPER|${d.label}|${d.url}]`)
       .join('');
 
@@ -1645,7 +1673,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Smart Non-Gemini Core Engineering Fallback (Q-Factor, KCL/KVL, Transformer, Meissner) when Gemini is unavailable
-    const coreFallback = !/\b(paper|pyq|sample|pdf|syllabus|faculty|teacher|canteen|hostel|timetable|schedule|upload|file)\b/i.test(rawQuery)
+    const coreFallback = !/\b(paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem)|endterm|last[\s\-]*year|sample|pdf|syllabus|faculty|teacher|canteen|hostel|timetable|schedule|upload|file)\b/i.test(rawQuery)
       ? solveCoreEngineeringFallback(rawQuery)
       : null;
     if (coreFallback) {

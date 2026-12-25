@@ -135,21 +135,21 @@ Safe Bunk Rule: 75% minimum attendance required (Safe Bunks = floor((Attended / 
   },
   {
     id: 'papers-assignments-projects',
-    title: 'All 10 Subjects, Official MT-1/MT-2 Papers, Assignments & Python Data Analytics Projects',
-    tags: ['paper', 'mt1', 'mt2', 'solved', 'assignment', 'cpp', 'c++', 'bee', 'physics', 'maths', 'ai', 'evs', 'electronics', 'mechanical', 'soft skills', 'design thinking', 'royal enfield', 'hcltech', 'python', 'project'],
-    content: `All 10 Semester-1 Subjects & Paper Files:
-1. Maths / FLAS (25AS102): /papers/sem1/maths_mt1.jpg, /papers/sem1/maths_mt2.jpg
-2. Applied Physics (25AS101): /papers/sem1/physics_mt1.jpg, /papers/sem1/physics_mt2.jpg (Fermi level E_F = (E_c+E_v)/2, Photodiode reverse bias, LED lambda=1240/Eg nm, Superconductors Meissner Effect chi=-1, Type-II vortex, GMR, Maxwell Displacement Current Id = epsilon0 * dPhiE/dt).
-3. Data Structure / C++ (25CS101): /papers/sem1/ds_mt1.jpg, /papers/sem1/ds_mt2.jpg + Official Solved Assignments:
+    title: 'All 10 Subjects, Official MT-1/MT-2 & Last-Year End-Term PYQ Papers, Assignments & Python Data Analytics Projects',
+    tags: ['paper', 'mt1', 'mt2', 'endterm', 'end term', 'last year', 'pyq', 'solved', 'assignment', 'cpp', 'c++', 'bee', 'physics', 'maths', 'ai', 'evs', 'electronics', 'mechanical', 'soft skills', 'design thinking', 'royal enfield', 'hcltech', 'python', 'project'],
+    content: `All 10 Semester-1 Subjects & Paper Files (MT-1, MT-2 & Last-Year End-Term PYQs):
+1. Maths / FLAS (25AS102): MT-1 (/papers/sem1/maths_mt1.jpg), MT-2 (/papers/sem1/maths_mt2.jpg), End-Term Set-1 (/papers/endterm/maths_end.pdf), End-Term Set-2 Pack (/papers/endterm/maths2_end.pdf)
+2. Applied Physics (25AS101): MT-1 (/papers/sem1/physics_mt1.jpg), MT-2 (/papers/sem1/physics_mt2.jpg), End-Term PYQ (/papers/endterm/physics_end.pdf) (Fermi level E_F = (E_c+E_v)/2, Photodiode reverse bias, LED lambda=1240/Eg nm, Superconductors Meissner Effect chi=-1, Type-II vortex, GMR, Maxwell Displacement Current Id = epsilon0 * dPhiE/dt).
+3. Data Structure / C++ (25CS101): MT-1 (/papers/sem1/ds_mt1.jpg), MT-2 (/papers/sem1/ds_mt2.jpg), End-Term PYQ (/papers/endterm/cpp_end.pdf), C++ Complete PYQ Bundle (/papers/endterm/cpp_all_end.pdf) + Official Solved Assignments:
    - C++ Assignment No. 2 (/cpp_assignment_2.pdf): Operators precedence/associativity (10+20*3-8/4*2 = 66), Triangle Classification, Switch Calculator, Palindrome checker, Formula switch.
    - C++ Assignment No. 3 (/cpp_assignment_3.pdf): for/while/do-while loops, break vs continue, Armstrong number (e.g. 153), Primes m to n, Star Pyramid, Square Matrix diagonals & max/min.
 4. Design Thinking (25HU102): /papers/sem1/dt_mt1.jpg, /papers/sem1/dt_mt2.jpg (includes Royal Enfield human-centered design case study).
-5. Electrical BEE (25EL101): /papers/sem1/electrical_mt1.jpg, /papers/sem1/electrical_mt2.jpg + BEE Unit-2 Solved (/bee_unit2_solved.pdf) & Question Bank (/bee_unit2_questions.pdf) — KCL/KVL, AC 230V/50Hz RMS=0.707*Peak, Form Factor=1.11, RLC resonance f0=1/(2*pi*sqrt(LC)), Transformer E=4.44*f*N*Phi_m, max efficiency Iron Loss = Copper Loss.
-6. Electronics (25EC101): /papers/sem1/electronics_mt1.jpg, /papers/sem1/electronics_mt2.jpg (NAND/NOR universal, De Morgan, 2's complement, K-Map SOP/POS, MOSFET/CMOS zero static power).
-7. EVS (25AS103): /papers/sem1/evs_mt1.jpg, /papers/sem1/evs_mt2.jpg (Lindeman 10% law, 7 AQI pollutants, Green Hydrogen, 5R ISWM).
+5. Electrical BEE (25EL101): MT-1 (/papers/sem1/electrical_mt1.jpg), MT-2 (/papers/sem1/electrical_mt2.jpg), End-Term PYQ (/papers/endterm/bee_end.pdf) + BEE Unit-2 Solved (/bee_unit2_solved.pdf) & Question Bank (/bee_unit2_questions.pdf) — KCL/KVL, AC 230V/50Hz RMS=0.707*Peak, Form Factor=1.11, RLC resonance f0=1/(2*pi*sqrt(LC)), Transformer E=4.44*f*N*Phi_m, max efficiency Iron Loss = Copper Loss.
+6. Electronics (25EC101): MT-1 (/papers/sem1/electronics_mt1.jpg), MT-2 (/papers/sem1/electronics_mt2.jpg), End-Term PYQ (/papers/endterm/electronics_end.pdf) (NAND/NOR universal, De Morgan, 2's complement, K-Map SOP/POS, MOSFET/CMOS zero static power).
+7. EVS (25AS103): MT-1 (/papers/sem1/evs_mt1.jpg), MT-2 (/papers/sem1/evs_mt2.jpg), End-Term PYQ (/papers/endterm/evs_end.pdf) (Lindeman 10% law, 7 AQI pollutants, Green Hydrogen, 5R ISWM).
 8. Soft Skills (25HU101): /papers/sem1/softskills_mt1.jpg, /papers/sem1/softskills_mt2.jpg.
-9. Mechanical (25ME101): /papers/sem1/mechanical_mt1.jpg, /papers/sem1/mechanical_mt2.jpg (Thermodynamics isothermal W=p1V1 ln(V2/V1), 4-stroke SI/CI, VCRS refrigeration).
-10. Essentials of AI (25AI101): /papers/sem1/ai_mt1.jpg, /papers/sem1/ai_mt2.jpg (A*, BFS, DFS, heuristics, PEAS agents, FOL, Python).
+9. Mechanical (25ME101): MT-1 (/papers/sem1/mechanical_mt1.jpg), MT-2 (/papers/sem1/mechanical_mt2.jpg), End-Term PYQ (/papers/endterm/mechanical_end.pdf) (Thermodynamics isothermal W=p1V1 ln(V2/V1), 4-stroke SI/CI, VCRS refrigeration).
+10. Essentials of AI (25AI101): MT-1 (/papers/sem1/ai_mt1.jpg), MT-2 (/papers/sem1/ai_mt2.jpg), End-Term PYQ (/papers/endterm/ai_end.pdf) (A*, BFS, DFS, heuristics, PEAS agents, FOL, Python).
 HCLTech Data Analytics 10 Python Projects supported: Budget Tracker, IPL Analysis, Spotify Data Analysis, Sales Dashboard, Netflix EDA, Student Performance, COVID/Health Trends, Stock Market Analysis, E-Commerce Funnel, Customer Churn.`,
   },
   {

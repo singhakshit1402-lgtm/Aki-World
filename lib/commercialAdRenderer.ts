@@ -1,5 +1,34 @@
 export type CommercialAspect = '16:9' | '9:16' | '1:1';
 
+export type MemeSfxId =
+  | 'vine_boom'
+  | 'record_scratch'
+  | 'alert'
+  | 'cash_ching'
+  | 'bonk'
+  | 'airhorn';
+
+export interface CommercialMemeCue {
+  id: string;
+  atSec: number;
+  sfx: MemeSfxId;
+  popLabel: string;
+}
+
+export interface CommercialSongPreset {
+  id: string;
+  label: string;
+  query: string | null;
+}
+
+export const COMMERCIAL_SONG_PRESETS: CommercialSongPreset[] = [
+  { id: 'ishq', label: '🎵 Ishq Di Bajiyaan (Anthem)', query: 'Ishq Di Bajiyaan Diljit Dosanjh' },
+  { id: 'chashma', label: '🕶️ Kala Chashma (Hype)', query: 'Kala Chashma Badshah Neha Kakkar' },
+  { id: 'apna', label: '💜 Apna Bana Le (Vibe)', query: 'Apna Bana Le Arijit Singh' },
+  { id: 'heeriye', label: '✨ Heeriye (Smooth)', query: 'Heeriye Jasleen Royal Arijit Singh' },
+  { id: 'synth', label: '🎛️ 124 BPM Synth Only', query: null },
+];
+
 export type CommercialTargetView =
   | 'home'
   | 'chat'
@@ -24,19 +53,167 @@ export interface CommercialActSpec {
   accentHex: string;
   ctaLabel: string;
   ctaView: CommercialTargetView;
+  useCaseTag: string;
+  isUniqueFeature: boolean;
+  memeSticker: string;
+  captionLine: string;
+  voiceScript: string;
+  memeCues: CommercialMemeCue[];
 }
 
-export const COMMERCIAL_TOTAL_SEC = 32;
+export const COMMERCIAL_TOTAL_SEC = 36;
 
 export const COMMERCIAL_ACTS: CommercialActSpec[] = [
-  { id: 'intro', label: '01 Brand Open', startSec: 0, endSec: 3.5, accentHex: '#f43f5e', ctaLabel: 'Open Portal Overview →', ctaView: 'home' },
-  { id: 'ai_papers', label: '02 AI + Papers', startSec: 3.5, endSec: 8.0, accentHex: '#38bdf8', ctaLabel: 'Open Solved Papers →', ctaView: 'papers' },
-  { id: 'radar_bunk', label: '03 Bunk & Vault', startSec: 8.0, endSec: 12.0, accentHex: '#34d399', ctaLabel: 'Open Bunk & SGPA →', ctaView: 'bunk_sgpa' },
-  { id: 'cabin_nav', label: '04 Cabin Nav', startSec: 12.0, endSec: 16.5, accentHex: '#f59e0b', ctaLabel: 'Launch Cabin Map →', ctaView: 'cabin' },
-  { id: 'music_studio', label: '05 Global Music', startSec: 16.5, endSec: 21.5, accentHex: '#1DB954', ctaLabel: 'Open Music Studio →', ctaView: 'playlists' },
-  { id: 'campus_life', label: '06 Campus Hub', startSec: 21.5, endSec: 25.5, accentHex: '#d946ef', ctaLabel: 'Explore Canteen & Market →', ctaView: 'canteen' },
-  { id: 'offline_speed', label: '07 Offline Speed', startSec: 25.5, endSec: 29.0, accentHex: '#22d3ee', ctaLabel: 'Open Timetable →', ctaView: 'timetable' },
-  { id: 'finale_cta', label: '08 Finale CTA', startSec: 29.0, endSec: 32.0, accentHex: '#fbbf24', ctaLabel: 'Launch Live Portal →', ctaView: 'home' },
+  {
+    id: 'intro',
+    label: '01 Hook',
+    startSec: 0,
+    endSec: 4.2,
+    accentHex: '#f43f5e',
+    ctaLabel: 'Open Portal Overview →',
+    ctaView: 'home',
+    useCaseTag: '🔥 EVERYDAY + UNIQUE SUPER PORTAL',
+    isUniqueFeature: false,
+    memeSticker: '💀 POV: EXAM IN 8 HRS + DEAD WI-FI',
+    captionLine: 'Exam panic + dead Wi-Fi + 74% attendance? Meet ABES CSE super portal!',
+    voiceScript:
+      "Two AM exam panic, Wi-Fi dead, and attendance stuck at seventy four percent? Meet ikA's World, ABES CSE's AI super portal!",
+    memeCues: [
+      { id: 'intro_scratch', atSec: 1.45, sfx: 'record_scratch', popLabel: '💿 RECORD SCRATCH!' },
+      { id: 'intro_boom', atSec: 1.9, sfx: 'vine_boom', popLabel: '💥 PLOT TWIST!' },
+    ],
+  },
+  {
+    id: 'ai_papers',
+    label: '02 End-Term AI',
+    startSec: 4.2,
+    endSec: 9.0,
+    accentHex: '#38bdf8',
+    ctaLabel: 'Open End-Term & Papers →',
+    ctaView: 'papers',
+    useCaseTag: '📘 USE CASE #1 • EXAM NIGHT SAVIOR',
+    isUniqueFeature: false,
+    memeSticker: '📚 +10 END-TERM PYQs! NO BACKLOG FR',
+    captionLine: 'Use Case: Open 10 Last-Year End-Term PDFs, MT-2 Keys & Snap-Photo AI Solver',
+    voiceScript:
+      'Use case one: Exam night savior. Open all ten End-Term last year PDFs and solved keys offline, or snap any doubt for step-by-step AI answers.',
+    memeCues: [
+      { id: 'papers_alert', atSec: 4.45, sfx: 'alert', popLabel: '🎓 10 END-TERM PDFs!' },
+      { id: 'papers_boom', atSec: 7.1, sfx: 'vine_boom', popLabel: '✅ SOLVED IN 2 SEC' },
+    ],
+  },
+  {
+    id: 'radar_bunk',
+    label: '03 Bunk & Sync',
+    startSec: 9.0,
+    endSec: 13.5,
+    accentHex: '#34d399',
+    ctaLabel: 'Open Bunk & SGPA →',
+    ctaView: 'bunk_sgpa',
+    useCaseTag: '🛡️ USE CASE #2 • ATTENDANCE & PROFILE SYNC',
+    isUniqueFeature: false,
+    memeSticker: '⚖️ 75% BUNK MATH PASSED! (+1 SAFE)',
+    captionLine: 'Use Case: Exact 75% Safe Bunk Math + Cross-Device Mobile↔Laptop Sync',
+    voiceScript:
+      'Use case two: Calculate exact safe bunks around seventy five percent, while shared notes and your profile stay synced across mobile and laptop.',
+    memeCues: [
+      { id: 'bunk_ching', atSec: 9.3, sfx: 'cash_ching', popLabel: '✨ 75%+ SAFE BUNK!' },
+      { id: 'bunk_bonk', atSec: 11.6, sfx: 'bonk', popLabel: '🚫 NO PROXY BRO!' },
+    ],
+  },
+  {
+    id: 'cabin_nav',
+    label: '04 Cabin Nav',
+    startSec: 13.5,
+    endSec: 18.0,
+    accentHex: '#f59e0b',
+    ctaLabel: 'Launch Cabin Map →',
+    ctaView: 'cabin',
+    useCaseTag: '🧭 USE CASE #3 • ZERO HALLWAY CONFUSION',
+    isUniqueFeature: false,
+    memeSticker: '📍 DIRECTLY OUTSIDE CABIN FR',
+    captionLine: 'Use Case: Find Faculty Desks Across 5 Blocks with Real Doorway Photos',
+    voiceScript:
+      'Use case three: Stop wandering campus blocks. Find any faculty desk across all five buildings using real doorway photos in seconds.',
+    memeCues: [
+      { id: 'cabin_alert', atSec: 13.8, sfx: 'alert', popLabel: '📍 CABIN LOCKED IN!' },
+      { id: 'cabin_bonk', atSec: 16.3, sfx: 'bonk', popLabel: '⚡ SAVED 20 MIN WALK' },
+    ],
+  },
+  {
+    id: 'music_studio',
+    label: '05 Offline Music',
+    startSec: 18.0,
+    endSec: 23.0,
+    accentHex: '#1DB954',
+    ctaLabel: 'Open Music Studio →',
+    ctaView: 'playlists',
+    useCaseTag: '🌟 UNIQUE USE CASE #1 • ZERO-ORIGIN SPOTIFY',
+    isUniqueFeature: true,
+    memeSticker: '🎧 BASEMENT NO-SIGNAL VIBING 100%',
+    captionLine: 'Unique: Original Hindi/English Search, Chorus Jump & 89 Offline Songs (0 Origin Cost)',
+    voiceScript:
+      'Unique superpower one: Search original songs ad-free with smart Hindi and English taste mixes, and play eighty nine songs offline in zero-signal basements.',
+    memeCues: [
+      { id: 'music_horn', atSec: 18.35, sfx: 'airhorn', popLabel: '🔊 CHORUS PEAK DROP!' },
+    ],
+  },
+  {
+    id: 'campus_life',
+    label: '06 Campus Life',
+    startSec: 23.0,
+    endSec: 27.8,
+    accentHex: '#d946ef',
+    ctaLabel: 'Explore Canteen & Market →',
+    ctaView: 'canteen',
+    useCaseTag: '🌟 UNIQUE USE CASE #2 • CAMPUS UNIVERSE',
+    isUniqueFeature: true,
+    memeSticker: '💸 ₹750 CALC • 🎴 NUISANCE DEGREE',
+    captionLine: 'Unique: Canteen Menus, P2P Market, Nuisance Certificates & 4 Dynamic Sky Themes',
+    voiceScript:
+      'Unique campus universe: Compare hostel and college canteens, buy senior gear on the peer market, plus Nuisance Certificates and four live sky themes.',
+    memeCues: [
+      { id: 'life_ching', atSec: 23.3, sfx: 'cash_ching', popLabel: '💸 ₹750 SENIOR STEAL' },
+      { id: 'life_boom', atSec: 25.8, sfx: 'vine_boom', popLabel: '👑 BOSS RADAR ACTIVE' },
+    ],
+  },
+  {
+    id: 'offline_speed',
+    label: '07 6s Edge Cache',
+    startSec: 27.8,
+    endSec: 32.2,
+    accentHex: '#22d3ee',
+    ctaLabel: 'Open Timetable →',
+    ctaView: 'timetable',
+    useCaseTag: '🌟 UNIQUE USE CASE #3 • 6-SEC EDGE CDN PWA',
+    isUniqueFeature: true,
+    memeSticker: '🚀 FASTER THAN HOSTEL WI-FI',
+    captionLine: 'Unique: Priority Shared Docs Cache Offline in ~6s via Zero-Origin Edge CDN',
+    voiceScript:
+      'Unique architecture: Uploaded class notes and exam PDFs cache offline in six seconds straight from Edge CDN with near-zero origin transfer.',
+    memeCues: [
+      { id: 'speed_ching', atSec: 28.1, sfx: 'cash_ching', popLabel: '⚡ 0 ORIGIN AUDIO' },
+      { id: 'speed_alert', atSec: 30.3, sfx: 'alert', popLabel: '📴 INSTANT OFFLINE!' },
+    ],
+  },
+  {
+    id: 'finale_cta',
+    label: '08 Finale CTA',
+    startSec: 32.2,
+    endSec: 36.0,
+    accentHex: '#fbbf24',
+    ctaLabel: 'Launch Live Portal →',
+    ctaView: 'home',
+    useCaseTag: '🏆 BUILT BY BOSS ikA • ABES CSE',
+    isUniqueFeature: true,
+    memeSticker: '🔥 CERTIFIED W WEBSITE • NO CAP',
+    captionLine: 'Everyday Exam Saves + Unique Campus Magic — Open ki-world.vercel.app',
+    voiceScript:
+      "Everyday exam saves plus unforgettable campus magic. Open ikA's World right now!",
+    memeCues: [
+      { id: 'finale_horn', atSec: 32.5, sfx: 'airhorn', popLabel: '🏆 MISSION PASSED!' },
+    ],
+  },
 ];
 
 export interface CommercialLiveData {
@@ -210,6 +387,93 @@ function drawKineticHeadline(
     ctx.fillText(ln, cx, startY + idx * lineHeight + offsetY, maxWidth);
     ctx.restore();
   });
+}
+
+function drawMemeAndVoiceOverlay(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  tSec: number,
+  act: CommercialActSpec,
+  unit: number,
+  isPortrait: boolean
+) {
+  const padX = w * 0.045;
+  ctx.save();
+
+  // 1. TOP-LEFT USE-CASE / UNIQUE SUPERPOWER PILL
+  ctx.font = `800 ${Math.round(unit * 10.5)}px ui-monospace, SFMono-Regular, monospace`;
+  const tagText = act.useCaseTag;
+  const tagW = Math.min(w * 0.48, ctx.measureText(tagText).width + unit * 24);
+  const tagH = unit * 25;
+  ctx.fillStyle = act.isUniqueFeature ? 'rgba(88, 28, 135, 0.72)' : 'rgba(15, 23, 42, 0.74)';
+  ctx.strokeStyle = act.isUniqueFeature ? 'rgba(216, 180, 254, 0.65)' : `${act.accentHex}99`;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(padX, unit * 16, tagW, tagH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = act.isUniqueFeature ? '#f3e8ff' : '#e0f2fe';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(tagText, padX + unit * 12, unit * 16 + tagH * 0.5, tagW - unit * 20);
+
+  // 2. TOP-RIGHT DYNAMIC BOUNCING MEME STAMP / ACTIVE CUE POP
+  const recentCue = [...act.memeCues]
+    .reverse()
+    .find((c) => tSec >= c.atSec && tSec - c.atSec < 2.0);
+  const memeText = recentCue ? recentCue.popLabel : act.memeSticker;
+  const cueAge = recentCue ? tSec - recentCue.atSec : 0.6;
+  const popScale = recentCue ? 1 + Math.max(0, 1 - cueAge / 0.35) * 0.16 : 1;
+
+  ctx.font = `900 ${Math.round(unit * (isPortrait ? 10 : 11))}px system-ui, sans-serif`;
+  const memeW = Math.min(w * 0.44, ctx.measureText(memeText).width + unit * 26);
+  const memeH = unit * 27;
+  const memeCx = w - padX - memeW * 0.5;
+  const memeCy = unit * 16 + memeH * 0.5;
+
+  ctx.save();
+  ctx.translate(memeCx, memeCy);
+  ctx.rotate(recentCue ? Math.sin(cueAge * 24) * 0.045 : -0.025);
+  ctx.scale(popScale, popScale);
+  ctx.fillStyle = recentCue ? 'rgba(245, 158, 11, 0.92)' : 'rgba(15, 23, 42, 0.8)';
+  ctx.strokeStyle = recentCue ? '#fef08a' : 'rgba(251, 191, 36, 0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(-memeW * 0.5, -memeH * 0.5, memeW, memeH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = recentCue ? '#09090b' : '#fef3c7';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(memeText, 0, 0, memeW - unit * 16);
+  ctx.restore();
+
+  // 3. VOICEOVER USE-CASE SUBTITLE BAR (CLEANLY NEXT TO BRAND PILL IN LANDSCAPE, LEAVING RIGHT CTA BREATHING ROOM)
+  const voiceBarY = isPortrait ? h - unit * 82 : h - unit * 44;
+  ctx.font = `700 ${Math.round(unit * (isPortrait ? 11 : 11.5))}px system-ui, sans-serif`;
+  const capText = `🎙️ ${act.captionLine}`;
+  const capW = isPortrait ? w - padX * 2 : w - padX * 2 - unit * 348 - unit * 185;
+  const capX = isPortrait ? padX : padX + unit * 348;
+
+  if (capW > unit * 180) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(capX, voiceBarY - unit * 16, capW, unit * 30, unit * 15);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(capText, capX + unit * 14, voiceBarY, capW - unit * 28);
+  }
+
+  ctx.restore();
 }
 
 function drawLowerBroadcastBar(
@@ -438,11 +702,11 @@ export function renderCommercialFrame(
 
     drawKineticHeadline(
       ctx,
-      isPortrait ? ['10 SOLVED PAPERS +', 'GEMINI AI BRAIN'] : ['10 SOLVED PAPERS + GEMINI AI BRAIN'],
+      isPortrait ? ['10 END-TERM PYQs +', 'SOLVED KEYS + AI'] : ['END-TERM PYQs + SOLVED KEYS + AI'],
       isPortrait ? w * 0.5 : padX,
       h * (isPortrait ? 0.13 : 0.16),
-      Math.round(unit * (isPortrait ? 34 : 44)),
-      unit * 42,
+      Math.round(unit * (isPortrait ? 32 : 40)),
+      unit * 40,
       actLocal * 1.4,
       '#38bdf8',
       isPortrait ? 'center' : 'left',
@@ -450,12 +714,12 @@ export function renderCommercialFrame(
     );
 
     ctx.save();
-    ctx.font = `600 ${Math.round(unit * (isPortrait ? 16 : 19))}px system-ui, sans-serif`;
+    ctx.font = `600 ${Math.round(unit * (isPortrait ? 15.5 : 18.5))}px system-ui, sans-serif`;
     ctx.textAlign = isPortrait ? 'center' : 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#cbd5e1';
     ctx.fillText(
-      'Snap a photo, upload any PDF, or ask in Hinglish — instant exam answers.',
+      'Last-year End-Term PDFs, MT-1/2 keys & snap-photo AI solver inside chat.',
       isPortrait ? w * 0.5 : padX,
       h * (isPortrait ? 0.23 : 0.24),
       w * 0.88
@@ -464,9 +728,9 @@ export function renderCommercialFrame(
 
     // Floating fanned Solved Papers using REAL sem1 solved paper images
     const paperImgs: Array<{ img: HTMLImageElement | undefined; label: string }> = [
-      { img: images.paperMaths, label: 'MATHS MT-2' },
-      { img: images.paperDs, label: 'DSA / C++' },
-      { img: images.paperAi, label: 'ESSENTIALS OF AI' },
+      { img: images.paperMaths, label: 'MATHS END-TERM' },
+      { img: images.paperDs, label: 'C++ PYQ PACK' },
+      { img: images.paperAi, label: 'AI / PYTHON KEY' },
     ];
     const cardW = unit * (isPortrait ? 175 : 205);
     const cardH = cardW * 1.24;
@@ -914,21 +1178,30 @@ export function renderCommercialFrame(
   }
 
   drawLowerBroadcastBar(ctx, w, h, safeT, act, unit);
+  drawMemeAndVoiceOverlay(ctx, w, h, safeT, act, unit, isPortrait);
 }
 
 /**
- * Procedural 124 BPM Broadcast Commercial Synthesizer using Web Audio API.
- * Schedules crisp electronic kick, hi-hat groove, sub-bass, chord pads, and Act transition swells
- * into both live playback destination AND optional MediaStreamDestination for video export!
+ * Dynamic Commercial Soundtrack + Direct-CDN Website Song Mixer + Meme SFX Synthesizer.
+ * Plays either a real upbeat Hindi/English song streamed directly from JioSaavn CDN (0 Origin bytes)
+ * or fallback 124 BPM synth, layered with synthesized Web Audio Meme SFX into speakers & MediaStream.
  */
 export class CommercialSoundtrackEngine {
   private ctx: AudioContext;
   private masterGain: GainNode;
+  private musicDuckGain: GainNode;
+  private synthMixGain: GainNode;
+  private sfxGain: GainNode;
   private streamDest: MediaStreamAudioDestinationNode | null = null;
   private timerId: number | null = null;
   private isRunning = false;
   private getTimeSec: () => number;
   private lastStep = -1;
+  private lastClockSec = 0;
+  private firedCues = new Set<string>();
+  private memeSfxEnabled = true;
+  private songEl: HTMLAudioElement | null = null;
+  private songReady = false;
 
   constructor(getTimeSec: () => number, captureAudioStream = false) {
     const AudioCtx =
@@ -936,7 +1209,20 @@ export class CommercialSoundtrackEngine {
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.28;
+    this.masterGain.gain.value = 0.42;
+
+    this.musicDuckGain = this.ctx.createGain();
+    this.musicDuckGain.gain.value = 1;
+    this.musicDuckGain.connect(this.masterGain);
+
+    this.synthMixGain = this.ctx.createGain();
+    this.synthMixGain.gain.value = 0.52;
+    this.synthMixGain.connect(this.musicDuckGain);
+
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = 0.85;
+    this.sfxGain.connect(this.masterGain);
+
     this.masterGain.connect(this.ctx.destination);
     if (captureAudioStream && typeof this.ctx.createMediaStreamDestination === 'function') {
       this.streamDest = this.ctx.createMediaStreamDestination();
@@ -950,7 +1236,186 @@ export class CommercialSoundtrackEngine {
   }
 
   public setMuted(muted: boolean) {
-    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.28, this.ctx.currentTime, 0.04);
+    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+    if (this.songEl) this.songEl.muted = muted;
+  }
+
+  public setMemeSfxEnabled(enabled: boolean) {
+    this.memeSfxEnabled = enabled;
+  }
+
+  public setVoiceDucking(speaking: boolean) {
+    this.musicDuckGain.gain.setTargetAtTime(speaking ? 0.38 : 1.0, this.ctx.currentTime, 0.09);
+  }
+
+  public notifySeek(sec: number) {
+    this.lastClockSec = sec;
+    this.firedCues.clear();
+  }
+
+  public attachSongCdnUrl(cdnUrl: string | null) {
+    if (this.songEl) {
+      try {
+        this.songEl.pause();
+        this.songEl.src = '';
+      } catch {}
+      this.songEl = null;
+      this.songReady = false;
+    }
+    if (!cdnUrl || typeof Audio === 'undefined') {
+      this.synthMixGain.gain.setTargetAtTime(0.52, this.ctx.currentTime, 0.08);
+      return;
+    }
+
+    try {
+      const el = new Audio();
+      el.crossOrigin = 'anonymous';
+      el.loop = true;
+      el.preload = 'auto';
+      el.src = cdnUrl;
+      const node = this.ctx.createMediaElementSource(el);
+      const songGain = this.ctx.createGain();
+      songGain.gain.value = 0.68;
+      node.connect(songGain);
+      songGain.connect(this.musicDuckGain);
+      el.addEventListener(
+        'canplay',
+        () => {
+          if (this.songEl !== el) return;
+          this.songReady = true;
+          this.synthMixGain.gain.setTargetAtTime(0.14, this.ctx.currentTime, 0.15);
+          if (this.isRunning) {
+            void el.play().catch(() => {});
+          }
+        },
+        { once: true }
+      );
+      this.songEl = el;
+      if (this.isRunning) {
+        void el.play().catch(() => {});
+      }
+    } catch {
+      this.synthMixGain.gain.setTargetAtTime(0.52, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  public triggerMemeSfx(sfx: MemeSfxId) {
+    if (!this.memeSfxEnabled || this.ctx.state === 'closed') return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    const now = this.ctx.currentTime;
+
+    if (sfx === 'vine_boom') {
+      // Deep punchy cinema sub-drop
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.36);
+      g.gain.setValueAtTime(0.95, now);
+      g.gain.exponentialRampToValueAtTime(0.002, now + 0.55);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.58);
+      return;
+    }
+
+    if (sfx === 'record_scratch') {
+      // Vinyl rewind pitch chirp + white noise scratch
+      const len = Math.floor(this.ctx.sampleRate * 0.24);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      bp.frequency.exponentialRampToValueAtTime(2200, now + 0.22);
+      bp.Q.value = 3.5;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.55, now);
+      g.gain.exponentialRampToValueAtTime(0.005, now + 0.24);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(now);
+      return;
+    }
+
+    if (sfx === 'alert') {
+      // Crisp MGS / Radar (!) two-note chime
+      [987.77, 1396.91].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        const st = now + idx * 0.085;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.45, st);
+        g.gain.exponentialRampToValueAtTime(0.002, st + 0.18);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(st);
+        osc.stop(st + 0.2);
+      });
+      return;
+    }
+
+    if (sfx === 'cash_ching') {
+      // Bright coin shimmer chord
+      [1567.98, 2093.0, 2637.02].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        const st = now + idx * 0.045;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.28, st);
+        g.gain.exponentialRampToValueAtTime(0.002, st + 0.34);
+        osc.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(st);
+        osc.stop(st + 0.36);
+      });
+      return;
+    }
+
+    if (sfx === 'bonk') {
+      // Comic hollow wooden bonk
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.13);
+      g.gain.setValueAtTime(0.68, now);
+      g.gain.exponentialRampToValueAtTime(0.002, now + 0.16);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+      return;
+    }
+
+    // 'airhorn': Hype broadcast brass chord blast
+    [349.23, 440.0, 523.25].forEach((freq) => {
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * 0.96, now);
+      osc.frequency.exponentialRampToValueAtTime(freq, now + 0.04);
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(2400, now);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.002, now + 0.38);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    });
   }
 
   public start() {
@@ -959,10 +1424,29 @@ export class CommercialSoundtrackEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
-    const eighthSec = 60 / 124 / 2; // 124 BPM 8th notes (~0.2419s)
+    if (this.songEl && this.songReady) {
+      void this.songEl.play().catch(() => {});
+    }
+    const eighthSec = 60 / 124 / 2;
     this.timerId = window.setInterval(() => {
       if (!this.isRunning) return;
       const t = this.getTimeSec();
+      if (t + 0.5 < this.lastClockSec) {
+        this.firedCues.clear();
+      }
+      this.lastClockSec = t;
+
+      // Fire choreographed meme SFX cues on time
+      if (this.memeSfxEnabled) {
+        const act = getCurrentAct(t);
+        for (const cue of act.memeCues) {
+          if (!this.firedCues.has(cue.id) && t >= cue.atSec && t - cue.atSec < 0.45) {
+            this.firedCues.add(cue.id);
+            this.triggerMemeSfx(cue.sfx);
+          }
+        }
+      }
+
       const step = Math.floor(t / eighthSec);
       if (step === this.lastStep) return;
       this.lastStep = step;
@@ -984,7 +1468,7 @@ export class CommercialSoundtrackEngine {
       g.gain.setValueAtTime(0.65, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.synthMixGain);
       osc.start(now);
       osc.stop(now + 0.18);
     }
@@ -1005,20 +1489,19 @@ export class CommercialSoundtrackEngine {
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
       src.connect(hp);
       hp.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.synthMixGain);
       src.start(now);
     }
 
     // 3. Driving Commercial Synth Arpeggio + Chord Roots
     const progression = [
-      [130.81, 261.63, 329.63, 392.0], // C major / vibrant tech open
-      [110.0, 220.0, 261.63, 329.63],  // A minor
-      [87.31, 174.61, 220.0, 261.63],  // F major
-      [98.0, 196.0, 246.94, 293.66],   // G major
+      [130.81, 261.63, 329.63, 392.0],
+      [110.0, 220.0, 261.63, 329.63],
+      [87.31, 174.61, 220.0, 261.63],
+      [98.0, 196.0, 246.94, 293.66],
     ];
     const chord = progression[Math.floor(step / 8) % progression.length];
 
-    // Warm chord pad + bass hit every 8th/4th beat
     if (step % 4 === 0) {
       const osc = this.ctx.createOscillator();
       const flt = this.ctx.createBiquadFilter();
@@ -1031,12 +1514,11 @@ export class CommercialSoundtrackEngine {
       g.gain.exponentialRampToValueAtTime(0.002, now + 0.42);
       osc.connect(flt);
       flt.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.synthMixGain);
       osc.start(now);
       osc.stop(now + 0.45);
     }
 
-    // Melodic commercial shimmer arp every step
     const noteFreq = chord[1 + (step % 3)];
     const arp = this.ctx.createOscillator();
     const arpG = this.ctx.createGain();
@@ -1045,7 +1527,7 @@ export class CommercialSoundtrackEngine {
     arpG.gain.setValueAtTime(0.11, now);
     arpG.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     arp.connect(arpG);
-    arpG.connect(this.masterGain);
+    arpG.connect(this.synthMixGain);
     arp.start(now);
     arp.stop(now + 0.22);
   }
@@ -1055,6 +1537,13 @@ export class CommercialSoundtrackEngine {
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
+    }
+    if (this.songEl) {
+      try {
+        this.songEl.pause();
+        this.songEl.src = '';
+      } catch {}
+      this.songEl = null;
     }
     if (this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => {});
