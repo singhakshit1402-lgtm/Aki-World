@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 export type CampusBlockId = 'aryabhatta' | 'bhabha' | 'raman' | 'kc' | 'ramanujan';
 
@@ -111,6 +111,26 @@ const VERIFIED_TEACHER_CABINS: VerifiedTeacherCabinCard[] = [
     askPrompt: 'Shailja Varshney maam ke baare me batao aur unka cabin kahan hai?',
     keywords: 'shailja varshney shv c++ nainsi jain beena srivastava ashtha goyal kc 3rd floor physics lab kc-310',
   },
+  {
+    id: 'shreya-sahini',
+    blockId: 'kc',
+    teacherTitle: 'Ms. Shreya Sahani / Shreya Sahini (SYS)',
+    subjectRole: 'Web Designing / WebD (25VA151 • KCLG-04)',
+    floorLabel: 'Kalpana Chawla (KC) Block • Ground Floor',
+    landmarkLine: 'In front of Centre for Career Planning & Development (CCPD) — SEEP Door',
+    plainDirections:
+      'Walk onto the Ground Floor of Kalpana Chawla (KC) Block near the Centre for Career Planning & Development (CCPD). Right in front of CCPD, look for the wooden glass-panel doorway beside the big white ABES SEEP (Students Employability Enhancement Program) wall board — Ms. Shreya Sahini’s WebD cabin is inside.',
+    photos: [
+      {
+        src: '/cabins/kc-ground-shreya-webd.jpg',
+        caption: 'KC Ground Floor — Ms. Shreya Sahani (WebD) Cabin Opp. CCPD (SEEP Door)',
+      },
+    ],
+    copyText:
+      'Ms. Shreya Sahani / Shreya Sahini (SYS • WebD 25VA151) Cabin — Kalpana Chawla (KC) Block, Ground Floor, directly in front of Centre for Career Planning & Development (CCPD) at the SEEP doorway.',
+    askPrompt: 'Shreya Sahani mam WebD ka cabin kahan hai?',
+    keywords: 'shreya sahani sahini sys webd web designing workshop 25va151 kclg-04 ccpd seep kc ground floor',
+  },
 ];
 
 const OTHER_OUR_TEACHERS: RemainingTeacherNote[] = [
@@ -218,20 +238,20 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
     positionLabel: 'Front-Center ★',
     badgeColor: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
     activeBorder: 'border-emerald-400 ring-2 ring-emerald-400/45 bg-emerald-950/40',
-    shortTag: '3F Physics Lab & Shailja Ma’am • KCLG',
-    about: 'Main center block between Raman (left) and Ramanujan (right). Houses KC-310 Physics Lab & Shailja Varshney Ma’am’s 3rd Floor Cabin (opposite Physics Lab), plus KCLG coding labs & CCPD/SEEP on Ground Floor.',
+    shortTag: 'GF Shreya Ma’am WebD • 3F Shailja Ma’am',
+    about: 'Main center block between Raman (left) and Ramanujan (right). Houses Ms. Shreya Sahani (WebD) on Ground Floor opposite CCPD (SEEP door), KCLG coding labs, and Shailja Varshney Ma’am’s 3rd Floor Cabin opposite Physics Lab (KC-310).',
     walkNoteFrom: {
       gate: 'Walk straight to the center building in the front row.',
       ramanujan: 'Exit Ramanujan heading Left (West, ~45m) straight into KC center entrance.',
       raman: 'Exit Raman heading Right (East, ~45m) straight into KC entrance.',
       aryabhatta: 'Walk South-East across the Central Lawn (~1.5 min).',
       bhabha: 'Walk South-West across the Central Lawn (~1.5 min).',
-      kc: 'You are inside KC Block! Ground: KCLG Labs & CCPD • 3rd Floor: Physics Lab & Shailja Ma’am Cabin • 5th Floor: KC-509/510.',
+      kc: 'You are inside KC Block! Ground: Shreya Ma’am (Opp. CCPD) & KCLG Labs • 3rd Floor: Physics Lab & Shailja Ma’am Cabin • 5th Floor: KC-509/510.',
     },
     rooms: [
       { code: 'KC-310 (3rd Floor)', title: 'Physics Lab & Shailja Ma’am Cabin Opp. Door', where: 'Shared door: Nainsi Jain, Beena Srivastava, Shailja Varshney, Ashtha Goyal' },
+      { code: 'Ground (Opp. CCPD)', title: 'Ms. Shreya Sahani (WebD) Cabin & SEEP Door', where: 'In front of CCPD — wooden glass door with SEEP sign' },
       { code: 'KCLG-03 to 06', title: 'C++ & Web Designing Ground Labs', where: 'Lower Ground Floor (Web Design 25VA151 & C++ Lab)' },
-      { code: 'Ground (Opp. CCPD)', title: 'SEEP Hall & Career Cell Area', where: 'Wooden glass doorway in front of CCPD' },
       { code: 'KC-509 / KC-510', title: 'Web Workshop & Communication Lab', where: '5th Floor labs' },
     ],
   },
@@ -273,6 +293,15 @@ export default function CabinNavigatorStudio({
   const [originBlockId, setOriginBlockId] = useState<CampusBlockId | 'gate'>('gate');
   const [zoomPhoto, setZoomPhoto] = useState<{ src: string; caption: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string>('');
+
+  useEffect(() => {
+    if (!zoomPhoto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomPhoto(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomPhoto]);
 
   const selectedBlock = useMemo(
     () => CAMPUS_BLOCKS.find((b) => b.id === selectedBlockId) || CAMPUS_BLOCKS[0],
@@ -349,7 +378,7 @@ export default function CabinNavigatorStudio({
             data-testid="cabin-search-input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search teacher or block (e.g. Prerna, Rahul, Shailja, Aryabhatta, KC 3rd Floor)..."
+            placeholder="Search teacher or block (e.g. Prerna, Rahul, Shailja, Shreya, Aryabhatta, KC)..."
             className="w-full bg-black/75 border border-white/15 focus:border-emerald-400 rounded-xl px-4 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 outline-none"
           />
           {searchQuery && (
@@ -362,6 +391,31 @@ export default function CabinNavigatorStudio({
               ✕
             </button>
           )}
+        </div>
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {[
+            { label: 'All (4)', q: '' },
+            { label: 'Prerna Ma’am (AB 3F)', q: 'Prerna' },
+            { label: 'Rahul Sir (AB 1F)', q: 'Rahul' },
+            { label: 'Shailja Ma’am (KC 3F)', q: 'Shailja' },
+            { label: 'Shreya Ma’am WebD (KC GF)', q: 'Shreya' },
+          ].map((chip) => {
+            const active = searchQuery.trim().toLowerCase() === chip.q.toLowerCase();
+            return (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => setSearchQuery(chip.q)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
+                  active
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100'
+                    : 'bg-white/[0.05] border-white/10 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

@@ -721,6 +721,10 @@ function matchVerifiedCabinChatQuery(qLower: string): { text: string; nextSugg: 
     };
   }
   if (
+    qLower.includes('shreya') ||
+    qLower.includes('sahani') ||
+    qLower.includes('sahini') ||
+    (/\bsys\b/.test(qLower) && (qLower.includes('web') || qLower.includes('cabin') || qLower.includes('mam') || qLower.includes('maam'))) ||
     qLower.includes('seep') ||
     (qLower.includes('ccpd') &&
       (qLower.includes('kahan') ||
@@ -731,8 +735,8 @@ function matchVerifiedCabinChatQuery(qLower: string): { text: string; nextSugg: 
         qLower.includes('kc')))
   ) {
     return {
-      text: `![SEEP Hall Opp. CCPD KC Ground](/cabins/kc-ground-seep.jpg)\n\n🚪 **SEEP HALL — KALPANA CHAWLA (KC) GROUND FLOOR (OPP. CCPD)** 📍\n\n• **Exact Location:** Kalpana Chawla Block (KC), **Ground Floor** — directly **in front of the Centre for Career Planning & Development (CCPD)**.\n• **How to spot it:** Look for the big white **ABES — STUDENTS EMPLOYABILITY ENHANCEMENT PROGRAM (SEEP)** board beside the wooden glass-panel doorway.\n\n🧭 *Open **🧭 Cabins** from Overview or Sidebar to view all 5 campus blocks & photo guides!*`,
-      nextSugg: 'Rahul Singh sir ka cabin kahan hai?',
+      text: `![KC Ground Floor Ms. Shreya Sahani WebD Cabin Opp CCPD](/cabins/kc-ground-shreya-webd.jpg)\n\n🚪 **MS. SHREYA SAHANI / SHREYA SAHINI (SYS • WEBD) CABIN — KC GROUND FLOOR (OPP. CCPD)** 📍\n\n• **Subject:** Web Designing Workshop I (25VA151 • KCLG-04)\n• **Exact Location:** Kalpana Chawla Block (KC), **Ground Floor** — directly **in front of the Centre for Career Planning & Development (CCPD)**.\n• **How to spot it:** Wooden glass-panel doorway beside the big white **ABES — STUDENTS EMPLOYABILITY ENHANCEMENT PROGRAM (SEEP)** wall board.\n\n🧭 *Open **🧭 Cabins** below the chat bar or in Sidebar to view all teacher photos & 5 campus blocks!*`,
+      nextSugg: 'Dr. Prerana Mohapatra mam ka cabin kahan hai?',
     };
   }
   if (
@@ -11995,6 +11999,15 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
+                    data-testid="quick-pill-cabin"
+                    onClick={() => setCurrentWindow('cabin')}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                  >
+                    <span>🧭</span>
+                    <span>Cabin Navigator</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
                     className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
@@ -13860,9 +13873,14 @@ export default function CampusAIChat() {
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> Pay genuine attention, maintain class decorum, and ask thoughtful questions—her polite demeanor makes doubt-clearing stress-free!
                     </div>
-                    <button onClick={() => sendQuery('Dr. Prerana Mohapatra ka profile dikhao', true)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow cursor-pointer">
-                      View Complete Dossier in Chat 💬
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => sendQuery('Dr. Prerana Mohapatra ka profile dikhao', true)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow cursor-pointer">
+                        View Complete Dossier in Chat 💬
+                      </button>
+                      <button type="button" onClick={() => setCurrentWindow('cabin')} className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-emerald-200 text-xs font-semibold cursor-pointer transition">
+                        🧭 Locate Cabin Photo
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -14042,9 +14060,14 @@ export default function CampusAIChat() {
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> PPT ki exact lines likho, unscripted edge-case coding doubts mat pucho, aur slide transitions pe nod karo!
                     </div>
-                    <button onClick={() => sendQuery('Ms. Shailja Varshney ke baare me batao', true)} className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow cursor-pointer">
-                      View Complete Dossier in Chat 💬
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => sendQuery('Ms. Shailja Varshney ke baare me batao', true)} className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow cursor-pointer">
+                        View Complete Dossier in Chat 💬
+                      </button>
+                      <button type="button" onClick={() => setCurrentWindow('cabin')} className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-purple-200 text-xs font-semibold cursor-pointer transition">
+                        🧭 Locate Cabin Photo
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -14073,9 +14096,14 @@ export default function CampusAIChat() {
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> Python practicals aur search algorithm graphs step-by-step solve karo—internals me full marks milenge!
                     </div>
-                    <button onClick={() => sendQuery('Mr. Rahul Singh ke baare me batao', true)} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow cursor-pointer transition">
-                      View Classroom Survival Guide 💬
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => sendQuery('Mr. Rahul Singh ke baare me batao', true)} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow cursor-pointer transition">
+                        View Classroom Survival Guide 💬
+                      </button>
+                      <button type="button" onClick={() => setCurrentWindow('cabin')} className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-sky-200 text-xs font-semibold cursor-pointer transition">
+                        🧭 Locate Cabin Photo
+                      </button>
+                    </div>
                   </div>
                 </div>
               </>

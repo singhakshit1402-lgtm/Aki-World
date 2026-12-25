@@ -41,6 +41,7 @@ export const CORE_CAMPUS_OFFLINE_DOCS = [
   '/cabins/aryabhatta-1f-rahul-desk.jpg',
   '/cabins/aryabhatta-3f-eee-door.jpg',
   '/cabins/aryabhatta-3f-prerna-desk.jpg',
+  '/cabins/kc-ground-shreya-webd.jpg',
 ];
 
 // Synchronous in-memory cache of Blob URLs & Docs for instant, zero-latency repeat opens
