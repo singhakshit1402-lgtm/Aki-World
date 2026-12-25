@@ -34,7 +34,17 @@ import {
   searchWebsiteKnowledgeLocal,
   solveCoreEngineeringFallback,
 } from '@/lib/websiteKnowledgeBase';
-import { redactConfidentialIdentity, redactPrivateStudentForNonBoss } from '@/lib/studentRosters';
+import {
+  CSE2_ROSTER,
+  CSE8_ROSTER,
+  redactConfidentialIdentity,
+  redactPrivateStudentForNonBoss,
+} from '@/lib/studentRosters';
+
+function isVerifiedRosterPresenceKey(admOrKey: string): boolean {
+  const up = (admOrKey || '').toUpperCase().trim();
+  return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up]);
+}
 import { readCloudJson, writeCloudJson } from '@/lib/cloudJsonStore';
 
 // ============================================================================
@@ -269,12 +279,20 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (Array.isArray(loaded.directChats)) MATRIX.directChats = loaded.directChats;
   if (loaded.activeUsers && typeof loaded.activeUsers === 'object') {
     Object.entries(loaded.activeUsers).forEach(([k, v]) => {
+      if (!isVerifiedRosterPresenceKey(k)) {
+        delete MATRIX.activeUsers[k];
+        return;
+      }
       const local = MATRIX.activeUsers[k];
       if (!local || (v.lastSeen || 0) > (local.lastSeen || 0)) {
         MATRIX.activeUsers[k] = v;
       }
     });
   }
+  // Purge any unverified non-roster ghost entries from memory
+  Object.keys(MATRIX.activeUsers).forEach((k) => {
+    if (!isVerifiedRosterPresenceKey(k)) delete MATRIX.activeUsers[k];
+  });
   if (typeof loaded.updatedAt === 'number') MATRIX.updatedAt = loaded.updatedAt;
 }
 
@@ -294,7 +312,7 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
   const now = Date.now();
   const recentUsers: Record<string, ActiveStudentState> = {};
   Object.entries(MATRIX.activeUsers)
-    .filter(([, st]) => now - (st.lastSeen || 0) < 30 * 60 * 1000)
+    .filter(([k, st]) => isVerifiedRosterPresenceKey(k) && now - (st.lastSeen || 0) < 30 * 60 * 1000)
     .slice(0, 60)
     .forEach(([k, v]) => {
       recentUsers[k] = v;
@@ -569,8 +587,11 @@ export async function POST(req: NextRequest) {
       (user?.name ? user.name.toUpperCase().replace(/\s+/g, '_') : '')
     ).toUpperCase().trim();
 
-    // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking
-    if (user && currentAdm) {
+    // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
+    const isAuthorizedPresence = Boolean(
+      user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm])
+    );
+    if (user && currentAdm && isAuthorizedPresence) {
       const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
       const existing = MATRIX.activeUsers[stateKey];
       MATRIX.activeUsers[stateKey] = {
@@ -619,6 +640,7 @@ export async function POST(req: NextRequest) {
     if (body.action === 'GET_SYNC_DATA' || body.action === 'UPDATE_DRAFT_KEYSTROKES') {
       const onlineRoster = Object.entries(MATRIX.activeUsers)
         .filter(([key]) => {
+          if (!isVerifiedRosterPresenceKey(key)) return false;
           if (key === 'BOSS_IKA_1402' && MATRIX.stealthCloak && !isBoss) return false;
           return true;
         })
