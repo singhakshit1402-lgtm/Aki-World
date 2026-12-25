@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import RegisterModal, { CSE8_ROSTER } from '@/components/RegisterModal';
+import RegisterModal, { CSE2_ROSTER, CSE8_ROSTER } from '@/components/RegisterModal';
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
@@ -72,6 +72,7 @@ import {
   summarizeTasteProfile,
 } from '@/lib/musicTaste';
 import AgrimaCelestialFinale from '@/components/AgrimaCelestialFinale';
+import WebsiteShowcaseAd from '@/components/WebsiteShowcaseAd';
 import RyukChatboxPerch from '@/components/RyukChatboxPerch';
 import MusicSpotlightTutorial, { type MusicSpotlightStep } from '@/components/MusicSpotlightTutorial';
 import type { TileUploadItem } from '@/app/api/upload/route';
@@ -3102,6 +3103,7 @@ const SLASH_QUICK_COMMANDS = [
   { cmd: '/canteen', label: '🍔 Canteen Menu', q: "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕", prefill: false },
   { cmd: '/timetable', label: '⏰ Class Timetable', q: 'Timetable dikhao', prefill: false },
   { cmd: '/faculty', label: '👩‍🏫 All Faculty', q: 'Show all faculty', prefill: false },
+  { cmd: '/ad', label: '🎬 Website Short Ad', q: '/ad', prefill: false },
 ];
 
 function SlashCommandPopover({
@@ -4142,6 +4144,7 @@ export default function CampusAIChat() {
   const [trackVolume, setTrackVolume] = useState<number>(0.85);
   const [bossIntroTime, setBossIntroTime] = useState(0);
   const [showAgrimaPixelReveal, setShowAgrimaPixelReveal] = useState<boolean>(false);
+  const [showWebsiteShowcaseAd, setShowWebsiteShowcaseAd] = useState<boolean>(false);
   const [agrimaHeartEnabled, setAgrimaHeartEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     try {
@@ -4249,10 +4252,15 @@ export default function CampusAIChat() {
   }, [currentUser]);
 
   const isAgrimaUser = useMemo(() => {
-    if (!currentUser?.name) return false;
+    if (!currentUser) return false;
+    const adm = (currentUser.admissionNo || '').toUpperCase().trim();
+    const nameUpper = (currentUser.name || '').toUpperCase().trim().replace(/\s+/g, ' ');
+    const emailLower = (currentUser.email || '').toLowerCase().trim();
+    // Heart & special crowned constellation are strictly reserved for Agrima Gupta (2026B01010219) and no one else
     return (
-      currentUser.gender === 'F' &&
-      currentUser.name.toLowerCase().split(/\s+/).includes('agrima')
+      adm === '2026B01010219' ||
+      emailLower.includes('26b01010219') ||
+      (currentUser.gender === 'F' && /\bAGRIMA\b/.test(nameUpper) && /\bGUPTA\b/.test(nameUpper))
     );
   }, [currentUser]);
 
@@ -7790,13 +7798,15 @@ export default function CampusAIChat() {
     setShowAgrimaPixelReveal(true);
   }, []);
 
-  // Exit Intro -> Launch Celestial Squad Reveal (custom 5-stage for Agrima, Sphere->Image->Name for everyone), then audio prompt!
+  // Exit Intro -> Launch Celestial Squad Reveal (custom 5-stage strictly for Agrima Gupta, Sphere->Image->Name for everyone else), then audio prompt!
   const exitIntroSequence = useCallback(() => {
     if (exitingIntroRef.current) return;
     exitingIntroRef.current = true;
+    const adm = (currentUser?.admissionNo || '').toUpperCase().trim();
+    const nameUpper = (currentUser?.name || '').toUpperCase().trim();
     const isAgrima = Boolean(
-      currentUser?.gender === 'F' &&
-      currentUser?.name?.toLowerCase().split(/\s+/).includes('agrima')
+      adm === '2026B01010219' ||
+      (currentUser?.gender === 'F' && /\bAGRIMA\b/.test(nameUpper) && /\bGUPTA\b/.test(nameUpper))
     );
     triggerMovieWhiteFlash();
     setTimeout(() => {
@@ -9201,6 +9211,15 @@ export default function CampusAIChat() {
         ? 'Is attached photo/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath samjhao aur agar koi question hai toh poora solve karo.'
         : '');
     if (!effectiveQuery || isLoading) return;
+    if (
+      !activeAttachment &&
+      (/^\/ad$/i.test(effectiveQuery.trim()) ||
+        /\b(website\s*(?:short|promo)?\s*ad|promo\s*ad|show\s*(?:the\s*)?ad)\b/i.test(effectiveQuery))
+    ) {
+      setInput('');
+      setShowWebsiteShowcaseAd(true);
+      return;
+    }
     const openedFromOverview = currentWindow === 'home';
     if (!openedFromOverview && !activeSession) return;
     if (activeAttachment) setChatAttachment(null);
@@ -9965,14 +9984,32 @@ export default function CampusAIChat() {
         isBoss={isBoss}
         cinemaMode={isDesktopSky && isPureCinemaMode}
         themeVariant={activePortalTheme}
-        paused={showAgrimaPixelReveal || currentWindow === 'boss_intro'}
+        paused={showAgrimaPixelReveal || showWebsiteShowcaseAd || currentWindow === 'boss_intro'}
       />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
+      {currentUser && showWebsiteShowcaseAd && (
+        <WebsiteShowcaseAd
+          userName={currentUser.name}
+          totalStudents={Object.keys(CSE2_ROSTER).length + Object.keys(CSE8_ROSTER).length}
+          solvedPapersCount={ALL_PAPERS.length}
+          catalogSongsCount={getAllCleanCatalogSongs().length}
+          sharedFilesCount={tileUploads.length}
+          offlineDocsCount={CORE_CAMPUS_OFFLINE_DOCS.length}
+          offlineSongsCount={offlineCachedSongIds.size}
+          liveClassText={currentClassInfo.text}
+          onClose={() => setShowWebsiteShowcaseAd(false)}
+          onNavigate={(view) => {
+            setShowWebsiteShowcaseAd(false);
+            if (view === 'nuisance_cert' && !isNuisanceUnlocked) unlockNuisanceCertificate();
+            setCurrentWindow(view);
+          }}
+        />
+      )}
       {currentUser && showAgrimaPixelReveal && (
         <AgrimaCelestialFinale
           userName={currentUser.name}
           isAgrimaMode={isAgrimaUser}
-          heartEnabled={agrimaHeartEnabled}
+          heartEnabled={isAgrimaUser && agrimaHeartEnabled}
           onComplete={() => {
             setShowAgrimaPixelReveal(false);
             setCurrentWindow('home');
@@ -11290,12 +11327,24 @@ export default function CampusAIChat() {
               >
                 <span className="flex items-center gap-1.5"><span>✨</span> Studios</span>
                 <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-300">
-                  <span>{isBoss ? 3 : 2}</span>
+                  <span>{isBoss ? 4 : 3}</span>
                   <span>{sidebarDropdowns.studios ? '▾' : '▸'}</span>
                 </span>
               </button>
               {sidebarDropdowns.studios && (
                 <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
+                  <button
+                    type="button"
+                    data-testid="sidebar-promo-ad-btn"
+                    onClick={() => {
+                      setIsSidebarOpen(false);
+                      setShowWebsiteShowcaseAd(true);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-200 hover:bg-amber-500/20 hover:text-white transition flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5"><span>🎬</span> Website Short Ad</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-100 font-mono">NEW</span>
+                  </button>
                   <button onClick={() => {setCurrentWindow('card_studio'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'card_studio' ? activeNavClass : inactiveNavClass}`}><span>🎴</span> ikA World Card</button>
                   <button
                     onClick={() => {
@@ -12086,6 +12135,15 @@ export default function CampusAIChat() {
                   >
                     <span>🧭</span>
                     <span>Cabin Navigator</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="quick-pill-promo-ad"
+                    onClick={() => setShowWebsiteShowcaseAd(true)}
+                    className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-rose-500/20 to-pink-500/25 hover:from-amber-500/40 hover:to-pink-500/40 backdrop-blur-md border border-amber-400/55 text-xs font-semibold text-amber-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] shadow-[0_0_16px_-4px_rgba(251,191,36,0.5)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                  >
+                    <span>🎬</span>
+                    <span>Promo Ad</span>
                   </button>
                   <button
                     type="button"
