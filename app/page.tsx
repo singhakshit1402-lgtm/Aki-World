@@ -20,6 +20,7 @@ import {
 } from '@/lib/indexedDbUploads';
 import ShinigamiUploadModal from '@/components/ShinigamiUploadModal';
 import WhatsAppMessagesStudio from '@/components/WhatsAppMessagesStudio';
+import CabinNavigatorStudio from '@/components/CabinNavigatorStudio';
 import CinematicSkyBackground, {
   getCelestialTimeInfo,
   useIsDesktopSkyScreen,
@@ -682,6 +683,7 @@ Kindness personified! 🌷 Ma'am lecture hall me aati hain toh aadha exam anxiet
 • 🎓 **M.Tech in CSE:** Aligarh Muslim University (AMU, 2017–2019) | **8.8 CGPA** 💻
 • ⚙️ **B.Tech in CSE:** Mangalayatan University, Aligarh (2011–2015) | **88%**
 • 🏛️ **Experience:** ABES (Mar 2025 – Present) | Previously at ITS, Sunderdeep & RKGIT 📊
+• 🚪 **Verified Cabin:** KC Block 3rd Floor — Directly in front of Physics Lab (KC-310) *(Top-Right blue plate; shared door with Nainsi Jain, Beena Srivastava & Ashtha Goyal)* 📍
 
 💡 **CLASSROOM SURVIVAL GUIDE**
 • ✅ **The Golden Rule:** PPT ki standard definitions ratta maar lo word-for-word, aur answer sheet me exact textbook lines likh ke aao—full marks pakke! 📝💯
@@ -2716,8 +2718,16 @@ function getOmniBrainHinglishReply(
 
     const c = clause.toLowerCase();
 
+    // Verified KC 3rd Floor 4-Faculty Shared Cabin (Opposite Physics Lab KC-310)
+    if (c.includes('nainsi') || c.includes('beena') || c.includes('ashtha') || (c.includes('physics lab') && c.includes('cabin'))) {
+      return {
+        text: `![KC 3rd Floor Shared Cabin Door](/cabins/kc3-physics-front.jpg)\n\n🚪 **KALPANA CHAWLA (KC) BLOCK — 3RD FLOOR CABIN (OPP. PHYSICS LAB KC-310)** 📍\n\n• **Location:** Kalpana Chawla Block (KC), **3rd Floor** — directly **in front of Applied Physics Lab (KC-310)** across the corridor.\n• **4 Blue Door Nameplates (Frosted-Glass PUSH Door):**\n  1. **Top-Left:** Nainsi Jain\n  2. **Bottom-Left:** Beena Srivastava\n  3. **Top-Right:** Shailja Varshney (SHV)\n  4. **Bottom-Right:** Ashtha Goyal\n\n🧭 *Sidebar/Home se **🧭 Cabins** open karo—interactive 5-block campus map aur door plate click viewer live hai!*`,
+        nextSugg: 'Ms. Shailja Varshney ke baare me batao',
+      };
+    }
+
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
-    if (c.includes('vimal') || c.includes('srivastava') || (c.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(c))) return { text: LOCAL_FACULTY_DOSSIERS.vimal, nextSugg: 'Prof. Kartika Maheshwari ke baare me batao' };
+    if (c.includes('vimal') || (!c.includes('beena') && c.includes('srivastava')) || (c.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(c))) return { text: LOCAL_FACULTY_DOSSIERS.vimal, nextSugg: 'Prof. Kartika Maheshwari ke baare me batao' };
 
     // CSE-8 Faculty Dossiers
     if (c.includes('mayank kushwaha') || /\bmyk\b/.test(c)) return { text: CSE8_FACULTY_DOSSIERS.mayank_kushwaha, nextSugg: 'Dr. Bhanumati Panda ke baare me batao' };
@@ -8833,8 +8843,16 @@ export default function CampusAIChat() {
       );
     }
 
+    // Verified KC 3rd Floor 4-Faculty Shared Cabin (Opposite Physics Lab KC-310)
+    if (clean.includes('nainsi') || clean.includes('beena') || clean.includes('ashtha') || (clean.includes('physics lab') && clean.includes('cabin'))) {
+      return wrapRoleReply(
+        `![KC 3rd Floor Shared Cabin Door](/cabins/kc3-physics-front.jpg)\n\n🚪 **KALPANA CHAWLA (KC) BLOCK — 3RD FLOOR CABIN (OPP. PHYSICS LAB KC-310)** 📍\n\n• **Location:** Kalpana Chawla Block (KC), **3rd Floor** — directly **in front of Applied Physics Lab (KC-310)**.\n• **4 Blue Nameplates:** **Nainsi Jain** (Top-Left) • **Beena Srivastava** (Bottom-Left) • **Shailja Varshney** (Top-Right) • **Ashtha Goyal** (Bottom-Right).\n\n🧭 *Use **🧭 Cabins** for the interactive 5-block map & KC 3rd Floor door viewer!*`,
+        'Ms. Shailja Varshney ke baare me batao'
+      );
+    }
+
     // Priority Check for Prof. Vimal Srivastava (prevents 'srivastava' containing 'av' from falsely matching Aditya Vats)
-    if (clean.includes('vimal') || clean.includes('srivastava') || (clean.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(clean))) return wrapRoleReply(LOCAL_FACULTY_DOSSIERS.vimal, 'Prof. Kartika Maheshwari ke baare me batao');
+    if (clean.includes('vimal') || (!clean.includes('beena') && clean.includes('srivastava')) || (clean.includes('getting it') && /(faculty|sir|prof|teacher|kaun|who|cse)/.test(clean))) return wrapRoleReply(LOCAL_FACULTY_DOSSIERS.vimal, 'Prof. Kartika Maheshwari ke baare me batao');
 
     // CSE-8 Faculty Dossiers
     if (clean.includes('mayank kushwaha') || /\bmyk\b/.test(clean)) return wrapRoleReply(CSE8_FACULTY_DOSSIERS.mayank_kushwaha, 'Dr. Bhanumati Panda ke baare me batao');
@@ -12118,9 +12136,9 @@ export default function CampusAIChat() {
                         <span className="flex items-center gap-1.5 truncate"><span>🛒</span> Market</span>
                         <span className="text-[9px] font-mono text-emerald-300">P2P ↗</span>
                       </button>
-                      <button type="button" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3 py-2 rounded-xl border border-white/12 flex items-center justify-between text-[11px] font-medium text-slate-200 hover:text-white cursor-pointer transition">
+                      <button type="button" data-testid="overview-cabin-btn" onClick={() => setCurrentWindow('cabin')} className="glossy-tile px-3 py-2 rounded-xl border border-white/12 flex items-center justify-between text-[11px] font-medium text-slate-200 hover:text-white cursor-pointer transition">
                         <span className="flex items-center gap-1.5 truncate"><span>🧭</span> Cabins</span>
-                        <span className="text-[9px] font-mono text-purple-300">MAP ↗</span>
+                        <span className="text-[9px] font-mono text-emerald-300">5-BLK ↗</span>
                       </button>
                     </div>
                   </div>
@@ -13969,7 +13987,7 @@ export default function CampusAIChat() {
                       <div>🎓 <strong>M.Tech:</strong> CSE (AMU, 8.8 CGPA)</div>
                       <div>⚙️ <strong>B.Tech:</strong> CSE (Mangalayatan, 88%)</div>
                       <div>🏛️ <strong>ABES:</strong> Mar 2025 – Present</div>
-                      <div>⏳ <strong>Previous:</strong> ITS, Sunderdeep &amp; RKGIT</div>
+                      <div>🚪 <strong>Cabin:</strong> KC 3rd Floor (Opp. Physics Lab)</div>
                     </div>
                     <div className="text-xs text-gray-400 border-t border-white/[0.06] pt-2">
                       💡 <strong>Survival Tip:</strong> PPT ki exact lines likho, unscripted edge-case coding doubts mat pucho, aur slide transitions pe nod karo!
@@ -14612,22 +14630,22 @@ export default function CampusAIChat() {
             />
           )}
 
-          {/* VIEW: COMING SOON MODULES (CABIN NAVIGATOR & ASSIGNMENT TRACKER) */}
+          {/* VIEW: INTERACTIVE 5-BLOCK CABIN NAVIGATOR & ASSIGNMENT TRACKER */}
         {(currentWindow === 'cabin' || currentWindow === 'assignments') && (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-            <div className={`w-full max-w-4xl ${currentWindow === 'assignments' ? 'laptop-campus-content-back-subtle' : 'laptop-campus-content-back'} space-y-6 animate-in fade-in duration-200 pb-12`}>
+            <div className={`w-full max-w-5xl ${currentWindow === 'assignments' ? 'laptop-campus-content-back-subtle' : 'laptop-campus-content-back'} space-y-6 animate-in fade-in duration-200 pb-12`}>
               <ViewHeader
-                title={currentWindow === 'cabin' ? 'Faculty Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
-                subtitle={currentWindow === 'cabin' ? 'Campus block, floor, and cabin mapping' : 'Uploaded assignments, lab sheets & upcoming deadline tracker'}
+                title={currentWindow === 'cabin' ? 'ABES 5-Block & Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
+                subtitle={currentWindow === 'cabin' ? 'Interactive Aryabhatta • Bhabha • Raman • Kalpana Chawla (KC 3F) • Ramanujan map' : 'Uploaded assignments, lab sheets & upcoming deadline tracker'}
                 onBack={() => setCurrentWindow('home')}
                 rightSlot={
-                  currentWindow === 'assignments' && isBoss ? (
+                  isBoss ? (
                     <button
                       type="button"
-                      onClick={() => handleOpenUploadModal('assignments')}
+                      onClick={() => handleOpenUploadModal(currentWindow === 'assignments' ? 'assignments' : 'cabin')}
                       className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-xs font-bold text-amber-100 shadow-[0_0_16px_-4px_rgba(245,158,11,0.5)] cursor-pointer transition active:scale-95 flex items-center gap-1.5"
                     >
-                      <span>+ Upload Assignment</span>
+                      <span>{currentWindow === 'assignments' ? '+ Upload Assignment' : '+ Upload Cabin Map'}</span>
                     </button>
                   ) : undefined
                 }
@@ -14670,24 +14688,12 @@ export default function CampusAIChat() {
                   </div>
                 </>
               ) : (
-                <div className="glossy-tile p-6 sm:p-8 rounded-2xl border border-white/10 text-center space-y-5">
-                  <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-2xl">
-                    🧭
-                  </div>
-                  <div className="space-y-2 max-w-lg mx-auto">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-300">
-                      Roadmap Module • Coming Soon
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                      Interactive Cabin Lookup
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      Exact block, floor, and cabin numbers for ABES faculty members are being verified and mapped here.
-                    </p>
-                  </div>
-
-                  {/* SHINIGAMI CABIN ATTACHMENTS */}
-                  <div className="w-full text-left pt-2">
+                <CabinNavigatorStudio
+                  onAskAi={(prompt) => {
+                    setInput(prompt);
+                    setCurrentWindow('chat');
+                  }}
+                  attachmentsSlot={
                     <TileAttachments
                       tileId="cabin"
                       tileName="Cabin Maps & Floor Guides"
@@ -14697,8 +14703,8 @@ export default function CampusAIChat() {
                       onDelete={handleDeleteUpload}
                       onOpenUploadModal={handleOpenUploadModal}
                     />
-                  </div>
-                </div>
+                  }
+                />
               )}
             </div>
           </div>

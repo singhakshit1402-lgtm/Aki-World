@@ -175,9 +175,14 @@ Seeded P2P Marketplace Listings:
 - Engineering Graphics Drawing Kit + Roller Scale (₹180, Hostel Block A, 9123456780)
 - Live listing command in chat: "I want to sell my [Item] for [Price] no. - [10-digit phone]".
 
-Campus Rooms & Labs Map:
+5-Block Real Campus Layout (Top-Left to Bottom-Right):
+- Top Row: Aryabhatta Block (Top-Left, CSE/IT upper classes & labs) | Bhabha Block (Top-Right, Admin + BH-115 & BH-216 Basic Electronics Labs).
+- Bottom Row: Raman Block (Left, West wing) | Kalpana Chawla Block KC (Center Hub, 1st Year & CCPD) | Ramanujan Block RJ (Right, East wing).
+
+Campus Rooms, Labs & Verified Cabins Map:
+- Kalpana Chawla Block (KC) 3rd Floor Verified Cabin (/cabins/kc3-physics-front.jpg): Directly in front of Applied Physics Lab (KC-310) is a frosted-glass PUSH cabin door with 4 blue nameplates — Nainsi Jain (Top-Left), Beena Srivastava (Bottom-Left), Shailja Varshney SHV (Top-Right), and Ashtha Goyal (Bottom-Right).
+- Kalpana Chawla Block (KC) Other Floors: KCLG-03/04/05/06 (C++ / Web Ground Labs), KC-310 (Physics Lab 25AS151), KC-509 (Web Designing Workshop), KC-510 (Professional Communication Lab).
 - Ramanujan Block (RJ): RJ-102/RJ-101 (CSE-2), RJ-106 (CSE-2 C++ Lab 25CS151), RJ-204/RJ-205/RJ-207 (CSE-8), RJ-109 (CAD Lab 25ME152), RJ-Basement (BEE Lab 25EL151 & Mentor-Mentee).
-- Kalpana Chawla Block (KC): KCLG-03/04/05/06 (C++ / Web Ground Labs), KC-310 (Physics Lab), KC-509 (Web Designing Workshop), KC-510 (Professional Communication Lab).
 - Bhabha Block (BH): BH-115 & BH-216 (Basic Electronics Labs).
 - Vishwakarma Block (VB): Digital Manufacturing Workshop Lab.`,
   },
