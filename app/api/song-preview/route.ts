@@ -955,7 +955,7 @@ export async function GET(req: NextRequest) {
       const suggestions = await queryJioSaavnAutocomplete(cleanQ, allowUserRequested);
       return NextResponse.json(
         { ok: true, suggestions },
-        { headers: { 'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400' } }
+        { headers: { 'Cache-Control': 'public, max-age=1800, s-maxage=86400, stale-while-revalidate=604800' } }
       );
     } catch {
       return NextResponse.json({ ok: true, suggestions: [] });

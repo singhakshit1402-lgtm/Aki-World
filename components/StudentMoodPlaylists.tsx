@@ -26,7 +26,11 @@ import {
   type ChatSongCommandResult,
   type MoodPlaylist,
 } from '@/lib/musicCatalog';
-import { buildDeviceDownloadSongPath } from '@/lib/offlineMedia';
+import {
+  buildDeviceDownloadSongPath,
+  persistSongMeta,
+  toLiteCdnAudioUrl,
+} from '@/lib/offlineMedia';
 
 export {
   STUDENT_MOOD_PLAYLISTS,
@@ -242,6 +246,10 @@ export default function StudentMoodPlaylists({
   const [worldTasteNonce, setWorldTasteNonce] = useState<number>(0);
   const worldTasteCacheRef = useRef<Record<string, QueueSong[]>>({});
   const worldTasteAbortRef = useRef<AbortController | null>(null);
+  const tasteProfileRef = useRef(tasteProfile);
+  tasteProfileRef.current = tasteProfile;
+  const searchResultsCacheRef = useRef<Record<string, QueueSong[]>>({});
+  const suggestResultsCacheRef = useRef<Record<string, LiveSearchSuggestion[]>>({});
 
   const triggerDeviceSongDownload = (song: QueueSong) => {
     if (typeof document === 'undefined') return;
@@ -265,8 +273,8 @@ export default function StudentMoodPlaylists({
 
   const tasteSignature = useMemo(() => {
     if (!tasteSummary.hasLearnedTaste) return 'locked';
-    return `${tasteSummary.topMoods.join(',')}::${tasteSummary.topArtists.join(',')}::${(tasteProfile.events || []).length}`;
-  }, [tasteSummary.hasLearnedTaste, tasteSummary.topMoods, tasteSummary.topArtists, tasteProfile.events]);
+    return `${tasteSummary.topMoods.slice(0, 3).join(',')}::${tasteSummary.topArtists.slice(0, 3).join(',')}`;
+  }, [tasteSummary.hasLearnedTaste, tasteSummary.topMoods, tasteSummary.topArtists]);
 
   useEffect(() => {
     if (!tasteSummary.hasLearnedTaste) {
@@ -285,8 +293,9 @@ export default function StudentMoodPlaylists({
       try {
         const saved = localStorage.getItem('ika_world_taste_cache_v1');
         if (saved) {
-          const parsed = JSON.parse(saved) as { signature?: string; songs?: QueueSong[] };
-          if (parsed?.signature === tasteSignature && Array.isArray(parsed.songs) && parsed.songs.length > 0) {
+          const parsed = JSON.parse(saved) as { signature?: string; savedAtMs?: number; songs?: QueueSong[] };
+          const fresh = !parsed.savedAtMs || Date.now() - parsed.savedAtMs < 12 * 60 * 60 * 1000;
+          if (fresh && parsed?.signature === tasteSignature && Array.isArray(parsed.songs) && parsed.songs.length > 0) {
             const cleanCached = parsed.songs.filter((s) => isCleanSong(s));
             if (cleanCached.length > 0) {
               worldTasteCacheRef.current[cacheKey] = cleanCached;
@@ -306,7 +315,8 @@ export default function StudentMoodPlaylists({
     const controller = new AbortController();
     worldTasteAbortRef.current = controller;
 
-    const specs = buildWorldTasteSearchQueries(tasteProfile, worldTasteNonce);
+    const activeProfile = tasteProfileRef.current;
+    const specs = buildWorldTasteSearchQueries(activeProfile, worldTasteNonce);
     setIsLoadingWorldTaste(true);
 
     void (async () => {
@@ -324,8 +334,23 @@ export default function StudentMoodPlaylists({
                 const trackName = (r.trackName || '').trim();
                 const artistName = (r.artistName || 'World Stream').trim();
                 const slug = trackName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 22) || `track-${idx}`;
+                const songId = `world-${spec.lang.toLowerCase()}-${slug}-${artistName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 8)}`;
+                if (r.previewUrl || r.youtubeVideoId) {
+                  persistSongMeta(songId, {
+                    previewUrl: toLiteCdnAudioUrl(r.previewUrl),
+                    youtubeVideoId: r.youtubeVideoId,
+                    artworkUrl: r.artworkUrl,
+                    trackName,
+                    artistName,
+                    collectionName: r.collectionName,
+                    durationSec: r.durationSec,
+                    peakStartSec: r.peakStartSec,
+                    clipDurationSec: r.clipDurationSec,
+                    sourceProvider: r.sourceProvider || 'jiosaavn',
+                  });
+                }
                 return {
-                  id: `world-${spec.lang.toLowerCase()}-${slug}-${artistName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 8)}`,
+                  id: songId,
                   title: trackName,
                   artist: artistName,
                   sourceInfo: [r.releaseYear ? String(r.releaseYear) : '', r.collectionName || `${spec.lang} Global Mix`].filter(Boolean).join(' • '),
@@ -376,7 +401,7 @@ export default function StudentMoodPlaylists({
           hindiBucket,
           englishBucket,
           [...historyGlobalClean, ...localTasteRecommended],
-          tasteProfile,
+          tasteProfileRef.current,
           12
         );
 
@@ -386,7 +411,7 @@ export default function StudentMoodPlaylists({
           try {
             localStorage.setItem(
               'ika_world_taste_cache_v1',
-              JSON.stringify({ signature: tasteSignature, songs: merged })
+              JSON.stringify({ signature: tasteSignature, savedAtMs: Date.now(), songs: merged })
             );
           } catch {}
         }
@@ -401,7 +426,7 @@ export default function StudentMoodPlaylists({
     return () => {
       controller.abort();
     };
-  }, [tasteSignature, worldTasteNonce, tasteSummary.hasLearnedTaste, tasteProfile, localTasteRecommended, allCleanCatalog]);
+  }, [tasteSignature, worldTasteNonce, tasteSummary.hasLearnedTaste, localTasteRecommended, allCleanCatalog]);
 
   const tasteRecommended = useMemo(() => {
     if (!tasteSummary.hasLearnedTaste) return [];
@@ -463,6 +488,12 @@ export default function StudentMoodPlaylists({
   const runLiveWebSearch = async (queryOverride?: string, options?: { background?: boolean }) => {
     const clean = (queryOverride ?? liveWebQuery).trim();
     if (!clean) return;
+    const cacheKey = clean.toLowerCase();
+    if (searchResultsCacheRef.current[cacheKey]?.length) {
+      setLiveWebResults(searchResultsCacheRef.current[cacheKey]);
+      setLiveWebError('');
+      return;
+    }
     if (searchAbortRef.current) searchAbortRef.current.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
@@ -482,19 +513,37 @@ export default function StudentMoodPlaylists({
         }
         return;
       }
-      const mapped: QueueSong[] = data.results.map((r, i) => ({
-        id: `web-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${i}-${(r.trackName || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10)}`,
-        title: r.trackName || clean,
-        artist: r.artistName || 'Web Stream',
-        sourceInfo: [r.releaseYear ? String(r.releaseYear) : '', r.collectionName || 'Live Search • Zero Ads'].filter(Boolean).join(' • '),
-        industry: 'Hindi Singles' as SongIndustry,
-        tag: 'Live',
-        query: `${r.trackName} ${r.artistName}`.trim(),
-        artworkUrl: r.artworkUrl,
-        durationSec: r.durationSec,
-        moodName: 'Web Search',
-        moodIcon: '🔍',
-      }));
+      const mapped: QueueSong[] = data.results.map((r, i) => {
+        const songId = `web-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}-${i}-${(r.trackName || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10)}`;
+        if (r.previewUrl || r.youtubeVideoId) {
+          persistSongMeta(songId, {
+            previewUrl: toLiteCdnAudioUrl(r.previewUrl),
+            youtubeVideoId: r.youtubeVideoId,
+            artworkUrl: r.artworkUrl,
+            trackName: r.trackName || clean,
+            artistName: r.artistName || 'Web Stream',
+            collectionName: r.collectionName,
+            durationSec: r.durationSec,
+            peakStartSec: r.peakStartSec,
+            clipDurationSec: r.clipDurationSec,
+            sourceProvider: r.sourceProvider || 'jiosaavn',
+          });
+        }
+        return {
+          id: songId,
+          title: r.trackName || clean,
+          artist: r.artistName || 'Web Stream',
+          sourceInfo: [r.releaseYear ? String(r.releaseYear) : '', r.collectionName || 'Live Search • Zero Ads'].filter(Boolean).join(' • '),
+          industry: 'Hindi Singles' as SongIndustry,
+          tag: 'Live',
+          query: `${r.trackName} ${r.artistName}`.trim(),
+          artworkUrl: r.artworkUrl,
+          durationSec: r.durationSec,
+          moodName: 'Web Search',
+          moodIcon: '🔍',
+        };
+      });
+      searchResultsCacheRef.current[cacheKey] = mapped;
       setLiveWebResults(mapped);
     } catch (err) {
       if ((err as { name?: string })?.name === 'AbortError') return;
@@ -509,20 +558,27 @@ export default function StudentMoodPlaylists({
     }
   };
 
-  // Spotify-style search-as-you-type autocomplete suggestions & auto live results
+  // Spotify-style search-as-you-type autocomplete suggestions & auto live results (debounced + cached)
   useEffect(() => {
     const clean = liveWebQuery.trim();
     if (suggestAbortRef.current) suggestAbortRef.current.abort();
-    if (clean.length < 2) {
+    if (clean.length < 3) {
       if (searchAbortRef.current) searchAbortRef.current.abort();
       setLiveSuggestions([]);
-      setLiveWebResults([]);
-      setLiveWebError('');
+      if (clean.length < 2) {
+        setLiveWebResults([]);
+        setLiveWebError('');
+      }
       setIsSuggesting(false);
       return;
     }
 
+    const suggestKey = clean.toLowerCase();
     const suggestTimer = window.setTimeout(async () => {
+      if (suggestResultsCacheRef.current[suggestKey]) {
+        setLiveSuggestions(suggestResultsCacheRef.current[suggestKey]);
+        return;
+      }
       const controller = new AbortController();
       suggestAbortRef.current = controller;
       setIsSuggesting(true);
@@ -532,19 +588,20 @@ export default function StudentMoodPlaylists({
         });
         const data = (await res.json()) as { ok?: boolean; suggestions?: LiveSearchSuggestion[] };
         if (!controller.signal.aborted && data.ok && Array.isArray(data.suggestions)) {
+          suggestResultsCacheRef.current[suggestKey] = data.suggestions;
           setLiveSuggestions(data.suggestions);
         }
       } catch {
       } finally {
         if (!controller.signal.aborted) setIsSuggesting(false);
       }
-    }, 200);
+    }, 420);
 
     const searchTimer =
       stage.kind === 'search'
         ? window.setTimeout(() => {
             void runLiveWebSearch(clean, { background: true });
-          }, 320)
+          }, 560)
         : undefined;
 
     return () => {

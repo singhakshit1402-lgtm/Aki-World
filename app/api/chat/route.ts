@@ -359,7 +359,7 @@ function persistMatrixToDisk(): void {
 
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 15000) {
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 30000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
@@ -747,7 +747,52 @@ export async function POST(req: NextRequest) {
       const learnedSnap = await getLearnedKnowledgeAsync();
       const visibleLearnedCount = filterLearnedKnowledgeForRole(learnedSnap.entries, isBoss).length;
 
+      const syncSig = [
+        MATRIX.broadcastId,
+        (MATRIX.broadcast || '').length,
+        MATRIX.marketplace.length,
+        MATRIX.bans.length,
+        MATRIX.ikaRequests.length,
+        MATRIX.blockAllAtOnce ? 1 : 0,
+        MATRIX.realmFreeze ? 1 : 0,
+        MATRIX.agrimaHeartEnabled !== false ? 1 : 0,
+        MATRIX.stealthCloak ? 1 : 0,
+        MATRIX.requestBoxSecretCode,
+        visibleLearnedCount,
+        directMessages.length,
+        Object.keys(MATRIX.studentCards || {}).length,
+      ].join(':');
+
+      const myGaslight = !isBoss && currentAdm ? !!(MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[currentAdm]) : false;
+      const myEvaporate = !isBoss && currentAdm ? !!(MATRIX.evaporateTargets['ALL'] || MATRIX.evaporateTargets[currentAdm]) : false;
+      const mySpoof = !isBoss && currentAdm ? MATRIX.cursedSpoofs[currentAdm] || MATRIX.cursedSpoofs['ALL'] || null : null;
+      const myPuppet = !isBoss && currentAdm ? !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[currentAdm]) : false;
+
+      if (
+        !isBoss &&
+        body.knownSig === syncSig &&
+        !isKicked &&
+        !forcedCommand &&
+        !audioStinger &&
+        !myHeartAttackTimer &&
+        !myGaslight &&
+        !myEvaporate &&
+        !mySpoof &&
+        !myPuppet
+      ) {
+        return NextResponse.json({
+          unchanged: true,
+          syncSig,
+          geminiConfigured: isGeminiConfigured(),
+          learnedKnowledgeCount: visibleLearnedCount,
+        });
+      }
+
+      const sendBossLearned =
+        isBoss && (!body.hasLearnedEntries || Number(body.knownLearnedCount || 0) !== visibleLearnedCount);
+
       return NextResponse.json({
+        syncSig,
         marketplace: MATRIX.marketplace,
         broadcast: MATRIX.broadcast,
         broadcastId: MATRIX.broadcastId,
@@ -764,17 +809,14 @@ export async function POST(req: NextRequest) {
         audioStinger,
         audioStingerId,
         myHeartAttackTimer,
-        myGaslight500: !isBoss && currentAdm ? !!(MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[currentAdm]) : false,
+        myGaslight500: myGaslight,
         gaslightTargets: isBoss ? MATRIX.gaslightTargets : {},
-        myEvaporateCurse: !isBoss && currentAdm ? !!(MATRIX.evaporateTargets['ALL'] || MATRIX.evaporateTargets[currentAdm]) : false,
+        myEvaporateCurse: myEvaporate,
         evaporateTargets: isBoss ? MATRIX.evaporateTargets : {},
-        myCursedSpoof:
-          !isBoss && currentAdm
-            ? MATRIX.cursedSpoofs[currentAdm] || MATRIX.cursedSpoofs['ALL'] || null
-            : null,
+        myCursedSpoof: mySpoof,
         pendingIntercepts: isBoss ? Object.values(MATRIX.pendingIntercepts).filter((p) => !p.resolved) : [],
         puppetTargets: MATRIX.puppetTargets,
-        myPuppetActive: !isBoss && currentAdm ? !!(MATRIX.puppetTargets['ALL'] || MATRIX.puppetTargets[currentAdm]) : false,
+        myPuppetActive: myPuppet,
         ikaRequests: MATRIX.ikaRequests,
         requestBoxSecretCode: MATRIX.requestBoxSecretCode,
         pushSubscriberCount: isBoss ? getPushSubscriberCount() : 0,
@@ -782,7 +824,7 @@ export async function POST(req: NextRequest) {
         myCard,
         geminiConfigured: isGeminiConfigured(),
         learnedKnowledgeCount: visibleLearnedCount,
-        learnedEntries: isBoss ? learnedSnap.entries.slice(0, 60) : undefined,
+        learnedEntries: sendBossLearned ? learnedSnap.entries.slice(0, 60) : undefined,
       });
     }
 

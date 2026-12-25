@@ -178,7 +178,8 @@ self.addEventListener('fetch', (event) => {
           (await cache.match(pathKey)) ||
           (await cache.match(req, { ignoreVary: true })) ||
           (await caches.match(pathKey));
-        if (cached && (!navigator.onLine || isMediaRange || /\.(mjs|pdf)$/i.test(url.pathname))) {
+        // Cache-first for already-cached docs, PDFs, papers, photos & audio (0 Vercel CDN bytes on repeat opens!)
+        if (cached) {
           return isMediaRange ? buildRangeAudioResponse(cached.clone(), req.headers.get('range')) : cached;
         }
         try {

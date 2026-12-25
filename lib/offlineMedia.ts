@@ -5,6 +5,72 @@ export const OFFLINE_DOC_CACHE = 'ika-offline-docs-v1';
 export const OFFLINE_AUDIO_CACHE = 'ika-offline-audio-v1';
 const OFFLINE_DOCS_META_KEY = 'ika_offline_docs_v1';
 const OFFLINE_SONGS_META_KEY = 'ika_offline_songs_v1';
+const PERSISTED_SONG_LOOKUP_KEY = 'ika_song_cdn_meta_v1';
+const SONG_LOOKUP_TTL_MS = 6 * 24 * 60 * 60 * 1000;
+
+export interface PersistedSongLookupMeta {
+  previewUrl?: string;
+  youtubeVideoId?: string;
+  artworkUrl?: string;
+  trackName: string;
+  artistName: string;
+  collectionName?: string;
+  durationSec?: number;
+  peakStartSec?: number;
+  clipDurationSec?: number;
+  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+  savedAtMs: number;
+}
+
+export function toLiteCdnAudioUrl(rawUrl?: string): string | undefined {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return undefined;
+  if (/(^|\.)saavncdn\.com/i.test(trimmed) || /_(320|160|96)\.mp4(\?|$)/i.test(trimmed)) {
+    return trimmed.replace(/_(320|160|96)\.mp4/i, '_48.mp4');
+  }
+  return trimmed;
+}
+
+export function getPersistedSongMeta(songId: string): PersistedSongLookupMeta | null {
+  if (typeof window === 'undefined' || !songId) return null;
+  try {
+    const raw = localStorage.getItem(PERSISTED_SONG_LOOKUP_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, PersistedSongLookupMeta>;
+    const entry = map?.[songId];
+    if (!entry || typeof entry.savedAtMs !== 'number') return null;
+    if (Date.now() - entry.savedAtMs > SONG_LOOKUP_TTL_MS) return null;
+    if (!entry.previewUrl && !entry.youtubeVideoId) return null;
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+export function persistSongMeta(
+  songId: string,
+  meta: Omit<PersistedSongLookupMeta, 'savedAtMs'>
+): void {
+  if (typeof window === 'undefined' || !songId) return;
+  if (!meta.previewUrl && !meta.youtubeVideoId) return;
+  try {
+    const raw = localStorage.getItem(PERSISTED_SONG_LOOKUP_KEY);
+    const map: Record<string, PersistedSongLookupMeta> =
+      raw && typeof JSON.parse(raw) === 'object' ? JSON.parse(raw) : {};
+    map[songId] = {
+      ...meta,
+      previewUrl: toLiteCdnAudioUrl(meta.previewUrl),
+      savedAtMs: Date.now(),
+    };
+    const entries = Object.entries(map);
+    if (entries.length > 260) {
+      entries.sort((a, b) => (b[1]?.savedAtMs || 0) - (a[1]?.savedAtMs || 0));
+      localStorage.setItem(PERSISTED_SONG_LOOKUP_KEY, JSON.stringify(Object.fromEntries(entries.slice(0, 260))));
+    } else {
+      localStorage.setItem(PERSISTED_SONG_LOOKUP_KEY, JSON.stringify(map));
+    }
+  } catch {}
+}
 
 export const CORE_CAMPUS_OFFLINE_DOCS = [
   '/cse2.pdf',
@@ -370,7 +436,8 @@ async function fetchAudioDirectFromCdn(cdnUrl: string): Promise<{ blob: Blob; co
 
 export async function cacheSongAudioOffline(
   song: Pick<QueueSong, 'id' | 'query' | 'title' | 'artist'>,
-  directPreviewUrl?: string
+  directPreviewUrl?: string,
+  allowOriginProxyFallback = false
 ): Promise<boolean> {
   if (typeof window === 'undefined' || !('caches' in window)) return false;
   const audioUrl = buildOfflineAudioCachePath(song);
@@ -391,18 +458,31 @@ export async function cacheSongAudioOffline(
     }
     if (!navigator.onLine) return false;
 
-    // 1. Zero-Origin-Transfer Path: resolve small (~250B Edge-cached) JSON CDN URL and fetch audio direct from CDN
-    let resolvedCdnUrl = directPreviewUrl?.trim() || '';
-    if (resolvedCdnUrl && /_(96|160)\.mp4$/i.test(resolvedCdnUrl)) {
-      resolvedCdnUrl = resolvedCdnUrl.replace(/_(96|160)\.mp4$/i, '_48.mp4');
-    }
+    // 1. Zero-Origin-Transfer Path: check localStorage CDN URL first, else tiny Edge-cached JSON, then download straight from CDN
+    let resolvedCdnUrl = toLiteCdnAudioUrl(directPreviewUrl) || toLiteCdnAudioUrl(getPersistedSongMeta(song.id)?.previewUrl) || '';
     if (!resolvedCdnUrl || !/^https:\/\//i.test(resolvedCdnUrl)) {
       try {
         const metaRes = await fetch(`${audioUrl}&direct=json`, { cache: 'force-cache' });
         if (metaRes.ok) {
-          const metaJson = (await metaRes.json()) as { ok?: boolean; cdnUrl?: string };
+          const metaJson = (await metaRes.json()) as {
+            ok?: boolean;
+            cdnUrl?: string;
+            trackName?: string;
+            artistName?: string;
+            durationSec?: number;
+            peakStartSec?: number;
+            sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+          };
           if (metaJson?.ok && metaJson.cdnUrl && /^https:\/\//i.test(metaJson.cdnUrl)) {
-            resolvedCdnUrl = metaJson.cdnUrl;
+            resolvedCdnUrl = toLiteCdnAudioUrl(metaJson.cdnUrl) || metaJson.cdnUrl;
+            persistSongMeta(song.id, {
+              previewUrl: resolvedCdnUrl,
+              trackName: metaJson.trackName || song.title,
+              artistName: metaJson.artistName || song.artist,
+              durationSec: metaJson.durationSec,
+              peakStartSec: metaJson.peakStartSec,
+              sourceProvider: metaJson.sourceProvider || 'jiosaavn',
+            });
           }
         }
       } catch {}
@@ -427,7 +507,11 @@ export async function cacheSongAudioOffline(
       }
     }
 
-    // 2. Resilient Fallback Proxy ONLY if direct CDN CORS fetch was blocked
+    if (!allowOriginProxyFallback) {
+      return false;
+    }
+
+    // 2. Resilient Fallback Proxy ONLY when explicitly requested if CDN CORS failed
     const res = await fetch(audioUrl, { cache: 'force-cache' });
     if (!res.ok) return false;
     const contentType = res.headers.get('content-type') || '';

@@ -17,7 +17,9 @@ export interface EndTermPaperFile {
   label: string;
   url: string;
   sizeLabel: string;
-  badge?: string;
+  pages?: number;
+  autoCached?: boolean;
+  onDemandHeavy?: boolean;
 }
 
 export interface PaperCatalogEntry {
@@ -103,11 +105,11 @@ export default function PapersHubStudio({
   const [offlineKeys, setOfflineKeys] = useState<Set<string>>(() => new Set());
   const [cachingUrl, setCachingUrl] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<'all' | 'endterm_ready' | 'pending'>('all');
+  const [activeSubjectId, setActiveSubjectId] = useState<string>(() => papers[0]?.id || 'maths');
+  const [layoutMode, setLayoutMode] = useState<'desk' | 'index'>('desk');
 
   useEffect(() => {
-    const syncKeys = () => {
-      setOfflineKeys(getOfflineCachedDocKeys());
-    };
+    const syncKeys = () => setOfflineKeys(getOfflineCachedDocKeys());
     syncKeys();
     window.addEventListener('ika:offline-updated', syncKeys);
     return () => window.removeEventListener('ika:offline-updated', syncKeys);
@@ -115,6 +117,11 @@ export default function PapersHubStudio({
 
   const totalEndTermPdfs = useMemo(
     () => papers.reduce((acc, p) => acc + (p.endTerm?.length || 0), 0),
+    [papers]
+  );
+
+  const endTermSubjectCount = useMemo(
+    () => papers.filter((p) => (p.endTerm?.length || 0) > 0).length,
     [papers]
   );
 
@@ -133,7 +140,7 @@ export default function PapersHubStudio({
       openInAppDocument({
         url: firstUrl,
         downloadUrl: firstUrl,
-        title: `${paper.name} — ${docTitle}`,
+        title: `${paper.name} (${paper.code}) — ${docTitle}`,
         fileName:
           firstUrl.split('/').pop() || `${paper.short}_${docTitle}.${isPdf ? 'pdf' : 'jpg'}`,
         mimeType: isPdf ? 'application/pdf' : 'image/jpeg',
@@ -169,171 +176,188 @@ export default function PapersHubStudio({
     });
 
     if (selectedTerm === 'endterm') {
-      return [...list].sort(
-        (a, b) => (b.endTerm?.length || 0) - (a.endTerm?.length || 0)
-      );
+      return [...list].sort((a, b) => (b.endTerm?.length || 0) - (a.endTerm?.length || 0));
     }
     return list;
   }, [papers, paperSearch, quickFilter, revisedPapersMap, selectedTerm]);
 
-  const handleCardPointerMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+  useEffect(() => {
+    if (visiblePapers.length > 0 && !visiblePapers.some((p) => p.id === activeSubjectId)) {
+      setActiveSubjectId(visiblePapers[0].id);
+    }
+  }, [visiblePapers, activeSubjectId]);
+
+  const activePaper = useMemo(
+    () => visiblePapers.find((p) => p.id === activeSubjectId) || visiblePapers[0] || papers[0],
+    [visiblePapers, activeSubjectId, papers]
+  );
+
+  const activeAccent =
+    (activePaper && (activePaper.accentHex || SUBJECT_ACCENT_HEX[activePaper.id])) || '#38bdf8';
+
+  const handleInspectorPointerMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     el.style.setProperty('--mx', `${e.clientX - rect.left}px`);
     el.style.setProperty('--my', `${e.clientY - rect.top}px`);
   }, []);
 
+  const buildSubjectChatQuery = useCallback(
+    (paper: PaperCatalogEntry) => {
+      const hasEnd = (paper.endTerm?.length || 0) > 0;
+      if (selectedTerm === 'endterm') {
+        return hasEnd
+          ? `${paper.short} last year end term paper dikhao`
+          : `${paper.short} MT 2 paper dikhao`;
+      }
+      if (selectedTerm === 'mt1') return `${paper.short} MT 1 paper dikhao`;
+      if (selectedTerm === 'mt2') return `${paper.short} MT 2 paper dikhao`;
+      return hasEnd
+        ? `${paper.short} end term aur MT 2 paper dikhao`
+        : `${paper.short} both MT 1 and MT 2 paper dikhao`;
+    },
+    [selectedTerm]
+  );
+
   return (
-    <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 md:p-8 flex justify-center w-full">
+    <div className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-7 flex justify-center w-full">
       <style jsx>{`
-        @keyframes paperBeamSweep {
+        @keyframes deskAuroraSweep {
           0% {
-            transform: translateX(-110%) skewX(-18deg);
+            transform: translateX(-120%) skewX(-16deg);
           }
           100% {
-            transform: translateX(240%) skewX(-18deg);
+            transform: translateX(250%) skewX(-16deg);
           }
         }
-        @keyframes paperAuroraPulse {
-          0%,
-          100% {
-            opacity: 0.45;
-            transform: scale(1);
-          }
-          50% {
-            opacity: 0.85;
-            transform: scale(1.06);
-          }
-        }
-        .paper-glass-card {
+        .desk-glass {
           position: relative;
           overflow: hidden;
-          backdrop-filter: blur(22px) saturate(155%);
-          -webkit-backdrop-filter: blur(22px) saturate(155%);
-          transition:
-            transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-            border-color 240ms ease,
-            box-shadow 260ms ease,
-            background-color 240ms ease;
+          backdrop-filter: blur(24px) saturate(150%);
+          -webkit-backdrop-filter: blur(24px) saturate(150%);
         }
-        .paper-glass-card:hover {
-          transform: translateY(-3px);
-        }
-        .paper-spotlight {
+        .desk-spotlight {
           pointer-events: none;
           position: absolute;
           inset: 0;
           opacity: 0;
-          transition: opacity 280ms ease;
+          transition: opacity 260ms ease;
           background: radial-gradient(
-            320px circle at var(--mx, 50%) var(--my, 20%),
-            var(--spotlight-color, rgba(56, 189, 248, 0.18)),
-            transparent 70%
+            420px circle at var(--mx, 55%) var(--my, 25%),
+            var(--desk-glow, rgba(56, 189, 248, 0.16)),
+            transparent 72%
           );
         }
-        .paper-glass-card:hover .paper-spotlight {
+        .desk-glass:hover .desk-spotlight {
           opacity: 1;
         }
-        .paper-beam {
-          animation: paperBeamSweep 5.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-        }
-        .paper-aurora {
-          animation: paperAuroraPulse 6.5s ease-in-out infinite;
+        .desk-beam {
+          animation: deskAuroraSweep 6.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
         }
         @media (prefers-reduced-motion: reduce) {
-          .paper-beam,
-          .paper-aurora {
+          .desk-beam {
             animation: none;
-          }
-          .paper-glass-card:hover {
-            transform: none;
           }
         }
       `}</style>
 
-      <div className="w-full max-w-5xl space-y-5 pb-14 animate-in fade-in duration-300">
-        {/* FUTURISTIC TRANSLUCENT HEADER CONSOLE */}
-        <section className="relative overflow-hidden rounded-3xl border border-white/[0.16] bg-slate-950/40 backdrop-blur-2xl shadow-[0_24px_70px_-20px_rgba(0,0,0,0.75)] p-4 sm:p-6">
-          {/* Ambient translucent aura + diagonal light beam */}
+      <div className="w-full max-w-6xl space-y-4 pb-16 animate-in fade-in duration-300">
+        {/* TOP TRANSLUCENT EXAM TELEMETRY CONSOLE */}
+        <header className="desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/38 p-4 sm:p-5 shadow-[0_24px_65px_-22px_rgba(0,0,0,0.75)]">
           <div
             aria-hidden="true"
-            className="paper-aurora pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-gradient-to-br from-cyan-400/20 via-indigo-500/15 to-fuchsia-500/20 blur-3xl"
+            className="desk-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
           />
-          <div
-            aria-hidden="true"
-            className="paper-aurora pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-gradient-to-tr from-emerald-400/15 via-sky-500/15 to-purple-500/15 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="paper-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
-          />
-
-          <div className="relative z-10 flex flex-col gap-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-              <div className="flex items-start gap-3">
+          <div className="relative z-10 flex flex-col gap-3.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={onBack}
-                  className="mt-0.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.15] text-xs font-semibold text-slate-100 backdrop-blur-md transition active:scale-95 cursor-pointer flex-shrink-0"
+                  className="mt-0.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.15] text-xs font-semibold text-white transition active:scale-95 cursor-pointer flex-shrink-0"
                 >
                   ← Hub
                 </button>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-indigo-200 bg-clip-text text-transparent">
-                      Papers Vault &amp; Last-Year End-Term PYQs
+                    <h2 className="text-base sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-amber-100 bg-clip-text text-transparent">
+                      ABES Sem-1 Exam Command Desk
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cyan-400/15 text-cyan-200 border border-cyan-300/30 backdrop-blur-md">
-                      {totalEndTermPdfs} End-Term PDFs + MT-1/2
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/15 text-amber-100 border border-amber-300/35">
+                      {endTermSubjectCount}/10 End-Term Subjects • {totalEndTermPdfs} PDFs + MT-1/2
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300/90 mt-1">
-                    Translucent Instant Viewer • 89+ Offline Ready Docs &amp; Papers • One-Tap AI Key Solver
+                  <p className="text-[11px] sm:text-xs text-slate-300/90 mt-0.5">
+                    Select any subject row for its focused paper blueprint, verified page/size telemetry, offline lock &amp; AI solver.
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  onSendQuery('Show all last year end term question papers PDF', true)
-                }
-                className="self-start md:self-auto px-3.5 py-2 rounded-2xl bg-gradient-to-r from-cyan-500/25 via-indigo-500/25 to-fuchsia-500/25 hover:from-cyan-500/40 hover:to-fuchsia-500/40 border border-cyan-300/35 text-xs font-bold text-white shadow-lg shadow-cyan-950/30 backdrop-blur-xl transition active:scale-95 cursor-pointer flex items-center gap-2"
-              >
-                <span>🤖</span>
-                <span>Ask AI: All End-Term PYQs</span>
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center p-0.5 rounded-xl bg-black/35 border border-white/[0.12]">
+                  <button
+                    type="button"
+                    onClick={() => setLayoutMode('desk')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      layoutMode === 'desk'
+                        ? 'bg-white/20 text-white'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    🧭 Split Desk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLayoutMode('index')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      layoutMode === 'index'
+                        ? 'bg-white/20 text-white'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    📋 All PDFs Table
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSendQuery('Show all last year end term question papers PDF', true)
+                  }
+                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/25 via-indigo-500/25 to-fuchsia-500/25 hover:from-cyan-500/40 hover:to-fuchsia-500/40 border border-cyan-300/35 text-xs font-bold text-white transition active:scale-95 cursor-pointer flex items-center gap-1.5"
+                >
+                  <span>🤖</span>
+                  <span>Ask AI: All End-Term PYQs</span>
+                </button>
+              </div>
             </div>
 
-            {/* Prep Telemetry + Dynamic Segmented Term Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2 border-t border-white/[0.1]">
+            {/* Progress Bar + Segmented Exam Term Tabs */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2.5 border-t border-white/[0.1]">
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-200 whitespace-nowrap">
+                <span className="text-[11px] font-semibold text-emerald-200 whitespace-nowrap flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                  <span>
-                    Prep: {revisedCount}/{papers.length} ({prepPct}%)
-                  </span>
-                </div>
-                <div className="h-2 flex-1 max-w-xs rounded-full bg-white/[0.08] border border-white/[0.08] overflow-hidden">
+                  Prep: {revisedCount}/{papers.length} ({prepPct}%)
+                </span>
+                <div className="h-1.5 flex-1 max-w-xs rounded-full bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-400 transition-all duration-500"
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-300 transition-all duration-500"
                     style={{ width: `${Math.max(4, prepPct)}%` }}
                   />
                 </div>
               </div>
 
-              {/* Clean Segmented Tabs */}
               <div
                 role="tablist"
                 aria-label="Exam Term Filter"
-                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-black/30 border border-white/[0.12] backdrop-blur-xl"
+                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-black/30 border border-white/[0.12]"
               >
                 {(
                   [
-                    { id: 'all', label: '✨ All Terms', activeCls: 'bg-white/20 text-white border-white/30 shadow-sm' },
-                    { id: 'endterm', label: `🎓 End-Term PYQs (${totalEndTermPdfs})`, activeCls: 'bg-gradient-to-r from-amber-500/35 to-orange-500/30 text-amber-100 border-amber-300/45 shadow-[0_0_18px_rgba(245,158,11,0.25)]' },
+                    { id: 'all', label: '✨ All Terms', activeCls: 'bg-white/20 text-white border-white/30' },
+                    { id: 'endterm', label: `🎓 End-Term PYQs (${totalEndTermPdfs})`, activeCls: 'bg-amber-500/30 text-amber-100 border-amber-300/45' },
+                    { id: 'mt2', label: '🟣 MT-2 + Keys', activeCls: 'bg-purple-500/30 text-purple-100 border-purple-300/40' },
                     { id: 'mt1', label: '📘 MT-1', activeCls: 'bg-sky-500/30 text-sky-100 border-sky-300/40' },
-                    { id: 'mt2', label: '🟣 MT-2', activeCls: 'bg-purple-500/30 text-purple-100 border-purple-300/40' },
                   ] as const
                 ).map((tab) => {
                   const active = selectedTerm === tab.id;
@@ -344,7 +368,7 @@ export default function PapersHubStudio({
                       aria-selected={active}
                       type="button"
                       onClick={() => onSelectTerm(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all duration-200 cursor-pointer active:scale-95 ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer active:scale-95 ${
                         active
                           ? tab.activeCls
                           : 'border-transparent text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -357,9 +381,9 @@ export default function PapersHubStudio({
               </div>
             </div>
           </div>
-        </section>
+        </header>
 
-        {/* SHARED CLASSROOM UPLOADS (SLIDES OUT CLEANLY) */}
+        {/* SHARED CLASSROOM UPLOADS (SLIDE-OUT FOLDERS) */}
         <TileAttachments
           tileId="papers"
           tileName="Sample Papers & End-Term PYQs"
@@ -370,21 +394,18 @@ export default function PapersHubStudio({
           onOpenUploadModal={onOpenUploadModal}
         />
 
-        {/* FROSTED SEARCH + INSTANT CHIPS */}
-        <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+        {/* FILTER STRIP */}
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
           <div className="relative flex-1">
-            <span
-              aria-hidden="true"
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 text-xs"
-            >
+            <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 text-xs">
               🔍
             </span>
             <input
               type="text"
               value={paperSearch}
               onChange={(e) => onPaperSearchChange(e.target.value)}
-              placeholder="Search subject, code (25CS101), C++, Maths, End-Term PYQ..."
-              className="w-full rounded-2xl bg-slate-950/38 backdrop-blur-xl border border-white/[0.15] focus:border-cyan-300/50 pl-9 pr-9 py-2.5 text-xs text-white placeholder-slate-400 outline-none shadow-inner transition"
+              placeholder="Filter subject or course code (e.g. 25CS101, Maths, C++, Physics, BEE)..."
+              className="w-full rounded-2xl bg-slate-950/38 backdrop-blur-xl border border-white/[0.14] focus:border-cyan-300/45 pl-9 pr-9 py-2 text-xs text-white placeholder-slate-400 outline-none transition"
             />
             {paperSearch && (
               <button
@@ -401,322 +422,488 @@ export default function PapersHubStudio({
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
-                { id: 'all', label: 'All (10)' },
-                { id: 'endterm_ready', label: '🎓 Has End-Term (8)' },
+                { id: 'all', label: `All (${papers.length})` },
+                { id: 'endterm_ready', label: `🎓 End-Term Ready (${endTermSubjectCount})` },
                 { id: 'pending', label: `⏳ Unrevised (${papers.length - revisedCount})` },
               ] as const
-            ).map((chip) => {
-              const active = quickFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setQuickFilter(chip.id)}
-                  className={`px-3 py-2 rounded-2xl text-[11px] font-semibold backdrop-blur-xl border transition cursor-pointer ${
-                    active
-                      ? 'bg-cyan-500/25 border-cyan-300/45 text-cyan-100'
-                      : 'bg-slate-950/35 border-white/[0.12] text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+            ).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setQuickFilter(chip.id)}
+                className={`px-3 py-2 rounded-2xl text-[11px] font-semibold backdrop-blur-xl border transition cursor-pointer ${
+                  quickFilter === chip.id
+                    ? 'bg-cyan-500/25 border-cyan-300/45 text-cyan-100'
+                    : 'bg-slate-950/35 border-white/[0.12] text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* TRANSLUCENT DYNAMIC SUBJECT CARDS GRID */}
-        {visiblePapers.length === 0 ? (
-          <div className="rounded-3xl border border-white/[0.12] bg-slate-950/35 backdrop-blur-xl p-8 text-center space-y-2">
-            <p className="text-sm font-semibold text-white">No matching subjects found</p>
-            <p className="text-xs text-slate-300">
-              Try clearing the filter or search by code like 25AS102 or 25CS101.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visiblePapers.map((paper, idx) => {
-              const accentHex =
-                paper.accentHex || SUBJECT_ACCENT_HEX[paper.id] || '#38bdf8';
-              const isRevised = Boolean(revisedPapersMap[paper.id]);
-              const endTerms = paper.endTerm || [];
-              const showEndTermSection =
-                selectedTerm === 'all' || selectedTerm === 'endterm';
-              const showMtStrip =
-                selectedTerm === 'all' ||
-                selectedTerm === 'mt1' ||
-                selectedTerm === 'mt2';
-
-              const chatPrompt =
-                selectedTerm === 'endterm'
-                  ? endTerms.length > 0
-                    ? `${paper.short} last year end term paper dikhao`
-                    : `${paper.short} MT 2 paper dikhao`
-                  : selectedTerm === 'mt1'
-                  ? `${paper.short} MT 1 paper dikhao`
-                  : selectedTerm === 'mt2'
-                  ? `${paper.short} MT 2 paper dikhao`
-                  : endTerms.length > 0
-                  ? `${paper.short} end term aur MT 2 paper dikhao`
-                  : `${paper.short} both MT 1 and MT 2 paper dikhao`;
-
-              const primaryFileForOffline =
-                endTerms[0]?.url || paper.mt2 || paper.mt1;
-              const hasAnyOffline = [
-                ...(endTerms.map((e) => e.url)),
-                paper.mt2,
-                paper.mt1,
-              ].some((u) => offlineKeys.has(normalizeDocCacheKey(u)));
-
-              return (
-                <div
-                  key={paper.id}
-                  onMouseMove={handleCardPointerMove}
-                  style={
-                    {
-                      '--spotlight-color': hexToRgba(accentHex, 0.2),
-                      animationDelay: `${Math.min(idx * 45, 320)}ms`,
-                    } as React.CSSProperties
-                  }
-                  className={`paper-glass-card group rounded-3xl border p-4 sm:p-5 flex flex-col justify-between gap-3.5 animate-in fade-in slide-in-from-bottom-2 duration-300 ${
-                    isRevised
-                      ? 'bg-emerald-950/28 border-emerald-400/45 shadow-[0_14px_40px_-14px_rgba(16,185,129,0.28)]'
-                      : 'bg-slate-950/38 border-white/[0.13] hover:border-white/30 shadow-[0_14px_42px_-16px_rgba(0,0,0,0.65)]'
-                  }`}
-                >
-                  {/* Dynamic Pointer Radial Spotlight */}
-                  <div aria-hidden="true" className="paper-spotlight" />
-
-                  {/* Subtle top-right translucent orb + watermark */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full blur-2xl opacity-35 group-hover:opacity-65 transition-opacity duration-300"
-                    style={{ background: hexToRgba(accentHex, 0.35) }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-4 top-10 text-5xl opacity-[0.07] group-hover:opacity-[0.14] group-hover:scale-110 transition-all duration-300 select-none"
-                  >
-                    {paper.icon}
-                  </span>
-
-                  {/* Card Header */}
-                  <div className="relative z-10 space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className="text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full border backdrop-blur-md"
-                          style={{
-                            backgroundColor: hexToRgba(accentHex, 0.16),
-                            borderColor: hexToRgba(accentHex, 0.38),
-                            color: '#f8fafc',
-                          }}
-                        >
-                          {paper.code}
+        {/* MODE 1: BRAND-NEW 2-PANE TRANSLUCENT SPLIT EXAM COMMAND DESK */}
+        {layoutMode === 'desk' ? (
+          visiblePapers.length === 0 || !activePaper ? (
+            <div className="rounded-3xl border border-white/[0.12] bg-slate-950/35 backdrop-blur-xl p-8 text-center space-y-2">
+              <p className="text-sm font-semibold text-white">No subjects match your filter</p>
+              <p className="text-xs text-slate-300">Clear the search box or switch back to All subjects.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* MOBILE HORIZONTAL QUICK-SUBJECT BAR */}
+              <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {visiblePapers.map((p) => {
+                  const selected = p.id === activePaper.id;
+                  const accent = p.accentHex || SUBJECT_ACCENT_HEX[p.id] || '#38bdf8';
+                  const endCount = p.endTerm?.length || 0;
+                  return (
+                    <button
+                      key={`mob-${p.id}`}
+                      type="button"
+                      onClick={() => setActiveSubjectId(p.id)}
+                      style={selected ? { borderColor: hexToRgba(accent, 0.7), backgroundColor: hexToRgba(accent, 0.22) } : undefined}
+                      className={`flex-shrink-0 px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                        selected
+                          ? 'text-white shadow-lg'
+                          : 'bg-slate-950/40 border-white/[0.12] text-slate-300'
+                      }`}
+                    >
+                      <span>{p.icon}</span>
+                      <span className="text-xs font-bold whitespace-nowrap">{p.short}</span>
+                      {endCount > 0 && (
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200">
+                          {endCount}
                         </span>
-                        {endTerms.length > 0 && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/18 text-amber-100 border border-amber-300/35">
-                            🎓 {endTerms.length} End-Term PYQ{endTerms.length > 1 ? 's' : ''}
-                          </span>
-                        )}
-                        {hasAnyOffline && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-200 border border-emerald-400/35">
-                            📴 Cached
-                          </span>
-                        )}
-                      </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onToggleRevised(paper.id)}
-                          className={`text-[10px] font-bold px-2.5 py-1 rounded-full border backdrop-blur-md cursor-pointer transition active:scale-95 ${
-                            isRevised
-                              ? 'bg-emerald-500/30 text-emerald-100 border-emerald-300/50'
-                              : 'bg-white/[0.07] text-slate-300 border-white/[0.14] hover:text-white hover:bg-white/[0.14]'
+              {/* DESKTOP LEFT RAIL: COMPACT TRANSLUCENT SUBJECT INDEX */}
+              <aside className="hidden lg:flex lg:col-span-4 flex-col gap-1.5 rounded-3xl border border-white/[0.13] bg-slate-950/36 backdrop-blur-2xl p-2.5">
+                <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  <span>Sem-1 Subjects ({visiblePapers.length})</span>
+                  <span>End-Term / MT</span>
+                </div>
+                {visiblePapers.map((p) => {
+                  const selected = p.id === activePaper.id;
+                  const accent = p.accentHex || SUBJECT_ACCENT_HEX[p.id] || '#38bdf8';
+                  const endCount = p.endTerm?.length || 0;
+                  const isRev = Boolean(revisedPapersMap[p.id]);
+                  const isCached = [...(p.endTerm?.map((e) => e.url) || []), p.mt2, p.mt1].some((u) =>
+                    offlineKeys.has(normalizeDocCacheKey(u))
+                  );
+
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      data-testid={`paper-index-${p.id}`}
+                      onClick={() => setActiveSubjectId(p.id)}
+                      style={
+                        selected
+                          ? {
+                              backgroundColor: hexToRgba(accent, 0.16),
+                              borderColor: hexToRgba(accent, 0.55),
+                            }
+                          : undefined
+                      }
+                      className={`group relative w-full text-left px-3 py-2.5 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 ${
+                        selected
+                          ? 'text-white shadow-md'
+                          : 'border-transparent bg-white/[0.03] hover:bg-white/[0.07] text-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg leading-none flex-shrink-0">{p.icon}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{p.short}</div>
+                          <div className="text-[10px] font-mono text-slate-400 truncate">
+                            {p.code} {isCached ? '• 📴' : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        {isRev && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 font-bold">
+                            ✓
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                            endCount > 0
+                              ? 'bg-amber-400/15 text-amber-200 border-amber-300/35'
+                              : 'bg-white/[0.06] text-slate-300 border-white/10'
                           }`}
                         >
-                          {isRevised ? '✅ Revised' : '○ Mark Done'}
-                        </button>
-                        <span className="text-xl leading-none">{paper.icon}</span>
+                          {endCount > 0 ? `${endCount} PYQ` : 'MT 1/2'}
+                        </span>
                       </div>
-                    </div>
+                    </button>
+                  );
+                })}
+              </aside>
 
-                    <div>
-                      <h3 className="font-bold text-sm sm:text-base text-white leading-snug tracking-tight">
-                        {paper.name}
+              {/* RIGHT / PRIMARY STAGE: FOCUSED SUBJECT INSPECTOR DESK */}
+              <section
+                onMouseMove={handleInspectorPointerMove}
+                style={{ '--desk-glow': hexToRgba(activeAccent, 0.2) } as React.CSSProperties}
+                className="lg:col-span-8 desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/42 p-4 sm:p-6 space-y-5 shadow-[0_22px_60px_-20px_rgba(0,0,0,0.75)]"
+              >
+                <div aria-hidden="true" className="desk-spotlight" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none -top-16 -right-16 absolute w-56 h-56 rounded-full blur-3xl opacity-35"
+                  style={{ background: hexToRgba(activeAccent, 0.4) }}
+                />
+
+                {/* Active Subject Header */}
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-white/[0.1]">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className="w-12 h-12 rounded-2xl border flex items-center justify-center text-2xl flex-shrink-0 backdrop-blur-xl"
+                      style={{
+                        backgroundColor: hexToRgba(activeAccent, 0.18),
+                        borderColor: hexToRgba(activeAccent, 0.45),
+                      }}
+                    >
+                      {activePaper.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-white/10 border border-white/20 text-white">
+                          {activePaper.code}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">
+                          ✓ Solved MT-2 Key Ready
+                        </span>
+                      </div>
+                      <h3 className="text-base sm:text-xl font-extrabold text-white mt-1.5 leading-snug">
+                        {activePaper.name}
                       </h3>
-                      <p className="text-[11px] text-slate-300/80 mt-0.5">
-                        {paper.short} • {endTerms.length > 0 ? 'End-Term PDF + MT-1 & MT-2 Ready' : 'MT-1 & MT-2 Official Papers'}
+                      <p className="text-xs text-slate-300 mt-0.5">
+                        {activePaper.short} •{' '}
+                        {activePaper.endTerm?.length
+                          ? `${activePaper.endTerm.length} Verified End-Term PDF${activePaper.endTerm.length > 1 ? 's' : ''} + MT-1 & MT-2`
+                          : 'Official MT-1 & MT-2 + AI Key (End-Term folder empty)'}
                       </p>
                     </div>
                   </div>
 
-                  {/* Card Body: End-Term PYQs + MT-1/MT-2 */}
-                  <div className="relative z-10 space-y-2.5 pt-2.5 border-t border-white/[0.09]">
-                    {/* LAST YEAR END-TERM PYQ PDFS */}
-                    {showEndTermSection && (
-                      endTerms.length > 0 ? (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-200/90 px-0.5">
-                            <span>🎓 Last Year End-Term (PDF)</span>
-                            <span>{endTerms.length} File{endTerms.length > 1 ? 's' : ''}</span>
-                          </div>
-                          {endTerms.map((ef) => {
-                            const key = normalizeDocCacheKey(ef.url);
-                            const isCached = offlineKeys.has(key);
-                            const isCaching = cachingUrl === ef.url;
-                            return (
-                              <div
-                                key={ef.url}
-                                className="flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-amber-500/14 via-orange-500/10 to-white/[0.04] border border-amber-300/25 hover:border-amber-300/50 p-1.5 transition"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openDocumentSafely(ef.url, paper, ef.label)}
-                                  className="flex-1 flex items-center justify-between gap-2 text-left px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] transition cursor-pointer min-w-0"
-                                >
-                                  <span className="text-xs font-semibold text-amber-50 truncate">
+                  <button
+                    type="button"
+                    onClick={() => onToggleRevised(activePaper.id)}
+                    className={`self-start px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer active:scale-95 flex-shrink-0 ${
+                      revisedPapersMap[activePaper.id]
+                        ? 'bg-emerald-500/30 border-emerald-300/50 text-emerald-100'
+                        : 'bg-white/[0.08] border-white/[0.15] text-slate-200 hover:bg-white/[0.16]'
+                    }`}
+                  >
+                    {revisedPapersMap[activePaper.id] ? '✅ Marked Revised' : '○ Mark Subject Revised'}
+                  </button>
+                </div>
+
+                {/* STAGE 1: VERIFIED LAST-YEAR END-TERM PYQs */}
+                {(selectedTerm === 'all' || selectedTerm === 'endterm') && (
+                  <div className="relative z-10 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-2">
+                        <span>🎓 Stage 1 • Last-Year End-Term PYQs (PDF)</span>
+                      </h4>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {activePaper.endTerm?.length || 0} File{(activePaper.endTerm?.length || 0) === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    {activePaper.endTerm && activePaper.endTerm.length > 0 ? (
+                      <div className="space-y-2">
+                        {activePaper.endTerm.map((ef) => {
+                          const cached = offlineKeys.has(normalizeDocCacheKey(ef.url));
+                          const busy = cachingUrl === ef.url;
+                          return (
+                            <div
+                              key={ef.url}
+                              className="rounded-2xl bg-gradient-to-r from-amber-500/14 via-orange-500/8 to-white/[0.04] border border-amber-300/25 hover:border-amber-300/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs sm:text-sm font-bold text-white">
                                     📄 {ef.label}
                                   </span>
-                                  <span className="text-[10px] font-mono text-amber-200/90 flex-shrink-0">
-                                    {ef.sizeLabel}
-                                  </span>
+                                  {ef.onDemandHeavy ? (
+                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/35">
+                                      ☁️ On-Demand Heavy Pack
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">
+                                      ⚡ Edge Static PDF
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] font-mono text-amber-100/85">
+                                  {ef.pages ? `${ef.pages} Pages • ` : ''}
+                                  {ef.sizeLabel} • {cached ? '📴 Saved Offline Ready' : 'Click View or 💾 to cache offline'}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentSafely(ef.url, activePaper, ef.label)}
+                                  className="px-3.5 py-2 rounded-xl bg-amber-400/25 hover:bg-amber-400/40 border border-amber-300/45 text-xs font-bold text-amber-50 transition cursor-pointer active:scale-95"
+                                >
+                                  👁️ Open PDF
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleSaveOffline(ef.url)}
-                                  disabled={isCaching}
-                                  title={
-                                    isCached
-                                      ? 'Cached for instant offline open'
-                                      : 'Save PDF into browser offline cache'
-                                  }
-                                  className={`px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer flex-shrink-0 ${
-                                    isCached
-                                      ? 'bg-emerald-500/20 border-emerald-400/35 text-emerald-100'
-                                      : 'bg-white/[0.07] hover:bg-white/[0.15] border-white/[0.12] text-slate-200'
+                                  disabled={busy}
+                                  className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                    cached
+                                      ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
+                                      : 'bg-white/[0.08] hover:bg-white/[0.16] border-white/[0.14] text-slate-200'
                                   }`}
+                                  title={cached ? 'Already cached offline' : 'Save PDF offline without touching Origin'}
                                 >
-                                  {isCaching ? '⏳' : isCached ? '📴' : '💾'}
+                                  {busy ? '⏳' : cached ? '📴' : '💾'}
                                 </button>
                                 <a
                                   href={ef.url}
                                   download
+                                  className="px-2.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.14] text-xs font-semibold text-white transition"
                                   title={`Download ${ef.label}`}
-                                  className="px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.16] border border-white/[0.12] text-amber-100 text-xs font-medium transition flex-shrink-0"
                                 >
                                   📥
                                 </a>
                               </div>
-                            );
-                          })}
-                        </div>
-                      ) : selectedTerm === 'endterm' ? (
-                        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.09] px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between gap-2">
-                          <span>MT-1 &amp; MT-2 ready • End-Term PYQ pending upload</span>
-                          <button
-                            type="button"
-                            onClick={() => openDocumentSafely(paper.mt2, paper, 'MT-2')}
-                            className="text-purple-200 hover:text-white font-semibold underline cursor-pointer flex-shrink-0"
-                          >
-                            View MT-2
-                          </button>
-                        </div>
-                      ) : null
-                    )}
-
-                    {/* MT-1 & MT-2 CHIPS */}
-                    {showMtStrip && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {(selectedTerm === 'all' || selectedTerm === 'mt1') && (
-                          <div
-                            className={`${
-                              selectedTerm === 'mt1' ? 'col-span-2' : 'col-span-1'
-                            } flex items-center gap-1`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(paper.mt1, paper, 'MT-1')}
-                              className="flex-1 py-2 px-2.5 rounded-2xl bg-sky-500/15 hover:bg-sky-500/28 border border-sky-400/28 text-sky-100 text-xs font-semibold transition cursor-pointer active:scale-95"
-                            >
-                              👁️ MT-1
-                            </button>
-                            <a
-                              href={paper.mt1.split(',')[0]?.trim()}
-                              download
-                              title="Download MT-1"
-                              className="px-2.5 py-2 rounded-2xl bg-white/[0.06] hover:bg-white/[0.15] border border-white/[0.1] text-sky-200 text-xs transition"
-                            >
-                              📥
-                            </a>
-                          </div>
-                        )}
-                        {(selectedTerm === 'all' || selectedTerm === 'mt2') && (
-                          <div
-                            className={`${
-                              selectedTerm === 'mt2' ? 'col-span-2' : 'col-span-1'
-                            } flex items-center gap-1`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(paper.mt2, paper, 'MT-2')}
-                              className="flex-1 py-2 px-2.5 rounded-2xl bg-purple-500/15 hover:bg-purple-500/28 border border-purple-400/28 text-purple-100 text-xs font-semibold transition cursor-pointer active:scale-95"
-                            >
-                              👁️ MT-2
-                            </button>
-                            <a
-                              href={paper.mt2.split(',')[0]?.trim()}
-                              download
-                              title="Download MT-2"
-                              className="px-2.5 py-2 rounded-2xl bg-white/[0.06] hover:bg-white/[0.15] border border-white/[0.1] text-purple-200 text-xs transition"
-                            >
-                              📥
-                            </a>
-                          </div>
-                        )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.1] px-4 py-3 text-xs text-slate-300">
+                        No End-Term PDF was uploaded inside the <span className="text-white font-semibold">{activePaper.short}</span> folder yet. Official <span className="text-sky-200 font-semibold">MT-1</span>, <span className="text-purple-200 font-semibold">MT-2</span>, and the full <span className="text-emerald-200 font-semibold">AI Solved Key</span> are ready below.
                       </div>
                     )}
-
-                    {/* PRIMARY AI ACTIONS */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSendQuery(
-                            SOLVE_CMD_MAP[paper.id] || `Solve full ${paper.short} MT2 paper`,
-                            true
-                          )
-                        }
-                        className="px-3 py-2 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-100 hover:text-white text-xs font-semibold transition cursor-pointer active:scale-95"
-                      >
-                        ✅ Solved MT-2 Key
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSendQuery(chatPrompt, true)}
-                        className="px-3 py-2 rounded-2xl bg-white/[0.09] hover:bg-white/[0.18] border border-white/[0.18] text-slate-100 text-xs font-semibold transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
-                      >
-                        <span>🤖</span>
-                        <span>
-                          {selectedTerm === 'endterm' && endTerms.length > 0
-                            ? 'End-Term in AI Chat'
-                            : selectedTerm === 'mt1'
-                            ? 'MT-1 in AI Chat'
-                            : selectedTerm === 'mt2'
-                            ? 'MT-2 in AI Chat'
-                            : 'Open Papers in AI Chat'}
-                        </span>
-                      </button>
-                    </div>
-
-                    {!endTerms.length && !hasAnyOffline && primaryFileForOffline && (
-                      <div className="hidden" aria-hidden="true" />
-                    )}
                   </div>
+                )}
+
+                {/* STAGE 2 & 3: MID-TERM SHEET PREVIEWS (LAZY SINGLE-SUBJECT PREVIEW — ZERO PRELOAD WASTE) */}
+                {(selectedTerm === 'all' || selectedTerm === 'mt1' || selectedTerm === 'mt2') && (
+                  <div className="relative z-10 space-y-2.5">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      📑 Official Mid-Term Question Sheets (Tap Sheet to Zoom / Expand)
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(selectedTerm === 'all' || selectedTerm === 'mt1') && (
+                        <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-sky-100">📘 Mid-Term 1 (MT-1)</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
+                                className="px-2.5 py-1 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[11px] font-bold text-white cursor-pointer"
+                              >
+                                👁️ View
+                              </button>
+                              <a
+                                href={activePaper.mt1}
+                                download
+                                className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-sky-100 border border-white/10"
+                                title="Download MT-1"
+                              >
+                                📥
+                              </a>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
+                            className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
+                          >
+                            <img
+                              src={activePaper.mt1}
+                              alt={`${activePaper.short} MT-1 Preview`}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                            />
+                          </button>
+                        </div>
+                      )}
+
+                      {(selectedTerm === 'all' || selectedTerm === 'mt2') && (
+                        <div className="rounded-2xl bg-purple-500/10 border border-purple-400/25 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-purple-100">🟣 Mid-Term 2 (MT-2)</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
+                                className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/35 text-[11px] font-bold text-white cursor-pointer"
+                              >
+                                👁️ View
+                              </button>
+                              <a
+                                href={activePaper.mt2}
+                                download
+                                className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-purple-100 border border-white/10"
+                                title="Download MT-2"
+                              >
+                                📥
+                              </a>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
+                            className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
+                          >
+                            <img
+                              src={activePaper.mt2}
+                              alt={`${activePaper.short} MT-2 Preview`}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                            />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* DIRECT AI LAUNCH ACTIONS */}
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/[0.1]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSendQuery(
+                        SOLVE_CMD_MAP[activePaper.id] || `Solve full ${activePaper.short} MT2 paper`,
+                        true
+                      )
+                    }
+                    className="px-4 py-2.5 rounded-2xl bg-emerald-500/22 hover:bg-emerald-500/38 border border-emerald-400/40 text-emerald-100 hover:text-white text-xs font-bold transition cursor-pointer active:scale-95"
+                  >
+                    ✅ Solve Full {activePaper.short} MT-2 Key
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSendQuery(buildSubjectChatQuery(activePaper), true)}
+                    className="px-4 py-2.5 rounded-2xl bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.2] text-white text-xs font-bold transition cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <span>🤖</span>
+                    <span>
+                      {selectedTerm === 'endterm' && (activePaper.endTerm?.length || 0) > 0
+                        ? `Get ${activePaper.short} End-Term PDF in Chat`
+                        : `Open ${activePaper.short} Papers in AI Chat`}
+                    </span>
+                  </button>
                 </div>
-              );
-            })}
+              </section>
+            </div>
+          )
+        ) : (
+          /* MODE 2: COMPACT ALL-SUBJECTS TABLE INDEX */
+          <div className="rounded-3xl border border-white/[0.14] bg-slate-950/42 backdrop-blur-2xl overflow-hidden shadow-2xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-white/[0.1] text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-black/25">
+                    <th className="px-4 py-3">Subject</th>
+                    <th className="px-4 py-3">Last-Year End-Term (PDF)</th>
+                    <th className="px-4 py-3">MT-1 / MT-2</th>
+                    <th className="px-4 py-3 text-right">AI &amp; Prep</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.07]">
+                  {visiblePapers.map((p) => {
+                    const isRev = Boolean(revisedPapersMap[p.id]);
+                    return (
+                      <tr key={p.id} className="hover:bg-white/[0.04] transition">
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex items-center gap-2.5">
+                            <span className="text-lg">{p.icon}</span>
+                            <div>
+                              <div className="text-xs font-bold text-white">{p.short}</div>
+                              <div className="text-[10px] font-mono text-slate-400">{p.code}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          {p.endTerm && p.endTerm.length > 0 ? (
+                            <div className="flex flex-col gap-1.5">
+                              {p.endTerm.map((ef) => (
+                                <div key={ef.url} className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => openDocumentSafely(ef.url, p, ef.label)}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/35 text-[11px] font-semibold text-amber-100 cursor-pointer"
+                                  >
+                                    📄 {ef.label} ({ef.pages ? `${ef.pages}p • ` : ''}{ef.sizeLabel})
+                                  </button>
+                                  <a
+                                    href={ef.url}
+                                    download
+                                    className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-white"
+                                  >
+                                    📥
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">MT-1 &amp; MT-2 Ready</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDocumentSafely(p.mt1, p, 'MT-1')}
+                              className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-[11px] font-semibold text-sky-100 cursor-pointer"
+                            >
+                              MT-1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDocumentSafely(p.mt2, p, 'MT-2')}
+                              className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/30 text-[11px] font-semibold text-purple-100 cursor-pointer"
+                            >
+                              MT-2
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 align-top text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onSendQuery(buildSubjectChatQuery(p), true)}
+                              className="px-2.5 py-1 rounded-lg bg-white/[0.1] hover:bg-white/[0.2] text-[11px] font-semibold text-white cursor-pointer"
+                            >
+                              🤖 Chat
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleRevised(p.id)}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                isRev
+                                  ? 'bg-emerald-500/30 text-emerald-100'
+                                  : 'bg-white/[0.06] text-slate-300'
+                              }`}
+                            >
+                              {isRev ? '✓' : '○'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

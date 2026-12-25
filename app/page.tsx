@@ -65,8 +65,11 @@ import {
   captureAndWarmFullOfflineExperience,
   getMemoryOfflineAudioUrl,
   getOfflineCachedSongIds,
+  getPersistedSongMeta,
   getUploadDocumentUrls,
+  persistSongMeta,
   resolveOfflineSongBlobUrl,
+  toLiteCdnAudioUrl,
   warmPreFedPlaylistsOffline,
 } from '@/lib/offlineMedia';
 import {
@@ -282,8 +285,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/maths_mt1.jpg',
     mt2: '/papers/sem1/maths_mt2.jpg',
     endTerm: [
-      { label: 'End-Term PYQ Set-1', url: '/papers/endterm/maths_end.pdf', sizeLabel: '744 KB' },
-      { label: 'End-Term PYQ Set-2 Pack', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '7.4 MB' },
+      { label: 'End-Term PYQ Set-1 (Official 2025-26)', url: '/papers/endterm/maths_end.pdf', sizeLabel: '744 KB', pages: 3, autoCached: true },
+      { label: 'End-Term PYQ Set-2 (Scanned Pack)', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '7.4 MB', pages: 2, onDemandHeavy: true },
     ],
   },
   {
@@ -295,7 +298,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/physics_mt1.jpg',
     mt2: '/papers/sem1/physics_mt2.jpg',
     endTerm: [
-      { label: 'End-Term Last-Year PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '505 KB' },
+      { label: 'Applied Physics End-Term PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '505 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -307,8 +310,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/ds_mt1.jpg',
     mt2: '/papers/sem1/ds_mt2.jpg',
     endTerm: [
-      { label: 'C++ End-Term PYQ Paper', url: '/papers/endterm/cpp_end.pdf', sizeLabel: '468 KB' },
-      { label: 'C++ Complete PYQ Bundle', url: '/papers/endterm/cpp_all_end.pdf', sizeLabel: '8.9 MB' },
+      { label: 'C++ End-Term PYQ Paper', url: '/papers/endterm/cpp_end.pdf', sizeLabel: '468 KB', pages: 2, autoCached: true },
+      { label: 'C++ Complete All-Sets Bundle', url: '/papers/endterm/cpp_all_end.pdf', sizeLabel: '8.9 MB', pages: 5, onDemandHeavy: true },
     ],
   },
   {
@@ -330,7 +333,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/electrical_mt1.jpg',
     mt2: '/papers/sem1/electrical_mt2.jpg',
     endTerm: [
-      { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '624 KB' },
+      { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '624 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -342,7 +345,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/electronics_mt1.jpg',
     mt2: '/papers/sem1/electronics_mt2.jpg',
     endTerm: [
-      { label: 'Electronics End-Term PYQ', url: '/papers/endterm/electronics_end.pdf', sizeLabel: '520 KB' },
+      { label: 'Electronics End-Term PYQ', url: '/papers/endterm/electronics_end.pdf', sizeLabel: '520 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -354,7 +357,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/evs_mt1.jpg',
     mt2: '/papers/sem1/evs_mt2.jpg',
     endTerm: [
-      { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '505 KB' },
+      { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '505 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -376,7 +379,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/mechanical_mt1.jpg',
     mt2: '/papers/sem1/mechanical_mt2.jpg',
     endTerm: [
-      { label: 'Mechanical End-Term PYQ', url: '/papers/endterm/mechanical_end.pdf', sizeLabel: '1.6 MB' },
+      { label: 'Mechanical End-Term PYQ', url: '/papers/endterm/mechanical_end.pdf', sizeLabel: '1.6 MB', pages: 6, autoCached: true },
     ],
   },
   {
@@ -388,7 +391,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/ai_mt1.jpg',
     mt2: '/papers/sem1/ai_mt2.jpg',
     endTerm: [
-      { label: 'AI / Python End-Term PYQ', url: '/papers/endterm/ai_end.pdf', sizeLabel: '532 KB' },
+      { label: 'AI / Python End-Term PYQ', url: '/papers/endterm/ai_end.pdf', sizeLabel: '532 KB', pages: 3, autoCached: true },
     ],
   },
 ];
@@ -4235,6 +4238,9 @@ export default function CampusAIChat() {
   >(() => {});
   const listenedTasteRecordedRef = useRef<Set<string>>(new Set());
   const warmedUploadUrlsRef = useRef<Set<string>>(new Set());
+  const lastSyncSigRef = useRef<string>('');
+  const hasBossLearnedRef = useRef<boolean>(false);
+  const knownLearnedCountRef = useRef<number>(0);
   const pendingSeekSecRef = useRef<number | null>(null);
   const peakWindowEndRef = useRef<number | null>(null);
   const peakAutoAdvancedRef = useRef<boolean>(false);
@@ -4633,13 +4639,27 @@ export default function CampusAIChat() {
             }
           }
         }
-        const res = await fetch('/api/upload', { cache: 'no-store' });
+        const reqUrl =
+          tileUploadRevRef.current > 0 && tileUploadsRef.current.length > 0
+            ? `/api/upload?sinceRev=${tileUploadRevRef.current}`
+            : '/api/upload';
+        const res = await fetch(reqUrl, { cache: 'no-store' });
         const data = (await res.json()) as {
+          unchanged?: boolean;
           uploads?: TileUploadItem[];
           revision?: number;
           persistentStorage?: boolean;
           storageProvider?: string;
         };
+        if (res.ok && data.unchanged) {
+          if (typeof data.persistentStorage === 'boolean') {
+            setIsServerUploadPersistent(data.persistentStorage);
+          }
+          if (typeof data.storageProvider === 'string') {
+            setActiveStorageProvider(data.storageProvider);
+          }
+          return;
+        }
         if (res.ok && Array.isArray(data.uploads)) {
           const isPersistent = data.persistentStorage !== false;
           setIsServerUploadPersistent(isPersistent);
@@ -4727,11 +4747,11 @@ export default function CampusAIChat() {
     void bootUploads();
     let lastVisibleSyncMs = Date.now();
     const pollId = window.setInterval(() => {
-      if (!document.hidden) {
+      if (!document.hidden && !isTrackPlaying) {
         lastVisibleSyncMs = Date.now();
         void syncUploadsFromServer(false);
       }
-    }, 25000);
+    }, 90000);
     const onVisible = () => {
       if (!document.hidden && Date.now() - lastVisibleSyncMs > 1200) {
         lastVisibleSyncMs = Date.now();
@@ -5183,11 +5203,30 @@ export default function CampusAIChat() {
           currentWindow,
           lastSuggestion: lastSuggestionClickedRef.current,
           draftKeystrokes: latestInputRef.current,
+          knownSig: !newItem ? lastSyncSigRef.current : undefined,
+          hasLearnedEntries: hasBossLearnedRef.current,
+          knownLearnedCount: knownLearnedCountRef.current,
         }),
       });
 
       if (res.ok) {
         const data = await res.json();
+        if (typeof data.syncSig === 'string') {
+          lastSyncSigRef.current = data.syncSig;
+        }
+        if (typeof data.learnedKnowledgeCount === 'number') {
+          knownLearnedCountRef.current = data.learnedKnowledgeCount;
+        }
+        if (data.unchanged) {
+          if (typeof data.geminiConfigured === 'boolean') {
+            setGeminiStatus((prev) => ({
+              ...prev,
+              configured: data.geminiConfigured,
+              learnedCount: typeof data.learnedKnowledgeCount === 'number' ? data.learnedKnowledgeCount : prev.learnedCount,
+            }));
+          }
+          return;
+        }
         if (Array.isArray(data.marketplace)) {
           setMarketplaceItems(data.marketplace);
           localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(data.marketplace));
@@ -5253,6 +5292,7 @@ export default function CampusAIChat() {
         }
         if (Array.isArray(data.learnedEntries)) {
           setLearnedEntries(data.learnedEntries);
+          hasBossLearnedRef.current = true;
         }
 
         const mergedMap: Record<string, ActiveStudent> = {};
@@ -5383,11 +5423,13 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     syncWithServer();
+    const isPassiveListening = isTrackPlaying && currentWindow !== 'shinigami' && currentWindow !== 'chat';
+    const pollMs = isPassiveListening ? 90000 : isBoss && currentWindow === 'shinigami' ? 20000 : 45000;
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
       }
-    }, isBoss ? 15000 : 25000);
+    }, pollMs);
     const onFocusOrVisible = () => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -5400,7 +5442,7 @@ export default function CampusAIChat() {
       document.removeEventListener('visibilitychange', onFocusOrVisible);
       window.removeEventListener('focus', onFocusOrVisible);
     };
-  }, [syncWithServer, isBoss]);
+  }, [syncWithServer, isBoss, isTrackPlaying, currentWindow]);
 
   // Trigger Dissolve-to-Ash Animation on ALL tiles after going inside; Overview ('home') stays clean!
   useEffect(() => {
@@ -5850,7 +5892,9 @@ export default function CampusAIChat() {
       if (keystrokeDebounceRef.current !== null) {
         window.clearTimeout(keystrokeDebounceRef.current);
       }
+      if (!val.trim()) return;
       keystrokeDebounceRef.current = window.setTimeout(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -5862,7 +5906,7 @@ export default function CampusAIChat() {
             draftKeystrokes: val,
           }),
         }).catch(() => {});
-      }, 350);
+      }, 1100);
     }
   };
 
@@ -6859,48 +6903,71 @@ export default function CampusAIChat() {
               throw new Error('Track not yet cached offline');
             }
           } else {
-            try {
-              const params = new URLSearchParams({
-                q: song.query,
-                title: song.title,
-                artist: song.artist,
-                ...(allowExplicit ? { userRequested: '1' } : {}),
-              });
-              const res = await fetch(`/api/song-preview?${params.toString()}`);
-              const data = (await res.json()) as {
-                ok?: boolean;
-                previewUrl?: string;
-                youtubeVideoId?: string;
-                artworkUrl?: string;
-                trackName?: string;
-                artistName?: string;
-                collectionName?: string;
-                durationSec?: number;
-                peakStartSec?: number;
-                clipDurationSec?: number;
-                sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
-              };
-              if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
-                throw new Error('Audio stream not found for this song');
-              }
+            const persistedMeta = getPersistedSongMeta(song.id);
+            if (persistedMeta && (persistedMeta.previewUrl || persistedMeta.youtubeVideoId)) {
               info = {
                 song,
-                previewUrl: data.previewUrl,
-                youtubeVideoId: data.youtubeVideoId,
-                artworkUrl: data.artworkUrl,
-                trackName: data.trackName || song.title,
-                artistName: data.artistName || song.artist,
-                collectionName: data.collectionName || song.sourceInfo,
-                durationSec: data.durationSec || 200,
-                peakStartSec: data.peakStartSec ?? 0,
-                clipDurationSec: data.clipDurationSec ?? 131,
-                sourceProvider: data.sourceProvider || 'jiosaavn',
+                previewUrl: toLiteCdnAudioUrl(persistedMeta.previewUrl),
+                youtubeVideoId: persistedMeta.youtubeVideoId,
+                artworkUrl: persistedMeta.artworkUrl || song.artworkUrl,
+                trackName: persistedMeta.trackName || song.title,
+                artistName: persistedMeta.artistName || song.artist,
+                collectionName: persistedMeta.collectionName || song.sourceInfo,
+                durationSec: persistedMeta.durationSec || 200,
+                peakStartSec: persistedMeta.peakStartSec ?? 0,
+                clipDurationSec: persistedMeta.clipDurationSec ?? 131,
+                sourceProvider: persistedMeta.sourceProvider || 'jiosaavn',
               };
               songFetchCacheRef.current[song.id] = info;
               if (info.previewUrl) {
-                void cacheSongAudioOffline(song, info.previewUrl);
+                void cacheSongAudioOffline(song, info.previewUrl, false);
               }
-            } catch (fetchErr) {
+            } else {
+              try {
+                const params = new URLSearchParams({
+                  q: song.query,
+                  title: song.title,
+                  artist: song.artist,
+                  lite: '1',
+                  ...(allowExplicit ? { userRequested: '1' } : {}),
+                });
+                const res = await fetch(`/api/song-preview?${params.toString()}`);
+                const data = (await res.json()) as {
+                  ok?: boolean;
+                  previewUrl?: string;
+                  youtubeVideoId?: string;
+                  artworkUrl?: string;
+                  trackName?: string;
+                  artistName?: string;
+                  collectionName?: string;
+                  durationSec?: number;
+                  peakStartSec?: number;
+                  clipDurationSec?: number;
+                  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+                };
+                if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
+                  throw new Error('Audio stream not found for this song');
+                }
+                const liteUrl = toLiteCdnAudioUrl(data.previewUrl);
+                info = {
+                  song,
+                  previewUrl: liteUrl,
+                  youtubeVideoId: data.youtubeVideoId,
+                  artworkUrl: data.artworkUrl,
+                  trackName: data.trackName || song.title,
+                  artistName: data.artistName || song.artist,
+                  collectionName: data.collectionName || song.sourceInfo,
+                  durationSec: data.durationSec || 200,
+                  peakStartSec: data.peakStartSec ?? 0,
+                  clipDurationSec: data.clipDurationSec ?? 131,
+                  sourceProvider: data.sourceProvider || 'jiosaavn',
+                };
+                songFetchCacheRef.current[song.id] = info;
+                persistSongMeta(song.id, info);
+                if (info.previewUrl) {
+                  void cacheSongAudioOffline(song, info.previewUrl, false);
+                }
+              } catch (fetchErr) {
               const fallbackBlob = await resolveOfflineSongBlobUrl(song);
               if (fallbackBlob) {
                 info = {
@@ -6917,6 +6984,7 @@ export default function CampusAIChat() {
               } else {
                 throw fetchErr;
               }
+            }
             }
           }
         }
@@ -7688,11 +7756,26 @@ export default function CampusAIChat() {
     const hasActiveUserSession =
       typeof window !== 'undefined' &&
       Boolean(localStorage.getItem('campus_user') || sessionStorage.getItem('campus_tab_user'));
-    if (featuredSong && hasActiveUserSession && !songFetchCacheRef.current[featuredSong.id]) {
+    const featuredPersisted = featuredSong ? getPersistedSongMeta(featuredSong.id) : null;
+    if (featuredSong && featuredPersisted) {
+      songFetchCacheRef.current[featuredSong.id] = {
+        song: featuredSong,
+        ...featuredPersisted,
+        durationSec: featuredPersisted.durationSec || 200,
+        peakStartSec: featuredPersisted.peakStartSec ?? 0,
+        clipDurationSec: featuredPersisted.clipDurationSec ?? 131,
+      };
+    } else if (
+      featuredSong &&
+      hasActiveUserSession &&
+      !songFetchCacheRef.current[featuredSong.id] &&
+      !getOfflineCachedSongIds().has(featuredSong.id)
+    ) {
       const params = new URLSearchParams({
         q: featuredSong.query,
         title: featuredSong.title,
         artist: featuredSong.artist,
+        lite: '1',
       });
       fetch(`/api/song-preview?${params.toString()}`)
         .then((r) => r.json())
@@ -7710,9 +7793,9 @@ export default function CampusAIChat() {
           sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
         }) => {
           if (data?.ok && (data.previewUrl || data.youtubeVideoId)) {
-            songFetchCacheRef.current[featuredSong.id] = {
+            const built = {
               song: featuredSong,
-              previewUrl: data.previewUrl,
+              previewUrl: toLiteCdnAudioUrl(data.previewUrl),
               youtubeVideoId: data.youtubeVideoId,
               artworkUrl: data.artworkUrl,
               trackName: data.trackName || featuredSong.title,
@@ -7723,6 +7806,8 @@ export default function CampusAIChat() {
               clipDurationSec: data.clipDurationSec ?? 131,
               sourceProvider: data.sourceProvider || 'jiosaavn',
             };
+            songFetchCacheRef.current[featuredSong.id] = built;
+            persistSongMeta(featuredSong.id, built);
           }
         })
         .catch(() => {});

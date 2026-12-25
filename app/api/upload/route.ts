@@ -146,6 +146,20 @@ export async function GET(req: NextRequest) {
     }
 
     const tileFilter = searchParams.get('tile');
+    const sinceRev = Number(searchParams.get('sinceRev') || '0');
+    if (sinceRev > 0) {
+      const meta = await getUploadsMetaFastAsync();
+      if (meta.revision === sinceRev) {
+        return NextResponse.json({
+          success: true,
+          unchanged: true,
+          revision: meta.revision,
+          count: meta.count,
+          persistentStorage: meta.persistentStorage,
+          storageProvider: meta.provider,
+        });
+      }
+    }
     const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync(true);
 
     if (tileFilter && tileFilter !== 'all') {
