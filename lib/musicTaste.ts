@@ -314,3 +314,168 @@ export function buildTasteMatchedSongs<T extends QueueSong>(
   scored.sort((a, b) => b.score - a.score);
   return scored.filter((s) => s.score > 0).slice(0, limit).map((s) => s.song);
 }
+
+const WORLD_MOOD_QUERIES: Record<MoodId, { hindi: string[]; english: string[] }> = {
+  romantic: {
+    hindi: ['best hindi romantic songs', 'bollywood soulful love hits'],
+    english: ['best english romantic love songs', 'english acoustic love songs'],
+  },
+  focus: {
+    hindi: ['hindi lofi acoustic chill', 'hindi peaceful instrumental songs'],
+    english: ['english acoustic study chill songs', 'english piano ambient songs'],
+  },
+  motivation: {
+    hindi: ['hindi motivational workout songs', 'inspirational bollywood songs'],
+    english: ['english motivational pop rock hits', 'english uplifting workout songs'],
+  },
+  heartbreak: {
+    hindi: ['best hindi soulful sad songs', 'hindi emotional acoustic songs'],
+    english: ['best english emotional ballad songs', 'english heartfelt pop songs'],
+  },
+  party: {
+    hindi: ['hindi bollywood dance party hits', 'upbeat hindi punjabi pop songs'],
+    english: ['english upbeat pop dance hits', 'english feel good party pop'],
+  },
+  calm: {
+    hindi: ['hindi soothing acoustic sukoon songs', 'hindi indie chill songs'],
+    english: ['english calm indie acoustic songs', 'english relaxing chill pop'],
+  },
+  beast: {
+    hindi: ['hindi energy gym workout songs', 'hindi high energy anthem songs'],
+    english: ['english workout energy rock pop', 'english intense gym anthem hits'],
+  },
+  nostalgia: {
+    hindi: ['classic hindi evergreen nostalgia songs', 'hindi 2000s melodious hits'],
+    english: ['classic english evergreen pop hits', 'english 2000s feel good pop'],
+  },
+};
+
+const KNOWN_ENGLISH_ARTIST_RX =
+  /\b(ed\s*sheeran|coldplay|weeknd|eminem|imagine\s*dragons|dua\s*lipa|kanye|joji|jvke|post\s*malone|einaudi|onerepublic|bruno\s*mars|passenger|lewis\s*capaldi|stephen\s*sanchez|ruth\s*b|taylor\s*swift|shawn\s*mendes|charlie\s*puth|billie\s*eilish|adele|maroon\s*5|linkin\s*park|the\s*chainsmokers|alan\s*walker|justin\s*bieber|ariana\s*grande|selena\s*gomez|harry\s*styles|one\s*direction|lauv|alec\s*benjamin)\b/i;
+
+export interface WorldTasteQuerySpec {
+  query: string;
+  lang: 'Hindi' | 'English';
+  label: string;
+}
+
+/**
+ * Builds diversified clean Hindi + English global search queries based on the user's
+ * learned moods and favorite artists (including any artist searched globally).
+ */
+export function buildWorldTasteSearchQueries(
+  profile: MusicTasteProfile,
+  variant = 0
+): WorldTasteQuerySpec[] {
+  const summary = summarizeTasteProfile(profile);
+  const topMood: MoodId = summary.topMoods[0] || 'romantic';
+  const secondaryMood: MoodId = summary.topMoods[1] || topMood;
+  const moodSpecPrimary = WORLD_MOOD_QUERIES[topMood] || WORLD_MOOD_QUERIES.romantic;
+  const moodSpecSecondary = WORLD_MOOD_QUERIES[secondaryMood] || WORLD_MOOD_QUERIES.calm;
+
+  const hIdx = variant % moodSpecPrimary.hindi.length;
+  const eIdx = variant % moodSpecSecondary.english.length;
+
+  const specs: WorldTasteQuerySpec[] = [];
+  const cleanTopArtists = summary.topArtists.filter((a) => isCleanNonVulgarText(a));
+  const englishArtist = cleanTopArtists.find((a) => KNOWN_ENGLISH_ARTIST_RX.test(a));
+  const hindiArtist = cleanTopArtists.find((a) => !KNOWN_ENGLISH_ARTIST_RX.test(a));
+
+  if (variant > 0 && cleanTopArtists.length > 0) {
+    specs.push({
+      query: hindiArtist ? `${hindiArtist} hit songs` : moodSpecPrimary.hindi[(hIdx + 1) % moodSpecPrimary.hindi.length],
+      lang: 'Hindi',
+      label: hindiArtist || 'Hindi World Mix',
+    });
+    specs.push({
+      query: englishArtist ? `${englishArtist} top songs` : moodSpecSecondary.english[(eIdx + 1) % moodSpecSecondary.english.length],
+      lang: 'English',
+      label: englishArtist || 'English World Mix',
+    });
+  } else {
+    specs.push({
+      query: hindiArtist && topMood === 'romantic' && variant === 0
+        ? `${hindiArtist} romantic hindi songs`
+        : moodSpecPrimary.hindi[hIdx],
+      lang: 'Hindi',
+      label: hindiArtist || 'Hindi Global Mix',
+    });
+    specs.push({
+      query: englishArtist
+        ? `${englishArtist} best songs`
+        : moodSpecSecondary.english[eIdx],
+      lang: 'English',
+      label: englishArtist || 'English Global Mix',
+    });
+    if (cleanTopArtists[0] && specs.every((s) => !s.query.toLowerCase().includes(cleanTopArtists[0].toLowerCase()))) {
+      const firstIsEn = KNOWN_ENGLISH_ARTIST_RX.test(cleanTopArtists[0]);
+      specs.push({
+        query: `${cleanTopArtists[0]} best songs`,
+        lang: firstIsEn ? 'English' : 'Hindi',
+        label: cleanTopArtists[0],
+      });
+    }
+  }
+
+  return specs;
+}
+
+/**
+ * Interleaves clean global Hindi & English search hits with learned world history and
+ * local fallback tracks so the Taste Mix plays any global clean Hindi/English song.
+ */
+export function mergeWorldAndLocalTasteTracks(
+  hindiTracks: QueueSong[],
+  englishTracks: QueueSong[],
+  localFallback: QueueSong[],
+  profile: MusicTasteProfile,
+  limit = 12
+): QueueSong[] {
+  const skipPenaltyIds = new Set(
+    (profile.events || []).filter((e) => e.weight < 0).map((e) => e.id)
+  );
+  const recentKeys = new Set(
+    (profile.events || [])
+      .slice(0, 2)
+      .map((e) => `${(e.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`)
+  );
+
+  const seenTitleArtist = new Set<string>();
+  const out: QueueSong[] = [];
+
+  const tryPush = (song: QueueSong | undefined): boolean => {
+    if (!song || !song.title || !isCleanSong(song) || skipPenaltyIds.has(song.id)) return false;
+    const normTitle = song.title
+      .toLowerCase()
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+      .split(/\s[-–—|]\s/)[0]
+      .replace(/[^a-z0-9]+/g, '');
+    const normArtist = (song.artist || '').toLowerCase().split(/[,&]/)[0].replace(/[^a-z0-9]+/g, '');
+    const key = normTitle.length >= 4 ? normTitle : `${normTitle}::${normArtist}`;
+    if (!normTitle || seenTitleArtist.has(key)) return false;
+    seenTitleArtist.add(key);
+    out.push(song);
+    return true;
+  };
+
+  const cleanHindi = hindiTracks.filter(
+    (s) => isCleanSong(s) && !recentKeys.has(s.title.toLowerCase().replace(/[^a-z0-9]+/g, ''))
+  );
+  const cleanEnglish = englishTracks.filter(
+    (s) => isCleanSong(s) && !recentKeys.has(s.title.toLowerCase().replace(/[^a-z0-9]+/g, ''))
+  );
+
+  // Balance global Hindi & English songs cleanly up front (H1, E1, H2, E2, ...)
+  const maxPairs = Math.max(cleanHindi.length, cleanEnglish.length);
+  for (let i = 0; i < maxPairs && out.length < limit; i++) {
+    if (cleanHindi[i]) tryPush(cleanHindi[i]);
+    if (out.length < limit && cleanEnglish[i]) tryPush(cleanEnglish[i]);
+  }
+
+  // Fill any remainder cleanly with hindi/english overflow, then local taste matches
+  [...hindiTracks, ...englishTracks, ...localFallback].forEach((s) => {
+    if (out.length < limit) tryPush(s);
+  });
+
+  return out.slice(0, limit);
+}

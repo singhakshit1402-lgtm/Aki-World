@@ -4142,6 +4142,15 @@ export default function CampusAIChat() {
   const [trackVolume, setTrackVolume] = useState<number>(0.85);
   const [bossIntroTime, setBossIntroTime] = useState(0);
   const [showAgrimaPixelReveal, setShowAgrimaPixelReveal] = useState<boolean>(false);
+  const [agrimaHeartEnabled, setAgrimaHeartEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return localStorage.getItem('ika_agrima_heart_v1') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const agrimaHeartLockUntilRef = useRef<number>(0);
   const [overviewScatterOrigin, setOverviewScatterOrigin] = useState<{ x: number; y: number } | null>(null);
   const lastHomeTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const scatterTimerRef = useRef<number | null>(null);
@@ -4915,6 +4924,14 @@ export default function CampusAIChat() {
         return;
       }
 
+      if (data.type === 'AGRIMA_HEART_TOGGLE' && typeof data.value === 'boolean') {
+        setAgrimaHeartEnabled(data.value);
+        try {
+          localStorage.setItem('ika_agrima_heart_v1', String(data.value));
+        } catch {}
+        return;
+      }
+
       if (isBoss) return;
       const myAdm = (currentUser?.admissionNo || '').toUpperCase().trim();
       const isTargeted = data.target === 'ALL' || (myAdm && data.target === myAdm);
@@ -5101,6 +5118,10 @@ export default function CampusAIChat() {
         if (typeof data.realmFreeze === 'boolean') {
           setIsRealmFrozenByBoss(data.realmFreeze);
           try { localStorage.setItem('shinigami_realm_freeze', String(data.realmFreeze)); } catch {}
+        }
+        if (typeof data.agrimaHeartEnabled === 'boolean' && Date.now() >= agrimaHeartLockUntilRef.current) {
+          setAgrimaHeartEnabled(data.agrimaHeartEnabled);
+          try { localStorage.setItem('ika_agrima_heart_v1', String(data.agrimaHeartEnabled)); } catch {}
         }
         if (typeof data.stealthCloak === 'boolean') setStealthCloak(data.stealthCloak);
         if (typeof data.geminiConfigured === 'boolean') {
@@ -7319,7 +7340,22 @@ export default function CampusAIChat() {
         await playOfflineInterMix();
         return;
       }
-      const tasteQueue = buildTasteMixQueue(tasteProfile, likedSongs);
+      const localTasteQueue = buildTasteMixQueue(tasteProfile, likedSongs);
+      let cachedWorldQueue: QueueSong[] = [];
+      try {
+        const raw = localStorage.getItem('ika_world_taste_cache_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { songs?: QueueSong[] };
+          if (Array.isArray(parsed?.songs)) {
+            cachedWorldQueue = parsed.songs.filter((s) => isCleanSong(s));
+          }
+        }
+      } catch {}
+      const dedup = new Map<string, QueueSong>();
+      [...cachedWorldQueue, ...localTasteQueue].forEach((s) => {
+        if (!dedup.has(s.id)) dedup.set(s.id, s);
+      });
+      const tasteQueue = Array.from(dedup.values()).slice(0, 20);
       if (tasteQueue.length > 0) {
         await playSongOnSite(tasteQueue[0], tasteQueue);
       } else {
@@ -8266,6 +8302,32 @@ export default function CampusAIChat() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'SET_BLOCK_ALL_AT_ONCE', blockAll: nextVal, user: currentUser }),
     });
+  };
+
+  const handleToggleAgrimaHeart = async () => {
+    if (!isBoss) return;
+    const nextVal = !agrimaHeartEnabled;
+    agrimaHeartLockUntilRef.current = Date.now() + 5000;
+    setAgrimaHeartEnabled(nextVal);
+    try {
+      localStorage.setItem('ika_agrima_heart_v1', String(nextVal));
+    } catch {}
+    broadcastLocalEffect({ type: 'AGRIMA_HEART_TOGGLE', target: 'ALL', value: nextVal });
+    setShinigamiActionStatus(
+      nextVal
+        ? '💖 Agrima Dil (Heart) Celestial Stage: ON'
+        : '✨ Agrima Dil (Heart) Celestial Stage: OFF — plays Sphere → Name → Squad → Crown'
+    );
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SET_AGRIMA_HEART', enabled: nextVal, user: currentUser }),
+      });
+      if (res.ok) {
+        agrimaHeartLockUntilRef.current = Date.now() + 1500;
+      }
+    } catch {}
   };
 
   const handleToggleStealthCloak = async () => {
@@ -9909,6 +9971,7 @@ export default function CampusAIChat() {
         <AgrimaCelestialFinale
           userName={currentUser.name}
           isAgrimaMode={isAgrimaUser}
+          heartEnabled={agrimaHeartEnabled}
           onComplete={() => {
             setShowAgrimaPixelReveal(false);
             setCurrentWindow('home');
@@ -11356,6 +11419,23 @@ export default function CampusAIChat() {
                   <span>{isAgrimaUser ? 'Agrima Reveal' : 'Sphere Reveal'}</span>
                 </button>
               )}
+              {isBoss && (
+                <button
+                  type="button"
+                  data-testid="boss-agrima-heart-sidebar-btn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void handleToggleAgrimaHeart()}
+                  title="Boss Toggle: Agrima Celestial Heart (Dil) Animation ON/OFF"
+                  className={`text-[11px] px-2 py-0.5 rounded-full border cursor-pointer flex items-center gap-1 transition ${
+                    agrimaHeartEnabled
+                      ? 'bg-rose-500/20 border-rose-400/50 text-rose-200 hover:bg-rose-500/35'
+                      : 'bg-slate-800/80 border-slate-600/60 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  <span>{agrimaHeartEnabled ? '💖' : '🤍'}</span>
+                  <span>{agrimaHeartEnabled ? 'Dil: ON' : 'Dil: OFF'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -12461,6 +12541,19 @@ export default function CampusAIChat() {
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${isRealmFrozenByBoss ? 'bg-cyan-600 text-white animate-pulse' : 'bg-white/10 text-gray-200 border border-white/15'}`}
                       >
                         ❄️ {isRealmFrozenByBoss ? 'Unfreeze Realm' : 'Freeze All Screens'}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="boss-agrima-heart-btn"
+                        onClick={() => void handleToggleAgrimaHeart()}
+                        title="Toggle heart (dil) animation stage inside Agrima's celestial reveal"
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          agrimaHeartEnabled
+                            ? 'bg-pink-600/35 hover:bg-pink-600 text-pink-100 border-pink-400/60 shadow-[0_0_14px_rgba(244,114,182,0.45)]'
+                            : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 border-slate-600/60'
+                        }`}
+                      >
+                        {agrimaHeartEnabled ? '💖 Agrima Dil: ON' : '🤍 Agrima Dil: OFF'}
                       </button>
                       <button
                         onClick={handleToggleBlockAllAtOnce}

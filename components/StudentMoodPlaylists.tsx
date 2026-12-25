@@ -3,8 +3,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildTasteMatchedSongs,
+  buildWorldTasteSearchQueries,
   EMPTY_TASTE_PROFILE,
   isCleanSong,
+  mergeWorldAndLocalTasteTracks,
   summarizeTasteProfile,
   type LoopMode,
   type MoodId,
@@ -235,6 +237,11 @@ export default function StudentMoodPlaylists({
   const [showQueuePanel, setShowQueuePanel] = useState<boolean>(false);
   const [showSleepMenu, setShowSleepMenu] = useState<boolean>(false);
   const [playlistPickerSongId, setPlaylistPickerSongId] = useState<string | null>(null);
+  const [worldTasteSongs, setWorldTasteSongs] = useState<QueueSong[]>([]);
+  const [isLoadingWorldTaste, setIsLoadingWorldTaste] = useState<boolean>(false);
+  const [worldTasteNonce, setWorldTasteNonce] = useState<number>(0);
+  const worldTasteCacheRef = useRef<Record<string, QueueSong[]>>({});
+  const worldTasteAbortRef = useRef<AbortController | null>(null);
 
   const triggerDeviceSongDownload = (song: QueueSong) => {
     if (typeof document === 'undefined') return;
@@ -251,10 +258,156 @@ export default function StudentMoodPlaylists({
   const likedIdsSet = useMemo(() => new Set(likedSongs.map((s) => s.id)), [likedSongs]);
   const allCleanCatalog = useMemo(() => getAllCleanCatalogSongs(), []);
   const tasteSummary = useMemo(() => summarizeTasteProfile(tasteProfile), [tasteProfile]);
-  const tasteRecommended = useMemo(
+  const localTasteRecommended = useMemo(
     () => buildTasteMatchedSongs(tasteProfile, allCleanCatalog, new Set(), 12),
     [tasteProfile, allCleanCatalog]
   );
+
+  const tasteSignature = useMemo(() => {
+    if (!tasteSummary.hasLearnedTaste) return 'locked';
+    return `${tasteSummary.topMoods.join(',')}::${tasteSummary.topArtists.join(',')}::${(tasteProfile.events || []).length}`;
+  }, [tasteSummary.hasLearnedTaste, tasteSummary.topMoods, tasteSummary.topArtists, tasteProfile.events]);
+
+  useEffect(() => {
+    if (!tasteSummary.hasLearnedTaste) {
+      setWorldTasteSongs([]);
+      setIsLoadingWorldTaste(false);
+      return;
+    }
+
+    const cacheKey = `${tasteSignature}::v${worldTasteNonce}`;
+    if (worldTasteCacheRef.current[cacheKey]?.length) {
+      setWorldTasteSongs(worldTasteCacheRef.current[cacheKey]);
+      return;
+    }
+
+    if (worldTasteNonce === 0 && typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('ika_world_taste_cache_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved) as { signature?: string; songs?: QueueSong[] };
+          if (parsed?.signature === tasteSignature && Array.isArray(parsed.songs) && parsed.songs.length > 0) {
+            const cleanCached = parsed.songs.filter((s) => isCleanSong(s));
+            if (cleanCached.length > 0) {
+              worldTasteCacheRef.current[cacheKey] = cleanCached;
+              setWorldTasteSongs(cleanCached);
+              return;
+            }
+          }
+        }
+      } catch {}
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
+
+    if (worldTasteAbortRef.current) worldTasteAbortRef.current.abort();
+    const controller = new AbortController();
+    worldTasteAbortRef.current = controller;
+
+    const specs = buildWorldTasteSearchQueries(tasteProfile, worldTasteNonce);
+    setIsLoadingWorldTaste(true);
+
+    void (async () => {
+      try {
+        const responses = await Promise.allSettled(
+          specs.map(async (spec) => {
+            // Strictly omit userRequested=1 so only 100% clean, non-vulgar Hindi/English world tracks are returned
+            const res = await fetch(`/api/song-preview?mode=search&q=${encodeURIComponent(spec.query)}`, {
+              signal: controller.signal,
+            });
+            const data = (await res.json()) as { ok?: boolean; results?: LiveSearchResultItem[] };
+            if (!res.ok || !Array.isArray(data.results)) return { spec, items: [] as QueueSong[] };
+            const items: QueueSong[] = data.results
+              .map((r, idx): QueueSong => {
+                const trackName = (r.trackName || '').trim();
+                const artistName = (r.artistName || 'World Stream').trim();
+                const slug = trackName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 22) || `track-${idx}`;
+                return {
+                  id: `world-${spec.lang.toLowerCase()}-${slug}-${artistName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 8)}`,
+                  title: trackName,
+                  artist: artistName,
+                  sourceInfo: [r.releaseYear ? String(r.releaseYear) : '', r.collectionName || `${spec.lang} Global Mix`].filter(Boolean).join(' • '),
+                  industry: spec.lang === 'English' ? 'English Famous' : 'Hindi Singles',
+                  tag: `${spec.lang} World`,
+                  query: `${trackName} ${artistName}`.trim(),
+                  artworkUrl: r.artworkUrl,
+                  durationSec: r.durationSec,
+                  moodName: `${spec.lang} World Mix`,
+                  moodIcon: '🌍',
+                };
+              })
+              .filter((s) => Boolean(s.title) && isCleanSong(s));
+            return { spec, items };
+          })
+        );
+
+        if (controller.signal.aborted) return;
+
+        const hindiBucket: QueueSong[] = [];
+        const englishBucket: QueueSong[] = [];
+        responses.forEach((r) => {
+          if (r.status === 'fulfilled') {
+            if (r.value.spec.lang === 'English') englishBucket.push(...r.value.items);
+            else hindiBucket.push(...r.value.items);
+          }
+        });
+
+        // Include any clean non-catalog global tracks the user previously searched/played in taste history
+        const historyGlobalClean: QueueSong[] = (tasteProfile.events || [])
+          .filter((ev) => ev.weight > 0 && ev.id && !allCleanCatalog.some((c) => c.id === ev.id))
+          .map((ev) => ({
+            id: ev.id,
+            title: ev.title,
+            artist: ev.artist,
+            sourceInfo: 'Your Listening History • Global Mix',
+            industry: (ev.industry === 'English Famous' || ev.industry === 'Bollywood' || ev.industry === 'Hindi Singles'
+              ? ev.industry
+              : 'Hindi Singles') as SongIndustry,
+            tag: 'Replay',
+            query: ev.query || `${ev.title} ${ev.artist}`.trim(),
+            moodName: 'Your Vibe History',
+            moodIcon: '✨',
+          }))
+          .filter((s) => isCleanSong(s));
+
+        const merged = mergeWorldAndLocalTasteTracks(
+          hindiBucket,
+          englishBucket,
+          [...historyGlobalClean, ...localTasteRecommended],
+          tasteProfile,
+          12
+        );
+
+        if (merged.length > 0) {
+          worldTasteCacheRef.current[cacheKey] = merged;
+          setWorldTasteSongs(merged);
+          try {
+            localStorage.setItem(
+              'ika_world_taste_cache_v1',
+              JSON.stringify({ signature: tasteSignature, songs: merged })
+            );
+          } catch {}
+        }
+      } catch {
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingWorldTaste(false);
+        }
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [tasteSignature, worldTasteNonce, tasteSummary.hasLearnedTaste, tasteProfile, localTasteRecommended, allCleanCatalog]);
+
+  const tasteRecommended = useMemo(() => {
+    if (!tasteSummary.hasLearnedTaste) return [];
+    if (worldTasteSongs.length > 0) return worldTasteSongs;
+    return localTasteRecommended;
+  }, [tasteSummary.hasLearnedTaste, worldTasteSongs, localTasteRecommended]);
 
   const activeUserPlaylist = useMemo(() => {
     if (stage.kind !== 'playlist') return null;
@@ -1171,12 +1324,15 @@ export default function StudentMoodPlaylists({
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
                           100% CLEAN • NON-VULGAR ONLY
                         </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-100 border border-cyan-400/35">
+                          🌍 WORLD HINDI + ENGLISH MIX
+                        </span>
                       </div>
                       <p className="text-xs text-slate-300">{tasteSummary.label}</p>
                     </div>
 
                     {tasteSummary.hasLearnedTaste && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handlePlayCollectionHero(tasteRecommended, false)}
@@ -1186,7 +1342,21 @@ export default function StudentMoodPlaylists({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onResetTasteProfile?.()}
+                          data-testid="refresh-world-taste-btn"
+                          disabled={isLoadingWorldTaste}
+                          onClick={() => setWorldTasteNonce((n) => n + 1)}
+                          title="Fetch a fresh global Hindi & English mix tuned to your taste"
+                          className="px-3 py-1.5 rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[11px] font-bold text-cyan-100 disabled:opacity-50 cursor-pointer transition"
+                        >
+                          {isLoadingWorldTaste ? '⏳ Mixing...' : '🌍 New World Mix'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try { localStorage.removeItem('ika_world_taste_cache_v1'); } catch {}
+                            setWorldTasteSongs([]);
+                            onResetTasteProfile?.();
+                          }}
                           className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-rose-500/30 text-[11px] text-slate-200 cursor-pointer"
                         >
                           Reset
@@ -1241,10 +1411,18 @@ export default function StudentMoodPlaylists({
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {tasteRecommended.slice(0, 6).map((song, idx) =>
-                        renderSpotifyTrackRow(song, idx, tasteRecommended)
+                    <div className="space-y-2" data-testid="taste-world-mix-grid">
+                      {isLoadingWorldTaste && worldTasteSongs.length === 0 && (
+                        <div className="text-[11px] text-cyan-200/90 px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/25 inline-flex items-center gap-2">
+                          <span className="animate-spin">⏳</span>
+                          <span>Discovering global Hindi &amp; English songs matching your vibe...</span>
+                        </div>
                       )}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {tasteRecommended.slice(0, 8).map((song, idx) =>
+                          renderSpotifyTrackRow(song, idx, tasteRecommended)
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

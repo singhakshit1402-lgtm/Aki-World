@@ -52,10 +52,12 @@ type RevealStage = 'sphere' | 'image' | 'name' | 'heart' | 'crowned';
 export default function AgrimaCelestialFinale({
   userName = 'Student',
   isAgrimaMode = false,
+  heartEnabled = true,
   onComplete,
 }: {
   userName?: string;
   isAgrimaMode?: boolean;
+  heartEnabled?: boolean;
   onComplete: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -75,7 +77,7 @@ export default function AgrimaCelestialFinale({
   const [isScatteringOut, setIsScatteringOut] = useState<boolean>(false);
   const [isAnimationComplete, setIsAnimationComplete] = useState<boolean>(false);
 
-  const completionDelaySec = isAgrimaMode ? 12.9 : 7.1;
+  const completionDelaySec = isAgrimaMode ? (heartEnabled ? 12.9 : 10.2) : 7.1;
 
   const firstName = (userName.split(' ')[0] || (isAgrimaMode ? 'AGRIMA' : 'FRIEND')).toUpperCase();
 
@@ -395,14 +397,20 @@ export default function AgrimaCelestialFinale({
       const exitProg = exitState ? Math.max(0, Math.min(1, (nowMs - exitState.startedAt) / 540)) : 0;
 
       // Timeline:
-      // Agrima: sphere (0..2.5s) -> name (2.5..5.0s) -> image (5.0..9.1s) -> heart (9.1..11.6s) -> crowned (11.6s+)
+      // Agrima (heart ON): sphere (0..2.5s) -> name (2.5..5.0s) -> image (5.0..9.1s) -> heart (9.1..11.6s) -> crowned (11.6s+)
+      // Agrima (heart OFF): sphere (0..2.5s) -> name (2.5..5.1s) -> image (5.1..9.1s) -> crowned (9.1s+)
       // Everyone else: sphere (0..1.7s) -> image (1.7..5.8s) -> name (5.8s+)
       let curStage: RevealStage = 'sphere';
-      if (isAgrimaMode) {
+      if (isAgrimaMode && heartEnabled) {
         if (t < 2.5) curStage = 'sphere';
         else if (t < 5.0) curStage = 'name';
         else if (t < 9.1) curStage = 'image';
         else if (t < 11.6) curStage = 'heart';
+        else curStage = 'crowned';
+      } else if (isAgrimaMode) {
+        if (t < 2.5) curStage = 'sphere';
+        else if (t < 5.1) curStage = 'name';
+        else if (t < 9.1) curStage = 'image';
         else curStage = 'crowned';
       } else {
         if (t < 1.7) curStage = 'sphere';
@@ -566,9 +574,9 @@ export default function AgrimaCelestialFinale({
 
       const stageBlend = (sStart: number, dur = 1.15) => easeInOutCubic(Math.max(0, Math.min(1, (t - sStart) / dur)));
       const b1 = isAgrimaMode ? stageBlend(2.5) : stageBlend(1.7);
-      const b2 = isAgrimaMode ? stageBlend(5.0) : stageBlend(5.8);
-      const b3 = isAgrimaMode ? stageBlend(9.1) : 0;
-      const b4 = isAgrimaMode ? stageBlend(11.6) : 0;
+      const b2 = isAgrimaMode ? stageBlend(heartEnabled ? 5.0 : 5.1) : stageBlend(5.8);
+      const b3 = isAgrimaMode && heartEnabled ? stageBlend(9.1) : 0;
+      const b4 = isAgrimaMode ? stageBlend(heartEnabled ? 11.6 : 9.1) : 0;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -714,7 +722,7 @@ export default function AgrimaCelestialFinale({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onWindowResize);
     };
-  }, [firstName, isAgrimaMode, replayNonce, completionDelaySec]);
+  }, [firstName, isAgrimaMode, heartEnabled, replayNonce, completionDelaySec]);
 
   const handleEnterOverview = useCallback(
     (ox?: number, oy?: number) => {
@@ -734,6 +742,8 @@ export default function AgrimaCelestialFinale({
 
   return (
     <div
+      data-stage={stage}
+      data-heart-enabled={String(heartEnabled)}
       className={`fixed inset-0 z-[950] flex flex-col items-center justify-between overflow-hidden select-none cursor-crosshair touch-none transition-opacity duration-500 ${
         isScatteringOut ? 'bg-transparent opacity-0' : 'bg-[#040106] opacity-100'
       }`}

@@ -153,6 +153,7 @@ interface ShinigamiMatrixStore {
   bans: BannedEntry[];
   blockAllAtOnce: boolean;
   realmFreeze: boolean;
+  agrimaHeartEnabled?: boolean;
   activeUsers: Record<string, ActiveStudentState>;
   directChats: DirectChatMessage[];
   kickedUsers: string[];
@@ -195,6 +196,7 @@ if (!g.__SHINIGAMI_MATRIX__) {
     bans: [],
     blockAllAtOnce: false,
     realmFreeze: false,
+    agrimaHeartEnabled: true,
     activeUsers: {},
     directChats: [],
     kickedUsers: [],
@@ -240,6 +242,7 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (Array.isArray(loaded.bans)) MATRIX.bans = loaded.bans;
   if (typeof loaded.blockAllAtOnce === 'boolean') MATRIX.blockAllAtOnce = loaded.blockAllAtOnce;
   if (typeof loaded.realmFreeze === 'boolean') MATRIX.realmFreeze = loaded.realmFreeze;
+  if (typeof loaded.agrimaHeartEnabled === 'boolean') MATRIX.agrimaHeartEnabled = loaded.agrimaHeartEnabled;
   if (typeof loaded.stealthCloak === 'boolean') MATRIX.stealthCloak = loaded.stealthCloak;
   if (loaded.heartAttackTimers && typeof loaded.heartAttackTimers === 'object') MATRIX.heartAttackTimers = loaded.heartAttackTimers;
   if (loaded.gaslightTargets && typeof loaded.gaslightTargets === 'object') MATRIX.gaslightTargets = loaded.gaslightTargets;
@@ -303,6 +306,7 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
     bans: MATRIX.bans,
     blockAllAtOnce: MATRIX.blockAllAtOnce,
     realmFreeze: MATRIX.realmFreeze,
+    agrimaHeartEnabled: MATRIX.agrimaHeartEnabled !== false,
     stealthCloak: MATRIX.stealthCloak,
     heartAttackTimers: MATRIX.heartAttackTimers,
     gaslightTargets: MATRIX.gaslightTargets,
@@ -715,6 +719,7 @@ export async function POST(req: NextRequest) {
         bans: MATRIX.bans,
         blockAllAtOnce: MATRIX.blockAllAtOnce,
         realmFreeze: MATRIX.realmFreeze,
+        agrimaHeartEnabled: MATRIX.agrimaHeartEnabled !== false,
         stealthCloak: MATRIX.stealthCloak,
         activeUsers: onlineRoster,
         directMessages,
@@ -750,6 +755,7 @@ export async function POST(req: NextRequest) {
     const BOSS_ONLY_ACTIONS = new Set([
       'SET_STEALTH_CLOAK',
       'SET_REQUEST_BOX_CODE',
+      'SET_AGRIMA_HEART',
       'RESOLVE_IKA_REQUEST',
       'SET_BLOCK_ALL_AT_ONCE',
       'TRIGGER_HEART_ATTACK_TIMER',
@@ -1002,6 +1008,12 @@ export async function POST(req: NextRequest) {
       MATRIX.blockAllAtOnce = !!body.blockAll;
       await persistMatrixEverywhere();
       return NextResponse.json({ success: true, blockAllAtOnce: MATRIX.blockAllAtOnce });
+    }
+
+    if (body.action === 'SET_AGRIMA_HEART') {
+      MATRIX.agrimaHeartEnabled = body.enabled !== false;
+      await persistMatrixEverywhere();
+      return NextResponse.json({ success: true, agrimaHeartEnabled: MATRIX.agrimaHeartEnabled });
     }
 
     if (body.action === 'TRIGGER_HEART_ATTACK_TIMER' && body.targetAdmissionNo) {
