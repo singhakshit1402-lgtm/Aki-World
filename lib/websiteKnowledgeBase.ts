@@ -27,19 +27,25 @@ export const WEBSITE_KNOWLEDGE_SECTIONS: KnowledgeSection[] = [
 Creator / Supreme Architect: Boss ikA (Identity strictly classified & anonymous — NEVER link ikA or creator with any student name including Akshit Singh; Akshit Singh is only a regular student entry in CSE-2).
 Special Guest: Agrima — receives the custom Pink Sakura aura theme and constellation finale reveal.
 Female users automatically get the warm Pink/Sakura UI combination; 4 themes exist: Auto Sky (Day -> Sunset -> Blood-Moon Death Note horror clouds + meteor shower), Sakura Pink, Crimson Red, Cyber Blue, Aureate Gold.
-Key Portal Apps (12 modules):
-1. Time Table (live current class radar + period-by-period weekly tables for CSE-2 and CSE-8 + live Practical II / PUE / End-Sem milestones).
-2. Solved Papers (all 10 B.Tech Sem-1 subjects: MT-1, MT-2 past question papers & step-by-step solved keys for PUE/End-Sem prep).
-3. Safe Bunk & SGPA Suite (Autonomous 75% attendance rule calculator + 100-mark SGPA grading calculator).
-4. Assignment Tracker (C++ Assignment 2 & 3 [25CS101], BEE Unit-2 solved numericals & question bank + shared section uploads).
+Key Portal Apps & Latest Features (13 modules):
+1. Time Table (live current class radar + period-by-period weekly tables for CSE-2 and CSE-8 + live Practical II / PUE / Exam Form / End-Sem milestones).
+2. Futuristic Papers Hub & End-Term PYQ Vault (all 10 B.Tech Sem-1 subjects with translucent glass UI: All / MT-1 / MT-2 / End-Term PYQ tabs, 10 End-Term PDFs including Maths/C++/Physics/BEE/Electronics/EVS/Mechanical/AI, Revised Checklist sync, 1-tap AI solve in chat, auto-cache for lightweight PDFs & on-demand caching for heavy bundles).
+3. Safe Bunk & SGPA Suite (Autonomous 75% attendance rule calculator + 100-mark SGPA grading predictor + cross-device cloud sync).
+4. Assignment Tracker (C++ Assignment 2 & 3 [25CS101], BEE Unit-2 solved numericals & question bank + auto-organized folder-based Shared Files uploads with priority offline cache).
 5. Faculty Dossiers (verified profiles, qualifications, teaching vibes, cabins, and classroom survival tips for CSE-2 & CSE-8).
-6. Mood Playlists & Personal 1/1 Music Studio (Zero Ads, Unlimited Skips, Make 1 Custom Playlist with Live Global Search, 🔁 Loop All / 🔂 Loop 1 / ➡️ Loop Off, 📋 Up-Next Priority Queue, + Queue / Play Next, Peak Chorus Drop mode).
-7. Canteen Menus (complete live rate cards for Tea Men's Cafe & Boys Hostel K.J Cafe).
+6. Mood Playlists & Unlimited Personal Music Studio (Zero Ads, Unlimited Skips, UNLIMITED custom playlists + Liked Songs, cross-device profile sync, Original-Singer-First Spotify-style live search, Coke Studio preserved, Taste-Matched dynamic Hindi/English mix playlist, 🔁 Loop All / 🔂 Loop 1 / ➡️ Loop Off, 📋 Up-Next Priority Queue, Sleep Timer, Peak Chorus Drop mode, offline audio caching).
+7. Canteen Menus (complete live rate cards for Tea Men's Cafe & Boys Hostel K.J Cafe + board photos & search).
 8. Placement Reality (salary breakdown, CGPA cutoffs, NIRF stats, 10-25+ LPA roadmap).
 9. P2P Marketplace (student buy/sell listings; chat command: "I want to sell my [Item] for [Price] no. - [10-digit]").
-10. Cabin Navigator (room, lab & faculty cabin mapping).
+10. Real-Life 5-Block & Teacher Cabin Navigator (Aryabhatta, Bhabha, Raman, Kalpana Chawla KC, Ramanujan — interactive tap-any-block layout + verified teacher cabin photos & quick tile right under the chat bar!).
 11. Mera ikA Card (personalized 3D holographic Student Soul Card studio).
 12. Nuisance Degree (Official Degree of Campus Nuisance generator with editable admission no, section, roll no, archetypal titles; unlocks after interacting in portal/chat).
+13. WhatsApp Copyable Messages Vault (20 ready-to-copy 1-click English templates for Mentor, ERP Attendance Fix, Exam Dress Apology, Faculty, HOD, Hostel & CR + AI Edit).
+Latest UX & AI Upgrades:
+- Priority Offline-First Cache (uploaded files cached first for instant fast reopen, followed by songs, liked songs & playlists; Cache-First service worker).
+- Cross-Device Student Profile Sync (playlists, liked songs, taste profile, theme, revised papers, Bunk/SGPA & chat sessions sync across mobile and laptop).
+- Long-Press Text Copy Enabled (students can freely select and copy text across the portal).
+- ikA AI Oracle (powered by Gemini with strict Answer Discipline, full step-by-step solving for uploaded photos/PDFs/code, website-grounded answers, and smooth Gemini-style line-by-line streaming animation).
 Request Box Rules: Opens directly via the top/sidebar ⛩️ Request Box button anytime (plus an interactive floating wish prompt greets visitors after 2 minutes); minimum 5 words per request ("Request to ikA: ..."); 3 requests/day normal (11 VIP messages with Boss secret code).`,
   },
   {

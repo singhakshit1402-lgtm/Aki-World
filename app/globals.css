@@ -319,3 +319,20 @@ body {
     transform: translate3d(0, -6px, 0) scale(1.01);
   }
 }
+
+@keyframes geminiLineReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.gemini-stream-seg {
+  animation: geminiLineReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

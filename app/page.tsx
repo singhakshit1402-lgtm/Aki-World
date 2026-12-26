@@ -194,6 +194,13 @@ interface CursedSpoofState {
   screenGlitch?: boolean;
 }
 
+interface RadarTrailItem {
+  at: number;
+  tile: string;
+  feature: string;
+  what: string;
+}
+
 interface ActiveStudent {
   admissionNo: string;
   name: string;
@@ -201,6 +208,11 @@ interface ActiveStudent {
   group?: string;
   email: string;
   currentWindow: string;
+  currentFeature?: string;
+  currentDetail?: string;
+  playingSong?: string;
+  recentTrail?: RadarTrailItem[];
+  sessionActionsCount?: number;
   lastQuery: string;
   lastSuggestion?: string;
   draftKeystrokes?: string;
@@ -3558,6 +3570,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
   currentUser,
   tileUploads,
   portalTheme = 'death_note',
+  isStreaming = false,
 }: {
   text: string;
   onSelectSuggestion?: (query: string, isFromSuggestion?: boolean) => void;
@@ -3565,6 +3578,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
   currentUser?: StudentUser | null;
   tileUploads?: TileUploadItem[];
   portalTheme?: SkyThemeVariant;
+  isStreaming?: boolean;
 }) {
   const [copiedCodeIdx, setCopiedCodeIdx] = useState<number | null>(null);
   const isPink = portalTheme === 'sakura_pink';
@@ -3687,9 +3701,10 @@ const FormattedMessage = React.memo(function FormattedMessage({
   return (
     <div className="space-y-3 text-[14px] sm:text-[15px] font-medium leading-[1.68] text-white antialiased">
       {segments.map((seg, i) => {
+        const segAnimCls = isStreaming ? 'gemini-stream-seg' : '';
         if (seg.kind === 'code') {
           return (
-            <div key={i} className="my-2 rounded-2xl bg-black/75 border border-white/15 overflow-hidden shadow-lg">
+            <div key={i} className={`${segAnimCls} my-2 rounded-2xl bg-black/75 border border-white/15 overflow-hidden shadow-lg`}>
               <div className="flex items-center justify-between px-3.5 py-1.5 bg-white/[0.06] border-b border-white/10">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
                   {seg.lang}
@@ -3716,7 +3731,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
         if (seg.kind === 'table') {
           const [headerRow, ...bodyRows] = seg.rows;
           return (
-            <div key={i} className="my-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/55">
+            <div key={i} className={`${segAnimCls} my-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/55`}>
               <table className="w-full text-left text-xs sm:text-[13px] border-collapse">
                 <thead>
                   <tr className="bg-white/[0.08] border-b border-white/15">
@@ -3747,7 +3762,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
         const imageMatches = Array.from(line.matchAll(/!\[(.*?)\]\((.*?)\)/g)).filter((m) => isSafeHrefOrSrc(m[2]));
         if (imageMatches.length > 0) {
           return (
-            <div key={i} className="my-3 flex flex-wrap gap-3 items-center">
+            <div key={i} className={`${segAnimCls} my-3 flex flex-wrap gap-3 items-center`}>
               {imageMatches.map((img, imgIdx) => (
                 <div key={imgIdx} className="w-40 sm:w-56 rounded-2xl overflow-hidden border border-white/20 shadow-xl bg-black/40 flex-shrink-0">
                   <img src={img[2]} alt={img[1]} loading="lazy" className="w-full h-auto object-cover" />
@@ -3766,7 +3781,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
           if (sugItems.length > 0) {
             const isSongChoice = sugItems.some((x) => /^play\s+/i.test(x));
             return (
-              <div key={i} className="pt-3 pb-1 flex flex-wrap gap-2 items-center">
+              <div key={i} className={`${segAnimCls} pt-3 pb-1 flex flex-wrap gap-2 items-center`}>
                 <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
                   {isSongChoice && sugItems.length >= 2 ? '🎵 Pick Option:' : '✨ Agla topic:'}
                 </span>
@@ -3804,17 +3819,17 @@ const FormattedMessage = React.memo(function FormattedMessage({
         if (uploadFileMatch) {
           return <UploadedFileChatCard key={i} fileId={uploadFileMatch[1].trim()} uploads={tileUploads} />;
         }
-        if (line.trim() === '---') return <hr key={i} className="border-white/15 my-4" />;
+        if (line.trim() === '---') return <hr key={i} className={`${segAnimCls} border-white/15 my-4`} />;
         const hMatch = line.match(/^(#{2,4})\s+(.+)$/);
         if (hMatch) {
           const sizeCls = hMatch[1].length <= 2 ? 'text-lg sm:text-xl' : hMatch[1].length === 3 ? 'text-base sm:text-lg' : 'text-sm sm:text-base';
-          return <h3 key={i} className={`${sizeCls} font-bold text-white pt-2 pb-0.5`}>{formatInline(hMatch[2])}</h3>;
+          return <h3 key={i} className={`${segAnimCls} ${sizeCls} font-bold text-white pt-2 pb-0.5`}>{formatInline(hMatch[2])}</h3>;
         }
-        if (line.startsWith('> ')) return <div key={i} className={quoteCls}>{formatInline(line.replace('> ', ''))}</div>;
+        if (line.startsWith('> ')) return <div key={i} className={`${segAnimCls} ${quoteCls}`}>{formatInline(line.replace('> ', ''))}</div>;
         const numMatch = line.match(/^\s*(\d+[.)])\s+(.+)$/);
         if (numMatch) {
           return (
-            <div key={i} className="flex items-start gap-2.5 pl-1">
+            <div key={i} className={`${segAnimCls} flex items-start gap-2.5 pl-1`}>
               <span className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-white/10 ${bulletColorCls} mt-0.5 flex-shrink-0`}>{numMatch[1]}</span>
               <span className="flex-1">{formatInline(numMatch[2])}</span>
             </div>
@@ -3823,14 +3838,14 @@ const FormattedMessage = React.memo(function FormattedMessage({
         const bulletMatch = line.match(/^\s*(?:•|-|\*)\s+(.+)$/);
         if (bulletMatch) {
           return (
-            <div key={i} className="flex items-start gap-2 pl-2">
+            <div key={i} className={`${segAnimCls} flex items-start gap-2 pl-2`}>
               <span className={`${bulletColorCls} mt-1 flex-shrink-0`}>•</span>
               <span className="flex-1">{formatInline(bulletMatch[1])}</span>
             </div>
           );
         }
         if (line.trim() === '') return <div key={i} className="h-1" />;
-        return <p key={i}>{formatInline(line)}</p>;
+        return <p key={i} className={segAnimCls || undefined}>{formatInline(line)}</p>;
       })}
 
     </div>
@@ -3934,6 +3949,41 @@ const MARKETPLACE_STORAGE_KEY = 'campus_global_marketplace_v6';
 const DEATHNOTE_BANS_KEY = 'campus_deathnote_bans_v2';
 const BOSS_BROADCAST_KEY = 'campus_boss_broadcast_v2';
 const LIVE_RADAR_STORAGE_KEY = 'campus_shinigami_radar_v3';
+
+const LIVE_TILE_LABELS: Record<string, { icon: string; label: string }> = {
+  home: { icon: '🏠', label: 'Overview Home' },
+  chat: { icon: '🤖', label: 'AI Oracle Chat' },
+  papers: { icon: '📄', label: 'Papers Hub' },
+  playlists: { icon: '🎧', label: 'Music Studio' },
+  timetable: { icon: '⏰', label: 'Time Table' },
+  bunk_sgpa: { icon: '🛡️', label: 'Bunk & SGPA' },
+  faculty: { icon: '👩‍🏫', label: 'Faculty Dossiers' },
+  canteen: { icon: '🍔', label: 'Canteen Menus' },
+  placement: { icon: '🎯', label: 'Placements' },
+  marketplace: { icon: '🛒', label: 'Marketplace' },
+  cabin: { icon: '🧭', label: 'Cabin Navigator' },
+  assignments: { icon: '📝', label: 'Assignments' },
+  card_studio: { icon: '🎴', label: 'Soul Card Studio' },
+  nuisance_cert: { icon: '🎓', label: 'Nuisance Degree' },
+  whatsapp: { icon: '💬', label: 'WhatsApp Vault' },
+  shinigami: { icon: '👁️', label: 'Shinigami Console' },
+  boss_intro: { icon: '🎬', label: 'Boss Intro' },
+};
+
+function formatRadarTileBadge(tile?: string): string {
+  const meta = LIVE_TILE_LABELS[tile || 'home'];
+  return meta ? `${meta.icon} ${meta.label}` : String(tile || 'home');
+}
+
+function formatRadarRelativeAge(ts?: number): string {
+  if (!ts) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 12) return 'just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return `${Math.floor(diffMin / 60)}h ago`;
+}
 const LIVE_EFFECTS_STORAGE_KEY = 'campus_shinigami_effects_v3';
 
 function ViewHeader({
@@ -4033,6 +4083,8 @@ export default function CampusAIChat() {
   const [broadcastInput, setBroadcastInput] = useState<string>('');
   const [activeBroadcastOverlay, setActiveBroadcastOverlay] = useState<string | null>(null);
   const [activeStudentsRoster, setActiveStudentsRoster] = useState<ActiveStudent[]>([]);
+  const [radarTileFilter, setRadarTileFilter] = useState<string>('all');
+  const [expandedRadarTrailAdm, setExpandedRadarTrailAdm] = useState<Record<string, boolean>>({});
   const [isRealmFrozenByBoss, setIsRealmFrozenByBoss] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -4239,6 +4291,26 @@ export default function CampusAIChat() {
   const listenedTasteRecordedRef = useRef<Set<string>>(new Set());
   const warmedUploadUrlsRef = useRef<Set<string>>(new Set());
   const lastSyncSigRef = useRef<string>('');
+  const liveActivityRef = useRef<{
+    feature: string;
+    what: string;
+    playingSong: string;
+    trail: RadarTrailItem[];
+    actionsCount: number;
+    lastFlushAt: number;
+  }>({
+    feature: 'Portal Home',
+    what: 'Opened Overview',
+    playingSong: '',
+    trail: [],
+    actionsCount: 0,
+    lastFlushAt: 0,
+  });
+  const liveFlushTimerRef = useRef<number | null>(null);
+  const currentUserRef = useRef<StudentUser | null>(null);
+  const isBossRef = useRef<boolean>(false);
+  const currentWindowRef = useRef<WindowView>('home');
+  const sessionAttachmentsRef = useRef<Record<string, ChatDraftAttachment>>({});
   const hasBossLearnedRef = useRef<boolean>(false);
   const knownLearnedCountRef = useRef<number>(0);
   const pendingSeekSecRef = useRef<number | null>(null);
@@ -5150,6 +5222,107 @@ export default function CampusAIChat() {
     };
   }, [currentUser, currentWindow, isBoss, launchHorrorExperience, syncUploadsFromServer, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
+  const trackLiveActivity = useCallback(
+    (feature: string, what: string, tileOverride?: string, flushNow = false) => {
+      const tile = String(tileOverride || currentWindowRef.current || 'home').slice(0, 32);
+      const cleanFeature = String(feature || 'Browsing').trim().slice(0, 48);
+      const cleanWhat = String(what || '').trim().slice(0, 120);
+      const state = liveActivityRef.current;
+      const last = state.trail[state.trail.length - 1];
+      const changed =
+        !last || last.tile !== tile || last.feature !== cleanFeature || last.what !== cleanWhat;
+      state.feature = cleanFeature;
+      state.what = cleanWhat;
+      if (changed) {
+        state.trail = [
+          ...state.trail.slice(-5),
+          { at: Date.now(), tile, feature: cleanFeature, what: cleanWhat },
+        ];
+        state.actionsCount += 1;
+      }
+
+      const activeUser = currentUserRef.current;
+      if (typeof window !== 'undefined' && activeUser) {
+        try {
+          const rawRadar = localStorage.getItem(LIVE_RADAR_STORAGE_KEY);
+          const localRadarMap: Record<string, ActiveStudent> = rawRadar ? JSON.parse(rawRadar) : {};
+          const uEmail = (activeUser.email || '').toLowerCase().trim();
+          const uIsBoss = uEmail.startsWith('1402akshit');
+          const uKey = uIsBoss
+            ? 'BOSS_IKA_1402'
+            : (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
+          localRadarMap[uKey] = {
+            ...localRadarMap[uKey],
+            admissionNo: (activeUser.admissionNo || uKey).toUpperCase().trim(),
+            name: uIsBoss ? '👑 Boss ikA (You)' : activeUser.name,
+            rollNo: activeUser.rollNo,
+            group: activeUser.group || 'CSE-2',
+            email: activeUser.email,
+            currentWindow: tile,
+            currentFeature: state.feature,
+            currentDetail: state.what,
+            playingSong: state.playingSong,
+            recentTrail: state.trail,
+            sessionActionsCount: state.actionsCount,
+            lastQuery: localRadarMap[uKey]?.lastQuery || cleanWhat || 'Active on Portal',
+            lastSuggestion: lastSuggestionClickedRef.current || localRadarMap[uKey]?.lastSuggestion || '',
+            draftKeystrokes: latestInputRef.current,
+            isOnline: true,
+            lastSeen: Date.now(),
+          };
+          localStorage.setItem(LIVE_RADAR_STORAGE_KEY, JSON.stringify(localRadarMap));
+        } catch {}
+      }
+
+      // Lightweight Upstash-KV presence flush (zero Vercel Blob puts): fast on explicit triggers (music/tile)
+      if (
+        (changed || flushNow) &&
+        activeUser &&
+        !isBossRef.current &&
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
+        const nowTs = Date.now();
+        const elapsed = nowTs - state.lastFlushAt;
+        const cooldownMs = flushNow ? 1500 : 8000;
+        const sendFlush = () => {
+          liveFlushTimerRef.current = null;
+          if (typeof document !== 'undefined' && document.hidden) return;
+          const u = currentUserRef.current;
+          if (!u) return;
+          liveActivityRef.current.lastFlushAt = Date.now();
+          fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'UPDATE_DRAFT_KEYSTROKES',
+              user: u,
+              currentWindow: currentWindowRef.current,
+              currentFeature: liveActivityRef.current.feature,
+              currentDetail: liveActivityRef.current.what,
+              playingSong: liveActivityRef.current.playingSong,
+              recentTrail: liveActivityRef.current.trail,
+              sessionActionsCount: liveActivityRef.current.actionsCount,
+              lastSuggestion: lastSuggestionClickedRef.current,
+              draftKeystrokes: latestInputRef.current,
+            }),
+          }).catch(() => {});
+        };
+        if (elapsed >= cooldownMs) {
+          if (liveFlushTimerRef.current !== null) {
+            window.clearTimeout(liveFlushTimerRef.current);
+            liveFlushTimerRef.current = null;
+          }
+          sendFlush();
+        } else if (liveFlushTimerRef.current === null) {
+          liveFlushTimerRef.current = window.setTimeout(sendFlush, Math.max(800, cooldownMs - elapsed));
+        }
+      }
+    },
+    []
+  );
+
   // REAL-TIME AUTO-SYNC ENGINE
   const syncWithServer = useCallback(async (newItem?: MarketplaceItem) => {
     if (typeof navigator !== 'undefined' && !navigator.onLine && !newItem) return;
@@ -5182,6 +5355,11 @@ export default function CampusAIChat() {
             group: activeUser.group || 'CSE-2',
             email: activeUser.email,
             currentWindow,
+            currentFeature: liveActivityRef.current.feature,
+            currentDetail: liveActivityRef.current.what,
+            playingSong: liveActivityRef.current.playingSong,
+            recentTrail: liveActivityRef.current.trail,
+            sessionActionsCount: liveActivityRef.current.actionsCount,
             lastQuery: localRadarMap[uKey]?.lastQuery || 'Active on Portal',
             lastSuggestion: lastSuggestionClickedRef.current || localRadarMap[uKey]?.lastSuggestion || '',
             draftKeystrokes: latestInputRef.current,
@@ -5201,6 +5379,11 @@ export default function CampusAIChat() {
           item: newItem,
           user: activeUser,
           currentWindow,
+          currentFeature: liveActivityRef.current.feature,
+          currentDetail: liveActivityRef.current.what,
+          playingSong: liveActivityRef.current.playingSong,
+          recentTrail: liveActivityRef.current.trail,
+          sessionActionsCount: liveActivityRef.current.actionsCount,
           lastSuggestion: lastSuggestionClickedRef.current,
           draftKeystrokes: latestInputRef.current,
           knownSig: !newItem ? lastSyncSigRef.current : undefined,
@@ -5422,9 +5605,73 @@ export default function CampusAIChat() {
   }, [currentUser, currentWindow, isBoss, launchHorrorExperience, syncMarketplaceFromStorage, syncBansAndBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
   useEffect(() => {
+    currentUserRef.current = currentUser;
+    isBossRef.current = isBoss;
+    currentWindowRef.current = currentWindow;
+  }, [currentUser, isBoss, currentWindow]);
+
+  useEffect(() => {
+    const meta = LIVE_TILE_LABELS[currentWindow];
+    const tileLabel = meta ? meta.label : currentWindow;
+    trackLiveActivity(`Opened ${tileLabel}`, `Viewing ${tileLabel}`, currentWindow);
+  }, [currentWindow, trackLiveActivity]);
+
+  useEffect(() => {
+    const prevSong = liveActivityRef.current.playingSong;
+    if (playingTrack) {
+      const songText = `${playingTrack.song.title} — ${playingTrack.artistName} (${isTrackPlaying ? 'Playing' : 'Paused'} • Repeat:${loopMode})`;
+      liveActivityRef.current.playingSong = songText.slice(0, 80);
+      trackLiveActivity(
+        'Music Playback',
+        `${isTrackPlaying ? 'Playing' : 'Paused'}: ${playingTrack.song.title} (${playingTrack.artistName})`,
+        currentWindowRef.current,
+        true
+      );
+    } else if (prevSong) {
+      liveActivityRef.current.playingSong = '';
+      trackLiveActivity('Browsing', 'Music Stopped', currentWindowRef.current, true);
+    } else {
+      liveActivityRef.current.playingSong = '';
+    }
+  }, [playingTrack, isTrackPlaying, loopMode, trackLiveActivity]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onDocOpened = (ev: Event) => {
+      const detail = (ev as CustomEvent<InAppDocumentPayload>).detail;
+      if (detail?.title || detail?.fileName) {
+        trackLiveActivity(
+          'Document / PDF Viewer',
+          `Opened: ${detail.title || detail.fileName}`,
+          currentWindowRef.current
+        );
+      }
+    };
+    window.addEventListener('ika:open-document', onDocOpened);
+    return () => window.removeEventListener('ika:open-document', onDocOpened);
+  }, [trackLiveActivity]);
+
+  useEffect(() => {
+    if (currentWindow !== 'canteen') return;
+    const label = canteenTab === 'all' ? 'All Canteens' : canteenTab === 'teamen' ? "Tea Men's Cafe" : 'K.J Hostel Cafe';
+    const detail = canteenSearch.trim() ? `${label} • Search: "${canteenSearch.trim()}"` : `Browsing ${label}`;
+    const timer = window.setTimeout(() => {
+      trackLiveActivity('Canteen Menus', detail, 'canteen');
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [currentWindow, canteenTab, canteenSearch, trackLiveActivity]);
+
+  useEffect(() => {
+    if (currentWindow !== 'papers' || !paperSearch.trim()) return;
+    const timer = window.setTimeout(() => {
+      trackLiveActivity('Papers Search', `Searching: "${paperSearch.trim()}" (${selectedTerm.toUpperCase()})`, 'papers');
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [currentWindow, paperSearch, selectedTerm, trackLiveActivity]);
+
+  useEffect(() => {
     syncWithServer();
-    const isPassiveListening = isTrackPlaying && currentWindow !== 'shinigami' && currentWindow !== 'chat';
-    const pollMs = isPassiveListening ? 90000 : isBoss && currentWindow === 'shinigami' ? 20000 : 45000;
+    const pollMs = isBoss && currentWindow === 'shinigami' ? 6000 : isTrackPlaying ? 15000 : 12000;
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -5902,6 +6149,11 @@ export default function CampusAIChat() {
             action: 'UPDATE_DRAFT_KEYSTROKES',
             user: currentUser,
             currentWindow,
+            currentFeature: liveActivityRef.current.feature,
+            currentDetail: liveActivityRef.current.what,
+            playingSong: liveActivityRef.current.playingSong,
+            recentTrail: liveActivityRef.current.trail,
+            sessionActionsCount: liveActivityRef.current.actionsCount,
             lastSuggestion: lastSuggestionClickedRef.current,
             draftKeystrokes: val,
           }),
@@ -6991,6 +7243,8 @@ export default function CampusAIChat() {
 
         setPlayingTrack(info);
         playingTrackRef.current = info;
+        liveActivityRef.current.playingSong = `${info.song.title} — ${info.artistName} (Playing • Repeat:${loopMode})`.slice(0, 80);
+        trackLiveActivity('Music Playback', `Playing: ${info.song.title} (${info.artistName})`, currentWindowRef.current, true);
         const startOffset =
           playPeakModeRef.current && (info.peakStartSec || 0) > 0 && (info.durationSec || 0) > 45
             ? info.peakStartSec || 0
@@ -7378,9 +7632,10 @@ export default function CampusAIChat() {
         return next;
       });
       showMusicActionToast(`✨ Created playlist "${clean}"`);
+      trackLiveActivity('Personal Playlist', `Created playlist "${clean}"`, 'playlists');
       return created;
     },
-    [showMusicActionToast, schedulePrefsCloudSync]
+    [showMusicActionToast, schedulePrefsCloudSync, trackLiveActivity]
   );
 
   const renameUserPlaylist = useCallback(
@@ -7485,11 +7740,12 @@ export default function CampusAIChat() {
           });
         }
         schedulePrefsCloudSync('liked', { likedSongs: next });
+        trackLiveActivity('Liked Songs', `${exists ? 'Unliked' : 'Liked'}: ${song.title} (${song.artist})`, 'playlists');
         showMusicActionToast(exists ? `Removed "${song.title}" from Liked Songs` : `💚 Added "${song.title}" to Liked Songs`);
         return next;
       });
     },
-    [showMusicActionToast, schedulePrefsCloudSync]
+    [showMusicActionToast, schedulePrefsCloudSync, trackLiveActivity]
   );
 
   const resetTasteProfile = useCallback(() => {
@@ -8281,7 +8537,7 @@ export default function CampusAIChat() {
   }, [sessions, currentUser]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: streamingText ? 'auto' : 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: streamingText ? 'auto' : 'smooth', block: 'nearest' });
   }, [activeSession?.messages, streamingText, currentWindow]);
 
   useEffect(() => {
@@ -8500,6 +8756,18 @@ export default function CampusAIChat() {
       neededFor10SGPA: Math.max(0, 90 - internalOutOf60),
     };
   }, [mt1Score, mt2Score, taScore, endSemScore, myCursedSpoof, isBoss]);
+
+  useEffect(() => {
+    if (currentWindow !== 'bunk_sgpa') return;
+    const timer = window.setTimeout(() => {
+      trackLiveActivity(
+        'Bunk & SGPA Calculator',
+        `${attendedClasses}/${totalClasses} (${attendanceStats.pct}%) • ${sgpaStats.gp}.0 SGPA (${sgpaStats.totalOutOf100}/100)`,
+        'bunk_sgpa'
+      );
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [currentWindow, attendedClasses, totalClasses, attendanceStats.pct, sgpaStats.gp, sgpaStats.totalOutOf100, trackLiveActivity]);
 
   // ==========================================================================
   // SHINIGAMI EYES GOD HANDLERS (ALL AUTHENTICATED WITH user: currentUser)
@@ -8878,6 +9146,7 @@ export default function CampusAIChat() {
       window.clearInterval(streamIntervalRef.current);
       streamIntervalRef.current = null;
     }
+    delete sessionAttachmentsRef.current[sessionIdToDelete];
     const remaining = sessions.filter((s) => s.id !== sessionIdToDelete);
     if (remaining.length === 0) {
       const freshId = `session-${Date.now()}`;
@@ -8896,6 +9165,7 @@ export default function CampusAIChat() {
       window.clearInterval(streamIntervalRef.current);
       streamIntervalRef.current = null;
     }
+    sessionAttachmentsRef.current = {};
     pauseMusic();
     setIsSidebarOpen(false);
     sessionStorage.removeItem('campus_tab_user');
@@ -8922,24 +9192,68 @@ export default function CampusAIChat() {
       streamIntervalRef.current = null;
     }
 
-    let index = 0;
-    const stepSize = Math.max(340, Math.ceil(fullText.length / 2));
-    setStreamingText('');
+    // Keep trailing action tags hidden during line-by-line animation so raw bracket tags never flicker
+    const tagRegex = /(\n*(?:\[(?:SUGGESTIONS|UPLOADED_FILE|DOWNLOAD_PAPER)\|[^\]]+\])+)+\s*$/;
+    const visibleBody = fullText.replace(tagRegex, '').trimEnd() || fullText;
+
+    // Build Gemini-style progressive line-by-line reveal frames (strictly 1 readable line per step)
+    const rawLines = visibleBody.split('\n');
+    const frames: string[] = [];
+    let built = '';
+    for (let li = 0; li < rawLines.length; li++) {
+      const ln = rawLines[li];
+      const prefix = li === 0 ? '' : '\n';
+      built += prefix + ln;
+      if (ln.trim().length > 0 || li === rawLines.length - 1) {
+        frames.push(built);
+      }
+    }
+    if (frames.length === 0) frames.push(visibleBody);
+
+    // Visibly smooth Gemini line-by-line glide (~85-110ms per line, capped cleanly for large solved sheets)
+    const frameIntervalMs =
+      frames.length <= 12 ? 105 : frames.length <= 28 ? 85 : frames.length <= 55 ? 65 : 55;
+    const framesPerTick = frames.length > 65 ? Math.ceil(frames.length / 65) : 1;
+
+    let frameIdx = 0;
+    setStreamingText(frames[0] || '');
     setActiveThinkingQuery('');
+    if (frames.length <= 1) {
+      streamIntervalRef.current = window.setTimeout(() => {
+        streamIntervalRef.current = null;
+        setStreamingText('');
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === targetSessionId
+              ? { ...s, messages: [...currentMessages, { role: 'assistant', content: fullText }] }
+              : s
+          )
+        );
+        setIsLoading(false);
+      }, 140) as unknown as number;
+      return;
+    }
+    frameIdx = 1;
     streamIntervalRef.current = window.setInterval(() => {
-      index += stepSize;
-      if (index >= fullText.length) {
+      frameIdx += framesPerTick;
+      if (frameIdx >= frames.length) {
         if (streamIntervalRef.current !== null) {
           window.clearInterval(streamIntervalRef.current);
           streamIntervalRef.current = null;
         }
         setStreamingText('');
-        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...currentMessages, { role: 'assistant', content: fullText }] } : s)));
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.id === targetSessionId
+              ? { ...s, messages: [...currentMessages, { role: 'assistant', content: fullText }] }
+              : s
+          )
+        );
         setIsLoading(false);
       } else {
-        setStreamingText(fullText.slice(0, index));
+        setStreamingText(frames[frameIdx - 1]);
       }
-    }, 22);
+    }, frameIntervalMs);
   };
 
   const registerNewMarketplaceItem = useCallback((rawTitle: string, rawPrice: string, rawContact: string): MarketplaceItem => {
@@ -9345,7 +9659,7 @@ export default function CampusAIChat() {
             const img = new Image();
             img.onerror = () => reject(new Error('image decode error'));
             img.onload = () => {
-              const maxDim = 1280;
+              const maxDim = 1920;
               let w = img.width;
               let h = img.height;
               if (w > maxDim || h > maxDim) {
@@ -9362,7 +9676,7 @@ export default function CampusAIChat() {
                 return;
               }
               ctx.drawImage(img, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
               const base64 = dataUrl.split(',')[1] || '';
               resolve({ dataUrl, base64, bytes: Math.round((base64.length * 3) / 4) });
             };
@@ -9388,7 +9702,8 @@ export default function CampusAIChat() {
           lowerName.endsWith(ext)
         );
       if (isTextLike) {
-        const textBody = (await file.text()).slice(0, 12000);
+        const textBody = (await file.text()).slice(0, 24000);
+        trackLiveActivity('AI File Attachment', `Attached text/code: ${file.name}`, 'chat');
         setChatAttachment({
           name: file.name,
           mimeType: mime,
@@ -9399,8 +9714,50 @@ export default function CampusAIChat() {
         return;
       }
 
+      // Extract text from PDFs locally in-browser via pdfjs-dist so even large multi-page PDFs are fully solved with zero extra bandwidth!
+      let pdfExtractedText = '';
+      const isPdf = mime === 'application/pdf' || lowerName.endsWith('.pdf');
+      if (isPdf) {
+        try {
+          const ab = await file.arrayBuffer();
+          const pdfjs = await import('pdfjs-dist');
+          pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+          const loadingTask = pdfjs.getDocument({ data: new Uint8Array(ab) });
+          const pdfDoc = await loadingTask.promise;
+          const maxPages = Math.min(pdfDoc.numPages || 1, 20);
+          const pageTexts: string[] = [];
+          let totalChars = 0;
+          for (let p = 1; p <= maxPages && totalChars < 24000; p++) {
+            const page = await pdfDoc.getPage(p);
+            const tc = await page.getTextContent();
+            const joined = (tc.items as Array<{ str?: string }>)
+              .map((it) => it.str || '')
+              .join(' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (joined) {
+              pageTexts.push(`[Page ${p}]\n${joined}`);
+              totalChars += joined.length;
+            }
+          }
+          void loadingTask.destroy?.();
+          pdfExtractedText = pageTexts.join('\n\n').slice(0, 24000);
+        } catch {}
+      }
+
       if (file.size > 1_850_000) {
-        alert('Bandwidth bachane ke liye chat attachment PDF max 1.8 MB allowed hai. Chhoti file ya photo click karke bhejo 📸✨');
+        if (isPdf && pdfExtractedText.trim().length >= 60) {
+          trackLiveActivity('AI PDF Solver', `Attached PDF (text): ${file.name}`, 'chat');
+          setChatAttachment({
+            name: file.name,
+            mimeType: 'application/pdf',
+            sizeLabel: `${formatKbLabel(file.size)} • Text`,
+            isCamera: false,
+            extractedText: pdfExtractedText,
+          });
+          return;
+        }
+        alert('Bandwidth bachane ke liye scanned PDF max 1.8 MB allowed hai. Text PDF up to 12 MB chalega ya photo click karke bhejo 📸✨');
         return;
       }
 
@@ -9414,12 +9771,14 @@ export default function CampusAIChat() {
         reader.readAsDataURL(file);
       });
 
+      trackLiveActivity('AI File Attachment', `Attached: ${file.name} (${formatKbLabel(file.size)})`, 'chat');
       setChatAttachment({
         name: file.name,
         mimeType: mime || 'application/pdf',
         sizeLabel: formatKbLabel(file.size),
         isCamera: false,
         dataBase64: b64,
+        ...(pdfExtractedText.trim().length >= 40 ? { extractedText: pdfExtractedText } : {}),
       });
     } catch {
       alert('File read nahi ho paayi — dubara try karein ya photo click karein.');
@@ -9454,6 +9813,19 @@ export default function CampusAIChat() {
     unlockMobileAudio();
     const useFreshSession = openedFromOverview || !activeSession;
     const targetSessionId = useFreshSession ? `session-${Date.now()}` : activeSession.id;
+    if (activeAttachment) {
+      sessionAttachmentsRef.current[targetSessionId] = activeAttachment;
+    }
+    const storedSessionAttachment = !activeAttachment ? sessionAttachmentsRef.current[targetSessionId] || null : null;
+    const isAttachmentFollowUp =
+      Boolean(storedSessionAttachment) &&
+      !isFromSuggestion &&
+      (/\b(solve|all|rest|remaining|baki|baaki|other\s*q|full|complete|entire|every|sheet|paper|image|photo|pdf|question|questions|q\.?\s*\d+|part\s*[a-z0-9]|continue|again|read|check|verify|explain\s*(?:all|q|this|it))\b/i.test(
+        effectiveQuery
+      ) ||
+        (effectiveQuery.trim().length <= 36 &&
+          !/\b(bunk|attend|cabin|teacher|timetable|class|canteen|song|music|play|hello|hi|bye)\b/i.test(effectiveQuery)));
+    const requestAttachment = activeAttachment || (isAttachmentFollowUp ? storedSessionAttachment : null);
     autoTypedSessionsRef.current.add(targetSessionId);
     setCurrentWindow('chat');
 
@@ -9780,7 +10152,7 @@ export default function CampusAIChat() {
       const uploadMatchesQuery = (u: TileUploadItem): boolean => {
         const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
         const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
-        return qTokens.some((tok) => hay.includes(tok));
+        return priorUploadIds.has(u.id) || qTokens.some((tok) => hay.includes(tok));
       };
       const prioritizedUploads = [...tileUploadsRef.current].sort((a, b) => {
         const aM = uploadMatchesQuery(a) ? 1 : 0;
@@ -9788,13 +10160,14 @@ export default function CampusAIChat() {
         if (aM !== bM) return bM - aM;
         return (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0);
       });
-      const uploadedContext = activeAttachment
+      const uploadedContext = requestAttachment
         ? []
         : prioritizedUploads.slice(0, 28).map((u) => {
             const isMatched = uploadMatchesQuery(u);
-            const shouldSkipBinary = !userRequestedFileOrDownload && priorUploadIds.has(u.id);
+            const wantsSolveOrRead = /\b(solve|explain|read|summarize|summary|answer|full|all|q\.?\s*\d|part\s*[a-z0-9])\b/i.test(effectiveQuery);
+            const shouldSkipBinary = !userRequestedFileOrDownload && !wantsSolveOrRead && priorUploadIds.has(u.id);
             const includeInlineData =
-              !shouldSkipBinary && isMatched && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_200_000);
+              !shouldSkipBinary && isMatched && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_400_000);
             if (includeInlineData) attachedBinaryCount += 1;
             return {
               id: u.id,
@@ -9808,7 +10181,7 @@ export default function CampusAIChat() {
               description: u.description,
               aiSummary: u.aiSummary,
               keywords: u.keywords,
-              extractedText: isMatched ? u.extractedText?.slice(0, 1200) : undefined,
+              extractedText: isMatched ? u.extractedText?.slice(0, 6500) : undefined,
               uploadedBy: u.uploadedBy,
               targetSection: u.targetSection,
               uploadedAt: u.uploadedAt,
@@ -9818,6 +10191,8 @@ export default function CampusAIChat() {
           });
 
       const liveSiteSnapshot = {
+        currentWindow: formatRadarTileBadge(currentWindowRef.current),
+        activeFeature: liveActivityRef.current.feature,
         currentClass: currentClassInfo.text,
         currentRoom: currentClassInfo.room,
         activeTheme: isPinkTheme ? 'Sakura Pink' : isGoldTheme ? 'Aureate Gold' : isCrimsonTheme ? 'Crimson Red' : 'Cyber Blue',
@@ -9846,18 +10221,23 @@ export default function CampusAIChat() {
             currentWindow: 'chat',
             uploadedContext,
             liveSiteSnapshot,
-            ...(activeAttachment
+            ...(requestAttachment
               ? {
                   chatAttachment: {
-                    name: activeAttachment.name,
-                    mimeType: activeAttachment.mimeType,
-                    dataBase64: activeAttachment.dataBase64,
-                    extractedText: activeAttachment.extractedText,
+                    name: requestAttachment.name,
+                    mimeType: requestAttachment.mimeType,
+                    dataBase64: requestAttachment.dataBase64,
+                    extractedText: requestAttachment.extractedText,
                   },
                 }
               : {}),
             lastQuery: isFromSuggestion ? `✨ [Suggestion]: ${effectiveQuery.slice(0, 50)}` : effectiveQuery.slice(0, 60),
             lastSuggestion: isFromSuggestion ? effectiveQuery.slice(0, 60) : lastSuggestionClickedRef.current,
+            currentFeature: activeAttachment ? 'AI Photo/PDF Solver' : isFromSuggestion ? 'AI Suggestion Pill' : 'AI Oracle Chat',
+            currentDetail: activeAttachment ? `Attached ${activeAttachment.name}${effectiveQuery ? ` — "${effectiveQuery.slice(0, 48)}"` : ''}` : `Asked: "${effectiveQuery.slice(0, 72)}"`,
+            playingSong: liveActivityRef.current.playingSong,
+            recentTrail: liveActivityRef.current.trail,
+            sessionActionsCount: liveActivityRef.current.actionsCount,
             draftKeystrokes: '',
           }),
         });
@@ -9909,6 +10289,8 @@ export default function CampusAIChat() {
       } else if (data.learnedSaved && data.learnedSaved > 0 && data.reply) {
         replyText = data.reply;
       } else if (data.coreFallbackUsed && data.reply) {
+        replyText = data.reply;
+      } else if (data.useLocalFallback === false && data.reply) {
         replyText = data.reply;
       } else {
         const localFallback = getSmartLocalReply(queryText);
@@ -12586,6 +12968,7 @@ export default function CampusAIChat() {
                             onClick={() => {
                               const nextOpen = !showHomeFilesDropdown;
                               setShowHomeFilesDropdown(nextOpen);
+                              trackLiveActivity('Shared Files Drawer', nextOpen ? 'Opened Shared Files folders' : 'Closed Shared Files', 'home');
                               if (nextOpen) {
                                 void syncUploadsFromServer(true);
                                 if (typeof window !== 'undefined') {
@@ -12942,51 +13325,196 @@ export default function CampusAIChat() {
                     </div>
                   )}
 
-                  {/* 1. LIVE STUDENT PRESENCE RADAR + KEYSTROKE & SUGGESTION CLICK TRACKING */}
+                  {/* 1. LIVE STUDENT PRESENCE RADAR + TILE + FEATURE + EXACT ACTION + ACTIVITY TRAIL */}
                   <div className="p-5 rounded-2xl bg-black/70 border border-white/10 space-y-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-                        <span>📡</span> Live Presence, Keystroke &amp; Suggestion Radar ({activeStudentsRoster.filter((s) => s.isOnline).length} Online / {activeStudentsRoster.length} Seen)
+                        <span>📡</span> Live Presence, Tile, Feature &amp; Action Radar ({activeStudentsRoster.filter((s) => s.isOnline).length} Online / {activeStudentsRoster.length} Seen)
                       </h4>
-                      <span className="text-[11px] text-gray-400">Shows live typing, last query &amp; exact suggestion pill clicked!</span>
+                      <span className="text-[11px] text-gray-400">Shows Tile, Feature, exact Action, Song, Typing &amp; last 6 steps!</span>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+                    {activeStudentsRoster.length > 0 && (() => {
+                      const activeTileCounts = activeStudentsRoster.reduce<Record<string, number>>((acc, st) => {
+                        const key = st.currentWindow || 'home';
+                        acc[key] = (acc[key] || 0) + 1;
+                        return acc;
+                      }, {});
+                      const tileKeys = Object.keys(activeTileCounts).sort((a, b) => activeTileCounts[b] - activeTileCounts[a]);
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                          <button
+                            type="button"
+                            onClick={() => setRadarTileFilter('all')}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                              radarTileFilter === 'all'
+                                ? 'bg-emerald-500 text-black border-emerald-300 font-bold'
+                                : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
+                            }`}
+                          >
+                            All ({activeStudentsRoster.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRadarTileFilter('online')}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                              radarTileFilter === 'online'
+                                ? 'bg-cyan-400 text-black border-cyan-200 font-bold'
+                                : 'bg-white/5 text-cyan-300 border-cyan-400/25 hover:bg-white/10'
+                            }`}
+                          >
+                            🟢 Online ({activeStudentsRoster.filter((s) => s.isOnline).length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRadarTileFilter('music')}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                              radarTileFilter === 'music'
+                                ? 'bg-fuchsia-400 text-black border-fuchsia-200 font-bold'
+                                : 'bg-white/5 text-fuchsia-300 border-fuchsia-400/30 hover:bg-white/10'
+                            }`}
+                          >
+                            🎧 Listening ({activeStudentsRoster.filter((s) => Boolean(s.playingSong)).length})
+                          </button>
+                          {tileKeys.slice(0, 8).map((tk) => (
+                            <button
+                              key={tk}
+                              type="button"
+                              onClick={() => setRadarTileFilter(tk)}
+                              className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                radarTileFilter === tk
+                                  ? 'bg-amber-400 text-black border-amber-200 font-bold'
+                                  : 'bg-white/5 text-amber-200 border-white/10 hover:bg-white/10'
+                              }`}
+                            >
+                              {formatRadarTileBadge(tk)} ({activeTileCounts[tk]})
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[34rem] overflow-y-auto pr-1">
                       {activeStudentsRoster.length === 0 ? (
                         <div className="col-span-full text-center py-4 text-xs text-gray-500 italic">Initializing Shinigami Radar...</div>
-                      ) : (
-                        activeStudentsRoster.map((st, idx) => {
+                      ) : (() => {
+                        const filteredRadar = activeStudentsRoster.filter((st) => {
+                          if (radarTileFilter === 'all') return true;
+                          if (radarTileFilter === 'online') return st.isOnline;
+                          if (radarTileFilter === 'music') return Boolean(st.playingSong);
+                          return (st.currentWindow || 'home') === radarTileFilter;
+                        });
+                        if (filteredRadar.length === 0) {
+                          return (
+                            <div className="col-span-full text-center py-4 text-xs text-gray-400 italic">
+                              No students currently matching filter &ldquo;{radarTileFilter}&rdquo;.
+                            </div>
+                          );
+                        }
+                        return filteredRadar.map((st, idx) => {
                           const isThisStudentBanned = bannedList.some((b) => b.target.toUpperCase().trim() === st.admissionNo.toUpperCase().trim());
+                          const trailOpen = Boolean(expandedRadarTrailAdm[st.admissionNo]);
+                          const trailList = Array.isArray(st.recentTrail) ? [...st.recentTrail].reverse() : [];
                           return (
                             <div
-                              key={idx}
+                              key={st.admissionNo || idx}
                               onClick={() => { setSelectedDirectTarget(st.admissionNo); setSelectedDirectName(st.name); }}
                               className={`p-4 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
                                 selectedDirectTarget === st.admissionNo
                                   ? 'bg-red-950/40 border-red-500'
                                   : st.isOnline
                                   ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-400'
-                                  : 'bg-white/[0.02] border-white/10 opacity-65'
+                                  : 'bg-white/[0.02] border-white/10 opacity-75'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 truncate">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
                                   <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${st.isOnline ? 'bg-emerald-400 animate-ping' : 'bg-gray-500'}`} />
                                   <span className="text-xs font-bold text-white truncate">{st.name}</span>
-                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300">{st.admissionNo}</span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300 shrink-0">{st.admissionNo}</span>
                                 </div>
-                                <span className="text-[10px] font-mono text-cyan-400 uppercase">{st.currentWindow}</span>
+                                <div className="flex flex-col items-end gap-0.5 shrink-0">
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-bold">
+                                    {formatRadarTileBadge(st.currentWindow)}
+                                  </span>
+                                  {st.playingSong && (
+                                    <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/40 text-fuchsia-200 font-bold max-w-[11rem] truncate">
+                                      🎧 {st.playingSong}
+                                    </span>
+                                  )}
+                                  <span className="text-[9px] font-mono text-gray-400">
+                                    {formatRadarRelativeAge(st.lastSeen)}
+                                    {st.sessionActionsCount ? ` • ${st.sessionActionsCount} actions` : ''}
+                                  </span>
+                                </div>
                               </div>
 
-                              <div className="p-2.5 rounded-xl bg-black/60 border border-white/10 text-[11px] font-mono space-y-1">
-                                <div className="text-emerald-400 truncate">
+                              <div className="p-2.5 rounded-xl bg-black/65 border border-white/10 text-[11px] font-mono space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-amber-300">
+                                    ⚙️ Feature:{' '}
+                                    <span className="text-white font-bold">
+                                      {st.currentFeature || `Viewing ${formatRadarTileBadge(st.currentWindow)}`}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="text-sky-300 break-words leading-snug">
+                                  🔍 What:{' '}
+                                  <span className="text-white">
+                                    {st.currentDetail || st.lastQuery || 'Active on Portal'}
+                                  </span>
+                                </div>
+                                {st.playingSong && (
+                                  <div className="px-2 py-1 rounded-lg bg-fuchsia-950/40 border border-fuchsia-400/30 text-fuchsia-200 break-words leading-snug">
+                                    🎧 Playing Music: <span className="text-white font-bold">{st.playingSong}</span>
+                                  </div>
+                                )}
+                                <div className="text-emerald-400 break-words">
                                   ⌨️ Typing Live: <span className="text-white">{st.draftKeystrokes ? `“${st.draftKeystrokes}”` : <em className="text-gray-500">(Idle)</em>}</span>
                                 </div>
-                                <div className="text-purple-300 truncate">
+                                <div className="text-purple-300 break-words">
                                   ✨ Suggestion Used: <span className="text-white font-semibold">{st.lastSuggestion ? `“${st.lastSuggestion}”` : <em className="text-gray-500">(None yet)</em>}</span>
                                 </div>
-                                <div className="text-gray-400 truncate">
-                                  💬 Last Activity: <span className="text-gray-200 italic">&ldquo;{st.lastQuery}&rdquo;</span>
+                                <div className="text-gray-400 break-words">
+                                  💬 Last Query: <span className="text-gray-200 italic">&ldquo;{st.lastQuery}&rdquo;</span>
                                 </div>
+                                {trailList.length > 0 && (
+                                  <div className="pt-1 border-t border-white/10">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setExpandedRadarTrailAdm((prev) => ({
+                                          ...prev,
+                                          [st.admissionNo]: !prev[st.admissionNo],
+                                        }));
+                                      }}
+                                      className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer flex items-center gap-1"
+                                    >
+                                      <span>🕒 Recent Trail ({trailList.length} steps)</span>
+                                      <span>{trailOpen ? '▴' : '▾'}</span>
+                                    </button>
+                                    {trailOpen && (
+                                      <div className="mt-1.5 space-y-1 max-h-36 overflow-y-auto pr-1">
+                                        {trailList.map((tr, ti) => (
+                                          <div
+                                            key={`${tr.at}-${ti}`}
+                                            className="px-2 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] text-gray-200 leading-snug"
+                                          >
+                                            <span className="text-cyan-300 font-bold">{formatRadarTileBadge(tr.tile)}</span>
+                                            <span className="text-gray-500"> → </span>
+                                            <span className="text-amber-200 font-semibold">{tr.feature}</span>
+                                            {tr.what && (
+                                              <>
+                                                <span className="text-gray-500"> • </span>
+                                                <span className="text-white">{tr.what}</span>
+                                              </>
+                                            )}
+                                            <span className="text-gray-500 ml-1">({formatRadarRelativeAge(tr.at)})</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10 text-[10px]">
@@ -13072,8 +13600,8 @@ export default function CampusAIChat() {
                               </div>
                             </div>
                           );
-                        })
-                      )}
+                        });
+                      })()}
                     </div>
                   </div>
 
@@ -14489,9 +15017,16 @@ export default function CampusAIChat() {
             <PapersHubStudio
               papers={ALL_PAPERS}
               selectedTerm={selectedTerm}
-              onSelectTerm={setSelectedTerm}
+              onSelectTerm={(term) => {
+                setSelectedTerm(term);
+                trackLiveActivity('Papers Term Tab', `Switched tab to ${term.toUpperCase()}`, 'papers');
+              }}
               revisedPapersMap={revisedPapersMap}
-              onToggleRevised={togglePaperRevised}
+              onToggleRevised={(paperId) => {
+                const paperObj = ALL_PAPERS.find((p) => p.id === paperId);
+                togglePaperRevised(paperId);
+                trackLiveActivity('Paper Revision Tracker', `Toggled revised: ${paperObj?.short || paperId}`, 'papers');
+              }}
               paperSearch={paperSearch}
               onPaperSearchChange={setPaperSearch}
               tileUploads={tileUploads}
@@ -14582,7 +15117,15 @@ export default function CampusAIChat() {
                         currentUser={currentUser}
                         tileUploads={tileUploads}
                         portalTheme={activePortalTheme}
+                        isStreaming
                       />
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-center gap-1.5 mt-1.5 text-[11px] font-mono text-emerald-300/90"
+                      >
+                        <span className="inline-block w-2 h-3.5 rounded-sm bg-emerald-400 animate-pulse align-middle" />
+                        <span className="opacity-75">Writing line by line...</span>
+                      </span>
                     </div>
                   </div>
                 )}
@@ -14972,7 +15515,11 @@ export default function CampusAIChat() {
             <WhatsAppMessagesStudio
               currentUser={currentUser}
               onBackToOverview={() => setCurrentWindow('home')}
-              onAskGeminiForCustomTemplate={(prompt) => void sendQuery(prompt, false)}
+              onAskGeminiForCustomTemplate={(prompt) => {
+                trackLiveActivity('WhatsApp AI Edit', 'Customizing WhatsApp template via AI', 'whatsapp');
+                void sendQuery(prompt, false);
+              }}
+              onActivity={(feature, what) => trackLiveActivity(feature, what, 'whatsapp')}
             />
           )}
 
@@ -15036,9 +15583,11 @@ export default function CampusAIChat() {
               ) : (
                 <CabinNavigatorStudio
                   onAskAi={(prompt) => {
+                    trackLiveActivity('Cabin Navigator → AI', prompt.slice(0, 72), 'cabin');
                     setInput(prompt);
                     setCurrentWindow('chat');
                   }}
+                  onActivity={(feature, what) => trackLiveActivity(feature, what, 'cabin')}
                   attachmentsSlot={
                     <TileAttachments
                       tileId="cabin"

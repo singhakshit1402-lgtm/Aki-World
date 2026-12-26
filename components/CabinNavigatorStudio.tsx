@@ -283,9 +283,11 @@ const CAMPUS_BLOCKS: CampusBlockSimple[] = [
 
 export default function CabinNavigatorStudio({
   onAskAi,
+  onActivity,
   attachmentsSlot,
 }: {
   onAskAi?: (prompt: string) => void;
+  onActivity?: (feature: string, what: string) => void;
   attachmentsSlot?: React.ReactNode;
 }) {
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -330,6 +332,7 @@ export default function CabinNavigatorStudio({
     try {
       await navigator.clipboard?.writeText(text);
       setCopiedId(id);
+      onActivity?.('Copy Directions', text.slice(0, 72));
       window.setTimeout(() => setCopiedId(''), 2000);
     } catch {}
   };
@@ -341,7 +344,10 @@ export default function CabinNavigatorStudio({
         key={blk.id}
         type="button"
         data-testid={`map-block-${blk.id}`}
-        onClick={() => setSelectedBlockId(blk.id)}
+        onClick={() => {
+          setSelectedBlockId(blk.id);
+          onActivity?.('5-Block Map', `Selected ${blk.name} (${blk.shortCode})`);
+        }}
         className={`w-full text-left rounded-2xl p-3.5 border transition cursor-pointer flex flex-col justify-between gap-2 ${
           active
             ? blk.activeBorder
@@ -460,7 +466,10 @@ export default function CabinNavigatorStudio({
                     {onAskAi && (
                       <button
                         type="button"
-                        onClick={() => onAskAi(card.askPrompt)}
+                        onClick={() => {
+                          onActivity?.('Ask AI Cabin', card.teacherTitle);
+                          onAskAi(card.askPrompt);
+                        }}
                         className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 cursor-pointer transition"
                       >
                         Ask AI
@@ -484,7 +493,10 @@ export default function CabinNavigatorStudio({
                     <button
                       key={ph.src}
                       type="button"
-                      onClick={() => setZoomPhoto(ph)}
+                      onClick={() => {
+                        setZoomPhoto(ph);
+                        onActivity?.('Cabin Photo Zoom', `${card.teacherTitle}: ${ph.caption}`);
+                      }}
                       className="group relative rounded-xl overflow-hidden border border-white/15 bg-black text-left cursor-zoom-in"
                     >
                       <img
@@ -523,7 +535,10 @@ export default function CabinNavigatorStudio({
                   {onAskAi && (
                     <button
                       type="button"
-                      onClick={() => onAskAi(t.askPrompt)}
+                      onClick={() => {
+                        onActivity?.('Ask AI Teacher', t.name);
+                        onAskAi(t.askPrompt);
+                      }}
                       className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-100 cursor-pointer flex-shrink-0"
                     >
                       Ask AI

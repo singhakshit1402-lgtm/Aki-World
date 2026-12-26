@@ -188,10 +188,12 @@ export default function WhatsAppMessagesStudio({
   currentUser,
   onBackToOverview,
   onAskGeminiForCustomTemplate,
+  onActivity,
 }: {
   currentUser: StudentProfileLite | null;
   onBackToOverview: () => void;
   onAskGeminiForCustomTemplate?: (prompt: string) => void;
+  onActivity?: (feature: string, what: string) => void;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<(typeof CATEGORIES)[number]>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -252,6 +254,8 @@ export default function WhatsAppMessagesStudio({
       document.body.removeChild(ta);
     }
     setCopiedId(id);
+    const tplTitle = WHATSAPP_TEMPLATES.find((t) => t.id === id)?.title || id;
+    onActivity?.('Template Copy', `Copied: ${tplTitle}`);
     setTimeout(() => {
       setCopiedId((prev) => (prev === id ? null : prev));
     }, 2000);
@@ -351,7 +355,10 @@ export default function WhatsAppMessagesStudio({
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    onActivity?.('Category Filter', `Viewing ${cat} templates`);
+                  }}
                   className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
                     selectedCategory === cat
                       ? 'bg-emerald-600/85 border-emerald-400 text-white'

@@ -4,15 +4,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   COMMERCIAL_ACTS,
   COMMERCIAL_TOTAL_SEC,
-  COMMERCIAL_VOICE_CUES,
   CommercialSoundtrackEngine,
   getActiveVoiceCue,
+  getVoiceCuesForLang,
   preloadCommercialAssets,
   renderCommercialFrame,
   type CommercialAspect,
   type CommercialImageMap,
   type CommercialLiveData,
   type CommercialTargetView,
+  type CommercialVoiceLang,
 } from '@/lib/commercialAdRenderer';
 
 export type AdTargetView = CommercialTargetView;
@@ -68,6 +69,7 @@ export default function WebsiteShowcaseAd({
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [voiceLang, setVoiceLang] = useState<CommercialVoiceLang>('studio');
   const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(true);
   const [displayTimeSec, setDisplayTimeSec] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);
@@ -109,7 +111,8 @@ export default function WebsiteShowcaseAd({
   }, [displayTimeSec]);
 
   const currentAct = COMMERCIAL_ACTS[currentActIdx];
-  const activeVoiceInfo = useMemo(() => getActiveVoiceCue(displayTimeSec), [displayTimeSec]);
+  const activeVoiceInfo = useMemo(() => getActiveVoiceCue(displayTimeSec, voiceLang), [displayTimeSec, voiceLang]);
+  const currentLangCues = useMemo(() => getVoiceCuesForLang(voiceLang), [voiceLang]);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,6 +140,7 @@ export default function WebsiteShowcaseAd({
     try {
       const engine = new CommercialSoundtrackEngine(() => timeSecRef.current, false);
       engine.setMuted(false);
+      engine.setVoiceLang(voiceLang);
       engine.setVoiceEnabled(voiceEnabled);
       void engine.start();
       audioRef.current = engine;
@@ -153,6 +157,10 @@ export default function WebsiteShowcaseAd({
   useEffect(() => {
     audioRef.current?.setVoiceEnabled(voiceEnabled);
   }, [voiceEnabled]);
+
+  useEffect(() => {
+    audioRef.current?.setVoiceLang(voiceLang);
+  }, [voiceLang]);
 
   // 60fps Canvas Motion Loop
   useEffect(() => {
@@ -186,7 +194,8 @@ export default function WebsiteShowcaseAd({
         liveData,
         assetsRef.current,
         bars,
-        captionsEnabled
+        captionsEnabled,
+        voiceLang
       );
 
       if (now - lastUiSync > 70) {
@@ -199,7 +208,7 @@ export default function WebsiteShowcaseAd({
 
     rafId = window.requestAnimationFrame(renderLoop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [aspect, isPlaying, liveData, assetsReady, exportState.active, captionsEnabled]);
+  }, [aspect, isPlaying, liveData, assetsReady, exportState.active, captionsEnabled, voiceLang]);
 
   const seekToTime = useCallback(
     (targetSec: number) => {
@@ -220,12 +229,13 @@ export default function WebsiteShowcaseAd({
             liveData,
             assetsRef.current,
             null,
-            captionsEnabled
+            captionsEnabled,
+            voiceLang
           );
         }
       }
     },
-    [liveData, captionsEnabled]
+    [liveData, captionsEnabled, voiceLang]
   );
 
   const cycleAspect = () => {
@@ -290,6 +300,7 @@ export default function WebsiteShowcaseAd({
     try {
       exportAudio = new CommercialSoundtrackEngine(() => exportElapsed, true);
       exportAudio.setMuted(false);
+      exportAudio.setVoiceLang(voiceLang);
       exportAudio.setVoiceEnabled(voiceEnabled);
       await exportAudio.preloadAudioBuffers();
       const aStream = exportAudio.getAudioStream();
@@ -325,7 +336,7 @@ export default function WebsiteShowcaseAd({
         exportElapsed = (performance.now() - startWall) / 1000;
         const clampedT = Math.min(exportDurationSec - 0.01, exportElapsed);
         const bars = exportAudio?.getFrequencyBars(18) || null;
-        renderCommercialFrame(octx, w, h, clampedT, liveData, assetsRef.current, bars, captionsEnabled);
+        renderCommercialFrame(octx, w, h, clampedT, liveData, assetsRef.current, bars, captionsEnabled, voiceLang);
 
         const prevCanvas = canvasRef.current;
         const pctx = prevCanvas?.getContext('2d');
@@ -357,7 +368,7 @@ export default function WebsiteShowcaseAd({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ikA-World-Showcase-${aspect.replace(':', 'x')}.${picked.ext}`;
+    a.download = `ikA-World-Showcase-${aspect.replace(':', 'x')}${voiceEnabled && voiceLang === 'hinglish' ? '-Hinglish' : ''}.${picked.ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -406,19 +417,55 @@ export default function WebsiteShowcaseAd({
               {aspect === '16:9' ? '📺 16:9' : aspect === '9:16' ? '📱 9:16' : '🟦 1:1'}
             </button>
 
-            <button
-              type="button"
-              data-testid="ad-voice-toggle"
-              onClick={() => setVoiceEnabled((v) => !v)}
-              className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
-                voiceEnabled && soundEnabled
-                  ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-100'
-                  : 'bg-white/[0.08] border-white/15 text-slate-300 hover:text-white'
-              }`}
-              title="Toggle Natural Studio Voiceover"
-            >
-              {voiceEnabled && soundEnabled ? '🎙️ Studio Voice' : '🎙️ Voice Off'}
-            </button>
+            <div className="inline-flex items-center rounded-xl border border-white/15 bg-white/[0.06] p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                data-testid="ad-voice-toggle"
+                onClick={() => {
+                  audioRef.current?.resumeOnUserGesture();
+                  setVoiceLang('studio');
+                  setVoiceEnabled(true);
+                }}
+                className={`px-2 py-0.5 rounded-lg cursor-pointer transition ${
+                  voiceEnabled && soundEnabled && voiceLang === 'studio'
+                    ? 'bg-cyan-500/30 text-cyan-100 border border-cyan-400/50'
+                    : 'text-slate-300 hover:text-white border border-transparent'
+                }`}
+                title="Natural Studio English Voiceover"
+              >
+                🎙️ English
+              </button>
+              <button
+                type="button"
+                data-testid="ad-voice-hinglish"
+                onClick={() => {
+                  audioRef.current?.resumeOnUserGesture();
+                  setVoiceLang('hinglish');
+                  setVoiceEnabled(true);
+                }}
+                className={`px-2 py-0.5 rounded-lg cursor-pointer transition ${
+                  voiceEnabled && soundEnabled && voiceLang === 'hinglish'
+                    ? 'bg-amber-500/30 text-amber-100 border border-amber-400/50'
+                    : 'text-slate-300 hover:text-white border border-transparent'
+                }`}
+                title="Natural Relatable Hinglish Voiceover"
+              >
+                🇮🇳 Hinglish
+              </button>
+              <button
+                type="button"
+                data-testid="ad-voice-off"
+                onClick={() => setVoiceEnabled(false)}
+                className={`px-2 py-0.5 rounded-lg cursor-pointer transition ${
+                  !voiceEnabled || !soundEnabled
+                    ? 'bg-white/15 text-white border border-white/25'
+                    : 'text-slate-400 hover:text-white border border-transparent'
+                }`}
+                title="Mute Voiceover (BGM Only)"
+              >
+                Off
+              </button>
+            </div>
 
             <button
               type="button"
@@ -533,7 +580,7 @@ export default function WebsiteShowcaseAd({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
-                  {COMMERCIAL_VOICE_CUES.map((c) => (
+                  {currentLangCues.map((c) => (
                     <button
                       key={c.id}
                       type="button"

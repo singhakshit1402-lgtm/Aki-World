@@ -45,11 +45,18 @@ function isVerifiedRosterPresenceKey(admOrKey: string): boolean {
   const up = (admOrKey || '').toUpperCase().trim();
   return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up]);
 }
-import { readCloudJson, writeCloudJson } from '@/lib/cloudJsonStore';
+import { readCloudJson, readCloudMeta, writeCloudJson, writeCloudMeta } from '@/lib/cloudJsonStore';
 
 // ============================================================================
 // INTERFACES & TYPES
 // ============================================================================
+export interface RadarTrailItem {
+  at: number;
+  tile: string;
+  feature: string;
+  what: string;
+}
+
 export interface ActiveStudentState {
   admissionNo: string;
   name: string;
@@ -59,11 +66,54 @@ export interface ActiveStudentState {
   gender?: 'M' | 'F';
   residency?: string;
   currentWindow: string;
+  currentFeature?: string;
+  currentDetail?: string;
+  playingSong?: string;
+  recentTrail?: RadarTrailItem[];
+  sessionActionsCount?: number;
   lastQuery: string;
   lastSuggestion?: string;
   draftKeystrokes: string;
   lastSeen: number;
   isStealth?: boolean;
+}
+
+function sanitizeRadarTrail(raw: unknown): RadarTrailItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .slice(-6)
+    .map((entry) => ({
+      at: typeof entry.at === 'number' && Number.isFinite(entry.at) ? entry.at : Date.now(),
+      tile: String(entry.tile || 'home').slice(0, 32),
+      feature: String(entry.feature || 'Browsing').slice(0, 48),
+      what: String(entry.what || '').slice(0, 120),
+    }));
+}
+
+function pushServerRadarEvent(
+  stateKey: string,
+  tile: string,
+  feature: string,
+  what: string
+): void {
+  const entry = MATRIX.activeUsers[stateKey];
+  if (!entry) return;
+  const cleanFeature = String(feature || '').trim().slice(0, 48);
+  const cleanWhat = String(what || '').trim().slice(0, 120);
+  entry.currentWindow = String(tile || entry.currentWindow || 'home').slice(0, 32);
+  if (cleanFeature) entry.currentFeature = cleanFeature;
+  if (cleanWhat) entry.currentDetail = cleanWhat;
+  const prevTrail = Array.isArray(entry.recentTrail) ? entry.recentTrail : [];
+  const last = prevTrail[prevTrail.length - 1];
+  if (!last || last.tile !== entry.currentWindow || last.feature !== cleanFeature || last.what !== cleanWhat) {
+    entry.recentTrail = [
+      ...prevTrail.slice(-5),
+      { at: Date.now(), tile: entry.currentWindow, feature: cleanFeature || 'Activity', what: cleanWhat },
+    ];
+    entry.sessionActionsCount = Math.max(entry.sessionActionsCount || 0, 0) + 1;
+  }
+  entry.lastSeen = Date.now();
 }
 
 export interface DirectChatMessage {
@@ -357,9 +407,50 @@ function persistMatrixToDisk(): void {
   }
 }
 
+const PRESENCE_KV_KEY = 'ika_live_presence_kv_v1';
+const gPresence = globalThis as unknown as {
+  __IKA_PRESENCE_KV_READ_TS__?: number;
+  __IKA_PRESENCE_KV_WRITE_TS__?: number;
+};
+
+async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
+  const now = Date.now();
+  try {
+    if (writeNow) {
+      if (now - (gPresence.__IKA_PRESENCE_KV_WRITE_TS__ || 0) < 3500) return;
+      gPresence.__IKA_PRESENCE_KV_WRITE_TS__ = now;
+      const compact: Record<string, ActiveStudentState> = {};
+      Object.entries(MATRIX.activeUsers)
+        .filter(([k, st]) => isVerifiedRosterPresenceKey(k) && now - (st.lastSeen || 0) < 20 * 60 * 1000)
+        .slice(0, 35)
+        .forEach(([k, v]) => {
+          compact[k] = {
+            ...v,
+            recentTrail: Array.isArray(v.recentTrail) ? v.recentTrail.slice(-4) : [],
+          };
+        });
+      await writeCloudMeta(PRESENCE_KV_KEY, { ts: now, users: compact });
+      return;
+    }
+
+    if (now - (gPresence.__IKA_PRESENCE_KV_READ_TS__ || 0) < 3000) return;
+    gPresence.__IKA_PRESENCE_KV_READ_TS__ = now;
+    const remote = await readCloudMeta<{ ts?: number; users?: Record<string, ActiveStudentState> }>(PRESENCE_KV_KEY);
+    if (remote?.users && typeof remote.users === 'object') {
+      Object.entries(remote.users).forEach(([k, v]) => {
+        if (!isVerifiedRosterPresenceKey(k)) return;
+        const local = MATRIX.activeUsers[k];
+        if (!local || (v.lastSeen || 0) > (local.lastSeen || 0)) {
+          MATRIX.activeUsers[k] = v;
+        }
+      });
+    }
+  } catch {}
+}
+
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 30000) {
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 4000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
@@ -606,6 +697,30 @@ export async function POST(req: NextRequest) {
     if (user && currentAdm && isAuthorizedPresence) {
       const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
       const existing = MATRIX.activeUsers[stateKey];
+      const nextWindow = String(body.currentWindow || existing?.currentWindow || 'home').slice(0, 32);
+      const nextFeature =
+        typeof body.currentFeature === 'string' && body.currentFeature.trim()
+          ? body.currentFeature.trim().slice(0, 48)
+          : existing?.currentFeature || '';
+      const nextDetail =
+        typeof body.currentDetail === 'string' && body.currentDetail.trim()
+          ? body.currentDetail.trim().slice(0, 120)
+          : existing?.currentDetail || '';
+      const nextSong =
+        typeof body.playingSong === 'string'
+          ? body.playingSong.trim().slice(0, 80)
+          : existing?.playingSong || '';
+      const incomingTrail = sanitizeRadarTrail(body.recentTrail);
+      const mergedTrail =
+        incomingTrail.length > 0
+          ? incomingTrail
+          : Array.isArray(existing?.recentTrail)
+          ? existing.recentTrail.slice(-6)
+          : [];
+      const incomingActions =
+        typeof body.sessionActionsCount === 'number' && Number.isFinite(body.sessionActionsCount)
+          ? Math.max(0, Math.floor(body.sessionActionsCount))
+          : 0;
       MATRIX.activeUsers[stateKey] = {
         admissionNo: currentAdm,
         name: isBoss ? '👑 Boss ikA (You)' : user.name || currentAdm,
@@ -614,13 +729,22 @@ export async function POST(req: NextRequest) {
         email: user.email || '',
         gender: user.gender,
         residency: user.residency,
-        currentWindow: body.currentWindow || existing?.currentWindow || 'home',
+        currentWindow: nextWindow,
+        currentFeature: nextFeature,
+        currentDetail: nextDetail,
+        playingSong: nextSong,
+        recentTrail: mergedTrail,
+        sessionActionsCount: Math.max(existing?.sessionActionsCount || 0, incomingActions),
         lastQuery: body.lastQuery || existing?.lastQuery || 'Active on Portal',
         lastSuggestion: body.lastSuggestion || existing?.lastSuggestion || '',
         draftKeystrokes: typeof body.draftKeystrokes === 'string' ? body.draftKeystrokes : existing?.draftKeystrokes || '',
         lastSeen: Date.now(),
         isStealth: isBoss ? MATRIX.stealthCloak : false,
       };
+      // Sync compact presence snapshot to Upstash KV (if configured; 0 Blob puts used)
+      if (!isBoss && (body.action === 'UPDATE_DRAFT_KEYSTROKES' || nextSong !== (existing?.playingSong || '') || nextWindow !== (existing?.currentWindow || ''))) {
+        await syncLivePresenceKvIfConfigured(true);
+      }
     }
 
     // Check 40-Second Heart Attack Timers
@@ -650,6 +774,9 @@ export async function POST(req: NextRequest) {
 
     // 1. REAL-TIME SYNC POLLING ('GET_SYNC_DATA') + KEYSTROKE/SUGGESTION STREAMING
     if (body.action === 'GET_SYNC_DATA' || body.action === 'UPDATE_DRAFT_KEYSTROKES') {
+      if (isBoss) {
+        await syncLivePresenceKvIfConfigured(false);
+      }
       const onlineRoster = Object.entries(MATRIX.activeUsers)
         .filter(([key]) => {
           if (!isVerifiedRosterPresenceKey(key)) return false;
@@ -1012,6 +1139,14 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'SUBMIT_IKA_REQUEST' && body.requestItem) {
       MATRIX.ikaRequests = [body.requestItem, ...MATRIX.ikaRequests].slice(0, 150);
+      if (isAuthorizedPresence && currentAdm) {
+        pushServerRadarEvent(
+          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          body.currentWindow || 'home',
+          'Request Box',
+          `Submitted ${body.requestItem.category || 'wish'}: "${String(body.requestItem.text || '').slice(0, 75)}"`
+        );
+      }
       await persistMatrixEverywhere();
       return NextResponse.json({
         success: true,
@@ -1049,6 +1184,14 @@ export async function POST(req: NextRequest) {
           admissionNo: adm,
           updatedAt: new Date().toISOString(),
         };
+        if (isAuthorizedPresence) {
+          pushServerRadarEvent(
+            isBoss ? 'BOSS_IKA_1402' : adm,
+            'card_studio',
+            'Mera ikA Card',
+            `Saved Soul Card (${card.archetypeTitle || card.themeId || 'Custom'})`
+          );
+        }
         await persistMatrixEverywhere();
         return NextResponse.json({ success: true, card: MATRIX.studentCards[adm] });
       }
@@ -1258,6 +1401,14 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'ADD_MARKETPLACE_ITEM' && body.item) {
       MATRIX.marketplace = [body.item, ...MATRIX.marketplace.filter((i) => i.id !== body.item.id)];
+      if (isAuthorizedPresence && currentAdm) {
+        pushServerRadarEvent(
+          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          'marketplace',
+          'P2P Marketplace',
+          `Listed: ${String(body.item.title || 'Item').slice(0, 50)} (${String(body.item.price || '')})`
+        );
+      }
       await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
@@ -1268,6 +1419,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Forbidden: Only the seller or Boss ikA can delete this listing.' }, { status: 403 });
       }
       MATRIX.marketplace = MATRIX.marketplace.filter((i) => i.id !== body.id);
+      if (isAuthorizedPresence && currentAdm && targetItem) {
+        pushServerRadarEvent(
+          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          'marketplace',
+          'P2P Marketplace',
+          `Removed listing: ${String(targetItem.title || 'Item').slice(0, 60)}`
+        );
+      }
       await persistMatrixEverywhere();
       return NextResponse.json({ success: true, marketplace: MATRIX.marketplace });
     }
@@ -1313,10 +1472,19 @@ export async function POST(req: NextRequest) {
     const first = user?.name ? user.name.split(' ')[0] : 'Dost';
     const isFemale = user?.gender === 'F';
 
-    if (user && currentAdm) {
+    const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
+    if (user && currentAdm && isAuthorizedPresence) {
       const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
+      const attName = rawAttachment?.name ? String(rawAttachment.name).slice(0, 48) : '';
+      const qSnippet = rawQuery ? rawQuery.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+      pushServerRadarEvent(
+        stateKey,
+        'chat',
+        attName ? 'AI Photo/PDF Solver' : body.lastSuggestion && body.lastQuery?.includes('[Suggestion]') ? 'AI Suggestion Pill' : 'AI Oracle Chat',
+        attName ? `Attached ${attName}${qSnippet ? ` — "${qSnippet.slice(0, 48)}"` : ''}` : qSnippet ? `Asked: "${qSnippet}"` : 'Chat interaction'
+      );
       if (MATRIX.activeUsers[stateKey]) {
-        MATRIX.activeUsers[stateKey].lastQuery = body.lastQuery || rawQuery.slice(0, 80);
+        MATRIX.activeUsers[stateKey].lastQuery = body.lastQuery || qSnippet || 'Chat query';
         if (body.lastSuggestion) {
           MATRIX.activeUsers[stateKey].lastSuggestion = body.lastSuggestion;
         }
@@ -1476,18 +1644,25 @@ export async function POST(req: NextRequest) {
       /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
         rawQuery
       );
+    const hasUploadOrDocReference =
+      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution|solutions|pdf|pdfs|file|files|uploaded|upload|document|docs|unit[\s\-]*[1-5])\b/i.test(
+        rawQuery
+      ) ||
+      /\b(solve|explain|read|check|summarize|summary|answer)\s+(?:this|the|my|full|all|above|that|uploaded|pdf|file|doc|sheet|paper|assignment)\b/i.test(
+        rawQuery
+      );
     const isSpecificQuestionOrTheory =
       !wantsFileExplicitly &&
+      !hasUploadOrDocReference &&
       (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|derivation|difference|meaning|numerical|calculate|formula|code\s+(?:and|or)\s+concept|concept\s+samjhao|quality\s*factor|resonanc|meissner)\b/i.test(
         rawQuery
       ) ||
-        (/\b(solve|program|code|write)\b/i.test(rawQuery) && !hasResourceTopicIntent));
+        /\b(solve|program|code|write)\b/i.test(rawQuery));
     const isExplicitContinuation =
       priorAssistantText.length > 80 &&
-      /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is|step\s*by\s*step)\b/i.test(
+      /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|remaining|baki|baaki|why\s+is|step\s*by\s*step|q\.?\s*\d|part\s*[a-z0-9])\b/i.test(
         rawQuery
       );
-    const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
     const ephemeralAttachment: EphemeralChatAttachment | undefined =
       rawAttachment && typeof rawAttachment === 'object' && rawAttachment.name
         ? {
@@ -1499,14 +1674,23 @@ export async function POST(req: NextRequest) {
                 : undefined,
             extractedText:
               typeof rawAttachment.extractedText === 'string'
-                ? rawAttachment.extractedText.slice(0, 12000)
+                ? rawAttachment.extractedText.slice(0, 24000)
                 : undefined,
           }
         : undefined;
 
-    // Smart PDF Rule:
-    // 1. Show matching PDFs/uploads ONCE when user asks for a related assignment/notes/file topic (even without typing literal "pdf").
-    // 2. NEVER repeat already-shown PDFs in continued chat turns, and NEVER attach on pure theory/code sub-questions — UNLESS user explicitly asks for the file/PDF again!
+    // Smart PDF & Full-Solve Rule:
+    // 1. contextMatchedFiles ALWAYS feeds matched uploaded files (or previously shown upload on follow-up) to Gemini so solving/explaining uploaded files works 100%!
+    // 2. matchedFiles (UI download cards) shows each card ONCE unless the user explicitly asks for the file/PDF again (zero spam, saves bandwidth!).
+    const priorReferencedUploads =
+      isExplicitContinuation && alreadyShownUploadIds.size > 0
+        ? allKnownUploads.filter((u) => alreadyShownUploadIds.has(u.id)).slice(0, 2)
+        : [];
+    const contextMatchedFiles = ephemeralAttachment
+      ? []
+      : rawMatchedFiles.length > 0 && (wantsFileExplicitly || hasResourceTopicIntent || hasUploadOrDocReference)
+      ? rawMatchedFiles.slice(0, 3)
+      : priorReferencedUploads;
     const matchedFiles = ephemeralAttachment
       ? []
       : wantsFileExplicitly
@@ -1517,7 +1701,7 @@ export async function POST(req: NextRequest) {
           : [])
       : isSpecificQuestionOrTheory || isExplicitContinuation
       ? []
-      : hasResourceTopicIntent
+      : hasResourceTopicIntent || hasUploadOrDocReference
       ? rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 2)
       : [];
 
@@ -1540,7 +1724,10 @@ export async function POST(req: NextRequest) {
       }
     };
 
-    const allowStaticMatch = !ephemeralAttachment && !isSpecificQuestionOrTheory && !isExplicitContinuation && (wantsFileExplicitly || hasResourceTopicIntent);
+    const allowStaticMatch =
+      !ephemeralAttachment &&
+      !isSpecificQuestionOrTheory &&
+      (wantsFileExplicitly || hasResourceTopicIntent || hasUploadOrDocReference);
     if (allowStaticMatch) {
       if (hasCppWord && hasAssignWord) {
         if (isAssign2Req || !isAssign3Req) addStaticDoc('📘 C++ Solved Assignment No. 2 (PDF)', '/cpp_assignment_2.pdf');
@@ -1614,7 +1801,7 @@ export async function POST(req: NextRequest) {
       const geminiResult = await generateGeminiChatReply({
         userQuery:
           rawQuery ||
-          'Is attached photo/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath samjhao aur agar koi question hai toh solve karo.',
+          'Is attached photo/PDF/file ko poori detail mein easy Hinglish + emojis aur clean human-readable formulas ke saath top-to-bottom analyze karo aur andar ke HAR question / numerical / sub-part ko step-by-step poora solve karo — kuch bhi skip mat karna!',
         history: safeMessages,
         userName: first,
         section: user?.section || 'CSE-2',
@@ -1623,7 +1810,7 @@ export async function POST(req: NextRequest) {
         liveSiteSnapshot: body.liveSiteSnapshot as LiveSiteSnapshot | undefined,
         learnedFacts: matchedLearned,
         allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
-        matchedFiles: matchedFiles as UploadedFileContextItem[],
+        matchedFiles: contextMatchedFiles as UploadedFileContextItem[],
         ephemeralAttachment,
       });
 

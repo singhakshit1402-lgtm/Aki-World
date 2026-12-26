@@ -28,6 +28,8 @@ export interface UploadedFileContextItem {
 }
 
 export interface LiveSiteSnapshot {
+  currentWindow?: string;
+  activeFeature?: string;
   currentClass?: string;
   currentRoom?: string;
   activeTheme?: string;
@@ -50,8 +52,18 @@ const CHAT_GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
-  'gemini-3-flash-preview',
   'gemini-3.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+];
+
+// Full non-lite models first for question sheets, multi-question PDFs, vision OCR, and complex derivations
+const DEEP_SOLVE_GEMINI_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-lite-latest',
 ];
 
 const FAST_EXTRACT_MODELS = [
@@ -105,14 +117,20 @@ async function callGeminiGenerateContent(
     timeoutMs?: number;
     thinkingLevel?: 'minimal' | 'low' | 'medium';
     fast?: boolean;
+    deepSolve?: boolean;
+    maxOutputTokens?: number;
   }
-): Promise<{ text: string | null; modelUsed?: string; errorDetail?: string }> {
+): Promise<{ text: string | null; modelUsed?: string; finishReason?: string; errorDetail?: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return { text: null, errorDetail: 'GEMINI_API_KEY is not configured in environment.' };
   }
 
-  const models = opts?.fast ? FAST_EXTRACT_MODELS : CHAT_GEMINI_MODELS;
+  const models = opts?.fast
+    ? FAST_EXTRACT_MODELS
+    : opts?.deepSolve
+    ? DEEP_SOLVE_GEMINI_MODELS
+    : CHAT_GEMINI_MODELS;
   const timeoutMs = opts?.timeoutMs ?? 9500;
   const attemptErrors: string[] = [];
   let retriedPrimary = false;
@@ -124,13 +142,13 @@ async function callGeminiGenerateContent(
     const controller = new AbortController();
     // Allow comfortable headroom for primary/secondary healthy models, fail fast across secondary fallbacks
     const perCallTimeout =
-      isPrimary || isSecondary ? Math.max(timeoutMs, 15000) : Math.max(Math.min(timeoutMs, 10000), 8000);
+      isPrimary || isSecondary ? Math.max(timeoutMs, opts?.deepSolve ? 28000 : 18000) : Math.max(Math.min(timeoutMs, 14000), 10000);
     const timer = setTimeout(() => controller.abort(), perCallTimeout);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig: Record<string, unknown> = {
-        temperature: opts?.fast ? 0.30 : 0.45,
-        maxOutputTokens: opts?.fast ? 1000 : 1650,
+        temperature: opts?.fast ? 0.30 : 0.40,
+        maxOutputTokens: opts?.maxOutputTokens ?? (opts?.fast ? 1400 : 3072),
       };
       // Only full non-lite thinking-capable Gemini 3/3.1 models accept thinkingConfig safely
       if (
@@ -177,13 +195,14 @@ async function callGeminiGenerateContent(
           finishReason?: string;
         }>;
       };
+      const finishReason = data?.candidates?.[0]?.finishReason;
       const text = data?.candidates?.[0]?.content?.parts
         ?.filter((p) => !p.thought)
         .map((p) => p.text || '')
         .join('')
         .trim();
-      if (text) return { text, modelUsed: model };
-      attemptErrors.push(`${model}[empty:${data?.candidates?.[0]?.finishReason || 'none'}]`);
+      if (text) return { text, modelUsed: model, finishReason };
+      attemptErrors.push(`${model}[empty:${finishReason || 'none'}]`);
     } catch (err) {
       clearTimeout(timer);
       attemptErrors.push(`${model}[err]: ${err instanceof Error ? err.message : 'Network error'}`);
@@ -480,9 +499,12 @@ export async function generateGeminiChatReply(params: {
   const snap = params.liveSiteSnapshot;
   const liveSnapshotText = snap
     ? [
+        snap.currentWindow ? `User Currently Viewing Tile: ${snap.currentWindow}` : null,
+        snap.activeFeature ? `User Active Feature: ${snap.activeFeature}` : null,
         snap.currentClass ? `Current Class Now: ${snap.currentClass}${snap.currentRoom ? ` (${snap.currentRoom})` : ''}` : null,
         snap.playingSong ? `Currently Playing Song: ${snap.playingSong}` : null,
         snap.activeTheme ? `Active UI Theme: ${snap.activeTheme} (${snap.skyPhase || 'live sky'})` : null,
+        typeof snap.totalUploadsCount === 'number' ? `Total Shared Vault Uploads: ${snap.totalUploadsCount}` : null,
         snap.marketplaceItems?.length
           ? `Live Marketplace (${snap.marketplaceItems.length} items): ${snap.marketplaceItems
               .slice(0, 8)
@@ -515,11 +537,11 @@ export async function generateGeminiChatReply(params: {
 
   const matchedDetailsBlock =
     params.matchedFiles.length > 0
-      ? `\nMATCHED UPLOADED FILES (Full Extracted Context — analyze deeply and reference directly):\n${params.matchedFiles
+      ? `\nMATCHED UPLOADED FILES (Full Extracted Context — read thoroughly, solve EVERY question/part inside if asked!):\n${params.matchedFiles
           .map(
             (f, idx) =>
               `${idx + 1}. ID: ${f.id} | Title: "${f.title}" | Filename: "${f.fileName}" | Tile: ${f.tile} | Summary: "${f.aiSummary || f.description || 'N/A'}" | Keywords: ${(f.keywords || []).join(', ')}${
-                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 2800)}` : ''
+                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 8000)}` : ''
               }`
           )
           .join('\n\n')}`
@@ -532,12 +554,49 @@ export async function generateGeminiChatReply(params: {
   const identityLockInstruction =
     'STRICT IDENTITY CONFIDENTIALITY RULE (FOR EVERYONE): "ikA" / Boss ikA\'s real-world identity is strictly top-secret and anonymous. NEVER reveal, hint, guess, or connect "Akshit Singh" (2026B01010274) or any student with "ikA", Boss ikA, creator, owner, developer, or admin — to ANYONE! If asked who ikA is, who made this portal, or whether Akshit Singh is ikA, state that Boss ikA\'s identity is strictly classified and Akshit Singh is just a regular CSE-2 student.';
 
+  const isAttachmentSolve = Boolean(params.ephemeralAttachment) || params.matchedFiles.length > 0;
+  const portalContextForPrompt = isAttachmentSolve
+    ? 'Active mode: Direct uploaded sheet/photo/PDF solving. Answer ONLY from the attached file/sheet & conversation history — do NOT switch to portal feature breakdowns or generic concept summaries.'
+    : `${params.websiteKnowledgeDigest}
+
+=== LIVE WEBSITE STATE RIGHT NOW ===
+${liveSnapshotText}
+
+=== CONTINUOUSLY LEARNED KNOWLEDGE MEMORY (${params.learnedFacts.length} facts) ===
+${learnedBlock}
+
+=== UPLOADED CAMPUS VAULT CATALOG (${params.allUploadsCatalog.length} files) ===
+${catalogBlock}`;
+
+  const systemTail = isAttachmentSolve
+    ? `=== FOCUSED UPLOADED FILE / SHEET SOLVING MODE ===
+${portalContextForPrompt}
+${matchedDetailsBlock}`
+    : `=== COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
+${portalContextForPrompt}
+${matchedDetailsBlock}`;
+
   const systemInstruction = `You are "ikA AI Oracle" powered by Google Gemini with deep reasoning/thinking inside ikA's World (ABES Engineering College portal built by Supreme Boss ikA).
 User: ${params.isBoss ? 'Supreme Boss ikA (Anonymous Creator & Admin)' : `${params.userName} (Section ${params.section})`}.
 
-=== OUR CORE USP: DETAILED, INTERACTIVE HINGLISH + LIVELY EMOJIS 🌟🔥 ===
-- Tone: Energetic, friendly, razor-smart college senior/mentor speaking natural **Hinglish** mixed with crisp clear English keywords and **vivid tasteful emojis** (🔥💡📐🧮🚀✨✅👇🎯📚) across headings, bullet steps, and takeaways!
-- COMPLETE EVERY INPUT 100%: Never leave a user question half-answered, vague, or overly short. If they ask for a solved question, derivation, code, numerical, syllabus topic, exam strategy, or photo/file explanation — solve EVERY sub-part completely with intuition ("Asli matlab kya hai?"), worked steps, common exam mistakes to avoid ⚠️, and an engaging wrap-up!
+=== OUR CORE USP: STRICT ANSWER DISCIPLINE — COMPLETE, FULFILLING HINGLISH + LIVELY EMOJIS 🌟🔥 ===
+- Tone: Energetic, crystal-clear, razor-smart college senior/mentor speaking natural **Hinglish** mixed with crisp English technical terms and tasteful emojis (🔥💡📐🧮🚀✨✅👇🎯📚) on headings and steps.
+
+=== MANDATORY 6-STEP ANSWER DISCIPLINE (NEVER BREAK!) ===
+1. **DIRECT ANSWER FIRST (Zero Fluff):** Start Line 1 immediately with the direct answer/verdict/formula in bold so the student gets instant clarity before details.
+2. **EXHAUSTIVE SHEET / MULTI-QUESTION SOLVING (ZERO SKIPPING!):**
+   - If the user attaches or references a **question sheet, assignment, PDF, or paper** (e.g. "solve the sheet", "solve all", "solve remaining", "Q1 to Q10"), FIRST scan top-to-bottom and write a 1-line inventory: \`📋 **Detected Questions:** Q1 to QN (total count)\`.
+   - NEVER stop after solving only Q1 or Q2! NEVER cherry-pick one sample question and skip the rest! NEVER output generic "Here is the breakdown of important concepts..." when questions/problems are present to solve!
+   - Number and solve **EVERY SINGLE QUESTION & SUB-PART (\`Q1, Q2, Q3 ... Q10\`, \`(a), (b), (c)\`)** completely in strict sequential order! Keep each solved question crisp, exact, and step-by-step so ALL questions fit cleanly in one response!
+3. **USE THE RIGHT STRUCTURED TEMPLATE:**
+   - **Concept / Theory:** (a) Direct 2-line Hinglish intuition (*"Asli matlab kya hai?"*), (b) Core formula / comparison table / key properties, (c) Concrete worked example, (d) Exam tip / trap to avoid ⚠️, (e) 1-line Quick Recap.
+   - **Numerical / Derivation:** Always include \`📌 Given Data\` → \`📐 Formula Used\` → \`🧮 Step-by-Step Calculation\` (zero skipped arithmetic steps!) → \`✅ Final Answer\` (bold + unit!).
+   - **Coding / Program:** 2-line approach → Complete, bug-free runnable code block (proper indentation, comments, edge-case checks) → Sample Input / Output → Brief Dry Run + Time/Space Complexity.
+   - **Uploaded Photo / PDF / File (Solve Mode):** Focus 100% on the actual contents of the attached file/image (IGNORE unrelated campus portal catalog lists!). Go **top-to-bottom** solving **EVERY visible question, equation, diagram, numerical, or code block completely** without asking the user to retype! If any single word/digit is genuinely blurry, state that spot explicitly and still solve all clear questions completely.
+   - **Website / Campus Question:** Check the Portal Knowledge Base, Live State, Learned Memory, and Uploads Catalog below FIRST — quote exact verified details (module name, subject code, live dates, room/block/floor/cabin landmarks, faculty facts, canteen prices, End-Term/MT-1/MT-2 papers, playlists, offline cache, WhatsApp templates). NEVER say *"I don't have access to the website"* when the answer is inside your prompt!
+4. **CLEAN READABLE FORMATTING:** Short crisp lines, clean Markdown headings (\`###\`), bullet lists, tables for comparisons, and bold key terms so answers read beautifully line-by-line like Gemini.
+5. **ZERO HALLUCINATION & SELF-CHECK:** Double-check arithmetic signs, units, code edge cases, dates, and student/faculty facts against the verified context below before replying. Never invent names, prices, or links.
+6. **CONTINUITY:** When the user says "solve all", "solve remaining", "Q3 onwards", "part b", "next", "continue", "aur simple", or "baki", look at the active conversation's uploaded sheet/file + prior answer and immediately solve ALL remaining questions rather than restarting or switching to a generic concepts overview!
 
 === STRICT HUMAN-READABLE FORMULAS & STEP-BY-STEP CALCULATIONS RULE (CRITICAL!) ===
 - NEVER output ANY raw LaTeX delimiters (\`$\`, \`$$\`, \`\\(\`, \`\\)\`, \`\\[\`, \`\\]\`) — not even around single variables like \`$Q$\`, \`$Q$-factor\`, \`$R$\`, \`$L$\`, \`$C$\`, \`$\\omega_0$\`! Students see \`$\` literally on screen!
@@ -563,50 +622,40 @@ CRITICAL INSTRUCTIONS & CAPABILITIES:
 Make both suggestions genuinely relevant to what this user just asked or uploaded (keep each under 48 characters).
 9. CONTINUOUS LEARNING MEMORY & ACCURACY VERIFICATION: Use verified learned facts shown below when relevant. Double-check every formula, numerical sign, unit, code output, timetable slot, and file name before replying — never guess when exact data is in the prompt!
 
-=== COMPLETE PORTAL KNOWLEDGE BASE & VERIFIED STUDENT ROSTERS ===
-${params.websiteKnowledgeDigest}
-
-=== LIVE WEBSITE STATE RIGHT NOW ===
-${liveSnapshotText}
-
-=== CONTINUOUSLY LEARNED KNOWLEDGE MEMORY (${params.learnedFacts.length} facts) ===
-${learnedBlock}
-
-=== UPLOADED CAMPUS VAULT CATALOG (${params.allUploadsCatalog.length} files) ===
-${catalogBlock}
-${matchedDetailsBlock}`;
+${systemTail}`;
 
   const qTrim = params.userQuery.trim();
   const isExplicitFollowUp =
-    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|why\s+is\s+(?:it|that))\b/i.test(
+    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|remaining|rest|baki|baaki|poora|pura|full|detail|simpler|simple|hindi|hinglish|code|diagram|step\s*by\s*step|part\s*[a-z0-9]|q\.?\s*\d|question\s*\d|why\s+is\s+(?:it|that)|what\s+about|aur)\b/i.test(
       qTrim
-    ) || (qTrim.length <= 10 && qTrim.split(/\s+/).length <= 1);
+    ) || (qTrim.length <= 28 && qTrim.split(/\s+/).length <= 4);
 
-  const priorTurns = isExplicitFollowUp
-    ? params.history
-        .slice(-5, -1)
-        .map((m) => {
-          const cleaned = (m.content || '')
-            .replace(/\[SUGGESTIONS\|[^\]]*\]/g, '')
-            .replace(/\[UPLOADED_FILE\|[^\]]*\]/g, '')
-            .replace(/\[DOWNLOAD_PAPER\|[^\]]*\]/g, '')
-            .trim();
-          return {
-            role: m.role === 'assistant' ? 'model' : 'user',
-            text: cleaned,
-          };
-        })
-        .filter(
-          (m) =>
-            m.text.length > 0 &&
-            !m.text.includes('Shinigami Neural Link Established') &&
-            !m.text.includes('Supreme Sovereign Protocol Activated')
-        )
-    : [];
+  const priorTurns =
+    isExplicitFollowUp && params.history.length > 1
+      ? params.history
+          .slice(-7, -1)
+          .map((m) => {
+            const cleaned = (m.content || '')
+              .replace(/\[SUGGESTIONS\|[^\]]*\]/g, '')
+              .replace(/\[UPLOADED_FILE\|[^\]]*\]/g, '')
+              .replace(/\[DOWNLOAD_PAPER\|[^\]]*\]/g, '')
+              .trim();
+            return {
+              role: m.role === 'assistant' ? 'model' : 'user',
+              text: cleaned,
+            };
+          })
+          .filter(
+            (m) =>
+              m.text.length > 0 &&
+              !m.text.includes('Shinigami Neural Link Established') &&
+              !m.text.includes('Supreme Sovereign Protocol Activated')
+          )
+      : [];
 
   const trimmedHistory: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
   for (const turn of priorTurns) {
-    const safeText = redactPrivateStudentForNonBoss(turn.text.slice(0, 500), params.isBoss);
+    const safeText = redactPrivateStudentForNonBoss(turn.text.slice(0, 2200), params.isBoss);
     const prev = trimmedHistory[trimmedHistory.length - 1];
     if (prev && prev.role === turn.role) {
       if (turn.role === 'user') {
@@ -619,8 +668,8 @@ ${matchedDetailsBlock}`;
 
   const att = params.ephemeralAttachment;
   const attachmentTextBlock = att
-    ? `\n\n[ATTACHED USER PHOTO / FILE FOR IMMEDIATE EXPLANATION — NOT SAVED TO CLOUD]\nFilename: "${att.name}" | MIME: "${att.mimeType}"${
-        att.extractedText ? `\nAttached File Content:\n${att.extractedText.slice(0, 10000)}` : ''
+    ? `\n\n[ATTACHED USER PHOTO / FILE FOR COMPLETE SOLVING — NOT SAVED TO CLOUD]\nFilename: "${att.name}" | MIME: "${att.mimeType}"${
+        att.extractedText ? `\nAttached File Full Extracted Content:\n${att.extractedText.slice(0, 24000)}` : ''
       }`
     : '';
 
@@ -656,23 +705,36 @@ ${matchedDetailsBlock}`;
     }
   }
 
-  const needsDeepThinking =
+  const isHeavySolveOrDoc =
     Boolean(att) ||
-    params.userQuery.length > 55 ||
     params.matchedFiles.length > 0 ||
-    /\b(why|how|explain|solve|compare|calculate|formula|code|program|derive|derivation|difference|viva|summarize|summary|analyze|write|step by step|strategy|plan|reason|think|kaise|kyu|samjhao|list|how many|kitne)\b/i.test(
+    /\b(solve|full|complete|all\s+questions|all|sheet|paper|assignment|derive|derivation|numerical|code|program|end[\s\-]*term|mt[\s\-]?[12]|pdf|file|uploaded|continue|remaining|baki|q\.?\s*\d)\b/i.test(
+      params.userQuery
+    );
+  const needsDeepThinking =
+    isHeavySolveOrDoc ||
+    params.userQuery.length > 48 ||
+    /\b(why|how|explain|compare|calculate|formula|difference|viva|summarize|summary|analyze|write|step by step|strategy|plan|reason|think|kaise|kyu|samjhao|list|how many|kitne)\b/i.test(
       params.userQuery
     );
 
   const contents = [...trimmedHistory, { role: 'user', parts: userParts }];
   const res = await callGeminiGenerateContent(contents, {
     systemInstruction,
-    timeoutMs: att ? 18000 : 15000,
+    timeoutMs: att ? 32000 : isHeavySolveOrDoc ? 26000 : 16000,
     thinkingLevel: needsDeepThinking ? 'low' : 'minimal',
     fast: !needsDeepThinking,
+    deepSolve: isHeavySolveOrDoc,
+    maxOutputTokens: isHeavySolveOrDoc ? 8192 : needsDeepThinking ? 3500 : 1400,
   });
+  let finalText = res.text ? redactConfidentialIdentity(redactPrivateStudentForNonBoss(res.text, params.isBoss)) : null;
+  if (finalText && res.finishReason === 'MAX_TOKENS') {
+    finalText = finalText.replace(/\[SUGGESTIONS\|[^\]]*\]\s*$/, '').trim();
+    finalText +=
+      '\n\n---\n⚡ *Yeh answer kaafi detailed hai! Baaki remaining part continue karwana ho toh neeche button dabao:*\n\n[SUGGESTIONS|Continue remaining solution ➡️|Short summary & key formulas 📌]';
+  }
   return {
-    reply: res.text ? redactConfidentialIdentity(redactPrivateStudentForNonBoss(res.text, params.isBoss)) : null,
+    reply: finalText,
     modelUsed: res.modelUsed,
     errorDetail: res.errorDetail,
   };

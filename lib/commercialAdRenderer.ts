@@ -1,4 +1,5 @@
 export type CommercialAspect = '16:9' | '9:16' | '1:1';
+export type CommercialVoiceLang = 'studio' | 'hinglish';
 
 export type CommercialTargetView =
   | 'home'
@@ -119,6 +120,80 @@ export const COMMERCIAL_VOICE_CUES: CommercialVoiceCue[] = [
     targetView: 'home',
   },
 ];
+
+// Natural conversational Hinglish cues matched directly to /public/ad_voice_hinglish.wav
+export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
+  {
+    id: 'hv1',
+    adStartSec: 0.12,
+    adEndSec: 1.84,
+    voiceOffsetSec: 0.0,
+    voiceDurSec: 1.72,
+    text: "Ye hai ikA's World — campus super AI.",
+    words: ['Ye', 'hai', "ikA's", 'World', '—', 'campus', 'super', 'AI.'],
+    chipLabel: 'Overview →',
+    targetView: 'home',
+  },
+  {
+    id: 'hv2',
+    adStartSec: 3.12,
+    adEndSec: 4.79,
+    voiceOffsetSec: 1.78,
+    voiceDurSec: 1.665,
+    text: 'End-sem papers aur safe bunk — ek tap pe.',
+    words: ['End-sem', 'papers', 'aur', 'safe', 'bunk', '—', 'ek', 'tap', 'pe.'],
+    chipLabel: 'Ask ikA AI →',
+    targetView: 'chat',
+  },
+  {
+    id: 'hv3',
+    adStartSec: 6.22,
+    adEndSec: 9.08,
+    voiceOffsetSec: 3.505,
+    voiceDurSec: 2.86,
+    text: 'Ek baar poocho, solved PDF offline.',
+    words: ['Ek', 'baar', 'poocho,', 'solved', 'PDF', 'offline.'],
+    chipLabel: '10 PYQ PDFs →',
+    targetView: 'papers',
+  },
+  {
+    id: 'hv4',
+    adStartSec: 9.25,
+    adEndSec: 12.25,
+    voiceOffsetSec: 6.425,
+    voiceDurSec: 3.0,
+    text: 'Notes, chat, aur cabin maps — ek jagah.',
+    words: ['Notes,', 'chat,', 'aur', 'cabin', 'maps', '—', 'ek', 'jagah.'],
+    chipLabel: '5-Block Map →',
+    targetView: 'cabin',
+  },
+  {
+    id: 'hv5',
+    adStartSec: 13.05,
+    adEndSec: 15.62,
+    voiceOffsetSec: 9.485,
+    voiceDurSec: 2.565,
+    text: 'Ab campus ki saari tension khatam.',
+    words: ['Ab', 'campus', 'ki', 'saari', 'tension', 'khatam.'],
+    chipLabel: '75% Bunk & Hub →',
+    targetView: 'bunk_sgpa',
+  },
+  {
+    id: 'hv6',
+    adStartSec: 16.35,
+    adEndSec: 18.2,
+    voiceOffsetSec: 12.11,
+    voiceDurSec: 1.845,
+    text: "ikA's World — abhi try karo.",
+    words: ["ikA's", 'World', '—', 'abhi', 'try', 'karo.'],
+    chipLabel: 'Launch Portal →',
+    targetView: 'home',
+  },
+];
+
+export function getVoiceCuesForLang(voiceLang: CommercialVoiceLang = 'studio'): CommercialVoiceCue[] {
+  return voiceLang === 'hinglish' ? COMMERCIAL_HINGLISH_VOICE_CUES : COMMERCIAL_VOICE_CUES;
+}
 
 export interface CommercialLiveData {
   totalStudents: number;
@@ -554,8 +629,12 @@ export function getCurrentCommercialAct(tSec: number): CommercialActSpec {
   );
 }
 
-export function getActiveVoiceCue(tSec: number): { cue: CommercialVoiceCue; progress: number } | null {
-  const cue = COMMERCIAL_VOICE_CUES.find((c) => tSec >= c.adStartSec && tSec <= c.adEndSec);
+export function getActiveVoiceCue(
+  tSec: number,
+  voiceLang: CommercialVoiceLang = 'studio'
+): { cue: CommercialVoiceCue; progress: number } | null {
+  const cues = getVoiceCuesForLang(voiceLang);
+  const cue = cues.find((c) => tSec >= c.adStartSec && tSec <= c.adEndSec);
   if (!cue) return null;
   const dur = Math.max(0.2, cue.adEndSec - cue.adStartSec);
   return { cue, progress: clamp01((tSec - cue.adStartSec) / dur) };
@@ -573,7 +652,8 @@ export function renderCommercialFrame(
   data: CommercialLiveData,
   images: CommercialImageMap,
   audioBars: number[] | null = null,
-  showCanvasCaptions = true
+  showCanvasCaptions = true,
+  voiceLang: CommercialVoiceLang = 'studio'
 ): void {
   const safeT = ((tSec % COMMERCIAL_TOTAL_SEC) + COMMERCIAL_TOTAL_SEC) % COMMERCIAL_TOTAL_SEC;
   const act = getCurrentCommercialAct(safeT);
@@ -1175,7 +1255,7 @@ export function renderCommercialFrame(
 
   // Optional clean kinetic karaoke caption strip rendered inside video when Captions ON (baked cleanly into export too!)
   if (showCanvasCaptions) {
-    const active = getActiveVoiceCue(safeT);
+    const active = getActiveVoiceCue(safeT, voiceLang);
     if (active) {
       const { cue, progress } = active;
       const capFont = `700 ${Math.round(unit * (isPortrait ? 14 : 15))}px system-ui, -apple-system, sans-serif`;
@@ -1228,6 +1308,7 @@ export class CommercialSoundtrackEngine {
 
   private bgBuffer: AudioBuffer | null = null;
   private voiceBuffer: AudioBuffer | null = null;
+  private voiceBuffers: Partial<Record<CommercialVoiceLang, AudioBuffer | null>> = {};
   private activeBgSource: AudioBufferSourceNode | null = null;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
@@ -1236,6 +1317,7 @@ export class CommercialSoundtrackEngine {
   private isRunning = false;
   private isMuted = false;
   private voiceEnabled = true;
+  private voiceLang: CommercialVoiceLang = 'studio';
   private getTimeSec: () => number;
   private lastClockSec = 0;
   private firedVoiceCues = new Set<string>();
@@ -1311,16 +1393,22 @@ export class CommercialSoundtrackEngine {
         return null;
       }
     };
-    this.loadPromise = Promise.all([fetchDecode('/ad_bg_exact.mp3'), fetchDecode('/ad_voice_studio.wav')]).then(
-      ([bg, voice]) => {
-        if (this.ctx.state === 'closed') return;
-        this.bgBuffer = bg;
-        this.voiceBuffer = voice;
-        if (this.isRunning) {
-          this.restartBgAt(this.getTimeSec());
-        }
+    this.loadPromise = Promise.all([
+      fetchDecode('/ad_bg_exact.mp3'),
+      fetchDecode('/ad_voice_studio.wav'),
+      fetchDecode('/ad_voice_hinglish.wav'),
+    ]).then(([bg, studioVoice, hinglishVoice]) => {
+      if (this.ctx.state === 'closed') return;
+      this.bgBuffer = bg;
+      this.voiceBuffers = {
+        studio: studioVoice,
+        hinglish: hinglishVoice,
+      };
+      this.voiceBuffer = this.voiceBuffers[this.voiceLang] || studioVoice || hinglishVoice;
+      if (this.isRunning) {
+        this.restartBgAt(this.getTimeSec());
       }
-    );
+    });
     return this.loadPromise;
   }
 
@@ -1366,6 +1454,20 @@ export class CommercialSoundtrackEngine {
       }
       this.bgGain.gain.setTargetAtTime(0.95, this.ctx.currentTime, 0.08);
     }
+  }
+
+  public setVoiceLang(lang: CommercialVoiceLang) {
+    if (this.voiceLang === lang) return;
+    this.voiceLang = lang;
+    this.voiceBuffer = this.voiceBuffers[lang] || this.voiceBuffers.studio || this.voiceBuffers.hinglish || null;
+    this.firedVoiceCues.clear();
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {}
+      this.activeVoiceSource = null;
+    }
+    this.bgGain.gain.setTargetAtTime(0.95, this.ctx.currentTime, 0.08);
   }
 
   private restartBgAt(sec: number) {
@@ -1441,7 +1543,7 @@ export class CommercialSoundtrackEngine {
       }
       this.lastClockSec = t;
 
-      const active = this.voiceEnabled ? getActiveVoiceCue(t) : null;
+      const active = this.voiceEnabled ? getActiveVoiceCue(t, this.voiceLang) : null;
       this.bgGain.gain.setTargetAtTime(active ? 0.44 : 0.95, this.ctx.currentTime, 0.09);
 
       if (this.captureMode && t >= COMMERCIAL_TOTAL_SEC - 0.5) {

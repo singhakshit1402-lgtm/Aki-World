@@ -820,34 +820,34 @@ export function buildRandomBossPromoHookUrl(item: {
 
   const promoTemplates: Array<{ badge: string; headline: string; body: string }> = [
     {
-      badge: '🎧 ZERO-AD MUSIC + NOTES',
-      headline: `Spotify ads se pak gaye?`,
-      body: `Apni 1 personal playlist banao FREE + "${shortTitle}" abhi website par drop hua hai!`,
+      badge: '🎓 NEW ON PORTAL • END-SEM PYQs',
+      headline: `All 10 Subjects End-Term PYQs Live Ho Gaye!`,
+      body: `Portal par naya End-Term PYQs Vault (Maths, C++, Physics, BEE, Electronics, EVS, Mech, AI PDFs) + "${shortTitle}" add ho gaya hai:`,
     },
     {
-      badge: '⚡ AI DOUBT SOLVER + DROP',
-      headline: `2 AM Doubt Solver on ikA Campus Hub`,
-      body: `Photo ya PDF bhejo Hinglish solution pao, plus latest "${shortTitle}" check karo:`,
+      badge: '🏛️ END-SEM UPDATE • 1-TAP SOLVER',
+      headline: `End-Sem Papers + Hinglish AI Sheet Solver`,
+      body: `Portal par naye End-Sem last-year PDFs + question sheet poora solve karne wala AI Solver & "${shortTitle}" live hai:`,
     },
     {
-      badge: '🔥 ALL-IN-ONE CAMPUS HACK',
-      headline: `${secTag} Secret Exam & Bunk Hub`,
-      body: `Solved papers, 75% Safe Bunk, Zero-Ad Songs & naya "${shortTitle}" drop live hai:`,
+      badge: '🧭 NEW DROP • CABIN PHOTOS + END-SEM',
+      headline: `5-Block Teacher Cabins & End-Sem Papers Added`,
+      body: `Exam se pehle teachers ke real cabins ki photos, End-Sem PYQ pack aur latest "${shortTitle}" portal par open karo:`,
     },
     {
-      badge: '🚀 SKIP WHATSAPP SPAM',
-      headline: `One Portal for Everything ABES`,
-      body: `Live Timetable, SGPA predictor, Music Studio & latest "${shortTitle}" Overview par open hai:`,
+      badge: '🔥 NEWLY INTRODUCED ON ikA HUB',
+      headline: `${secTag} End-Term Pack + Real-Time Study AI`,
+      body: `Naya End-Term Papers Hub (All/MT-1/MT-2/End-Term tabs) + "${shortTitle}" abhi portal par drop hua hai:`,
     },
     {
-      badge: '💎 NO ADS • FREE MUSIC & STUDY',
-      headline: `Build Your Own Playlist Free + Solved Files`,
-      body: `Loop 1, Queue, AI chat & new upload "${shortTitle}" sab seedha home page par:`,
+      badge: '📚 EXAM CRUNCH • JUST ADDED',
+      headline: `Last-Year End-Sem PDFs + Instant Notes Vault`,
+      body: `Whatsapp scroll chhodo — portal par naye End-Sem question papers, syllabus, cabins aur "${shortTitle}" 1 tap par hai:`,
     },
     {
-      badge: '📚 EXAM + CHILL MODE',
-      headline: `Why scroll 500 chats for 1 file?`,
-      body: `AI se pucho, gaane suno bina ads ke aur "${shortTitle}" dekho 1 tap me:`,
+      badge: '⚡ FRESH PORTAL DROP',
+      headline: `End-Sem Revision Hub + Hinglish AI Solver`,
+      body: `Portal par naya End-Term PYQ collection + step-by-step AI solver aur "${shortTitle}" sabke liye unlock hai:`,
     },
   ];
 
@@ -1010,13 +1010,13 @@ export function buildAcademicRollerSlides(params: {
     });
   });
 
-  // 6. Zero-Ad Free Music Hook (User's 1 Playlist + Loop + Queue + Peak Drop)
+  // 6. Zero-Ad Free Music Hook (Unlimited Playlists + Taste Mix + Loop + Queue + Offline Cache)
   slides.push({
     id: 'spotify-killer-music',
     tag: 'FREE MUSIC',
     icon: '🎧',
-    title: 'Zero-Ad Music Studio: Make Your 1 Playlist, Loop 1/All & Up-Next Queue',
-    subtitle: 'Stream full songs & Chorus Drops free — search any song & build your own playlist',
+    title: 'Zero-Ad Music Studio: Unlimited Playlists, Original-Singer Search & Taste Mix',
+    subtitle: 'Offline cached songs, Repeat Off/All/1, Up-Next Queue, Sleep Timer & Peak Chorus Drop',
     ctaLabel: 'Open Studio 🎵',
     actionType: 'view',
     target: 'playlists',
