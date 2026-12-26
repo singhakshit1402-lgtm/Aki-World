@@ -1820,7 +1820,8 @@ export async function POST(req: NextRequest) {
           redactPrivateStudentForNonBoss(
             `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
             isBoss
-          )
+          ),
+          rawQuery
         );
 
         // Auto-learning from regular user chat inputs is disabled to save Gemini quota & Upstash bandwidth.
@@ -1891,7 +1892,8 @@ export async function POST(req: NextRequest) {
               'C++ Assignment 2 & 3 Solved 💻'
             ),
             isBoss
-          )
+          ),
+          rawQuery
         ),
         matchedUploads: matchedFiles,
         geminiActive: false,
@@ -1937,7 +1939,8 @@ export async function POST(req: NextRequest) {
               "Tea Men's Cafe ka menu dikhao ☕"
             ),
             isBoss
-          )
+          ),
+          rawQuery
         ),
         geminiActive: false,
         geminiConfigured: geminiActive,

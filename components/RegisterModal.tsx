@@ -101,7 +101,7 @@ export default function RegisterModal({ onSuccess }: { onSuccess: (user: Student
       detectedSection = 'CSE-2';
     } else {
       if (!namePart || !admPart) {
-        setError('Email format invalid! Format must be: firstname.admissionNo@abes.ac.in (e.g. akshit.26b01010274@abes.ac.in)');
+        setError('Email format invalid! Format must be: firstname.admissionNo@abes.ac.in (e.g. firstname.26b01010123@abes.ac.in)');
         return;
       }
 

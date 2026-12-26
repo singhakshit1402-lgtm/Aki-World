@@ -9441,9 +9441,18 @@ export default function CampusAIChat() {
     }
 
     // 3. Identity & Boss Queries
-    if (clean.includes('who is the boss') || clean.includes('who is ika') || clean.includes('boss kaun')) {
+    if (
+      clean.includes('who is the boss') ||
+      clean.includes('who is boss') ||
+      clean.includes('who is ika') ||
+      clean.includes('boss kaun') ||
+      clean.includes('boss kon') ||
+      clean.includes('ika kaun') ||
+      clean.includes('ika kon') ||
+      clean.includes('portal ka boss')
+    ) {
       if (isBoss) return wrapRoleReply(`Aap khud **Supreme Architect Boss ikA (1402 Override)** hain! Poora CSE-2 portal aapke kadmo me hai! 👑🔥`, 'Mera profile dikhao');
-      return wrapRoleReply(`👑 **THE SOVEREIGN GOD OF THIS WEBSITE IS "ikA"!** ⚡🍎\n\nBoss **ikA** Section CSE-2 ke anonymous supreme architect hain! Unka asli naam aur chehra top-secret encrypted vault me lock hai 🤫🔒.`, 'Dr. Prerana Mohapatra ka profile dikhao');
+      return wrapRoleReply(`👑 **THE SOVEREIGN ARCHITECT OF THIS PORTAL IS "ikA"!** ⚡🍎\n\nBoss **ikA** ki asli identity aur chehra completely anonymous aur encrypted vault mein classified hai — koi bhi student name isse linked nahi hai 🤫🔒.`, 'Dr. Prerana Mohapatra ka profile dikhao');
     }
 
     if (clean.includes('mei kaun') || clean.includes('main kaun') || clean.includes('mai kaun') || clean.includes('who am i') || clean.includes('mera naam kya') || clean.includes('mera profile') || clean.includes('mujhe jaante ho')) {
@@ -9896,7 +9905,7 @@ export default function CampusAIChat() {
       /\b(again|dubara|phir\s*se|re-?send|repeat)\b/i.test(effectiveQuery);
 
     const cleanSessionReply = (rawReply: string): string => {
-      const redacted = redactConfidentialIdentity(rawReply);
+      const redacted = redactConfidentialIdentity(rawReply, effectiveQuery);
       const isSpecificTheoryOrSubQ =
         !userRequestedFileOrDownload &&
         (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|difference|meaning|numerical|calculate|formula|quality\s*factor|resonanc|meissner)\b/i.test(

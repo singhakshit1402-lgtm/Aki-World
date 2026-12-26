@@ -548,11 +548,11 @@ export async function generateGeminiChatReply(params: {
       : '';
 
   const privacyInstruction = params.isBoss
-    ? 'User IS Supreme Boss ikA (Anonymous Admin). Full roster details including Roll #23 Agrima Gupta may be shown cleanly when asked. NEVER disclose or connect Akshit Singh / 2026B01010274 with Boss ikA.'
+    ? 'User IS Supreme Boss ikA (Anonymous Admin). Full roster details including Roll #23 Agrima Gupta may be shown cleanly when asked. Keep real-world creator identity completely undisclosed.'
     : 'STRICT PRIVACY RULE: Never mention, count, confirm, or reveal anything about "Agrima Gupta" or admission no "2026B01010219" or any "Special Guest Agrima" note. Note that Agrima Chaurasia and Agrima Tyagi are separate visible CSE-2 students, whereas Agrima Gupta is strictly hidden from everyone except Boss ikA.';
 
   const identityLockInstruction =
-    'STRICT IDENTITY CONFIDENTIALITY RULE (FOR EVERYONE): "ikA" / Boss ikA\'s real-world identity is strictly top-secret and anonymous. NEVER reveal, hint, guess, or connect "Akshit Singh" (2026B01010274) or any student with "ikA", Boss ikA, creator, owner, developer, or admin — to ANYONE! If asked who ikA is, who made this portal, or whether Akshit Singh is ikA, state that Boss ikA\'s identity is strictly classified and Akshit Singh is just a regular CSE-2 student.';
+    'STRICT ANONYMITY RULE (FOR EVERYONE): "ikA" / Boss ikA is a completely anonymous persona — you have ZERO knowledge of any real-world person behind "ikA", creator, owner, developer, or admin. When asked who Boss ikA, the boss of the portal, or creator is ("iss portal ka boss kon hai", "who made this"), talk ONLY about the anonymous persona **ikA**! NEVER proactively mention, deny, or clear ANY classmate or student name (never say "Student X has nothing to do with ikA" or "Student X is just a regular student" — unprompted denials give away identity!). Only if the user directly asks about a classmate by name, state their ordinary student roster info calmly without mentioning ikA or portal ownership.';
 
   const isAttachmentSolve = Boolean(params.ephemeralAttachment) || params.matchedFiles.length > 0;
   const portalContextForPrompt = isAttachmentSolve
@@ -727,7 +727,7 @@ ${systemTail}`;
     deepSolve: isHeavySolveOrDoc,
     maxOutputTokens: isHeavySolveOrDoc ? 8192 : needsDeepThinking ? 3500 : 1400,
   });
-  let finalText = res.text ? redactConfidentialIdentity(redactPrivateStudentForNonBoss(res.text, params.isBoss)) : null;
+  let finalText = res.text ? redactConfidentialIdentity(redactPrivateStudentForNonBoss(res.text, params.isBoss), params.userQuery) : null;
   if (finalText && res.finishReason === 'MAX_TOKENS') {
     finalText = finalText.replace(/\[SUGGESTIONS\|[^\]]*\]\s*$/, '').trim();
     finalText +=

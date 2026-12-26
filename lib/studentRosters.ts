@@ -253,10 +253,12 @@ export function redactPrivateStudentForNonBoss(text: string, isBoss: boolean): s
     .replace(/Special Guest:\s*Agrima[^\n]*/gi, '');
 }
 
-/** Prevents revealing to anyone that Akshit Singh (2026B01010274) is Boss ikA / Creator. */
-export function redactConfidentialIdentity(text: string): string {
+/** Prevents revealing or unpromptedly denying Akshit Singh (2026B01010274) in connection with Boss ikA / Creator. */
+export function redactConfidentialIdentity(text: string, userQuery = ''): string {
   if (!text) return text;
-  return text
+  const queryAskedSubject = /\b(?:akshit|2026b01010274|26b01010274)\b/i.test(userQuery);
+
+  let cleaned = text
     .replace(/\bBoss\s+ikA\s*[—–\-:]\s*Akshit\s+Singh(?:\s*\([^)]*\))?/gi, 'Boss ikA')
     .replace(
       /\bAkshit\s+Singh\s*(?:\([^)]*\))?\s*(?:is|hi|he|=|:|—|–|-)\s*(?:the\s+)?(?:Supreme\s+)?(?:Boss\s+)?ikA\b/gi,
@@ -271,4 +273,23 @@ export function redactConfidentialIdentity(text: string): string {
       /\bAkshit\s+Singh[\w\s,()]{0,24}(?:Creator|Supreme\s+Architect|Boss\s+ikA|Sovereign\s+Boss|Owner|Admin)\b/gi,
       'Boss ikA'
     );
+
+  // Strip unprompted self-snitching denials (e.g. "Akshit Singh ek regular CSE-2 student hai aur uska ikA se koi lena-dena nahi hai")
+  if (!queryAskedSubject) {
+    cleaned = cleaned
+      .split('\n')
+      .map((line) => {
+        if (!/\b(?:akshit(?:\s+singh)?|2026b01010274|26b01010274)\b/i.test(line)) return line;
+        const keptSentences = line
+          .split(/(?<=[.!?।])\s+/)
+          .filter((sent) => !/\b(?:akshit(?:\s+singh)?|2026b01010274|26b01010274)\b/i.test(sent));
+        return keptSentences.join(' ').trim();
+      })
+      .filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === '')))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  return cleaned;
 }
