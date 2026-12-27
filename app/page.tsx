@@ -2,7 +2,12 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import RegisterModal, { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER } from '@/components/RegisterModal';
-import { parseDeviceLabelWithModel } from '@/lib/deviceBrand';
+import {
+  AUTH_SESSION_EPOCH,
+  CLIENT_AUTH_EPOCH_KEY,
+  parseDeviceLabelWithModel,
+} from '@/lib/deviceBrand';
+import CommandSpotlightModal, { type SpotlightActionItem } from '@/components/CommandSpotlightModal';
 import AppDownloadCampaign from '@/components/AppDownloadCampaign';
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
@@ -4522,6 +4527,18 @@ export default function CampusAIChat() {
   );
   const pendingAutoplaySongCmdRef = useRef<RemoteSongCommandPayload | null>(null);
   const remoteSongExecutorRef = useRef<((cmd: RemoteSongCommandPayload) => Promise<void>) | null>(null);
+  const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSpotlightOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyShortcut);
+    return () => window.removeEventListener('keydown', onKeyShortcut);
+  }, []);
 
   useEffect(() => {
     if (typeof navigator === 'undefined') return;
@@ -5581,6 +5598,10 @@ export default function CampusAIChat() {
           deviceLabel: devMetaForSync.deviceLabel,
           deviceNumber: devMetaForSync.deviceNumber,
           totalDevices: devMetaForSync.totalDevices,
+          authEpoch:
+            typeof window !== 'undefined'
+              ? localStorage.getItem(CLIENT_AUTH_EPOCH_KEY) || AUTH_SESSION_EPOCH
+              : AUTH_SESSION_EPOCH,
           silentInspect: isSilentInspect,
           currentWindow,
           currentFeature: liveActivityRef.current.feature,
@@ -5801,11 +5822,23 @@ export default function CampusAIChat() {
           }
         }
 
-        if (data.isKicked && !isBoss) {
+        if ((data.isKicked && !isBoss) || data.forceSessionReset) {
           setIsSidebarOpen(false);
           sessionStorage.removeItem('campus_tab_user');
           sessionStorage.removeItem('ika_silent_session');
           localStorage.removeItem('campus_user');
+          localStorage.removeItem('ika_active_device_info_v1');
+          if (data.forceSessionReset) {
+            try {
+              localStorage.setItem(CLIENT_AUTH_EPOCH_KEY, AUTH_SESSION_EPOCH);
+            } catch {}
+            setInitialAuthError('Portal upgraded ✨ Ek baar fresh login karein — aage sab normal auto-login chalega!');
+            fetch('/api/auth/device', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'FORGET_DEVICE' }),
+            }).catch(() => {});
+          }
           setCurrentUser(null);
           setCurrentWindow('home');
         }
@@ -8769,6 +8802,7 @@ export default function CampusAIChat() {
           };
           if (!cancelled && res.ok && data.ok && data.user) {
             localStorage.removeItem('ika_manual_logout');
+            localStorage.setItem(CLIENT_AUTH_EPOCH_KEY, AUTH_SESSION_EPOCH);
             localStorage.setItem('campus_user', JSON.stringify(data.user));
             sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
             if (data.activeDeviceInfo?.deviceId) {
@@ -8806,6 +8840,29 @@ export default function CampusAIChat() {
       return () => {
         cancelled = true;
       };
+    }
+
+    let storedEpoch = '';
+    try {
+      storedEpoch = localStorage.getItem(CLIENT_AUTH_EPOCH_KEY) || '';
+    } catch {}
+    if (storedEpoch !== AUTH_SESSION_EPOCH) {
+      try {
+        localStorage.setItem(CLIENT_AUTH_EPOCH_KEY, AUTH_SESSION_EPOCH);
+        sessionStorage.removeItem('campus_tab_user');
+        sessionStorage.removeItem('ika_silent_session');
+        localStorage.removeItem('campus_user');
+        localStorage.removeItem('ika_active_device_info_v1');
+        localStorage.removeItem('ika_manual_logout');
+      } catch {}
+      fetch('/api/auth/device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'FORGET_DEVICE' }),
+      }).catch(() => {});
+      setInitialAuthError('Portal upgraded ✨ Ek baar fresh login karein — aage sab pehle jaisa auto-login chalega!');
+      setIsAuthChecked(true);
+      return;
     }
 
     const savedUserStr = sessionStorage.getItem('campus_tab_user') || localStorage.getItem('campus_user');
@@ -8852,6 +8909,9 @@ export default function CampusAIChat() {
           } | null
         ) => {
           if (!cancelled && data?.trusted && data.user) {
+            try {
+              localStorage.setItem(CLIENT_AUTH_EPOCH_KEY, AUTH_SESSION_EPOCH);
+            } catch {}
             sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
             if (data.silentSession) {
               sessionStorage.setItem('ika_silent_session', '1');
@@ -13038,6 +13098,18 @@ export default function CampusAIChat() {
             >
               {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
             </button>
+            {currentUser && (
+              <button
+                type="button"
+                data-testid="topbar-spotlight-btn"
+                onClick={() => setIsSpotlightOpen(true)}
+                title="Quick Jump Spotlight (Ctrl+K / ⌘K)"
+                className="px-2.5 py-1 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.15] hover:border-white/30 text-slate-200 hover:text-white text-[11px] font-mono cursor-pointer transition flex items-center gap-1 active:scale-95"
+              >
+                <span>⌘K</span>
+                <span className="hidden sm:inline text-[10px] text-slate-300">Jump</span>
+              </button>
+            )}
             {!isStandaloneApp && installBannerDismissed && (
               <button
                 type="button"
@@ -13311,6 +13383,41 @@ export default function CampusAIChat() {
                     {currentUser?.section || 'CSE-2'} • {currentClassInfo.text} • {academicPulse.nextExamLabel}
                     {academicPulse.nextExamDays > 0 ? ` in ${academicPulse.nextExamDays}d` : ''}
                   </p>
+
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/45 border border-white/15 backdrop-blur-md shadow-sm">
+                    <span className="text-[9px] font-mono uppercase tracking-wider text-slate-300">Aura</span>
+                    {(
+                      [
+                        { id: 'death_note', dot: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]', title: 'Crimson Death Note' },
+                        { id: 'sakura_pink', dot: 'bg-pink-400 shadow-[0_0_8px_rgba(244,114,182,0.8)]', title: 'Sakura Rose' },
+                        { id: 'l_sapphire', dot: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]', title: 'L Sapphire' },
+                        { id: 'kira_gold', dot: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]', title: 'Kira Gold' },
+                      ] as const
+                    ).map((orb) => (
+                      <button
+                        key={orb.id}
+                        type="button"
+                        onClick={() => selectPortalTheme(orb.id)}
+                        title={orb.title}
+                        aria-label={`Switch theme to ${orb.title}`}
+                        className={`w-3.5 h-3.5 rounded-full transition transform cursor-pointer ${orb.dot} ${
+                          activePortalTheme === orb.id
+                            ? 'ring-2 ring-white scale-110'
+                            : 'opacity-65 hover:opacity-100 hover:scale-110'
+                        }`}
+                      />
+                    ))}
+                    <span className="w-px h-3 bg-white/15 mx-0.5" />
+                    <button
+                      type="button"
+                      onClick={() => setIsSpotlightOpen(true)}
+                      className="text-[10px] font-mono text-slate-200 hover:text-white cursor-pointer flex items-center gap-1 transition"
+                      title="Open Instant Portal Spotlight (Ctrl+K)"
+                    >
+                      <span>⚡</span>
+                      <span>Ctrl+K</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* 2. CHATGPT-ASTRA CENTRAL FLOATING COMPOSER CAPSULE + SIDE-PERCHED RYUK */}
@@ -13535,15 +13642,35 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     data-testid="overview-my-playlist-btn"
+                    aria-label="Open Playlists & Music Studio"
+                    title="Open Spotify-Style Playlists, Mood Mixes & Original Song Search"
                     onClick={() => setCurrentWindow('playlists')}
-                    className="px-3.5 py-1.5 rounded-full bg-[#1DB954]/20 hover:bg-[#1DB954]/35 backdrop-blur-md border border-[#1DB954]/50 text-xs font-semibold text-emerald-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_14px_-4px_rgba(29,185,84,0.45)]"
+                    className="playlist-marquee-trigger px-3 py-1.5 rounded-full bg-[#1DB954]/22 hover:bg-[#1DB954]/38 backdrop-blur-md border border-[#1DB954]/55 text-xs font-semibold text-emerald-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_18px_-4px_rgba(29,185,84,0.55)] overflow-hidden"
                   >
-                    <span>🎧</span>
-                    <span>
-                      {userPlaylists.length > 1 || (userPlaylists[0]?.songs.length || 0) > 0
-                        ? `Playlists (${userPlaylists.length})`
-                        : 'Music Studio'}
-                    </span>
+                    <span className="flex-shrink-0">🎧</span>
+                    <div className="w-[152px] sm:w-[178px] overflow-hidden playlist-marquee-mask">
+                      <div className="playlist-marquee-track text-[11px] font-semibold">
+                        {[0, 1].map((dupIdx) => (
+                          <span key={dupIdx} className="inline-flex items-center gap-3 pr-3">
+                            {isTrackPlaying && playingTrack && (
+                              <span className="text-emerald-200 font-bold">▶ {playingTrack.song.title}</span>
+                            )}
+                            <span>Playlists ({userPlaylists.length || 1})</span>
+                            <span className="text-emerald-300/70">•</span>
+                            <span>🔥 Apni Vibe Banao</span>
+                            <span className="text-emerald-300/70">•</span>
+                            <span>💚 Liked ({likedSongs.length})</span>
+                            <span className="text-emerald-300/70">•</span>
+                            <span>✨ Original Singers Search</span>
+                            <span className="text-emerald-300/70">•</span>
+                            <span>🎶 Coke Studio &amp; Mood Mixes</span>
+                            <span className="text-emerald-300/70">•</span>
+                            <span>📴 Offline Ad-Free Studio</span>
+                            <span className="text-emerald-300/70">•</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </button>
                   <button
                     type="button"
@@ -17226,6 +17353,189 @@ export default function CampusAIChat() {
         steps={MUSIC_SPOTLIGHT_STEPS}
         onStepChange={handleMusicSpotlightStepChange}
         onClose={() => setMusicSpotlightOpen(false)}
+      />
+
+      {/* CTRL+K INSTANT COMMAND SPOTLIGHT PALETTE */}
+      <CommandSpotlightModal
+        open={Boolean(currentUser && isSpotlightOpen)}
+        onClose={() => setIsSpotlightOpen(false)}
+        actions={
+          [
+            {
+              id: 'jump-home',
+              icon: '🏠',
+              title: 'Overview Home',
+              subtitle: 'Main dashboard, quick asks & timetable pulse',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('home'),
+            },
+            {
+              id: 'jump-chat',
+              icon: '⚡',
+              title: 'AI Oracle Chat',
+              subtitle: 'Hinglish AI tutor, photo/PDF solver & notes Q&A',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('chat'),
+            },
+            {
+              id: 'jump-playlists',
+              icon: '🎧',
+              title: 'Playlists & Music Studio',
+              subtitle: 'Ad-free original songs, Taste Mix, Coke Studio & offline cache',
+              category: 'Music',
+              keywords: 'songs spotify music liked',
+              onSelect: () => setCurrentWindow('playlists'),
+            },
+            {
+              id: 'music-taste-play',
+              icon: isTrackPlaying ? '⏸️' : '▶️',
+              title: isTrackPlaying ? 'Pause Current Song' : 'Play My Taste Mix',
+              subtitle: isTrackPlaying && playingTrack ? `Playing: ${playingTrack.song.title}` : 'Start ad-free smart mix',
+              category: 'Music',
+              onSelect: () => (playingTrack ? toggleTrackPlayPause() : void playAnthemMix(true)),
+            },
+            {
+              id: 'jump-papers',
+              icon: '📄',
+              title: 'Solved Papers & End-Term PYQs',
+              subtitle: 'MT-1, MT-2 & last-year question papers',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('papers'),
+            },
+            {
+              id: 'jump-assignments',
+              icon: '📝',
+              title: 'Assignments & Shared Files',
+              subtitle: 'Uploaded notes, sheets & lab files with fast offline cache',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('assignments'),
+            },
+            {
+              id: 'jump-cabin',
+              icon: '🧭',
+              title: 'Cabin Navigator (5-Block Map)',
+              subtitle: 'Find teacher cabins & real photos across KC / Aryabhatta / Raman',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('cabin'),
+            },
+            {
+              id: 'jump-timetable',
+              icon: '⏰',
+              title: 'Live Time Table',
+              subtitle: 'Section class schedule & upcoming slots',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('timetable'),
+            },
+            {
+              id: 'jump-bunk',
+              icon: '🛡️',
+              title: 'Safe Bunk & SGPA Predictor',
+              subtitle: 'Calculate 75% attendance margin & estimated SGPA',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('bunk_sgpa'),
+            },
+            {
+              id: 'jump-faculty',
+              icon: '👩‍🏫',
+              title: 'Faculty Dossiers',
+              subtitle: 'Teaching styles & survival notes',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('faculty'),
+            },
+            {
+              id: 'jump-canteen',
+              icon: '🍔',
+              title: 'Canteen Menus & Rates',
+              subtitle: 'Tea Mens Cafe & KJ Cafe prices',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('canteen'),
+            },
+            {
+              id: 'jump-market',
+              icon: '🛒',
+              title: 'Campus P2P Marketplace',
+              subtitle: 'Buy/sell calculators, drafters & books',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('marketplace'),
+            },
+            {
+              id: 'jump-card',
+              icon: '🎴',
+              title: 'Mera ikA 3D Soul Card',
+              subtitle: 'Customize & download your holographic ID card',
+              category: 'Fun',
+              onSelect: () => setCurrentWindow('card_studio'),
+            },
+            {
+              id: 'jump-nuisance',
+              icon: '📜',
+              title: 'Degree of Nuisance',
+              subtitle: 'Funny campus certificate generator',
+              category: 'Fun',
+              onSelect: () => setCurrentWindow('nuisance_cert'),
+            },
+            {
+              id: 'fun-ad',
+              icon: '🎬',
+              title: 'Watch ikA World TV Commercial',
+              subtitle: 'Interactive ad showcase',
+              category: 'Fun',
+              onSelect: () => setShowWebsiteShowcaseAd(true),
+            },
+            {
+              id: 'fun-constellation',
+              icon: isAgrimaUser ? '🌸' : '🌌',
+              title: isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Constellation',
+              subtitle: 'Interactive celestial sky reveal',
+              category: 'Fun',
+              onSelect: () => launchSphereConstellation(false),
+            },
+            {
+              id: 'theme-crimson',
+              icon: '💀',
+              title: 'Theme: Crimson Death Note',
+              subtitle: 'Deep crimson & shadow aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('death_note'),
+            },
+            {
+              id: 'theme-sakura',
+              icon: '🌸',
+              title: 'Theme: Sakura Rose Pink',
+              subtitle: 'Glowing cherry blossom rose aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('sakura_pink'),
+            },
+            {
+              id: 'theme-sapphire',
+              icon: '💎',
+              title: 'Theme: L Sapphire Cyber Blue',
+              subtitle: 'Clean electric midnight sapphire aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('l_sapphire'),
+            },
+            {
+              id: 'theme-gold',
+              icon: '🪙',
+              title: 'Theme: Kira Imperial Gold',
+              subtitle: 'Luxury amber & obsidian gold aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('kira_gold'),
+            },
+            ...(isBoss
+              ? [
+                  {
+                    id: 'jump-shinigami',
+                    icon: '📓',
+                    title: 'Shinigami Control Matrix',
+                    subtitle: 'Live Device Radar, Boss Remote DJ & Global Controls',
+                    category: 'Jump' as const,
+                    onSelect: () => setCurrentWindow('shinigami'),
+                  },
+                ]
+              : []),
+          ] as SpotlightActionItem[]
+        }
       />
     </div>
   );

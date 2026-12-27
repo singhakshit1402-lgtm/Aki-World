@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { subscribeDeviceForAnnouncements } from '@/lib/clientPush';
+import { AUTH_SESSION_EPOCH, CLIENT_AUTH_EPOCH_KEY } from '@/lib/deviceBrand';
 import {
   CSE2_ROSTER,
   CSE8_ROSTER,
@@ -104,6 +105,7 @@ export default function RegisterModal({
     loginTimerRef.current = window.setTimeout(() => {
       try {
         sessionStorage.setItem('campus_tab_user', JSON.stringify(detectedUser));
+        localStorage.setItem(CLIENT_AUTH_EPOCH_KEY, AUTH_SESSION_EPOCH);
         if (silentSession) {
           sessionStorage.setItem('ika_silent_session', '1');
           localStorage.removeItem('campus_user');
@@ -731,7 +733,7 @@ export default function RegisterModal({
                 </div>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label htmlFor="abes-otp-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between gap-2">
                   <span>6-Digit Verification Code</span>
                   <div className="flex items-center gap-2">
@@ -739,36 +741,13 @@ export default function RegisterModal({
                       type="button"
                       data-testid="otp-paste-btn"
                       onClick={() => void tryClipboardAutoOtp(true)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-mono font-bold text-emerald-200 cursor-pointer transition shadow-sm"
+                      className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-emerald-500/25 border border-white/15 text-[10px] font-mono text-emerald-200 cursor-pointer transition"
                     >
-                      ⚡ Auto-Type from Clipboard
+                      📋 Paste OTP
                     </button>
-                    <span className="text-[10px] text-slate-400 font-mono">10m</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Valid 10 min</span>
                   </div>
                 </label>
-
-                <div className="grid grid-cols-6 gap-1.5 px-1" aria-hidden="true">
-                  {Array.from({ length: 6 }).map((_, slotIdx) => {
-                    const ch = otpInput[slotIdx] || '';
-                    const isActiveSlot = otpInput.length === slotIdx || (otpInput.length === 6 && slotIdx === 5);
-                    return (
-                      <div
-                        key={slotIdx}
-                        className={`h-9 rounded-xl border flex items-center justify-center font-mono text-base font-extrabold transition-all duration-150 ${
-                          ch
-                            ? isAutoTypingOtp
-                              ? 'bg-emerald-500/30 border-emerald-300 text-white scale-105 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
-                              : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100'
-                            : isActiveSlot
-                            ? 'bg-black/60 border-white/35 text-slate-500'
-                            : 'bg-black/40 border-white/15 text-slate-600'
-                        }`}
-                      >
-                        {ch || '•'}
-                      </div>
-                    );
-                  })}
-                </div>
 
                 <input
                   id="abes-otp-input"
@@ -789,12 +768,13 @@ export default function RegisterModal({
                       void submitOtpCode(digits);
                     }
                   }}
-                  placeholder="Type ya Ctrl+V paste 6-digit OTP"
-                  className="w-full bg-black/55 border border-white/20 rounded-2xl px-4 py-2.5 text-center text-white placeholder-slate-500 outline-none focus:border-emerald-400/60 transition shadow-inner font-mono text-base font-bold tracking-[0.25em]"
+                  placeholder="• • • • • •"
+                  className={`w-full bg-black/55 border rounded-2xl px-4 py-3 text-center text-white placeholder-slate-500 outline-none transition shadow-inner font-mono text-xl font-bold tracking-[0.35em] ${
+                    isAutoTypingOtp
+                      ? 'border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+                      : 'border-white/20 focus:border-emerald-400/60'
+                  }`}
                 />
-                <p className="text-[10px] text-slate-400 text-center leading-tight">
-                  Mail copy karke yahan wapas aayein ya <strong className="text-emerald-300">Auto-Type</strong> tap karein — OS Autofill & same-device link auto-verify ON hai.
-                </p>
               </div>
 
               {error && (

@@ -2,6 +2,9 @@
  * Client- and server-safe helper to format OS, Browser, and Android Brand/Model
  * from User-Agent + optional Chromium Client Hints (`model`).
  */
+export const AUTH_SESSION_EPOCH = 'v2026_12_28_r1';
+export const CLIENT_AUTH_EPOCH_KEY = 'ika_auth_epoch_v1';
+
 export function formatAndroidModelToBrand(rawModel: string): string {
   const m = String(rawModel || '')
     .replace(/^"+|"+$/g, '')

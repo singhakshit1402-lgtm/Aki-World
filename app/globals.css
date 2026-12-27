@@ -364,3 +364,31 @@ body {
 .pwa-icon-float {
   animation: pwaFloatGlow 3.2s ease-in-out infinite;
 }
+
+@keyframes playlistMarqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.playlist-marquee-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.playlist-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  animation: playlistMarqueeScroll 16s linear infinite;
+  will-change: transform;
+}
+
+.group:hover .playlist-marquee-track,
+.playlist-marquee-trigger:hover .playlist-marquee-track {
+  animation-play-state: paused;
+}

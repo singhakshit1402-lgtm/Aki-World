@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
 import {
+  AUTH_SESSION_EPOCH,
+  CLIENT_AUTH_EPOCH_KEY,
   formatAndroidModelToBrand,
   extractAndroidModelFromUa,
   parseDeviceLabelWithModel,
 } from './deviceBrand';
 
-export { formatAndroidModelToBrand, extractAndroidModelFromUa, parseDeviceLabelWithModel };
+export {
+  AUTH_SESSION_EPOCH,
+  CLIENT_AUTH_EPOCH_KEY,
+  formatAndroidModelToBrand,
+  extractAndroidModelFromUa,
+  parseDeviceLabelWithModel,
+};
 
 export const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
 export const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days

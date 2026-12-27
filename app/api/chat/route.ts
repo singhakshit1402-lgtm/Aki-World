@@ -42,6 +42,7 @@ import {
   redactPrivateStudentForNonBoss,
 } from '@/lib/studentRosters';
 import {
+  AUTH_SESSION_EPOCH,
   TRUST_COOKIE_NAME,
   decodeSignedAuthToken,
   parseDeviceLabel,
@@ -270,6 +271,7 @@ interface ShinigamiMatrixStore {
   ikaRequests: IkaRequestItem[];
   requestBoxSecretCode: string;
   studentCards: Record<string, StudentCardRecord>;
+  authEpoch?: string;
   updatedAt?: number;
 }
 
@@ -315,6 +317,7 @@ if (!g.__SHINIGAMI_MATRIX__) {
     ikaRequests: [],
     requestBoxSecretCode: 'IKA1402',
     studentCards: {},
+    authEpoch: AUTH_SESSION_EPOCH,
     updatedAt: 0,
   };
 }
@@ -385,7 +388,12 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
     });
   }
   if (Array.isArray(loaded.directChats)) MATRIX.directChats = loaded.directChats;
-  if (loaded.activeUsers && typeof loaded.activeUsers === 'object') {
+  if (loaded.authEpoch !== AUTH_SESSION_EPOCH) {
+    // One-time global session epoch reset: clear pre-epoch presence cards cleanly
+    MATRIX.activeUsers = {};
+    MATRIX.authEpoch = AUTH_SESSION_EPOCH;
+  } else if (loaded.activeUsers && typeof loaded.activeUsers === 'object') {
+    MATRIX.authEpoch = AUTH_SESSION_EPOCH;
     Object.entries(loaded.activeUsers).forEach(([k, v]) => {
       if (!isVerifiedRosterPresenceKey(k)) {
         delete MATRIX.activeUsers[k];
@@ -452,6 +460,7 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
     ikaRequests: MATRIX.ikaRequests,
     requestBoxSecretCode: MATRIX.requestBoxSecretCode,
     studentCards: MATRIX.studentCards || {},
+    authEpoch: MATRIX.authEpoch || AUTH_SESSION_EPOCH,
     updatedAt: MATRIX.updatedAt || Date.now(),
   };
 }
@@ -466,7 +475,7 @@ function persistMatrixToDisk(): void {
   }
 }
 
-const PRESENCE_KV_KEY = 'ika_live_presence_kv_v1';
+const PRESENCE_KV_KEY = 'ika_live_presence_kv_v2';
 const gPresence = globalThis as unknown as {
   __IKA_PRESENCE_KV_READ_TS__?: number;
   __IKA_PRESENCE_KV_WRITE_TS__?: number;
@@ -754,14 +763,23 @@ export async function POST(req: NextRequest) {
     const uaHeader = req.headers.get('user-agent') || '';
     const modelHintHeader = req.headers.get('sec-ch-ua-model') || '';
     const parsedUaDevice = parseDeviceLabel(uaHeader, modelHintHeader);
+    const rawTrustCookie = req.cookies.get(TRUST_COOKIE_NAME)?.value;
     const trustedCookiePayload = decodeSignedAuthToken<{
       adm?: string;
       deviceId?: string;
+      epoch?: string;
       exp?: number;
-    }>(req.cookies.get(TRUST_COOKIE_NAME)?.value);
+    }>(rawTrustCookie);
+    const hasPreEpochCookie = Boolean(
+      rawTrustCookie && (!trustedCookiePayload || trustedCookiePayload.epoch !== AUTH_SESSION_EPOCH)
+    );
+    const hasMismatchedBodyEpoch =
+      typeof body?.authEpoch === 'string' && body.authEpoch.trim() !== '' && body.authEpoch !== AUTH_SESSION_EPOCH;
+    const forceSessionReset = hasPreEpochCookie || hasMismatchedBodyEpoch;
     const cookieDeviceId =
       trustedCookiePayload &&
       (!trustedCookiePayload.exp || trustedCookiePayload.exp >= Date.now()) &&
+      trustedCookiePayload.epoch === AUTH_SESSION_EPOCH &&
       trustedCookiePayload.deviceId &&
       trustedCookiePayload.deviceId !== 'session_inspect' &&
       trustedCookiePayload.deviceId !== 'boss_primary'
@@ -786,7 +804,11 @@ export async function POST(req: NextRequest) {
     // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
     const isSilentInspect = Boolean(body?.silentInspect);
     const isAuthorizedPresence = Boolean(
-      !isSilentInspect && user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm] || CSE12_ROSTER[currentAdm])
+      !isSilentInspect &&
+        !forceSessionReset &&
+        user &&
+        currentAdm &&
+        (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm] || CSE12_ROSTER[currentAdm])
     );
     const presenceStateKey = currentAdm
       ? buildDevicePresenceKey(currentAdm, resolvedDeviceId, isBoss)
@@ -964,7 +986,9 @@ export async function POST(req: NextRequest) {
         : [];
 
       let pollConsumedMutation = false;
-      const isKicked = !isBoss && currentAdm ? (MATRIX.kickedUsers.includes(currentAdm) || MATRIX.kickedUsers.includes('ALL')) : false;
+      const isKicked =
+        forceSessionReset ||
+        (!isBoss && currentAdm ? MATRIX.kickedUsers.includes(currentAdm) || MATRIX.kickedUsers.includes('ALL') : false);
       if (isKicked && currentAdm && MATRIX.kickedUsers.includes(currentAdm)) {
         MATRIX.kickedUsers = MATRIX.kickedUsers.filter((k) => k !== currentAdm);
         pollConsumedMutation = true;
@@ -1086,6 +1110,7 @@ export async function POST(req: NextRequest) {
         !isBoss &&
         body.knownSig === syncSig &&
         !isKicked &&
+        !forceSessionReset &&
         !forcedCommand &&
         !forcedSongCommand &&
         !audioStinger &&
@@ -1106,7 +1131,7 @@ export async function POST(req: NextRequest) {
       const sendBossLearned =
         isBoss && (!body.hasLearnedEntries || Number(body.knownLearnedCount || 0) !== visibleLearnedCount);
 
-      return NextResponse.json({
+      const syncRes = NextResponse.json({
         syncSig,
         marketplace: MATRIX.marketplace,
         broadcast: MATRIX.broadcast,
@@ -1119,6 +1144,7 @@ export async function POST(req: NextRequest) {
         activeUsers: onlineRoster,
         directMessages,
         isKicked,
+        forceSessionReset,
         forcedCommand,
         forcedCommandId,
         forcedSongCommand,
@@ -1142,6 +1168,10 @@ export async function POST(req: NextRequest) {
         learnedKnowledgeCount: visibleLearnedCount,
         learnedEntries: sendBossLearned ? learnedSnap.entries.slice(0, 60) : undefined,
       });
+      if (hasPreEpochCookie) {
+        syncRes.cookies.delete(TRUST_COOKIE_NAME);
+      }
+      return syncRes;
     }
 
     // 2. SHINIGAMI EYES GOD COMMANDS (SERVER-ENFORCED BOSS AUTHORIZATION)

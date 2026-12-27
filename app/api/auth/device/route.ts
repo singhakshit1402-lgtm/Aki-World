@@ -4,6 +4,7 @@ import { sendSmtpMail } from '@/lib/smtpMailer';
 import { readCloudMeta, writeCloudMeta } from '@/lib/cloudJsonStore';
 import { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
 import {
+  AUTH_SESSION_EPOCH,
   TRUST_COOKIE_NAME,
   TRUST_MAX_AGE_SEC,
   MAX_TRUSTED_DEVICES,
@@ -30,6 +31,7 @@ interface StudentDeviceStoreRecord {
   otpSentWindowCount?: number;
   otpWindowResetAt?: number;
   lastOtpSentAt?: number;
+  sessionEpoch?: string;
 }
 
 interface OtpAuditStats {
@@ -48,6 +50,17 @@ async function loadStudentDeviceState(admNo: string): Promise<StudentDeviceStore
   const key = `ika_dev2:${admNo.toUpperCase()}`;
   const kvRec = await readCloudMeta<StudentDeviceStoreRecord>(key);
   const rawRec = kvRec || gAuthMem.__IKA_DEVICE_FALLBACK__![key] || { devices: [] };
+  if (rawRec.sessionEpoch !== AUTH_SESSION_EPOCH) {
+    const resetRec: StudentDeviceStoreRecord = {
+      devices: [],
+      otpSentWindowCount: 0,
+      otpWindowResetAt: 0,
+      lastOtpSentAt: 0,
+      sessionEpoch: AUTH_SESSION_EPOCH,
+    };
+    gAuthMem.__IKA_DEVICE_FALLBACK__![key] = resetRec;
+    return resetRec;
+  }
   const now = Date.now();
   const maxAgeMs = TRUST_MAX_AGE_SEC * 1000;
   const activeDevices = Array.isArray(rawRec.devices)
@@ -59,6 +72,7 @@ async function loadStudentDeviceState(admNo: string): Promise<StudentDeviceStore
   return {
     ...rawRec,
     devices: activeDevices,
+    sessionEpoch: AUTH_SESSION_EPOCH,
   };
 }
 
@@ -66,6 +80,7 @@ async function saveStudentDeviceState(admNo: string, state: StudentDeviceStoreRe
   const key = `ika_dev2:${admNo.toUpperCase()}`;
   const pruned: StudentDeviceStoreRecord = {
     ...state,
+    sessionEpoch: AUTH_SESSION_EPOCH,
     devices: state.devices
       .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
       .slice(0, MAX_TRUSTED_DEVICES),
@@ -542,6 +557,7 @@ function attachTrustedCookie(
     isBoss,
     deviceId,
     silent,
+    epoch: AUTH_SESSION_EPOCH,
     exp: Date.now() + ttlMs,
   });
   res.cookies.set(TRUST_COOKIE_NAME, token, {
@@ -563,9 +579,11 @@ function readTrustedCookie(
     isBoss?: boolean;
     deviceId?: string;
     silent?: boolean;
+    epoch?: string;
     exp?: number;
   }>(raw);
   if (!decoded || !decoded.adm || !decoded.exp || decoded.exp < Date.now()) return null;
+  if (decoded.epoch !== AUTH_SESSION_EPOCH) return null;
   return {
     adm: String(decoded.adm).toUpperCase().trim(),
     isBoss: Boolean(decoded.isBoss),
@@ -625,12 +643,16 @@ async function registerVerifiedDeviceSlot(params: {
 }
 
 export async function GET(req: NextRequest) {
+  const rawCookie = req.cookies.get(TRUST_COOKIE_NAME)?.value;
   const trusted = readTrustedCookie(req);
   if (!trusted) {
-    return NextResponse.json({
+    const res = NextResponse.json({
       trusted: false,
+      sessionResetRequired: Boolean(rawCookie),
       mailConfigured: isMailProviderConfigured(),
     });
+    if (rawCookie) res.cookies.delete(TRUST_COOKIE_NAME);
+    return res;
   }
   const resolved = resolveStudentByAdmissionInput(trusted.isBoss ? '14022026b01010274' : trusted.adm);
   if (!resolved) {
