@@ -5245,7 +5245,9 @@ export default function CampusAIChat() {
       }
 
       const activeUser = currentUserRef.current;
-      if (typeof window !== 'undefined' && activeUser) {
+      const isSilentInspect =
+        typeof window !== 'undefined' && sessionStorage.getItem('ika_silent_session') === '1';
+      if (typeof window !== 'undefined' && activeUser && !isSilentInspect) {
         try {
           const rawRadar = localStorage.getItem(LIVE_RADAR_STORAGE_KEY);
           const localRadarMap: Record<string, ActiveStudent> = rawRadar ? JSON.parse(rawRadar) : {};
@@ -5282,6 +5284,7 @@ export default function CampusAIChat() {
         (changed || flushNow) &&
         activeUser &&
         !isBossRef.current &&
+        !isSilentInspect &&
         typeof document !== 'undefined' &&
         !document.hidden &&
         (typeof navigator === 'undefined' || navigator.onLine)
@@ -5340,6 +5343,9 @@ export default function CampusAIChat() {
         }
       }
 
+      const isSilentInspect =
+        typeof window !== 'undefined' && sessionStorage.getItem('ika_silent_session') === '1';
+
       let localRadarMap: Record<string, ActiveStudent> = {};
       if (typeof window !== 'undefined') {
         try {
@@ -5347,7 +5353,7 @@ export default function CampusAIChat() {
           if (rawRadar) localRadarMap = JSON.parse(rawRadar);
         } catch {}
 
-        if (activeUser) {
+        if (activeUser && !isSilentInspect) {
           const uEmail = (activeUser.email || '').toLowerCase().trim();
           const uIsBoss = uEmail.startsWith('1402akshit');
           const uKey = uIsBoss ? 'BOSS_IKA_1402' : (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
@@ -5381,6 +5387,7 @@ export default function CampusAIChat() {
           action: newItem ? 'ADD_MARKETPLACE_ITEM' : 'GET_SYNC_DATA',
           item: newItem,
           user: activeUser,
+          silentInspect: isSilentInspect,
           currentWindow,
           currentFeature: liveActivityRef.current.feature,
           currentDetail: liveActivityRef.current.what,
@@ -5575,6 +5582,7 @@ export default function CampusAIChat() {
         if (data.isKicked && !isBoss) {
           setIsSidebarOpen(false);
           sessionStorage.removeItem('campus_tab_user');
+          sessionStorage.removeItem('ika_silent_session');
           localStorage.removeItem('campus_user');
           setCurrentUser(null);
           setCurrentWindow('home');
@@ -8457,10 +8465,16 @@ export default function CampusAIChat() {
     const timer = window.setTimeout(() => ctrl.abort(), 3200);
     fetch('/api/auth/device', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { trusted?: boolean; user?: StudentUser } | null) => {
+      .then((data: { trusted?: boolean; user?: StudentUser; silentSession?: boolean } | null) => {
         if (!cancelled && data?.trusted && data.user) {
-          localStorage.setItem('campus_user', JSON.stringify(data.user));
           sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+          if (data.silentSession) {
+            sessionStorage.setItem('ika_silent_session', '1');
+            localStorage.removeItem('campus_user');
+          } else {
+            sessionStorage.removeItem('ika_silent_session');
+            localStorage.setItem('campus_user', JSON.stringify(data.user));
+          }
           setCurrentUser(data.user);
           loadUserSessions(data.user);
         }
@@ -8553,14 +8567,20 @@ export default function CampusAIChat() {
     }
   }, [isAuthChecked, currentUser, currentWindow, scrollToUploadInSharedFiles]);
 
-  const handleLoginSuccess = (user: StudentUser) => {
+  const handleLoginSuccess = (user: StudentUser, opts?: { silentSession?: boolean }) => {
     unlockMobileAudio();
     try {
       localStorage.removeItem('ika_manual_logout');
     } catch {}
     setInitialAuthError('');
     sessionStorage.setItem('campus_tab_user', JSON.stringify(user));
-    localStorage.setItem('campus_user', JSON.stringify(user));
+    if (opts?.silentSession) {
+      sessionStorage.setItem('ika_silent_session', '1');
+      localStorage.removeItem('campus_user');
+    } else {
+      sessionStorage.removeItem('ika_silent_session');
+      localStorage.setItem('campus_user', JSON.stringify(user));
+    }
     try {
       localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
       sessionStorage.removeItem('ika_req_invite_shown_v1');
@@ -9295,6 +9315,11 @@ export default function CampusAIChat() {
     sessionAttachmentsRef.current = {};
     pauseMusic();
     setIsSidebarOpen(false);
+    let wasSilentInspect = false;
+    try {
+      wasSilentInspect = sessionStorage.getItem('ika_silent_session') === '1';
+      sessionStorage.removeItem('ika_silent_session');
+    } catch {}
     sessionStorage.removeItem('campus_tab_user');
     localStorage.removeItem('campus_user');
     try {
@@ -9302,6 +9327,13 @@ export default function CampusAIChat() {
       localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
       sessionStorage.removeItem('ika_req_invite_shown_v1');
     } catch {}
+    if (wasSilentInspect) {
+      fetch('/api/auth/device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'FORGET_DEVICE' }),
+      }).catch(() => {});
+    }
     setIsRequestInviteOpen(false);
     setMusicSpotlightOpen(false);
     setMusicSpotlightStep(0);

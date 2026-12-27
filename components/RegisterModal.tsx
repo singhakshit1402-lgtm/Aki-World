@@ -42,7 +42,7 @@ export default function RegisterModal({
   onSuccess,
   initialError = '',
 }: {
-  onSuccess: (user: StudentUser) => void;
+  onSuccess: (user: StudentUser, opts?: { silentSession?: boolean }) => void;
   initialError?: string;
 }) {
   const [admissionInput, setAdmissionInput] = useState('');
@@ -71,15 +71,26 @@ export default function RegisterModal({
     };
   }, []);
 
-  const triggerVerifiedEntry = (detectedUser: StudentUser, isBossFlag: boolean) => {
+  const triggerVerifiedEntry = (detectedUser: StudentUser, isBossFlag: boolean, silentSession = false) => {
     setMatchedUser(detectedUser);
-    void subscribeDeviceForAnnouncements(detectedUser);
+    if (!silentSession) {
+      void subscribeDeviceForAnnouncements(detectedUser);
+    }
     setAnimationType(isBossFlag ? 'boss' : 'popper');
     if (loginTimerRef.current !== null) window.clearTimeout(loginTimerRef.current);
     loginTimerRef.current = window.setTimeout(() => {
-      localStorage.setItem('campus_user', JSON.stringify(detectedUser));
-      localStorage.removeItem('ika_manual_logout');
-      onSuccess(detectedUser);
+      try {
+        sessionStorage.setItem('campus_tab_user', JSON.stringify(detectedUser));
+        if (silentSession) {
+          sessionStorage.setItem('ika_silent_session', '1');
+          localStorage.removeItem('campus_user');
+        } else {
+          sessionStorage.removeItem('ika_silent_session');
+          localStorage.setItem('campus_user', JSON.stringify(detectedUser));
+        }
+        localStorage.removeItem('ika_manual_logout');
+      } catch {}
+      onSuccess(detectedUser, { silentSession });
     }, 3400);
   };
 
@@ -152,6 +163,7 @@ export default function RegisterModal({
         error?: string;
         user?: StudentUser;
         isBoss?: boolean;
+        silentSession?: boolean;
         maskedEmail?: string;
         admissionNo?: string;
         studentName?: string;
@@ -190,7 +202,7 @@ export default function RegisterModal({
 
       if (data.status === 'trusted_auto_login' && data.user) {
         setInfoNotice('Device verified!');
-        triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+        triggerVerifiedEntry(data.user, Boolean(data.isBoss), Boolean(data.silentSession));
         return;
       }
 

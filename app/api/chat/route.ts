@@ -691,8 +691,9 @@ export async function POST(req: NextRequest) {
     ).toUpperCase().trim();
 
     // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
+    const isSilentInspect = Boolean(body?.silentInspect);
     const isAuthorizedPresence = Boolean(
-      user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm])
+      !isSilentInspect && user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm])
     );
     if (user && currentAdm && isAuthorizedPresence) {
       const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
