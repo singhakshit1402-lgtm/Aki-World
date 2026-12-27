@@ -30,7 +30,6 @@ export default function RegisterModal({
 }) {
   const [admissionInput, setAdmissionInput] = useState('');
   const [rememberDevice, setRememberDevice] = useState(true);
-  const [forceVerifyNew, setForceVerifyNew] = useState(false);
   const [step, setStep] = useState<'admission' | 'otp'>('admission');
   const [otpInput, setOtpInput] = useState('');
   const [challenge, setChallenge] = useState<OtpChallengeState | null>(null);
@@ -120,7 +119,7 @@ export default function RegisterModal({
         body: JSON.stringify({
           action: 'START_LOGIN',
           admissionInput: trimmed,
-          forceVerifyNew: overrideForceOtp ?? forceVerifyNew,
+          forceVerifyNew: Boolean(overrideForceOtp),
           rememberDevice,
         }),
       });
@@ -318,7 +317,7 @@ export default function RegisterModal({
               ikA
             </div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-slate-300 uppercase tracking-widest">
-              CSE-2 &amp; CSE-8 • Trusted Device Auth
+              ABES Campus Hub • Student Access
             </div>
             <h2 className="text-2xl font-bold text-white tracking-tight">
               {step === 'admission' ? 'Sign in with Admission No.' : 'Verify Your Device'}
@@ -326,11 +325,11 @@ export default function RegisterModal({
             <p className="text-xs text-slate-300 leading-relaxed">
               {step === 'admission' ? (
                 <>
-                  Poori email type karne ki zarurat nahi — sirf apna <strong className="text-white">Admission No.</strong> daalein!
+                  Sirf apna <strong className="text-white">Admission No.</strong> daalein!
                 </>
               ) : (
                 <>
-                  Email bhej di gayi hai <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong> par — link tap karein ya 6-digit code daalein.
+                  Code bheja gaya hai <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong> par — mail me aaya 6-digit code daalein.
                 </>
               )}
             </p>
@@ -341,7 +340,6 @@ export default function RegisterModal({
               <div className="space-y-1.5">
                 <label htmlFor="abes-admission-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between">
                   <span>Admission Number</span>
-                  <span className="text-[10px] text-emerald-300/90 font-mono">Auto-Mail Verify</span>
                 </label>
                 <input
                   id="abes-admission-input"
@@ -354,9 +352,6 @@ export default function RegisterModal({
                   placeholder="2026B01010*** ya 26B01010***"
                   className="w-full bg-black/50 border border-white/15 rounded-2xl px-4 py-3 text-white placeholder-slate-500 outline-none focus:border-white/40 transition shadow-inner font-mono text-sm tracking-wide uppercase"
                 />
-                <p className="text-[10px] text-slate-400 pl-1">
-                  Auto verifies via <span className="text-slate-300 font-mono">firstname.adm_no@abes.ac.in</span> • Trusted devices skip OTP next time
-                </p>
               </div>
 
               <div className="flex flex-col gap-1.5 px-1 text-[11px] text-slate-300">
@@ -367,16 +362,7 @@ export default function RegisterModal({
                     onChange={(e) => setRememberDevice(e.target.checked)}
                     className="accent-emerald-400 rounded cursor-pointer"
                   />
-                  <span>Remember this device (dobara OTP na maange)</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer text-slate-400">
-                  <input
-                    type="checkbox"
-                    checked={forceVerifyNew}
-                    onChange={(e) => setForceVerifyNew(e.target.checked)}
-                    className="accent-amber-400 rounded cursor-pointer"
-                  />
-                  <span>Force new email verification code on this device</span>
+                  <span>Remember this device</span>
                 </label>
               </div>
 
@@ -409,16 +395,9 @@ export default function RegisterModal({
                   <span className="font-mono text-[10px] text-emerald-300">{challenge?.admissionNo}</span>
                 </div>
                 <p className="text-slate-300 leading-snug">
-                  Apni <span className="font-mono text-white">{challenge?.maskedEmail}</span> mail par aaye{' '}
-                  <strong className="text-white">Magic Link</strong> par tap karo ya neeche{' '}
-                  <strong className="text-emerald-300">6-digit code</strong> daalo:
+                  Apni <span className="font-mono text-white">{challenge?.maskedEmail}</span> mail par aaya{' '}
+                  <strong className="text-emerald-300">6-digit code</strong> neeche daalo:
                 </p>
-                {challenge?.crossDevicePollEnabled && (
-                  <p className="text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                    Auto-waiting for email Magic Link tap...
-                  </p>
-                )}
               </div>
 
               {challenge?.devPreviewOtp && (
@@ -490,15 +469,14 @@ export default function RegisterModal({
                   onClick={() => void handleStartLogin(undefined, true)}
                   className="text-emerald-300 hover:text-emerald-200 font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  Resend Link / Code
+                  Resend Code
                 </button>
               </div>
             </form>
           )}
 
-          <div className="text-center pt-2 border-t border-white/[0.08] flex items-center justify-between text-[10px] text-slate-400 font-mono">
-            <span>ABES ENGINEERING COLLEGE</span>
-            <span>CSE-2 • CSE-8</span>
+          <div className="text-center pt-2 border-t border-white/[0.08] flex items-center justify-center text-[10px] text-slate-400 font-mono">
+            <span>ABES ENGINEERING COLLEGE • CAMPUS PORTAL</span>
           </div>
         </div>
       )}

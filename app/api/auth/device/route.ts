@@ -91,8 +91,13 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
   const raw = rawInput.trim().toLowerCase();
   if (!raw) return null;
 
-  // Secret Boss shortcut prefix stays private while verifying against Akshit's official mail when SMTP is active
-  const isBossSecret = raw.startsWith('1402akshit') || raw === '1402@274';
+  // Secret Boss login keys (supports 14022026B01010274 & existing secret prefix)
+  const compactRaw = raw.replace(/[^0-9a-z@._]/gi, '');
+  const isBossSecret =
+    compactRaw === '14022026b01010274' ||
+    compactRaw === '140226b01010274' ||
+    compactRaw.startsWith('1402akshit') ||
+    compactRaw === '1402@274';
   if (isBossSecret) {
     const admNo = '2026B01010274';
     const entry = CSE2_ROSTER[admNo] || {
@@ -236,32 +241,28 @@ async function sendVerificationEmail(params: {
   magicUrl: string;
 }): Promise<{ ok: boolean; provider: string; error?: string }> {
   const firstName = params.studentName.split(' ')[0] || 'Student';
-  const subject = `Your verification code: ${params.otpCode} (ABES Campus Hub)`;
-  const html = `
+  const includeMagicUrl = process.env.ENABLE_EMAIL_MAGIC_LINK === 'true';
+  const subject = `Login code ${params.otpCode} for ${firstName}`;
+  const text = includeMagicUrl
+    ? `Hi ${firstName},\n\nYour Campus Hub login code for ${params.admissionNo} is ${params.otpCode}.\n\nOr open this link:\n${params.magicUrl}\n\nValid for 10 minutes.`
+    : `Hi ${firstName},\n\nYour Campus Hub login code for ${params.admissionNo} is: ${params.otpCode}\n\nValid for 10 minutes.`;
+  const html = includeMagicUrl
+    ? `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px 12px; color: #0f172a;">
       <div style="max-width: 480px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
-        <p style="margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #475569; text-transform: uppercase;">ABES Campus Hub</p>
-        <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 700; color: #0f172a;">Hi ${firstName}, verify your login</h2>
-        <p style="margin: 0 0 18px; font-size: 14px; color: #334155; line-height: 1.55;">
-          Enter the 6-digit verification code below for Admission No. <strong>${params.admissionNo}</strong>:
-        </p>
+        <p style="margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #475569; text-transform: uppercase;">Campus Hub</p>
+        <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 700; color: #0f172a;">Hi ${firstName}, your login code</h2>
         <div style="background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; text-align: center; margin: 0 0 20px;">
           <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0f172a; font-family: Consolas, Monaco, monospace;">${params.otpCode}</span>
         </div>
-        <p style="margin: 0 0 16px; font-size: 14px; color: #334155; line-height: 1.55;">
-          Or sign in directly from this link if you opened this email on your device:
+        <p style="margin: 0 0 20px;">
+          <a href="${params.magicUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 8px;">Continue to Portal</a>
         </p>
-        <p style="margin: 0 0 22px;">
-          <a href="${params.magicUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 8px;">Sign in to Campus Hub</a>
-        </p>
-        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 18px 0;" />
-        <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.5;">
-          This verification code is valid for 10 minutes. Once verified, this browser is remembered as a trusted device. If you did not request this code, you can safely ignore this message.
-        </p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">Valid for 10 minutes.</p>
       </div>
     </div>
-  `;
-  const text = `Hi ${firstName},\n\nYour ABES Campus Hub verification code for Admission No. ${params.admissionNo} is: ${params.otpCode}\n\nOr sign in directly using this link:\n${params.magicUrl}\n\nValid for 10 minutes. Once verified, your device stays remembered.`;
+  `
+    : undefined;
 
   // 1. Brevo HTTP API (300/day free)
   const brevoKey = process.env.BREVO_API_KEY?.trim();
@@ -275,10 +276,10 @@ async function sendVerificationEmail(params: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          sender: { name: 'ABES Campus Hub', email: senderEmail },
+          sender: { name: 'Campus Hub', email: senderEmail },
           to: [{ email: params.toEmail, name: params.studentName }],
           subject,
-          htmlContent: html,
+          ...(html ? { htmlContent: html } : {}),
           textContent: text,
         }),
       });
@@ -294,7 +295,7 @@ async function sendVerificationEmail(params: {
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     try {
-      const fromEmail = (process.env.RESEND_FROM_EMAIL || 'ikA Campus Hub <onboarding@resend.dev>').trim();
+      const fromEmail = (process.env.RESEND_FROM_EMAIL || 'Campus Hub <onboarding@resend.dev>').trim();
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -305,7 +306,7 @@ async function sendVerificationEmail(params: {
           from: fromEmail,
           to: [params.toEmail],
           subject,
-          html,
+          ...(html ? { html } : {}),
           text,
         }),
       });
@@ -317,23 +318,24 @@ async function sendVerificationEmail(params: {
     }
   }
 
-  // 3. Zero-Dependency TLS SMTP (Gmail App Password ~500/day free or custom SMTP)
+  // 3. Zero-Dependency TLS SMTP (Pure plain-text default avoids Gmail -> Workspace phishing/junk link triggers!)
   const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
   const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').trim();
   if (smtpUser && smtpPass) {
     try {
       const smtpHost = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
       const smtpPort = Number(process.env.SMTP_PORT || 465);
+      const fromName = (process.env.SMTP_FROM_NAME || 'Campus Hub').trim();
       await sendSmtpMail({
         host: smtpHost,
         port: smtpPort,
         secure: smtpPort === 465,
         user: smtpUser,
         pass: smtpPass,
-        from: `"ABES Campus Hub" <${smtpUser}>`,
+        from: `"${fromName}" <${smtpUser}>`,
         to: params.toEmail,
         subject,
-        html,
+        ...(html ? { html } : {}),
         text,
       });
       return { ok: true, provider: 'smtp' };
@@ -419,7 +421,7 @@ export async function POST(req: NextRequest) {
           {
             ok: false,
             error:
-              'Admission number official roster (CSE-2 / CSE-8) mein nahi mila! Sahi Admission No. daalein (e.g. 2026B01010*** ya 26B01010***).',
+              'Admission number official student roster mein nahi mila! Sahi Admission No. daalein (e.g. 2026B01010*** ya 26B01010***).',
           },
           { status: 400 }
         );

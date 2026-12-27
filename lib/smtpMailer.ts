@@ -24,7 +24,7 @@ export async function sendSmtpMail(opts: {
   from: string;
   to: string;
   subject: string;
-  html: string;
+  html?: string;
   text: string;
 }): Promise<void> {
   const { host, port, user, pass, from, to, subject, html, text } = opts;
@@ -133,33 +133,42 @@ export async function sendSmtpMail(opts: {
     const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${senderDomain}>`;
     const rfcDate = new Date().toUTCString();
     const encodedSubject = `=?UTF-8?B?${Buffer.from(sanitizeHeader(subject), 'utf8').toString('base64')}?=`;
-    const bodyLines = [
+    const baseHeaders = [
       `Date: ${rfcDate}`,
       `Message-ID: ${messageId}`,
       `From: ${sanitizeHeader(from)}`,
-      `Reply-To: <${sanitizeHeader(user)}>`,
       `To: <${sanitizeHeader(to)}>`,
       `Subject: ${encodedSubject}`,
-      'Auto-Submitted: auto-generated',
-      'X-Auto-Response-Suppress: OOF, AutoReply',
       'MIME-Version: 1.0',
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      '',
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      wrapBase64Mime(text),
-      '',
-      `--${boundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      wrapBase64Mime(html),
-      '',
-      `--${boundary}--`,
-      '.',
-    ].join('\r\n');
+    ];
+    const bodyLines = html
+      ? [
+          ...baseHeaders,
+          `Content-Type: multipart/alternative; boundary="${boundary}"`,
+          '',
+          `--${boundary}`,
+          'Content-Type: text/plain; charset="UTF-8"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          wrapBase64Mime(text),
+          '',
+          `--${boundary}`,
+          'Content-Type: text/html; charset="UTF-8"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          wrapBase64Mime(html),
+          '',
+          `--${boundary}--`,
+          '.',
+        ].join('\r\n')
+      : [
+          ...baseHeaders,
+          'Content-Type: text/plain; charset="UTF-8"',
+          'Content-Transfer-Encoding: 8bit',
+          '',
+          text.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..'),
+          '.',
+        ].join('\r\n');
 
     const dataResp = readResp();
     socket.write(`${bodyLines}\r\n`);
