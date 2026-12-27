@@ -4226,6 +4226,7 @@ export default function CampusAIChat() {
   const [isIosDevice, setIsIosDevice] = useState<boolean>(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(false);
   const [showInstallHelpSheet, setShowInstallHelpSheet] = useState<boolean>(false);
+  const [installHighlightIdx, setInstallHighlightIdx] = useState<number>(0);
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
   const songAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -5287,7 +5288,7 @@ export default function CampusAIChat() {
       ) {
         const nowTs = Date.now();
         const elapsed = nowTs - state.lastFlushAt;
-        const cooldownMs = flushNow ? 1500 : 8000;
+        const cooldownMs = flushNow ? 3000 : 18000;
         const sendFlush = () => {
           liveFlushTimerRef.current = null;
           if (typeof document !== 'undefined' && document.hidden) return;
@@ -5673,7 +5674,7 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     syncWithServer();
-    const pollMs = isBoss && currentWindow === 'shinigami' ? 6000 : isTrackPlaying ? 15000 : 12000;
+    const pollMs = isBoss && currentWindow === 'shinigami' ? 8000 : isTrackPlaying ? 35000 : 25000;
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -5935,7 +5936,10 @@ export default function CampusAIChat() {
     setIsStandaloneApp(checkStandalone);
     setIsIosDevice(/iphone|ipad|ipod/i.test(window.navigator.userAgent));
     try {
-      setInstallBannerDismissed(localStorage.getItem('ika_install_banner_dismissed_v1') === '1');
+      const snoozeUntil = Number(localStorage.getItem('ika_install_snooze_until_v2') || 0);
+      setInstallBannerDismissed(
+        (snoozeUntil > Date.now()) || localStorage.getItem('ika_install_banner_dismissed_v1') === '1'
+      );
     } catch {}
 
     const onBeforeInstall = (e: Event) => {
@@ -5969,6 +5973,14 @@ export default function CampusAIChat() {
     }
     setShowInstallHelpSheet((p) => !p);
   }, [deferredInstallPrompt]);
+
+  useEffect(() => {
+    if (isStandaloneApp || installBannerDismissed || currentWindow !== 'home') return;
+    const t = window.setInterval(() => {
+      setInstallHighlightIdx((i) => (i + 1) % 4);
+    }, 3200);
+    return () => window.clearInterval(t);
+  }, [isStandaloneApp, installBannerDismissed, currentWindow]);
 
   // Rule #2: Stationary & Moveable Request Box (No Jumping — User Can Drag to Any Wise Place!)
 
@@ -12365,6 +12377,17 @@ export default function CampusAIChat() {
             >
               {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
             </button>
+            {!isStandaloneApp && installBannerDismissed && (
+              <button
+                type="button"
+                onClick={() => void handleInstallAppClick()}
+                title="Install ikA Campus Hub as a Phone/Desktop App"
+                className="px-2.5 py-1 rounded-xl border border-amber-400/45 bg-gradient-to-r from-rose-950/80 to-amber-950/75 hover:border-amber-300 text-amber-100 text-[11px] font-bold cursor-pointer transition flex items-center gap-1 shadow-[0_0_12px_-3px_rgba(251,191,36,0.45)] active:scale-95"
+              >
+                <span className="animate-bounce inline-block">📲</span>
+                <span className="hidden sm:inline">App</span>
+              </button>
+            )}
             <button onClick={toggleMusic} title="Toggle BGM" className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer ${isMusicPlaying ? `${accentBg}/25 border-white/25 text-white` : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'}`}>
               <span>{isMusicPlaying ? '🔊' : '🔇'}</span>
             </button>
@@ -13198,76 +13221,126 @@ export default function CampusAIChat() {
                         </div>
                       )}
 
-                      {/* ADD TO HOME SCREEN APP BANNER */}
-                      {showInstallCard && (
-                        <div
-                          data-testid="install-pwa-banner"
-                          className="w-full max-w-xl rounded-2xl bg-black/52 backdrop-blur-md border border-rose-400/35 px-3.5 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.55)] space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <img
-                                src="/icon-192.png"
-                                alt="ikA Hub"
-                                className="w-9 h-9 rounded-xl border border-rose-400/45 shadow flex-shrink-0 object-cover"
-                              />
-                              <div className="min-w-0 text-left">
-                                <div className="text-xs font-extrabold text-white truncate">
-                                  Keep ikA Campus Hub on Home Screen
+                      {/* INTERACTIVE ANIMATED PWA APP STUDIO BANNER (NON-IRRITATING & PLAYFUL) */}
+                      {showInstallCard && (() => {
+                        const appPerks = [
+                          { icon: '⚡', tag: '0.2s Launch', desc: 'Opens like a real native app — zero Chrome tabs clutter' },
+                          { icon: '🎓', tag: 'Offline PYQs', desc: 'End-Sem papers, shared PDFs & notes open without Wi-Fi' },
+                          { icon: '🎧', tag: 'Zero-Ad Music', desc: 'Background playlists + lockscreen play without ads' },
+                          { icon: '🔔', tag: 'Live Alerts', desc: 'Instant exam notices, timetable shifts & class radar' },
+                        ];
+                        const perk = appPerks[installHighlightIdx % appPerks.length];
+                        return (
+                          <div
+                            data-testid="install-pwa-banner"
+                            className="relative overflow-hidden w-full max-w-xl rounded-2xl bg-gradient-to-br from-[#120810]/85 via-black/75 to-[#161006]/85 backdrop-blur-xl border border-amber-400/35 px-3.5 py-3 shadow-[0_14px_38px_rgba(0,0,0,0.65)] space-y-2.5"
+                          >
+                            <div
+                              aria-hidden="true"
+                              className="pwa-sheen-bar pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-amber-200/10 to-transparent"
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="relative flex-shrink-0">
+                                  <img
+                                    src="/icon-192.png"
+                                    alt="ikA Hub"
+                                    className="pwa-icon-float w-10 h-10 rounded-xl border border-amber-300/60 object-cover"
+                                  />
+                                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-black animate-ping" />
+                                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-black" />
                                 </div>
-                                <div className="text-[10px] text-slate-300 truncate">
-                                  1-tap phone app next to WhatsApp — auto-updates live, zero ads
+                                <div className="min-w-0 text-left">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-extrabold bg-gradient-to-r from-white via-amber-100 to-rose-200 bg-clip-text text-transparent">
+                                      Get ikA Campus App
+                                    </span>
+                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
+                                      {perk.icon} {perk.tag}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-300 truncate mt-0.5 transition-all">
+                                    {perk.desc}
+                                  </div>
                                 </div>
                               </div>
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  data-testid="install-pwa-btn"
+                                  onClick={() => void handleInstallAppClick()}
+                                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 hover:brightness-110 text-black text-[11px] font-black cursor-pointer transition shadow-[0_0_18px_-4px_rgba(251,191,36,0.7)] active:scale-95"
+                                >
+                                  📲 {deferredInstallPrompt ? 'Install Now' : 'Add App'}
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid="install-pwa-dismiss"
+                                  aria-label="Snooze install app banner for 24h"
+                                  title="Later (24h)"
+                                  onClick={() => {
+                                    setInstallBannerDismissed(true);
+                                    setShowInstallHelpSheet(false);
+                                    try {
+                                      localStorage.setItem(
+                                        'ika_install_snooze_until_v2',
+                                        String(Date.now() + 24 * 60 * 60 * 1000)
+                                      );
+                                      localStorage.removeItem('ika_install_banner_dismissed_v1');
+                                    } catch {}
+                                  }}
+                                  className="px-2 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-300 hover:text-white text-[10px] font-semibold cursor-pointer transition"
+                                >
+                                  Later
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
-                              <button
-                                type="button"
-                                data-testid="install-pwa-btn"
-                                onClick={() => void handleInstallAppClick()}
-                                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 hover:from-rose-400 hover:to-amber-300 text-black text-[11px] font-extrabold cursor-pointer transition shadow active:scale-95"
-                              >
-                                📲 {deferredInstallPrompt ? 'Install App' : 'Add to Home Screen'}
-                              </button>
-                              <button
-                                type="button"
-                                data-testid="install-pwa-dismiss"
-                                aria-label="Dismiss install app banner"
-                                onClick={() => {
-                                  setInstallBannerDismissed(true);
-                                  setShowInstallHelpSheet(false);
-                                  try {
-                                    localStorage.setItem('ika_install_banner_dismissed_v1', '1');
-                                  } catch {}
-                                }}
-                                className="w-7 h-7 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-300 hover:text-white text-xs flex items-center justify-center cursor-pointer"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          </div>
 
-                          {showInstallHelpSheet && (
-                            <div
-                              data-testid="install-pwa-help-sheet"
-                              className="text-left rounded-xl bg-black/55 border border-white/10 px-3 py-2 text-[11px] text-slate-200 flex items-center justify-between gap-2 flex-wrap animate-in fade-in duration-150"
-                            >
-                              <span>
-                                {isIosDevice
-                                  ? '📱 iPhone Safari: Tap Share (□↑) at bottom → "Add to Home Screen" → Add!'
-                                  : '📱 Chrome / Edge: Tap browser menu (⋮) → "Add to Home screen" / "Install app"!'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setShowInstallHelpSheet(false)}
-                                className="text-[10px] font-mono text-rose-300 hover:underline cursor-pointer"
-                              >
-                                Got it
-                              </button>
+                            {/* Interactive tap-to-explore perk pills */}
+                            <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                              {appPerks.map((p, idx) => (
+                                <button
+                                  key={p.tag}
+                                  type="button"
+                                  onClick={() => setInstallHighlightIdx(idx)}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono border cursor-pointer transition whitespace-nowrap ${
+                                    installHighlightIdx === idx
+                                      ? 'bg-amber-400/20 border-amber-300/60 text-amber-100 font-bold scale-[1.03]'
+                                      : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  {p.icon} {p.tag}
+                                </button>
+                              ))}
                             </div>
-                          )}
-                        </div>
-                      )}
+
+                            {showInstallHelpSheet && (
+                              <div
+                                data-testid="install-pwa-help-sheet"
+                                className="relative z-10 text-left rounded-xl bg-black/65 border border-amber-400/30 px-3 py-2.5 text-[11px] text-slate-100 flex items-center justify-between gap-2 flex-wrap animate-in fade-in slide-in-from-top-1 duration-200"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="font-bold text-amber-200">
+                                    {isIosDevice ? '2-Tap iPhone Install Guide:' : 'Quick 2-Tap App Install:'}
+                                  </div>
+                                  <div className="text-slate-200">
+                                    {isIosDevice
+                                      ? '1) Tap Share (□↑) at Safari bottom → 2) Tap "Add to Home Screen" → Done! ✨'
+                                      : '1) Tap browser menu (⋮ / ⋯) → 2) Tap "Install app" or "Add to Home screen" → Instant App! 🚀'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowInstallHelpSheet(false)}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-300/40 text-[10px] font-bold text-amber-200 cursor-pointer hover:bg-amber-400/30"
+                                >
+                                  Got it ✓
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })()}

@@ -10,6 +10,13 @@ import {
 
 export { CSE2_ROSTER, CSE8_ROSTER, type StudentUser };
 
+interface DeviceSummaryItem {
+  deviceId: string;
+  label: string;
+  lastLoginAt: number;
+  lastLoginIst: string;
+}
+
 interface OtpChallengeState {
   admissionNo: string;
   studentName: string;
@@ -17,8 +24,18 @@ interface OtpChallengeState {
   challengeToken: string;
   attemptId: string;
   crossDevicePollEnabled: boolean;
+  activeDevices: DeviceSummaryItem[];
   devPreviewOtp?: string;
   devMagicToken?: string;
+}
+
+interface DeviceLimitState {
+  admissionNo: string;
+  studentName: string;
+  maskedEmail: string;
+  maxDevices: number;
+  currentDeviceLabel: string;
+  activeDevices: DeviceSummaryItem[];
 }
 
 export default function RegisterModal({
@@ -30,9 +47,11 @@ export default function RegisterModal({
 }) {
   const [admissionInput, setAdmissionInput] = useState('');
   const [rememberDevice, setRememberDevice] = useState(true);
-  const [step, setStep] = useState<'admission' | 'otp'>('admission');
+  const [step, setStep] = useState<'admission' | 'device_limit' | 'otp'>('admission');
   const [otpInput, setOtpInput] = useState('');
   const [challenge, setChallenge] = useState<OtpChallengeState | null>(null);
+  const [limitInfo, setLimitInfo] = useState<DeviceLimitState | null>(null);
+  const [selectedReplaceId, setSelectedReplaceId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(initialError);
   const [infoNotice, setInfoNotice] = useState('');
@@ -64,7 +83,7 @@ export default function RegisterModal({
     }, 3400);
   };
 
-  // Auto-complete login on this device if the user tapped the 1-Tap Magic Link in their college email (same or another device)
+  // Cross-device magic check when explicitly enabled
   useEffect(() => {
     if (step !== 'otp' || !challenge?.crossDevicePollEnabled || animationType !== 'none') return;
     let active = true;
@@ -88,11 +107,11 @@ export default function RegisterModal({
         const data = (await res.json()) as { verified?: boolean; user?: StudentUser; isBoss?: boolean };
         if (active && data.verified && data.user) {
           window.clearInterval(interval);
-          setInfoNotice('Email link verified! Logging you in...');
+          setInfoNotice('Verified! Logging you in...');
           triggerVerifiedEntry(data.user, Boolean(data.isBoss));
         }
       } catch {}
-    }, 3000);
+    }, 3500);
 
     return () => {
       active = false;
@@ -100,7 +119,10 @@ export default function RegisterModal({
     };
   }, [step, challenge, animationType, rememberDevice]);
 
-  const handleStartLogin = async (e?: React.FormEvent, overrideForceOtp?: boolean) => {
+  const handleStartLogin = async (
+    e?: React.FormEvent,
+    opts?: { forceOtp?: boolean; replaceDeviceId?: string }
+  ) => {
     if (e) e.preventDefault();
     if (animationType !== 'none' || isSubmitting) return;
     const trimmed = admissionInput.trim();
@@ -119,7 +141,8 @@ export default function RegisterModal({
         body: JSON.stringify({
           action: 'START_LOGIN',
           admissionInput: trimmed,
-          forceVerifyNew: Boolean(overrideForceOtp),
+          forceVerifyNew: Boolean(opts?.forceOtp),
+          replaceDeviceId: opts?.replaceDeviceId || undefined,
           rememberDevice,
         }),
       });
@@ -134,10 +157,31 @@ export default function RegisterModal({
         studentName?: string;
         challengeToken?: string;
         attemptId?: string;
+        maxDevices?: number;
+        currentDeviceLabel?: string;
+        activeDevices?: DeviceSummaryItem[];
         crossDevicePollEnabled?: boolean;
         devPreviewOtp?: string;
         devMagicToken?: string;
       };
+
+      if (data.status === 'device_limit_reached' && Array.isArray(data.activeDevices)) {
+        const sortedOldestLast = [...data.activeDevices];
+        setLimitInfo({
+          admissionNo: data.admissionNo || trimmed,
+          studentName: data.studentName || 'Student',
+          maskedEmail: data.maskedEmail || '***@abes.ac.in',
+          maxDevices: data.maxDevices || 2,
+          currentDeviceLabel: data.currentDeviceLabel || 'This Device',
+          activeDevices: sortedOldestLast,
+        });
+        setSelectedReplaceId(
+          sortedOldestLast[sortedOldestLast.length - 1]?.deviceId || sortedOldestLast[0]?.deviceId || ''
+        );
+        setStep('device_limit');
+        if (data.error) setError(data.error);
+        return;
+      }
 
       if (!res.ok || !data.ok) {
         setError(data.error || 'Verification start nahi ho paaya. Dubara try karein.');
@@ -145,7 +189,7 @@ export default function RegisterModal({
       }
 
       if (data.status === 'trusted_auto_login' && data.user) {
-        setInfoNotice('Trusted device verified!');
+        setInfoNotice('Device verified!');
         triggerVerifiedEntry(data.user, Boolean(data.isBoss));
         return;
       }
@@ -158,12 +202,13 @@ export default function RegisterModal({
           challengeToken: data.challengeToken,
           attemptId: data.attemptId || '',
           crossDevicePollEnabled: Boolean(data.crossDevicePollEnabled),
+          activeDevices: Array.isArray(data.activeDevices) ? data.activeDevices : [],
           devPreviewOtp: data.devPreviewOtp,
           devMagicToken: data.devMagicToken,
         });
         setOtpInput('');
         setStep('otp');
-        setInfoNotice(`Verification mail bhej di gayi hai: ${data.maskedEmail}`);
+        setInfoNotice(`Verification code bheja gaya: ${data.maskedEmail}`);
         return;
       }
 
@@ -231,7 +276,7 @@ export default function RegisterModal({
       });
       const data = (await res.json()) as { ok?: boolean; user?: StudentUser; isBoss?: boolean; error?: string };
       if (!res.ok || !data.ok || !data.user) {
-        setError(data.error || 'Magic link verify failed');
+        setError(data.error || 'Verification failed');
         return;
       }
       triggerVerifiedEntry(data.user, Boolean(data.isBoss));
@@ -297,19 +342,19 @@ export default function RegisterModal({
           <div className="relative z-10 p-8 md:p-10 rounded-3xl bg-gradient-to-br from-zinc-950 via-red-950/90 to-black border-2 border-red-500/50 shadow-[0_0_80px_rgba(220,38,38,0.5)] text-center space-y-4 max-w-md mx-4 animate-in zoom-in-75 duration-300">
             <div className="text-6xl animate-bounce">🎉👑🎊</div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/20 border border-red-400/40 text-red-300 text-xs font-bold uppercase tracking-widest">
-              Verified {matchedUser.section || 'CSE-2'} • {matchedUser.group} {matchedUser.section === 'CSE-8' ? '• Cyber Analysis' : '• Data Analytics'}
+              Verified {matchedUser.section || 'Student'} • {matchedUser.group}
             </div>
             <h3 className="text-2xl md:text-3xl font-black bg-gradient-to-r from-red-400 via-white to-red-300 bg-clip-text text-transparent">
               Our Boss invites you! 🥳🚀
             </h3>
             <p className="text-sm text-gray-200 font-medium leading-relaxed">
-              Swagat hai <strong className="text-white">{matchedUser.name}</strong> ({matchedUser.admissionNo})! Boss <strong className="text-red-500">ikA</strong> welcomes you to the official Section {matchedUser.section || 'CSE-2'} realm! ⚡
+              Swagat hai <strong className="text-white">{matchedUser.name}</strong> ({matchedUser.admissionNo})! Boss <strong className="text-red-500">ikA</strong> welcomes you! ⚡
             </p>
           </div>
         </div>
       )}
 
-      {/* ADMISSION-NO-ONLY TRUSTED DEVICE LOGIN BOX */}
+      {/* CLEAN LOGIN BOX (ADMISSION NO -> MAX 2 DEVICES -> 6-DIGIT OTP) */}
       {animationType === 'none' && (
         <div className="glossy-panel relative w-full max-w-[min(100%,26rem)] p-6 sm:p-8 rounded-3xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.8)] space-y-5 animate-in fade-in zoom-in-95 duration-200">
           <div className="text-center space-y-2">
@@ -320,12 +365,20 @@ export default function RegisterModal({
               ABES Campus Hub • Student Access
             </div>
             <h2 className="text-2xl font-bold text-white tracking-tight">
-              {step === 'admission' ? 'Sign in with Admission No.' : 'Verify Your Device'}
+              {step === 'admission'
+                ? 'Sign in with Admission No.'
+                : step === 'device_limit'
+                ? '2 / 2 Devices Active'
+                : 'Verify Your Device'}
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
               {step === 'admission' ? (
                 <>
                   Sirf apna <strong className="text-white">Admission No.</strong> daalein!
+                </>
+              ) : step === 'device_limit' ? (
+                <>
+                  Aapka account pehle se <strong className="text-amber-300">2 devices</strong> par login hai. Yahan login karne ke liye ek purana device replace karein:
                 </>
               ) : (
                 <>
@@ -335,7 +388,7 @@ export default function RegisterModal({
             </p>
           </div>
 
-          {step === 'admission' ? (
+          {step === 'admission' && (
             <form onSubmit={(e) => void handleStartLogin(e)} className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="abes-admission-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between">
@@ -387,9 +440,88 @@ export default function RegisterModal({
                 {isSubmitting ? 'Checking Device & Sending Mail...' : 'Continue to Portal →'}
               </button>
             </form>
-          ) : (
+          )}
+
+          {step === 'device_limit' && limitInfo && (
+            <div className="space-y-3.5">
+              <div className="p-3 rounded-2xl bg-amber-950/35 border border-amber-400/35 text-[11px] text-amber-100 space-y-2">
+                <div className="flex items-center justify-between font-bold">
+                  <span>🔐 {limitInfo.studentName}</span>
+                  <span className="font-mono text-[10px] text-amber-300">Max {limitInfo.maxDevices} Devices</span>
+                </div>
+                <p className="text-slate-300 leading-snug">
+                  Yaad karein aapka pichhla login in devices par tha — jise sign out karke <strong className="text-white">{limitInfo.currentDeviceLabel}</strong> par aana hai uspe tap karein:
+                </p>
+                <div className="space-y-1.5 pt-0.5">
+                  {limitInfo.activeDevices.map((dev, idx) => {
+                    const picked = selectedReplaceId === dev.deviceId;
+                    return (
+                      <button
+                        key={dev.deviceId}
+                        type="button"
+                        data-testid={`replace-device-option-${idx}`}
+                        onClick={() => setSelectedReplaceId(dev.deviceId)}
+                        className={`w-full text-left px-3 py-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+                          picked
+                            ? 'bg-red-950/55 border-red-400 text-white shadow'
+                            : 'bg-black/45 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {idx === 0 ? '🟢 ' : '🕒 '}
+                            {dev.label}
+                          </div>
+                          <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
+                            Last login: {dev.lastLoginIst}
+                          </div>
+                        </div>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          picked ? 'bg-red-500 text-white' : 'bg-white/10 text-slate-400'
+                        }`}>
+                          {picked ? 'Replace ✓' : 'Select'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {error && (
+                <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs leading-relaxed">
+                  ⚠️ {error}
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="confirm-replace-device-btn"
+                disabled={isSubmitting || !selectedReplaceId}
+                onClick={() =>
+                  void handleStartLogin(undefined, { replaceDeviceId: selectedReplaceId, forceOtp: true })
+                }
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-500 hover:to-rose-500 disabled:opacity-50 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+              >
+                {isSubmitting ? 'Sending Verification OTP...' : 'Replace Selected Device & Send OTP →'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('admission');
+                  setLimitInfo(null);
+                  setError('');
+                }}
+                className="w-full text-center text-[11px] text-slate-400 hover:text-white cursor-pointer"
+              >
+                ← Back
+              </button>
+            </div>
+          )}
+
+          {step === 'otp' && (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-400/30 text-[11px] text-emerald-100 space-y-1">
+              <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-400/30 text-[11px] text-emerald-100 space-y-1.5">
                 <div className="font-bold flex items-center justify-between gap-2">
                   <span>📩 {challenge?.studentName}</span>
                   <span className="font-mono text-[10px] text-emerald-300">{challenge?.admissionNo}</span>
@@ -398,6 +530,16 @@ export default function RegisterModal({
                   Apni <span className="font-mono text-white">{challenge?.maskedEmail}</span> mail par aaya{' '}
                   <strong className="text-emerald-300">6-digit code</strong> neeche daalo:
                 </p>
+                {challenge && challenge.activeDevices.length > 0 && (
+                  <div className="pt-1.5 border-t border-emerald-400/20 text-[10px] text-slate-300 space-y-0.5">
+                    <div className="text-amber-300 font-semibold">🕒 Last Login History:</div>
+                    {challenge.activeDevices.map((d) => (
+                      <div key={d.deviceId} className="font-mono text-slate-200 truncate">
+                        • {d.label} ({d.lastLoginIst})
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {challenge?.devPreviewOtp && (
@@ -466,7 +608,7 @@ export default function RegisterModal({
                 <button
                   type="button"
                   disabled={isSubmitting}
-                  onClick={() => void handleStartLogin(undefined, true)}
+                  onClick={() => void handleStartLogin(undefined, { forceOtp: true, replaceDeviceId: selectedReplaceId || undefined })}
                   className="text-emerald-300 hover:text-emerald-200 font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Resend Code

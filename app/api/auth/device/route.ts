@@ -1,11 +1,41 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { sendSmtpMail } from '@/lib/smtpMailer';
+import { readCloudMeta, writeCloudMeta } from '@/lib/cloudJsonStore';
 import { CSE2_ROSTER, CSE8_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
 
 const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
 const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days
 const CHALLENGE_TTL_MS = 1000 * 60 * 10; // 10 minutes
+const MAX_TRUSTED_DEVICES = 2;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45s cooldown per student
+const OTP_MAX_PER_12H = 6; // protects 500/day Gmail quota
+const OTP_STATS_KV_KEY = 'ika_otp_audit_stats_v1';
+
+interface TrustedDeviceRecord {
+  deviceId: string;
+  label: string;
+  lastLoginAt: number;
+}
+
+interface StudentDeviceStoreRecord {
+  devices: TrustedDeviceRecord[];
+  otpSentWindowCount?: number;
+  otpWindowResetAt?: number;
+  lastOtpSentAt?: number;
+}
+
+interface OtpAuditStats {
+  totalSent: number;
+  dayKey: string;
+  todaySent: number;
+}
+
+const gAuthMem = globalThis as unknown as {
+  __IKA_DEVICE_FALLBACK__?: Record<string, StudentDeviceStoreRecord>;
+  __IKA_OTP_STATS_FALLBACK__?: OtpAuditStats;
+};
+if (!gAuthMem.__IKA_DEVICE_FALLBACK__) gAuthMem.__IKA_DEVICE_FALLBACK__ = {};
 
 function getSecretKey(): Buffer {
   const raw =
@@ -45,6 +75,195 @@ function decodeSignedToken<T extends Record<string, unknown>>(token: string | un
   }
 }
 
+export function parseDeviceLabel(ua: string): string {
+  const s = (ua || '').toLowerCase();
+  const os = s.includes('iphone')
+    ? 'iPhone'
+    : s.includes('ipad')
+    ? 'iPad'
+    : s.includes('android')
+    ? 'Android'
+    : s.includes('windows')
+    ? 'Windows PC'
+    : s.includes('mac os') || s.includes('macintosh')
+    ? 'Mac'
+    : s.includes('linux')
+    ? 'Linux'
+    : 'Browser';
+  const browser = s.includes('edg/')
+    ? 'Edge'
+    : s.includes('opr/') || s.includes('opera')
+    ? 'Opera'
+    : s.includes('chrome') && !s.includes('edg/')
+    ? 'Chrome'
+    : s.includes('safari') && !s.includes('chrome')
+    ? 'Safari'
+    : s.includes('firefox')
+    ? 'Firefox'
+    : 'App';
+  return `${os} • ${browser}`;
+}
+
+function formatIstDateTime(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString();
+  }
+}
+
+function getIstDayKey(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function toPublicDeviceSummary(devices: TrustedDeviceRecord[]) {
+  return devices.map((d) => ({
+    deviceId: d.deviceId,
+    label: d.label,
+    lastLoginAt: d.lastLoginAt,
+    lastLoginIst: formatIstDateTime(d.lastLoginAt),
+  }));
+}
+
+async function loadStudentDeviceState(admNo: string): Promise<StudentDeviceStoreRecord> {
+  const key = `ika_dev2:${admNo.toUpperCase()}`;
+  const kvRec = await readCloudMeta<StudentDeviceStoreRecord>(key);
+  const rawRec = kvRec || gAuthMem.__IKA_DEVICE_FALLBACK__![key] || { devices: [] };
+  const now = Date.now();
+  const maxAgeMs = TRUST_MAX_AGE_SEC * 1000;
+  const activeDevices = Array.isArray(rawRec.devices)
+    ? rawRec.devices
+        .filter((d) => d?.deviceId && now - (d.lastLoginAt || 0) <= maxAgeMs)
+        .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+        .slice(0, MAX_TRUSTED_DEVICES)
+    : [];
+  return {
+    ...rawRec,
+    devices: activeDevices,
+  };
+}
+
+async function saveStudentDeviceState(admNo: string, state: StudentDeviceStoreRecord): Promise<void> {
+  const key = `ika_dev2:${admNo.toUpperCase()}`;
+  const pruned: StudentDeviceStoreRecord = {
+    ...state,
+    devices: state.devices
+      .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+      .slice(0, MAX_TRUSTED_DEVICES),
+  };
+  gAuthMem.__IKA_DEVICE_FALLBACK__![key] = pruned;
+  await writeCloudMeta(key, pruned, TRUST_MAX_AGE_SEC);
+}
+
+async function recordAndDispatchOtpAudit(params: {
+  studentName: string;
+  admissionNo: string;
+  toEmail: string;
+  deviceLabel: string;
+  isBoss: boolean;
+}): Promise<void> {
+  const dayKey = getIstDayKey();
+  const current =
+    (await readCloudMeta<OtpAuditStats>(OTP_STATS_KV_KEY)) ||
+    gAuthMem.__IKA_OTP_STATS_FALLBACK__ || {
+      totalSent: 0,
+      dayKey,
+      todaySent: 0,
+    };
+  const nextStats: OtpAuditStats = {
+    totalSent: (current.totalSent || 0) + 1,
+    dayKey,
+    todaySent: current.dayKey === dayKey ? (current.todaySent || 0) + 1 : 1,
+  };
+  gAuthMem.__IKA_OTP_STATS_FALLBACK__ = nextStats;
+  await writeCloudMeta(OTP_STATS_KV_KEY, nextStats);
+
+  const sentAtIst = formatIstDateTime(Date.now());
+  const logPayload = {
+    totalSent: nextStats.totalSent,
+    todaySent: nextStats.todaySent,
+    admissionNo: params.admissionNo,
+    studentName: params.studentName,
+    toEmail: params.toEmail,
+    device: params.deviceLabel,
+    sentAtIst,
+  };
+  console.info('[OTP_OUTBOUND_LOG]', JSON.stringify(logPayload));
+
+  const tgToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const tgChatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  if (tgToken && tgChatId) {
+    const tgText = [
+      `🔐 OTP #${nextStats.totalSent} Sent (Today: ${nextStats.todaySent})`,
+      `👤 To: ${params.studentName} (${params.admissionNo})${params.isBoss ? ' [GOD]' : ''}`,
+      `📧 Email: ${params.toEmail}`,
+      `📱 Device: ${params.deviceLabel}`,
+      `🕒 ${sentAtIst} IST`,
+    ].join('\n');
+    try {
+      await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: tgChatId,
+          text: tgText,
+          disable_web_page_preview: true,
+        }),
+      });
+    } catch {}
+  }
+
+  const webhookUrl = process.env.OTP_WEBHOOK_URL?.trim();
+  if (webhookUrl) {
+    const isDiscord = /discord\.com\/api\/webhooks/i.test(webhookUrl);
+    try {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          isDiscord
+            ? {
+                content: `🔐 **OTP #${nextStats.totalSent}** (Today: ${nextStats.todaySent}) → **${params.studentName}** (\`${params.admissionNo}\`) • \`${params.toEmail}\` • 📱 ${params.deviceLabel} • ${sentAtIst}`,
+              }
+            : { event: 'OTP_SENT', ...logPayload }
+        ),
+      });
+    } catch {}
+  }
+
+  const auditEmail = process.env.OTP_ADMIN_EMAIL?.trim();
+  const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').trim();
+  if (auditEmail && smtpUser && smtpPass && auditEmail.toLowerCase() !== params.toEmail.toLowerCase()) {
+    try {
+      const smtpHost = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+      const smtpPort = Number(process.env.SMTP_PORT || 465);
+      await sendSmtpMail({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        user: smtpUser,
+        pass: smtpPass,
+        from: `"Campus Hub Audit" <${smtpUser}>`,
+        to: auditEmail,
+        subject: `OTP #${nextStats.totalSent} sent to ${params.studentName} (${params.admissionNo})`,
+        text: `OTP Audit #${nextStats.totalSent} (Today: ${nextStats.todaySent})\nStudent: ${params.studentName}\nAdmission No: ${params.admissionNo}\nEmail: ${params.toEmail}\nDevice: ${params.deviceLabel}\nTime: ${sentAtIst} IST`,
+      });
+    } catch {}
+  }
+}
+
 export interface ResolvedRosterStudent {
   admissionNo: string;
   entry: RosterEntry;
@@ -60,7 +279,6 @@ function buildCollegeEmail(entry: RosterEntry, admissionNo: string): string {
     .split(/\s+/)[0]
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
-  // ABES email format: firstname.<shortAdmNo>@abes.ac.in (e.g. 2026B01010274 -> 26b01010274)
   const shortAdm = admissionNo.toLowerCase().replace(/^20(?=\d{2}[a-z])/i, '');
   return `${firstToken}.${shortAdm}@abes.ac.in`;
 }
@@ -128,7 +346,6 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
     };
   }
 
-  // Strip optional @abes.ac.in or accidental whitespace/dashes if user typed only digits or full adm no
   const core = raw.split('@')[0];
   const candidateAdm = core.includes('.') ? core.split('.').pop() || core : core;
   const cleanAdm = candidateAdm.replace(/[^0-9a-z]/gi, '').toLowerCase();
@@ -142,7 +359,6 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
   let detectedSection: 'CSE-2' | 'CSE-8' = 'CSE-2';
 
   const scanRoster = (roster: Record<string, RosterEntry>, section: 'CSE-2' | 'CSE-8') => {
-    // 1. Exact / leading-20 normalized match first
     for (const [admNo, entry] of Object.entries(roster)) {
       const fullLower = admNo.toLowerCase();
       const shortLower = fullLower.replace(/^20(?=\d{2}[a-z])/i, '');
@@ -153,7 +369,6 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
         return true;
       }
     }
-    // 2. Suffix / unique digits match
     for (const [admNo, entry] of Object.entries(roster)) {
       const fullLower = admNo.toLowerCase();
       if (fullLower.endsWith(cleanAdm) || (digits.length >= 4 && fullLower.endsWith(digits))) {
@@ -264,7 +479,6 @@ async function sendVerificationEmail(params: {
   `
     : undefined;
 
-  // 1. Brevo HTTP API (300/day free)
   const brevoKey = process.env.BREVO_API_KEY?.trim();
   if (brevoKey) {
     try {
@@ -291,7 +505,6 @@ async function sendVerificationEmail(params: {
     }
   }
 
-  // 2. Resend HTTP API (100/day free)
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     try {
@@ -318,7 +531,6 @@ async function sendVerificationEmail(params: {
     }
   }
 
-  // 3. Zero-Dependency TLS SMTP (Pure plain-text default avoids Gmail -> Workspace phishing/junk link triggers!)
   const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
   const smtpPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').trim();
   if (smtpUser && smtpPass) {
@@ -347,10 +559,16 @@ async function sendVerificationEmail(params: {
   return { ok: false, provider: 'none', error: 'No email transport configured' };
 }
 
-function attachTrustedCookie(res: NextResponse, admissionNo: string, isBoss: boolean): NextResponse {
+function attachTrustedCookie(
+  res: NextResponse,
+  admissionNo: string,
+  isBoss: boolean,
+  deviceId: string
+): NextResponse {
   const token = encodeSignedToken({
     adm: admissionNo,
     isBoss,
+    deviceId,
     exp: Date.now() + TRUST_MAX_AGE_SEC * 1000,
   });
   res.cookies.set(TRUST_COOKIE_NAME, token, {
@@ -363,14 +581,62 @@ function attachTrustedCookie(res: NextResponse, admissionNo: string, isBoss: boo
   return res;
 }
 
-function readTrustedCookie(req: NextRequest): { adm: string; isBoss: boolean; exp: number } | null {
+function readTrustedCookie(
+  req: NextRequest
+): { adm: string; isBoss: boolean; deviceId: string; exp: number } | null {
   const raw = req.cookies.get(TRUST_COOKIE_NAME)?.value;
-  const decoded = decodeSignedToken<{ adm?: string; isBoss?: boolean; exp?: number }>(raw);
+  const decoded = decodeSignedToken<{
+    adm?: string;
+    isBoss?: boolean;
+    deviceId?: string;
+    exp?: number;
+  }>(raw);
   if (!decoded || !decoded.adm || !decoded.exp || decoded.exp < Date.now()) return null;
   return {
     adm: String(decoded.adm).toUpperCase().trim(),
     isBoss: Boolean(decoded.isBoss),
+    deviceId: String(decoded.deviceId || ''),
     exp: decoded.exp,
+  };
+}
+
+async function registerVerifiedDeviceSlot(params: {
+  admissionNo: string;
+  ua: string;
+  replaceDeviceId?: string;
+}): Promise<{ deviceId: string; activeDevices: ReturnType<typeof toPublicDeviceSummary> }> {
+  const state = await loadStudentDeviceState(params.admissionNo);
+  const now = Date.now();
+  const label = parseDeviceLabel(params.ua);
+  let devices = [...state.devices];
+
+  if (devices.length >= MAX_TRUSTED_DEVICES) {
+    if (params.replaceDeviceId) {
+      devices = devices.filter((d) => d.deviceId !== params.replaceDeviceId);
+    }
+    if (devices.length >= MAX_TRUSTED_DEVICES) {
+      // Drop oldest device if limit still reached
+      devices = devices
+        .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+        .slice(0, MAX_TRUSTED_DEVICES - 1);
+    }
+  }
+
+  const newDeviceId = crypto.randomBytes(8).toString('hex');
+  devices.unshift({
+    deviceId: newDeviceId,
+    label,
+    lastLoginAt: now,
+  });
+  await saveStudentDeviceState(params.admissionNo, {
+    ...state,
+    devices,
+    // Reset unverified resend cooldown once user completes verification, while preserving 12h OTP quota count
+    lastOtpSentAt: 0,
+  });
+  return {
+    deviceId: newDeviceId,
+    activeDevices: toPublicDeviceSummary(devices),
   };
 }
 
@@ -382,15 +648,30 @@ export async function GET(req: NextRequest) {
       mailConfigured: isMailProviderConfigured(),
     });
   }
-  const resolved = resolveStudentByAdmissionInput(trusted.isBoss ? '1402akshit' : trusted.adm);
+  const resolved = resolveStudentByAdmissionInput(trusted.isBoss ? '14022026b01010274' : trusted.adm);
   if (!resolved) {
     return NextResponse.json({ trusted: false, mailConfigured: isMailProviderConfigured() });
   }
+
+  const state = await loadStudentDeviceState(resolved.admissionNo);
+  // If student already has tracked devices and this cookie's deviceId was evicted by a 3rd-device replacement, revoke trust
+  if (state.devices.length > 0 && (!trusted.deviceId || !state.devices.some((d) => d.deviceId === trusted.deviceId))) {
+    const res = NextResponse.json({
+      trusted: false,
+      revokedByNewLogin: true,
+      activeDevices: toPublicDeviceSummary(state.devices),
+      mailConfigured: isMailProviderConfigured(),
+    });
+    res.cookies.delete(TRUST_COOKIE_NAME);
+    return res;
+  }
+
   return NextResponse.json({
     trusted: true,
     mailConfigured: isMailProviderConfigured(),
     user: resolved.user,
     isBoss: resolved.isBoss,
+    activeDevices: toPublicDeviceSummary(state.devices),
   });
 }
 
@@ -403,12 +684,21 @@ export async function POST(req: NextRequest) {
       challengeToken?: string;
       magicToken?: string;
       attemptId?: string;
+      replaceDeviceId?: string;
       forceVerifyNew?: boolean;
       rememberDevice?: boolean;
     };
     const action = String(body?.action || '').toUpperCase();
+    const ua = req.headers.get('user-agent') || '';
+    const deviceLabel = parseDeviceLabel(ua);
 
     if (action === 'FORGET_DEVICE') {
+      const trusted = readTrustedCookie(req);
+      if (trusted?.deviceId) {
+        const state = await loadStudentDeviceState(trusted.adm);
+        const filtered = state.devices.filter((d) => d.deviceId !== trusted.deviceId);
+        await saveStudentDeviceState(trusted.adm, { ...state, devices: filtered });
+      }
       const res = NextResponse.json({ ok: true });
       res.cookies.delete(TRUST_COOKIE_NAME);
       return res;
@@ -427,53 +717,140 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Check if this browser ALREADY holds a signed Trusted-Device cookie for this exact student
+      const state = await loadStudentDeviceState(resolved.admissionNo);
+      const activeDevicesSummary = toPublicDeviceSummary(state.devices);
       const trusted = readTrustedCookie(req);
+      const now = Date.now();
+
+      // Verify if this browser holds an active (un-evicted) Trusted-Device cookie for this student
       if (
         !body.forceVerifyNew &&
+        !body.replaceDeviceId &&
         trusted &&
         trusted.adm === resolved.admissionNo.toUpperCase() &&
         trusted.isBoss === resolved.isBoss
       ) {
+        const matchedSlot = trusted.deviceId
+          ? state.devices.find((d) => d.deviceId === trusted.deviceId)
+          : undefined;
+
+        if (matchedSlot) {
+          // Refresh lastLoginAt at most every 10 mins to save KV writes
+          if (now - matchedSlot.lastLoginAt > 10 * 60 * 1000) {
+            matchedSlot.lastLoginAt = now;
+            await saveStudentDeviceState(resolved.admissionNo, state);
+          }
+          const res = NextResponse.json({
+            ok: true,
+            status: 'trusted_auto_login',
+            user: resolved.user,
+            isBoss: resolved.isBoss,
+            activeDevices: toPublicDeviceSummary(state.devices),
+          });
+          if (body.rememberDevice !== false) {
+            attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, matchedSlot.deviceId);
+          }
+          return res;
+        }
+
+        // Legacy cookie (pre-deviceId) upgrade if under 2-device limit
+        if (!trusted.deviceId && state.devices.length < MAX_TRUSTED_DEVICES) {
+          const reg = await registerVerifiedDeviceSlot({ admissionNo: resolved.admissionNo, ua });
+          const res = NextResponse.json({
+            ok: true,
+            status: 'trusted_auto_login',
+            user: resolved.user,
+            isBoss: resolved.isBoss,
+            activeDevices: reg.activeDevices,
+          });
+          if (body.rememberDevice !== false) {
+            attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
+          }
+          return res;
+        }
+      }
+
+      // Check 2-device cap BEFORE dispatching an OTP email (saves Gmail quota & reminds user of last logins!)
+      if (state.devices.length >= MAX_TRUSTED_DEVICES && !body.replaceDeviceId) {
+        return NextResponse.json({
+          ok: true,
+          status: 'device_limit_reached',
+          maxDevices: MAX_TRUSTED_DEVICES,
+          admissionNo: resolved.admissionNo,
+          studentName: resolved.user.name,
+          maskedEmail: maskEmailAddress(resolved.derivedEmail),
+          activeDevices: activeDevicesSummary,
+          currentDeviceLabel: deviceLabel,
+        });
+      }
+
+      const replaceId = body.replaceDeviceId ? String(body.replaceDeviceId) : undefined;
+      if (replaceId && !state.devices.some((d) => d.deviceId === replaceId)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Selected device list refresh ho chuki hai. Dubara device choose karein.',
+            status: 'device_limit_reached',
+            activeDevices: activeDevicesSummary,
+          },
+          { status: 400 }
+        );
+      }
+
+      const mailConfigured = isMailProviderConfigured();
+      if (!mailConfigured && resolved.isBoss) {
+        const reg = await registerVerifiedDeviceSlot({
+          admissionNo: resolved.admissionNo,
+          ua,
+          replaceDeviceId: replaceId,
+        });
         const res = NextResponse.json({
           ok: true,
           status: 'trusted_auto_login',
+          setupNotice: 'SMTP/Mail key not configured yet — Boss override active.',
           user: resolved.user,
-          isBoss: resolved.isBoss,
+          isBoss: true,
+          activeDevices: reg.activeDevices,
         });
-        // Slide cookie expiry forward smoothly
         if (body.rememberDevice !== false) {
-          attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss);
+          attachTrustedCookie(res, resolved.admissionNo, true, reg.deviceId);
         }
         return res;
       }
 
-      const mailConfigured = isMailProviderConfigured();
-      // Keep Boss secret override usable if mail credentials haven't been added to Vercel yet
-      if (!mailConfigured && resolved.isBoss) {
-        const res = NextResponse.json({
-          ok: true,
-          status: 'trusted_auto_login',
-          setupNotice: 'SMTP/Mail key not configured yet — Boss secret override allowed.',
-          user: resolved.user,
-          isBoss: true,
-        });
-        if (body.rememberDevice !== false) attachTrustedCookie(res, resolved.admissionNo, true);
-        return res;
+      // Protect Gmail 500/day free limit with per-student cooldown & 12h cap
+      if (state.lastOtpSentAt && now - state.lastOtpSentAt < OTP_RESEND_COOLDOWN_MS) {
+        const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - state.lastOtpSentAt)) / 1000);
+        return NextResponse.json(
+          { ok: false, error: `Kripya ${waitSec}s wait karke dubara OTP mangwayein.` },
+          { status: 429 }
+        );
+      }
+      const winResetAt = state.otpWindowResetAt && now < state.otpWindowResetAt ? state.otpWindowResetAt : now + 12 * 60 * 60 * 1000;
+      const winCount = state.otpWindowResetAt && now < state.otpWindowResetAt ? (state.otpSentWindowCount || 0) : 0;
+      if (winCount >= OTP_MAX_PER_12H) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Is admission no. par aaj ki OTP request limit poori ho chuki hai. Thodi der baad try karein.',
+          },
+          { status: 429 }
+        );
       }
 
       const otpCode = String(crypto.randomInt(100000, 999999));
       const attemptId = crypto.randomBytes(12).toString('hex');
-      const exp = Date.now() + CHALLENGE_TTL_MS;
+      const exp = now + CHALLENGE_TTL_MS;
       const otpHash = crypto
         .createHmac('sha256', getSecretKey())
-        .update(`${resolved.admissionNo}:${otpCode}:${attemptId}:${exp}`)
+        .update(`${resolved.admissionNo}:${otpCode}:${attemptId}:${exp}:${replaceId || ''}`)
         .digest('hex');
 
       const challengeToken = encodeSignedToken({
         adm: resolved.admissionNo,
         isBoss: resolved.isBoss,
         attemptId,
+        replaceDeviceId: replaceId || '',
         otpHash,
         exp,
       });
@@ -482,6 +859,7 @@ export async function POST(req: NextRequest) {
         adm: resolved.admissionNo,
         isBoss: resolved.isBoss,
         attemptId,
+        replaceDeviceId: replaceId || '',
         exp,
       });
 
@@ -489,8 +867,13 @@ export async function POST(req: NextRequest) {
       const magicUrl = `${origin}/?authMagic=${encodeURIComponent(magicToken)}`;
 
       if (!mailConfigured) {
-        // In local dev without mail secrets, allow testing OTP + Magic flow directly via dev preview
         if (process.env.NODE_ENV !== 'production') {
+          await saveStudentDeviceState(resolved.admissionNo, {
+            ...state,
+            lastOtpSentAt: now,
+            otpWindowResetAt: winResetAt,
+            otpSentWindowCount: winCount + 1,
+          });
           return NextResponse.json({
             ok: true,
             status: 'otp_sent',
@@ -501,6 +884,8 @@ export async function POST(req: NextRequest) {
             studentName: resolved.user.name,
             challengeToken,
             attemptId,
+            activeDevices: activeDevicesSummary,
+            maxDevices: MAX_TRUSTED_DEVICES,
             crossDevicePollEnabled: Boolean(getUpstashRestConfig()),
             devPreviewOtp: otpCode,
             devMagicToken: magicToken,
@@ -513,7 +898,7 @@ export async function POST(req: NextRequest) {
             mailConfigured: false,
             maskedEmail: maskEmailAddress(resolved.derivedEmail),
             error:
-              `College email (${maskEmailAddress(resolved.derivedEmail)}) par OTP bhejne ke liye server env mein GMAIL_USER + GMAIL_APP_PASSWORD ya BREVO_API_KEY set nahi hai. Admin se email sender configure karne ko bolein.`,
+              `College email (${maskEmailAddress(resolved.derivedEmail)}) par OTP bhejne ke liye server env mein GMAIL_USER + GMAIL_APP_PASSWORD ya BREVO_API_KEY set nahi hai.`,
           },
           { status: 503 }
         );
@@ -537,6 +922,23 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      await saveStudentDeviceState(resolved.admissionNo, {
+        ...state,
+        lastOtpSentAt: now,
+        otpWindowResetAt: winResetAt,
+        otpSentWindowCount: winCount + 1,
+      });
+
+      after(async () => {
+        await recordAndDispatchOtpAudit({
+          studentName: resolved.user.name,
+          admissionNo: resolved.admissionNo,
+          toEmail: resolved.derivedEmail,
+          deviceLabel,
+          isBoss: resolved.isBoss,
+        });
+      });
+
       return NextResponse.json({
         ok: true,
         status: 'otp_sent',
@@ -546,6 +948,8 @@ export async function POST(req: NextRequest) {
         studentName: resolved.user.name,
         challengeToken,
         attemptId,
+        activeDevices: activeDevicesSummary,
+        maxDevices: MAX_TRUSTED_DEVICES,
         crossDevicePollEnabled: Boolean(getUpstashRestConfig()),
       });
     }
@@ -555,6 +959,7 @@ export async function POST(req: NextRequest) {
         adm?: string;
         isBoss?: boolean;
         attemptId?: string;
+        replaceDeviceId?: string;
         otpHash?: string;
         exp?: number;
       }>(body.challengeToken);
@@ -572,7 +977,7 @@ export async function POST(req: NextRequest) {
 
       const expectedHash = crypto
         .createHmac('sha256', getSecretKey())
-        .update(`${challenge.adm}:${submittedOtp}:${challenge.attemptId}:${challenge.exp}`)
+        .update(`${challenge.adm}:${submittedOtp}:${challenge.attemptId}:${challenge.exp}:${challenge.replaceDeviceId || ''}`)
         .digest('hex');
 
       const a = Buffer.from(expectedHash, 'hex');
@@ -581,19 +986,26 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Galat 6-digit code! Apna college email check karke sahi OTP daalein.' }, { status: 401 });
       }
 
-      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '1402akshit' : challenge.adm);
+      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '14022026b01010274' : challenge.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, error: 'Student roster entry nahi mili.' }, { status: 404 });
       }
+
+      const reg = await registerVerifiedDeviceSlot({
+        admissionNo: resolved.admissionNo,
+        ua,
+        replaceDeviceId: challenge.replaceDeviceId || undefined,
+      });
 
       const res = NextResponse.json({
         ok: true,
         status: 'verified',
         user: resolved.user,
         isBoss: resolved.isBoss,
+        activeDevices: reg.activeDevices,
       });
       if (body.rememberDevice !== false) {
-        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss);
+        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
       }
       return res;
     }
@@ -604,6 +1016,7 @@ export async function POST(req: NextRequest) {
         adm?: string;
         isBoss?: boolean;
         attemptId?: string;
+        replaceDeviceId?: string;
         exp?: number;
       }>(body.magicToken);
 
@@ -611,10 +1024,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Ye login link invalid hai. Portal par OTP se verify karein.' }, { status: 400 });
       }
       if (Date.now() > magic.exp) {
-        return NextResponse.json({ ok: false, error: 'Ye Magic Link expire ho chuka hai (10 min limit). Portal par naya code bhejein.' }, { status: 400 });
+        return NextResponse.json({ ok: false, error: 'Ye login link expire ho chuka hai (10 min limit). Portal par naya code bhejein.' }, { status: 400 });
       }
 
-      const resolved = resolveStudentByAdmissionInput(magic.isBoss ? '1402akshit' : magic.adm);
+      const resolved = resolveStudentByAdmissionInput(magic.isBoss ? '14022026b01010274' : magic.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, error: 'Student roster record nahi mila.' }, { status: 404 });
       }
@@ -622,15 +1035,21 @@ export async function POST(req: NextRequest) {
       if (magic.attemptId) {
         await kvSetMagicConfirmed(magic.attemptId);
       }
+      const reg = await registerVerifiedDeviceSlot({
+        admissionNo: resolved.admissionNo,
+        ua,
+        replaceDeviceId: magic.replaceDeviceId || undefined,
+      });
 
       const res = NextResponse.json({
         ok: true,
         status: 'verified',
         user: resolved.user,
         isBoss: resolved.isBoss,
+        activeDevices: reg.activeDevices,
       });
       if (body.rememberDevice !== false) {
-        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss);
+        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
       }
       return res;
     }
@@ -640,6 +1059,7 @@ export async function POST(req: NextRequest) {
         adm?: string;
         isBoss?: boolean;
         attemptId?: string;
+        replaceDeviceId?: string;
         exp?: number;
       }>(body.challengeToken);
       if (!challenge || !challenge.adm || !challenge.attemptId || !challenge.exp || Date.now() > challenge.exp) {
@@ -649,18 +1069,24 @@ export async function POST(req: NextRequest) {
       if (!confirmed) {
         return NextResponse.json({ ok: true, verified: false });
       }
-      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '1402akshit' : challenge.adm);
+      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '14022026b01010274' : challenge.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, verified: false });
       }
+      const reg = await registerVerifiedDeviceSlot({
+        admissionNo: resolved.admissionNo,
+        ua,
+        replaceDeviceId: challenge.replaceDeviceId || undefined,
+      });
       const res = NextResponse.json({
         ok: true,
         verified: true,
         user: resolved.user,
         isBoss: resolved.isBoss,
+        activeDevices: reg.activeDevices,
       });
       if (body.rememberDevice !== false) {
-        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss);
+        attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
       }
       return res;
     }

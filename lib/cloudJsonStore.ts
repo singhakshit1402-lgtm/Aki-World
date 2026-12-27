@@ -242,11 +242,15 @@ export async function readCloudMeta<T>(kvKey: string): Promise<T | null> {
 }
 
 /** Writes a small JSON/meta value (~40 bytes) to Upstash KV. */
-export async function writeCloudMeta<T>(kvKey: string, value: T): Promise<void> {
+export async function writeCloudMeta<T>(kvKey: string, value: T, ttlSeconds?: number): Promise<void> {
   const kv = getKvConfig();
   if (!kv || isKvTemporarilyExhausted()) return;
   try {
-    const res = await fetch(`${kv.url}/set/${encodeURIComponent(kvKey)}`, {
+    const endpoint =
+      typeof ttlSeconds === 'number' && ttlSeconds > 0
+        ? `${kv.url}/set/${encodeURIComponent(kvKey)}?EX=${Math.floor(ttlSeconds)}`
+        : `${kv.url}/set/${encodeURIComponent(kvKey)}`;
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${kv.token}`,

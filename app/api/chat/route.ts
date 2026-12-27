@@ -417,7 +417,7 @@ async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
   const now = Date.now();
   try {
     if (writeNow) {
-      if (now - (gPresence.__IKA_PRESENCE_KV_WRITE_TS__ || 0) < 3500) return;
+      if (now - (gPresence.__IKA_PRESENCE_KV_WRITE_TS__ || 0) < 8000) return;
       gPresence.__IKA_PRESENCE_KV_WRITE_TS__ = now;
       const compact: Record<string, ActiveStudentState> = {};
       Object.entries(MATRIX.activeUsers)
@@ -433,7 +433,7 @@ async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
       return;
     }
 
-    if (now - (gPresence.__IKA_PRESENCE_KV_READ_TS__ || 0) < 3000) return;
+    if (now - (gPresence.__IKA_PRESENCE_KV_READ_TS__ || 0) < 6000) return;
     gPresence.__IKA_PRESENCE_KV_READ_TS__ = now;
     const remote = await readCloudMeta<{ ts?: number; users?: Record<string, ActiveStudentState> }>(PRESENCE_KV_KEY);
     if (remote?.users && typeof remote.users === 'object') {
@@ -450,7 +450,7 @@ async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
 
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 4000) {
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 20000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
