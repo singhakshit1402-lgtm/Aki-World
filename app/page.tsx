@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import RegisterModal, { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER } from '@/components/RegisterModal';
+import { parseDeviceLabelWithModel } from '@/lib/deviceBrand';
 import AppDownloadCampaign from '@/components/AppDownloadCampaign';
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
@@ -265,9 +266,11 @@ function getClientDeviceRadarMeta(): ActiveDeviceClientMeta {
   }
   let storedId = '';
   let storedLabel = '';
+  let modelHint = '';
   let devNum: number | undefined;
   let totDevs: number | undefined;
   try {
+    modelHint = localStorage.getItem('ika_device_model_hint_v1') || '';
     const infoRaw = localStorage.getItem('ika_active_device_info_v1');
     if (infoRaw) {
       const parsed = JSON.parse(infoRaw) as {
@@ -289,29 +292,11 @@ function getClientDeviceRadarMeta(): ActiveDeviceClientMeta {
       localStorage.setItem('ika_radar_device_id_v1', storedId);
     }
   } catch {}
-  if (!storedLabel && typeof navigator !== 'undefined') {
-    const ua = (navigator.userAgent || '').toLowerCase();
-    const os = ua.includes('iphone')
-      ? 'iPhone'
-      : ua.includes('ipad')
-      ? 'iPad'
-      : ua.includes('android')
-      ? 'Android'
-      : ua.includes('windows')
-      ? 'Windows PC'
-      : ua.includes('mac os') || ua.includes('macintosh')
-      ? 'Mac'
-      : 'Browser';
-    const br = ua.includes('edg/')
-      ? 'Edge'
-      : ua.includes('chrome') && !ua.includes('edg/')
-      ? 'Chrome'
-      : ua.includes('safari') && !ua.includes('chrome')
-      ? 'Safari'
-      : ua.includes('firefox')
-      ? 'Firefox'
-      : 'App';
-    storedLabel = `${os} • ${br}`;
+  if (typeof navigator !== 'undefined') {
+    const richLabel = parseDeviceLabelWithModel(navigator.userAgent || '', modelHint);
+    if (!storedLabel || (modelHint && !storedLabel.includes('(')) || richLabel.includes('(')) {
+      storedLabel = richLabel;
+    }
   }
   return {
     clientDeviceId: storedId || 'web_default',
@@ -4537,6 +4522,24 @@ export default function CampusAIChat() {
   );
   const pendingAutoplaySongCmdRef = useRef<RemoteSongCommandPayload | null>(null);
   const remoteSongExecutorRef = useRef<((cmd: RemoteSongCommandPayload) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const navAny = navigator as unknown as {
+      userAgentData?: { getHighEntropyValues?: (hints: string[]) => Promise<{ model?: string }> };
+    };
+    navAny.userAgentData
+      ?.getHighEntropyValues?.(['model'])
+      .then((vals) => {
+        const model = String(vals?.model || '').trim();
+        if (model && model.toUpperCase() !== 'K') {
+          try {
+            localStorage.setItem('ika_device_model_hint_v1', model);
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
   const horrorTimersRef = useRef<number[]>([]);
   const activeChatReqSeqRef = useRef<number>(0);
   const exitingIntroRef = useRef<boolean>(false);

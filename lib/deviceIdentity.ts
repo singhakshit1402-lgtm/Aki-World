@@ -1,4 +1,11 @@
 import crypto from 'node:crypto';
+import {
+  formatAndroidModelToBrand,
+  extractAndroidModelFromUa,
+  parseDeviceLabelWithModel,
+} from './deviceBrand';
+
+export { formatAndroidModelToBrand, extractAndroidModelFromUa, parseDeviceLabelWithModel };
 
 export const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
 export const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days
@@ -66,33 +73,8 @@ export function decodeSignedAuthToken<T extends Record<string, unknown>>(
   }
 }
 
-export function parseDeviceLabel(ua: string): string {
-  const s = (ua || '').toLowerCase();
-  const os = s.includes('iphone')
-    ? 'iPhone'
-    : s.includes('ipad')
-    ? 'iPad'
-    : s.includes('android')
-    ? 'Android'
-    : s.includes('windows')
-    ? 'Windows PC'
-    : s.includes('mac os') || s.includes('macintosh')
-    ? 'Mac'
-    : s.includes('linux')
-    ? 'Linux'
-    : 'Browser';
-  const browser = s.includes('edg/')
-    ? 'Edge'
-    : s.includes('opr/') || s.includes('opera')
-    ? 'Opera'
-    : s.includes('chrome') && !s.includes('edg/')
-    ? 'Chrome'
-    : s.includes('safari') && !s.includes('chrome')
-    ? 'Safari'
-    : s.includes('firefox')
-    ? 'Firefox'
-    : 'App';
-  return `${os} • ${browser}`;
+export function parseDeviceLabel(ua: string, modelHint?: string): string {
+  return parseDeviceLabelWithModel(ua, modelHint);
 }
 
 export function formatIstDateTime(ms: number): string {

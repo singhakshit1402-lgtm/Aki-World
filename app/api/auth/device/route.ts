@@ -687,7 +687,8 @@ export async function POST(req: NextRequest) {
     };
     const action = String(body?.action || '').toUpperCase();
     const ua = req.headers.get('user-agent') || '';
-    const deviceLabel = parseDeviceLabel(ua);
+    const modelHint = req.headers.get('sec-ch-ua-model') || '';
+    const deviceLabel = parseDeviceLabel(ua, modelHint);
 
     if (action === 'FORGET_DEVICE') {
       const trusted = readTrustedCookie(req);

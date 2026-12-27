@@ -752,7 +752,8 @@ export async function POST(req: NextRequest) {
 
     // Resolve per-device identity (signed device cookie > clientDeviceId > User-Agent fingerprint)
     const uaHeader = req.headers.get('user-agent') || '';
-    const parsedUaDevice = parseDeviceLabel(uaHeader);
+    const modelHintHeader = req.headers.get('sec-ch-ua-model') || '';
+    const parsedUaDevice = parseDeviceLabel(uaHeader, modelHintHeader);
     const trustedCookiePayload = decodeSignedAuthToken<{
       adm?: string;
       deviceId?: string;
@@ -771,7 +772,7 @@ export async function POST(req: NextRequest) {
     const resolvedDeviceId = cookieDeviceId || clientDeviceId || uaFallbackId;
     const resolvedDeviceLabel =
       typeof body?.deviceLabel === 'string' && body.deviceLabel.trim()
-        ? body.deviceLabel.trim().slice(0, 36)
+        ? body.deviceLabel.trim().slice(0, 64)
         : parsedUaDevice;
     const incomingDevNum =
       typeof body?.deviceNumber === 'number' && Number.isFinite(body.deviceNumber) && body.deviceNumber >= 1
