@@ -13335,7 +13335,7 @@ export default function CampusAIChat() {
                   )}
 
                   {/* 1. LIVE STUDENT PRESENCE RADAR + TILE + FEATURE + EXACT ACTION + ACTIVITY TRAIL */}
-                  <div className="p-5 rounded-2xl bg-black/70 border border-white/10 space-y-3">
+                  <div className="p-3 sm:p-5 rounded-2xl bg-black/70 border border-white/10 space-y-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
                         <span>📡</span> Live Presence, Tile, Feature &amp; Action Radar ({activeStudentsRoster.filter((s) => s.isOnline).length} Online / {activeStudentsRoster.length} Seen)
@@ -13401,7 +13401,7 @@ export default function CampusAIChat() {
                         </div>
                       );
                     })()}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[34rem] overflow-y-auto pr-1">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[65vh] sm:max-h-[36rem] overflow-y-auto pr-1">
                       {activeStudentsRoster.length === 0 ? (
                         <div className="col-span-full text-center py-4 text-xs text-gray-500 italic">Initializing Shinigami Radar...</div>
                       ) : (() => {
@@ -13426,7 +13426,7 @@ export default function CampusAIChat() {
                             <div
                               key={st.admissionNo || idx}
                               onClick={() => { setSelectedDirectTarget(st.admissionNo); setSelectedDirectName(st.name); }}
-                              className={`p-4 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
+                              className={`p-3 sm:p-4 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
                                 selectedDirectTarget === st.admissionNo
                                   ? 'bg-red-950/40 border-red-500'
                                   : st.isOnline
@@ -13434,21 +13434,29 @@ export default function CampusAIChat() {
                                   : 'bg-white/[0.02] border-white/10 opacity-75'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${st.isOnline ? 'bg-emerald-400 animate-ping' : 'bg-gray-500'}`} />
-                                  <span className="text-xs font-bold text-white truncate">{st.name}</span>
-                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300 shrink-0">{st.admissionNo}</span>
+                              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1 ${st.isOnline ? 'bg-emerald-400 animate-ping' : 'bg-gray-500'}`} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[13px] sm:text-xs font-bold text-white leading-snug break-words">
+                                      {st.name || st.admissionNo || 'Unknown Student'}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300">
+                                        {st.admissionNo}
+                                      </span>
+                                      {st.group && (
+                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
+                                          {st.group}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="flex flex-col items-end gap-0.5 shrink-0">
+                                <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 sm:gap-0.5 shrink-0 pl-4 sm:pl-0">
                                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-bold">
                                     {formatRadarTileBadge(st.currentWindow)}
                                   </span>
-                                  {st.playingSong && (
-                                    <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/40 text-fuchsia-200 font-bold max-w-[11rem] truncate">
-                                      🎧 {st.playingSong}
-                                    </span>
-                                  )}
                                   <span className="text-[9px] font-mono text-gray-400">
                                     {formatRadarRelativeAge(st.lastSeen)}
                                     {st.sessionActionsCount ? ` • ${st.sessionActionsCount} actions` : ''}
