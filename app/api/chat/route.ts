@@ -41,9 +41,17 @@ import {
   redactConfidentialIdentity,
   redactPrivateStudentForNonBoss,
 } from '@/lib/studentRosters';
+import {
+  TRUST_COOKIE_NAME,
+  decodeSignedAuthToken,
+  parseDeviceLabel,
+  sanitizeDeviceIdToken,
+  extractAdmissionFromPresenceKey,
+  buildDevicePresenceKey,
+} from '@/lib/deviceIdentity';
 
 function isVerifiedRosterPresenceKey(admOrKey: string): boolean {
-  const up = (admOrKey || '').toUpperCase().trim();
+  const up = extractAdmissionFromPresenceKey(admOrKey);
   return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up] || CSE12_ROSTER[up]);
 }
 import { readCloudJson, readCloudMeta, writeCloudJson, writeCloudMeta } from '@/lib/cloudJsonStore';
@@ -58,7 +66,33 @@ export interface RadarTrailItem {
   what: string;
 }
 
+export interface RemoteSongCommand {
+  id: number;
+  triggeredAt: number;
+  targetAdmissionNo: string;
+  targetDeviceId?: string;
+  songId?: string;
+  title: string;
+  artist: string;
+  query: string;
+  sourceInfo?: string;
+  previewUrl?: string;
+  youtubeVideoId?: string;
+  artworkUrl?: string;
+  durationSec?: number;
+  peakStartSec?: number;
+  clipDurationSec?: number;
+  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+  stopPlayback?: boolean;
+  fromBossLabel?: string;
+}
+
 export interface ActiveStudentState {
+  presenceKey?: string;
+  deviceId?: string;
+  deviceLabel?: string;
+  deviceNumber?: number;
+  totalDevices?: number;
   admissionNo: string;
   name: string;
   rollNo?: number;
@@ -221,6 +255,8 @@ interface ShinigamiMatrixStore {
   kickedUsers: string[];
   forcedCommands: Record<string, string | { command: string; id: number }>;
   forcedCommandAll?: { command: string; id: number; triggeredAt: number } | null;
+  forcedSongs: Record<string, RemoteSongCommand>;
+  forcedSongAll?: RemoteSongCommand | null;
   stealthCloak: boolean;
   puppetTargets: Record<string, boolean>;
   pendingIntercepts: Record<string, PendingIntercept>;
@@ -264,6 +300,8 @@ if (!g.__SHINIGAMI_MATRIX__) {
     kickedUsers: [],
     forcedCommands: {},
     forcedCommandAll: null,
+    forcedSongs: {},
+    forcedSongAll: null,
     stealthCloak: false,
     puppetTargets: {},
     pendingIntercepts: {},
@@ -328,6 +366,11 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if ('forcedCommandAll' in loaded) {
     const fc = loaded.forcedCommandAll;
     MATRIX.forcedCommandAll = fc && typeof fc.triggeredAt === 'number' && nowLoad - fc.triggeredAt < 45000 ? fc : null;
+  }
+  if (loaded.forcedSongs && typeof loaded.forcedSongs === 'object') MATRIX.forcedSongs = loaded.forcedSongs;
+  if ('forcedSongAll' in loaded) {
+    const fsAll = loaded.forcedSongAll;
+    MATRIX.forcedSongAll = fsAll && typeof fsAll.triggeredAt === 'number' && nowLoad - fsAll.triggeredAt < 45000 ? fsAll : null;
   }
   if (MATRIX.audioStingerQueue['ALL']) {
     const qAll = MATRIX.audioStingerQueue['ALL'];
@@ -401,6 +444,8 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
     pendingIntercepts: MATRIX.pendingIntercepts,
     forcedCommands: MATRIX.forcedCommands,
     forcedCommandAll: MATRIX.forcedCommandAll || null,
+    forcedSongs: MATRIX.forcedSongs,
+    forcedSongAll: MATRIX.forcedSongAll || null,
     kickedUsers: MATRIX.kickedUsers,
     directChats: MATRIX.directChats.slice(-80),
     activeUsers: recentUsers,
@@ -672,6 +717,7 @@ const ALL_SERVER_JOKES = build250ServerJokes();
 const FORCE_RELOAD_ACTIONS = new Set([
   'TRIGGER_AUDIO_STINGER',
   'FORCE_USER_COMMAND',
+  'FORCE_PLAY_SONG',
   'TRIGGER_HEART_ATTACK_TIMER',
   'CANCEL_HEART_ATTACK_TIMER',
   'TOGGLE_GASLIGHT_500',
@@ -704,14 +750,51 @@ export async function POST(req: NextRequest) {
       (user?.name ? user.name.toUpperCase().replace(/\s+/g, '_') : '')
     ).toUpperCase().trim();
 
+    // Resolve per-device identity (signed device cookie > clientDeviceId > User-Agent fingerprint)
+    const uaHeader = req.headers.get('user-agent') || '';
+    const parsedUaDevice = parseDeviceLabel(uaHeader);
+    const trustedCookiePayload = decodeSignedAuthToken<{
+      adm?: string;
+      deviceId?: string;
+      exp?: number;
+    }>(req.cookies.get(TRUST_COOKIE_NAME)?.value);
+    const cookieDeviceId =
+      trustedCookiePayload &&
+      (!trustedCookiePayload.exp || trustedCookiePayload.exp >= Date.now()) &&
+      trustedCookiePayload.deviceId &&
+      trustedCookiePayload.deviceId !== 'session_inspect' &&
+      trustedCookiePayload.deviceId !== 'boss_primary'
+        ? sanitizeDeviceIdToken(trustedCookiePayload.deviceId)
+        : '';
+    const clientDeviceId = sanitizeDeviceIdToken(body?.clientDeviceId);
+    const uaFallbackId = `ua_${parsedUaDevice.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20) || 'web'}`;
+    const resolvedDeviceId = cookieDeviceId || clientDeviceId || uaFallbackId;
+    const resolvedDeviceLabel =
+      typeof body?.deviceLabel === 'string' && body.deviceLabel.trim()
+        ? body.deviceLabel.trim().slice(0, 36)
+        : parsedUaDevice;
+    const incomingDevNum =
+      typeof body?.deviceNumber === 'number' && Number.isFinite(body.deviceNumber) && body.deviceNumber >= 1
+        ? Math.min(2, Math.floor(body.deviceNumber))
+        : undefined;
+    const incomingTotDevs =
+      typeof body?.totalDevices === 'number' && Number.isFinite(body.totalDevices) && body.totalDevices >= 1
+        ? Math.min(2, Math.floor(body.totalDevices))
+        : undefined;
+
     // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
     const isSilentInspect = Boolean(body?.silentInspect);
     const isAuthorizedPresence = Boolean(
       !isSilentInspect && user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm] || CSE12_ROSTER[currentAdm])
     );
-    if (user && currentAdm && isAuthorizedPresence) {
-      const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
-      const existing = MATRIX.activeUsers[stateKey];
+    const presenceStateKey = currentAdm
+      ? buildDevicePresenceKey(currentAdm, resolvedDeviceId, isBoss)
+      : '';
+    if (user && currentAdm && isAuthorizedPresence && presenceStateKey) {
+      if (!isBoss && presenceStateKey !== currentAdm && MATRIX.activeUsers[currentAdm]) {
+        delete MATRIX.activeUsers[currentAdm];
+      }
+      const existing = MATRIX.activeUsers[presenceStateKey];
       const nextWindow = String(body.currentWindow || existing?.currentWindow || 'home').slice(0, 32);
       const nextFeature =
         typeof body.currentFeature === 'string' && body.currentFeature.trim()
@@ -736,7 +819,12 @@ export async function POST(req: NextRequest) {
         typeof body.sessionActionsCount === 'number' && Number.isFinite(body.sessionActionsCount)
           ? Math.max(0, Math.floor(body.sessionActionsCount))
           : 0;
-      MATRIX.activeUsers[stateKey] = {
+      MATRIX.activeUsers[presenceStateKey] = {
+        presenceKey: presenceStateKey,
+        deviceId: resolvedDeviceId,
+        deviceLabel: resolvedDeviceLabel,
+        deviceNumber: incomingDevNum || existing?.deviceNumber,
+        totalDevices: incomingTotDevs || existing?.totalDevices,
         admissionNo: currentAdm,
         name: isBoss ? '👑 Boss ikA (You)' : user.name || currentAdm,
         rollNo: user.rollNo,
@@ -792,16 +880,70 @@ export async function POST(req: NextRequest) {
       if (isBoss) {
         await syncLivePresenceKvIfConfigured(false);
       }
-      const onlineRoster = Object.entries(MATRIX.activeUsers)
-        .filter(([key]) => {
-          if (!isVerifiedRosterPresenceKey(key)) return false;
-          if (key === 'BOSS_IKA_1402' && MATRIX.stealthCloak && !isBoss) return false;
-          return true;
-        })
-        .map(([, st]) => {
+      const rawRosterEntries = Object.entries(MATRIX.activeUsers).filter(([key]) => {
+        if (!isVerifiedRosterPresenceKey(key)) return false;
+        if (key === 'BOSS_IKA_1402' && MATRIX.stealthCloak && !isBoss) return false;
+        return true;
+      });
+      const admHasSuffixedDevice = new Set<string>();
+      rawRosterEntries.forEach(([key, st]) => {
+        if (key.includes('::') && st?.admissionNo) {
+          admHasSuffixedDevice.add(st.admissionNo.toUpperCase());
+        }
+      });
+      const filteredRosterEntries = rawRosterEntries.filter(([key, st]) => {
+        if (!key.includes('::') && st?.admissionNo && admHasSuffixedDevice.has(st.admissionNo.toUpperCase())) {
+          return false;
+        }
+        return true;
+      });
+      const entriesByAdm: Record<string, Array<[string, ActiveStudentState]>> = {};
+      filteredRosterEntries.forEach(([key, st]) => {
+        if (key === 'BOSS_IKA_1402') return;
+        const admKey = (st.admissionNo || extractAdmissionFromPresenceKey(key)).toUpperCase();
+        if (!entriesByAdm[admKey]) entriesByAdm[admKey] = [];
+        entriesByAdm[admKey].push([key, st]);
+      });
+      const slotMetaByKey: Record<string, { deviceNumber: number; totalDevices: number }> = {};
+      Object.values(entriesByAdm).forEach((group) => {
+        const sorted = [...group].sort(([kA, a], [kB, b]) => {
+          const nA = a.deviceNumber || 99;
+          const nB = b.deviceNumber || 99;
+          if (nA !== nB) return nA - nB;
+          return String(a.deviceId || kA).localeCompare(String(b.deviceId || kB));
+        });
+        const usedNums = new Set<number>();
+        const assigned: number[] = sorted.map(([, st]) => {
+          if (st.deviceNumber && st.deviceNumber >= 1 && !usedNums.has(st.deviceNumber)) {
+            usedNums.add(st.deviceNumber);
+            return st.deviceNumber;
+          }
+          return 0;
+        });
+        let nextFree = 1;
+        sorted.forEach(([key, st], idx) => {
+          if (!assigned[idx]) {
+            while (usedNums.has(nextFree)) nextFree++;
+            usedNums.add(nextFree);
+            assigned[idx] = nextFree;
+          }
+          const num = assigned[idx];
+          const maxTot = Math.max(sorted.length, st.totalDevices || 1, num);
+          slotMetaByKey[key] = { deviceNumber: num, totalDevices: maxTot };
+        });
+      });
+
+      const onlineRoster = filteredRosterEntries
+        .map(([key, st]) => {
           const activeHaTimer = MATRIX.heartAttackTimers[st.admissionNo] || MATRIX.heartAttackTimers['ALL'];
+          const slotMeta = slotMetaByKey[key];
           return {
             ...st,
+            presenceKey: st.presenceKey || key,
+            deviceId: st.deviceId || (key.includes('::') ? key.split('::')[1] : undefined),
+            deviceLabel: st.deviceLabel || undefined,
+            deviceNumber: key === 'BOSS_IKA_1402' ? 1 : slotMeta?.deviceNumber || st.deviceNumber || 1,
+            totalDevices: key === 'BOSS_IKA_1402' ? 1 : slotMeta?.totalDevices || st.totalDevices || 1,
             isOnline: now - st.lastSeen < 45000,
             heartAttackRemaining: activeHaTimer
               ? Math.max(0, Math.ceil((activeHaTimer.expiresAt - now) / 1000))
@@ -845,6 +987,29 @@ export async function POST(req: NextRequest) {
           forcedCommand = MATRIX.forcedCommandAll.command;
           forcedCommandId = MATRIX.forcedCommandAll.id;
         }
+      }
+
+      let forcedSongCommand: RemoteSongCommand | null = null;
+      if (!isBoss && currentAdm) {
+        const devSongKey = `${currentAdm}::${resolvedDeviceId}`;
+        const directDeviceSong = MATRIX.forcedSongs[devSongKey];
+        const directStudentSong = MATRIX.forcedSongs[currentAdm];
+        if (directDeviceSong && now - (directDeviceSong.triggeredAt || 0) < 60000) {
+          forcedSongCommand = directDeviceSong;
+          delete MATRIX.forcedSongs[devSongKey];
+          pollConsumedMutation = true;
+        } else if (directStudentSong && now - (directStudentSong.triggeredAt || 0) < 45000) {
+          forcedSongCommand = directStudentSong;
+        } else if (MATRIX.forcedSongAll && now - (MATRIX.forcedSongAll.triggeredAt || 0) < 45000) {
+          forcedSongCommand = MATRIX.forcedSongAll;
+        }
+        // Expire old remote song entries to keep cloud matrix slim
+        Object.keys(MATRIX.forcedSongs).forEach((k) => {
+          if (now - (MATRIX.forcedSongs[k]?.triggeredAt || 0) >= 60000) {
+            delete MATRIX.forcedSongs[k];
+            pollConsumedMutation = true;
+          }
+        });
       }
 
       let audioStinger = '';
@@ -921,6 +1086,7 @@ export async function POST(req: NextRequest) {
         body.knownSig === syncSig &&
         !isKicked &&
         !forcedCommand &&
+        !forcedSongCommand &&
         !audioStinger &&
         !myHeartAttackTimer &&
         !myGaslight &&
@@ -954,6 +1120,7 @@ export async function POST(req: NextRequest) {
         isKicked,
         forcedCommand,
         forcedCommandId,
+        forcedSongCommand,
         audioStinger,
         audioStingerId,
         myHeartAttackTimer,
@@ -997,6 +1164,7 @@ export async function POST(req: NextRequest) {
       'SET_REALM_FREEZE',
       'KICK_USER',
       'FORCE_USER_COMMAND',
+      'FORCE_PLAY_SONG',
       'SET_BROADCAST',
       'ADD_BAN',
       'REMOVE_BAN',
@@ -1160,9 +1328,9 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'SUBMIT_IKA_REQUEST' && body.requestItem) {
       MATRIX.ikaRequests = [body.requestItem, ...MATRIX.ikaRequests].slice(0, 150);
-      if (isAuthorizedPresence && currentAdm) {
+      if (isAuthorizedPresence && presenceStateKey) {
         pushServerRadarEvent(
-          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          presenceStateKey,
           body.currentWindow || 'home',
           'Request Box',
           `Submitted ${body.requestItem.category || 'wish'}: "${String(body.requestItem.text || '').slice(0, 75)}"`
@@ -1207,7 +1375,7 @@ export async function POST(req: NextRequest) {
         };
         if (isAuthorizedPresence) {
           pushServerRadarEvent(
-            isBoss ? 'BOSS_IKA_1402' : adm,
+            buildDevicePresenceKey(adm, adm === currentAdm ? resolvedDeviceId : undefined, isBoss && adm === currentAdm),
             'card_studio',
             'Mera ikA Card',
             `Saved Soul Card (${card.archetypeTitle || card.themeId || 'Custom'})`
@@ -1420,11 +1588,64 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, command: body.command, target, id: cmdNow });
     }
 
+    if (body.action === 'FORCE_PLAY_SONG') {
+      const rawTarget = String(body.targetAdmissionNo || 'ALL').toUpperCase().trim();
+      const targetDev = sanitizeDeviceIdToken(body.targetDeviceId);
+      const cmdNow = Date.now();
+      const stopPlayback = Boolean(body.stopPlayback);
+      const title = String(
+        body.songTitle || body.title || body.query || (stopPlayback ? 'Stop Playback' : '')
+      )
+        .trim()
+        .slice(0, 100);
+      if (!stopPlayback && !title && !body.query && !body.previewUrl && !body.youtubeVideoId) {
+        return NextResponse.json({ ok: false, error: 'Song title or query required' }, { status: 400 });
+      }
+      const cmdObj: RemoteSongCommand = {
+        id: cmdNow,
+        triggeredAt: cmdNow,
+        targetAdmissionNo: rawTarget,
+        ...(targetDev ? { targetDeviceId: targetDev } : {}),
+        ...(body.songId ? { songId: String(body.songId).slice(0, 80) } : {}),
+        title: title || 'Boss ikA DJ Track',
+        artist: String(body.artist || 'Boss ikA DJ').trim().slice(0, 80),
+        query: String(body.query || `${title} ${body.artist || ''}`).trim().slice(0, 140),
+        ...(body.sourceInfo ? { sourceInfo: String(body.sourceInfo).slice(0, 80) } : {}),
+        ...(body.previewUrl ? { previewUrl: String(body.previewUrl).slice(0, 400) } : {}),
+        ...(body.youtubeVideoId ? { youtubeVideoId: String(body.youtubeVideoId).slice(0, 32) } : {}),
+        ...(body.artworkUrl ? { artworkUrl: String(body.artworkUrl).slice(0, 400) } : {}),
+        ...(typeof body.durationSec === 'number' ? { durationSec: body.durationSec } : {}),
+        ...(typeof body.peakStartSec === 'number' ? { peakStartSec: body.peakStartSec } : {}),
+        ...(typeof body.clipDurationSec === 'number' ? { clipDurationSec: body.clipDurationSec } : {}),
+        ...(body.sourceProvider ? { sourceProvider: body.sourceProvider } : {}),
+        ...(stopPlayback ? { stopPlayback: true } : {}),
+        fromBossLabel: 'Boss ikA Remote DJ',
+      };
+      if (rawTarget === 'ALL') {
+        MATRIX.forcedSongAll = cmdObj;
+      } else {
+        const mapKey = targetDev ? `${rawTarget}::${targetDev}` : rawTarget;
+        MATRIX.forcedSongs[mapKey] = cmdObj;
+      }
+      Object.keys(MATRIX.forcedSongs).forEach((k) => {
+        if (cmdNow - (MATRIX.forcedSongs[k]?.triggeredAt || 0) >= 60000) {
+          delete MATRIX.forcedSongs[k];
+        }
+      });
+      await persistMatrixEverywhere();
+      return NextResponse.json({
+        success: true,
+        command: cmdObj,
+        target: targetDev ? `${rawTarget}::${targetDev}` : rawTarget,
+        id: cmdNow,
+      });
+    }
+
     if (body.action === 'ADD_MARKETPLACE_ITEM' && body.item) {
       MATRIX.marketplace = [body.item, ...MATRIX.marketplace.filter((i) => i.id !== body.item.id)];
-      if (isAuthorizedPresence && currentAdm) {
+      if (isAuthorizedPresence && presenceStateKey) {
         pushServerRadarEvent(
-          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          presenceStateKey,
           'marketplace',
           'P2P Marketplace',
           `Listed: ${String(body.item.title || 'Item').slice(0, 50)} (${String(body.item.price || '')})`
@@ -1440,9 +1661,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Forbidden: Only the seller or Boss ikA can delete this listing.' }, { status: 403 });
       }
       MATRIX.marketplace = MATRIX.marketplace.filter((i) => i.id !== body.id);
-      if (isAuthorizedPresence && currentAdm && targetItem) {
+      if (isAuthorizedPresence && presenceStateKey && targetItem) {
         pushServerRadarEvent(
-          isBoss ? 'BOSS_IKA_1402' : currentAdm,
+          presenceStateKey,
           'marketplace',
           'P2P Marketplace',
           `Removed listing: ${String(targetItem.title || 'Item').slice(0, 60)}`
@@ -1494,22 +1715,21 @@ export async function POST(req: NextRequest) {
     const isFemale = user?.gender === 'F';
 
     const rawAttachment = body.chatAttachment as EphemeralChatAttachment | undefined;
-    if (user && currentAdm && isAuthorizedPresence) {
-      const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
+    if (user && currentAdm && isAuthorizedPresence && presenceStateKey) {
       const attName = rawAttachment?.name ? String(rawAttachment.name).slice(0, 48) : '';
       const qSnippet = rawQuery ? rawQuery.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
       pushServerRadarEvent(
-        stateKey,
+        presenceStateKey,
         'chat',
         attName ? 'AI Photo/PDF Solver' : body.lastSuggestion && body.lastQuery?.includes('[Suggestion]') ? 'AI Suggestion Pill' : 'AI Oracle Chat',
         attName ? `Attached ${attName}${qSnippet ? ` — "${qSnippet.slice(0, 48)}"` : ''}` : qSnippet ? `Asked: "${qSnippet}"` : 'Chat interaction'
       );
-      if (MATRIX.activeUsers[stateKey]) {
-        MATRIX.activeUsers[stateKey].lastQuery = body.lastQuery || qSnippet || 'Chat query';
+      if (MATRIX.activeUsers[presenceStateKey]) {
+        MATRIX.activeUsers[presenceStateKey].lastQuery = body.lastQuery || qSnippet || 'Chat query';
         if (body.lastSuggestion) {
-          MATRIX.activeUsers[stateKey].lastSuggestion = body.lastSuggestion;
+          MATRIX.activeUsers[presenceStateKey].lastSuggestion = body.lastSuggestion;
         }
-        MATRIX.activeUsers[stateKey].draftKeystrokes = '';
+        MATRIX.activeUsers[presenceStateKey].draftKeystrokes = '';
       }
     }
 

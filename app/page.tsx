@@ -203,6 +203,11 @@ interface RadarTrailItem {
 }
 
 interface ActiveStudent {
+  presenceKey?: string;
+  deviceId?: string;
+  deviceLabel?: string;
+  deviceNumber?: number;
+  totalDevices?: number;
   admissionNo: string;
   name: string;
   rollNo?: number;
@@ -224,6 +229,96 @@ interface ActiveStudent {
   isPuppetTarget?: boolean;
   isEvaporated?: boolean;
   cursedSpoof?: CursedSpoofState | null;
+}
+
+interface RemoteSongCommandPayload {
+  id: number;
+  triggeredAt: number;
+  targetAdmissionNo: string;
+  targetDeviceId?: string;
+  songId?: string;
+  title: string;
+  artist: string;
+  query: string;
+  sourceInfo?: string;
+  previewUrl?: string;
+  youtubeVideoId?: string;
+  artworkUrl?: string;
+  durationSec?: number;
+  peakStartSec?: number;
+  clipDurationSec?: number;
+  sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+  stopPlayback?: boolean;
+  fromBossLabel?: string;
+}
+
+interface ActiveDeviceClientMeta {
+  clientDeviceId: string;
+  deviceLabel: string;
+  deviceNumber?: number;
+  totalDevices?: number;
+}
+
+function getClientDeviceRadarMeta(): ActiveDeviceClientMeta {
+  if (typeof window === 'undefined') {
+    return { clientDeviceId: 'ssr', deviceLabel: 'Browser' };
+  }
+  let storedId = '';
+  let storedLabel = '';
+  let devNum: number | undefined;
+  let totDevs: number | undefined;
+  try {
+    const infoRaw = localStorage.getItem('ika_active_device_info_v1');
+    if (infoRaw) {
+      const parsed = JSON.parse(infoRaw) as {
+        deviceId?: string;
+        label?: string;
+        deviceNumber?: number;
+        totalDevices?: number;
+      };
+      if (parsed?.deviceId) storedId = String(parsed.deviceId);
+      if (parsed?.label) storedLabel = String(parsed.label);
+      if (typeof parsed?.deviceNumber === 'number') devNum = parsed.deviceNumber;
+      if (typeof parsed?.totalDevices === 'number') totDevs = parsed.totalDevices;
+    }
+    if (!storedId) {
+      storedId = localStorage.getItem('ika_radar_device_id_v1') || '';
+    }
+    if (!storedId) {
+      storedId = `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem('ika_radar_device_id_v1', storedId);
+    }
+  } catch {}
+  if (!storedLabel && typeof navigator !== 'undefined') {
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const os = ua.includes('iphone')
+      ? 'iPhone'
+      : ua.includes('ipad')
+      ? 'iPad'
+      : ua.includes('android')
+      ? 'Android'
+      : ua.includes('windows')
+      ? 'Windows PC'
+      : ua.includes('mac os') || ua.includes('macintosh')
+      ? 'Mac'
+      : 'Browser';
+    const br = ua.includes('edg/')
+      ? 'Edge'
+      : ua.includes('chrome') && !ua.includes('edg/')
+      ? 'Chrome'
+      : ua.includes('safari') && !ua.includes('chrome')
+      ? 'Safari'
+      : ua.includes('firefox')
+      ? 'Firefox'
+      : 'App';
+    storedLabel = `${os} • ${br}`;
+  }
+  return {
+    clientDeviceId: storedId || 'web_default',
+    deviceLabel: storedLabel || 'Browser',
+    deviceNumber: devNum,
+    totalDevices: totDevs,
+  };
 }
 
 interface DirectChatMessage {
@@ -4116,6 +4211,29 @@ export default function CampusAIChat() {
   const [activeStudentsRoster, setActiveStudentsRoster] = useState<ActiveStudent[]>([]);
   const [radarTileFilter, setRadarTileFilter] = useState<string>('all');
   const [expandedRadarTrailAdm, setExpandedRadarTrailAdm] = useState<Record<string, boolean>>({});
+  const [bossDjTarget, setBossDjTarget] = useState<{ adm: string; deviceId?: string; label: string }>({
+    adm: 'ALL',
+    label: '🌐 All Online Portals',
+  });
+  const [bossDjQuery, setBossDjQuery] = useState<string>('');
+  const [bossDjResults, setBossDjResults] = useState<
+    Array<{
+      id: string;
+      title: string;
+      artist: string;
+      query: string;
+      previewUrl?: string;
+      youtubeVideoId?: string;
+      artworkUrl?: string;
+      durationSec?: number;
+      peakStartSec?: number;
+      clipDurationSec?: number;
+      sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+      sourceInfo?: string;
+    }>
+  >([]);
+  const [isBossDjSearching, setIsBossDjSearching] = useState<boolean>(false);
+  const [isBossDjSending, setIsBossDjSending] = useState<boolean>(false);
   const [isRealmFrozenByBoss, setIsRealmFrozenByBoss] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -4414,6 +4532,11 @@ export default function CampusAIChat() {
   const lastForcedCommandIdRef = useRef<string>(
     typeof window !== 'undefined' ? localStorage.getItem('ika_seen_forced_cmd_v1') || '' : ''
   );
+  const lastForcedSongIdRef = useRef<number>(
+    typeof window !== 'undefined' ? Number(localStorage.getItem('ika_seen_song_cmd_id_v1') || 0) : 0
+  );
+  const pendingAutoplaySongCmdRef = useRef<RemoteSongCommandPayload | null>(null);
+  const remoteSongExecutorRef = useRef<((cmd: RemoteSongCommandPayload) => Promise<void>) | null>(null);
   const horrorTimersRef = useRef<number[]>([]);
   const activeChatReqSeqRef = useRef<number>(0);
   const exitingIntroRef = useRef<boolean>(false);
@@ -5293,12 +5416,20 @@ export default function CampusAIChat() {
           const localRadarMap: Record<string, ActiveStudent> = rawRadar ? JSON.parse(rawRadar) : {};
           const uEmail = (activeUser.email || '').toLowerCase().trim();
           const uIsBoss = uEmail.startsWith('1402akshit');
-          const uKey = uIsBoss
-            ? 'BOSS_IKA_1402'
-            : (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
+          const devMeta = getClientDeviceRadarMeta();
+          const uAdm = (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
+          const uKey = uIsBoss ? 'BOSS_IKA_1402' : `${uAdm}::${devMeta.clientDeviceId}`;
+          if (!uIsBoss && localRadarMap[uAdm]) {
+            delete localRadarMap[uAdm];
+          }
           localRadarMap[uKey] = {
             ...localRadarMap[uKey],
-            admissionNo: (activeUser.admissionNo || uKey).toUpperCase().trim(),
+            presenceKey: uKey,
+            deviceId: devMeta.clientDeviceId,
+            deviceLabel: devMeta.deviceLabel,
+            deviceNumber: devMeta.deviceNumber,
+            totalDevices: devMeta.totalDevices,
+            admissionNo: uIsBoss ? 'BOSS_IKA_1402' : uAdm,
             name: uIsBoss ? '👑 Boss ikA (You)' : activeUser.name,
             rollNo: activeUser.rollNo,
             group: activeUser.group || 'CSE-2',
@@ -5337,6 +5468,7 @@ export default function CampusAIChat() {
           if (typeof document !== 'undefined' && document.hidden) return;
           const u = currentUserRef.current;
           if (!u) return;
+          const devMeta = getClientDeviceRadarMeta();
           liveActivityRef.current.lastFlushAt = Date.now();
           fetch('/api/chat', {
             method: 'POST',
@@ -5344,6 +5476,10 @@ export default function CampusAIChat() {
             body: JSON.stringify({
               action: 'UPDATE_DRAFT_KEYSTROKES',
               user: u,
+              clientDeviceId: devMeta.clientDeviceId,
+              deviceLabel: devMeta.deviceLabel,
+              deviceNumber: devMeta.deviceNumber,
+              totalDevices: devMeta.totalDevices,
               currentWindow: currentWindowRef.current,
               currentFeature: liveActivityRef.current.feature,
               currentDetail: liveActivityRef.current.what,
@@ -5396,9 +5532,19 @@ export default function CampusAIChat() {
         if (activeUser && !isSilentInspect) {
           const uEmail = (activeUser.email || '').toLowerCase().trim();
           const uIsBoss = uEmail.startsWith('1402akshit');
-          const uKey = uIsBoss ? 'BOSS_IKA_1402' : (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
+          const devMeta = getClientDeviceRadarMeta();
+          const uAdm = (activeUser.admissionNo || uEmail || activeUser.name).toUpperCase().trim();
+          const uKey = uIsBoss ? 'BOSS_IKA_1402' : `${uAdm}::${devMeta.clientDeviceId}`;
+          if (!uIsBoss && localRadarMap[uAdm]) {
+            delete localRadarMap[uAdm];
+          }
           localRadarMap[uKey] = {
-            admissionNo: (activeUser.admissionNo || uKey).toUpperCase().trim(),
+            presenceKey: uKey,
+            deviceId: devMeta.clientDeviceId,
+            deviceLabel: devMeta.deviceLabel,
+            deviceNumber: devMeta.deviceNumber,
+            totalDevices: devMeta.totalDevices,
+            admissionNo: uIsBoss ? 'BOSS_IKA_1402' : uAdm,
             name: uIsBoss ? '👑 Boss ikA (You)' : activeUser.name,
             rollNo: activeUser.rollNo,
             group: activeUser.group || 'CSE-2',
@@ -5419,6 +5565,7 @@ export default function CampusAIChat() {
         }
       }
 
+      const devMetaForSync = getClientDeviceRadarMeta();
       const res = await fetch('/api/chat', {
         method: 'POST',
         cache: 'no-store',
@@ -5427,6 +5574,10 @@ export default function CampusAIChat() {
           action: newItem ? 'ADD_MARKETPLACE_ITEM' : 'GET_SYNC_DATA',
           item: newItem,
           user: activeUser,
+          clientDeviceId: devMetaForSync.clientDeviceId,
+          deviceLabel: devMetaForSync.deviceLabel,
+          deviceNumber: devMetaForSync.deviceNumber,
+          totalDevices: devMetaForSync.totalDevices,
           silentInspect: isSilentInspect,
           currentWindow,
           currentFeature: liveActivityRef.current.feature,
@@ -5538,18 +5689,33 @@ export default function CampusAIChat() {
 
         const mergedMap: Record<string, ActiveStudent> = {};
         const now = Date.now();
-        Object.values(localRadarMap).forEach((st) => {
-          mergedMap[st.admissionNo] = {
+        Object.entries(localRadarMap).forEach(([k, st]) => {
+          const mKey = st.presenceKey || k;
+          mergedMap[mKey] = {
             ...st,
+            presenceKey: mKey,
             isOnline: now - st.lastSeen < 45000,
           };
         });
         if (Array.isArray(data.activeUsers)) {
+          const serverAdmsWithDevKeys = new Set<string>();
           data.activeUsers.forEach((st: ActiveStudent) => {
-            mergedMap[st.admissionNo] = {
-              ...mergedMap[st.admissionNo],
+            if (st.presenceKey && st.presenceKey.includes('::') && st.admissionNo) {
+              serverAdmsWithDevKeys.add(st.admissionNo.toUpperCase());
+            }
+          });
+          Object.keys(mergedMap).forEach((k) => {
+            if (!k.includes('::') && serverAdmsWithDevKeys.has(k.toUpperCase())) {
+              delete mergedMap[k];
+            }
+          });
+          data.activeUsers.forEach((st: ActiveStudent) => {
+            const mKey = st.presenceKey || (st.deviceId ? `${st.admissionNo}::${st.deviceId}` : st.admissionNo);
+            mergedMap[mKey] = {
+              ...mergedMap[mKey],
               ...st,
-              lastSuggestion: st.lastSuggestion || mergedMap[st.admissionNo]?.lastSuggestion || '',
+              presenceKey: mKey,
+              lastSuggestion: st.lastSuggestion || mergedMap[mKey]?.lastSuggestion || '',
               isOnline: st.isOnline || (now - st.lastSeen < 45000),
             };
           });
@@ -5663,6 +5829,9 @@ export default function CampusAIChat() {
               setCurrentWindow(data.forcedCommand as WindowView);
             }
           }
+        }
+        if (data.forcedSongCommand && !isBoss) {
+          void remoteSongExecutorRef.current?.(data.forcedSongCommand as RemoteSongCommandPayload);
         }
       }
     } catch {
@@ -7360,6 +7529,7 @@ export default function CampusAIChat() {
           if (audioEl && !audioEl.paused) audioEl.pause();
           await startYouTubeAudioTrack(info.youtubeVideoId, startOffset, peakWindowEndRef.current ?? undefined);
           setIsTrackPlaying(true);
+          return 'played' as const;
         } else if (audioEl && info.previewUrl) {
           activeEngineRef.current = 'html5';
           ytPlayerRef.current?.pauseVideo?.();
@@ -7379,14 +7549,18 @@ export default function CampusAIChat() {
             pendingSeekSecRef.current = null;
           }
           setIsTrackPlaying(true);
+          return 'played' as const;
         }
+        return 'failed' as const;
       } catch (err) {
         setIsTrackPlaying(false);
         const errName = err instanceof Error ? err.name : '';
         if (errName === 'NotAllowedError') {
           setTrackError('Tap ▶ Play again to allow audio playback in your browser.');
+          return 'autoplay_blocked' as const;
         } else {
           setTrackError('In-site audio stream unavailable — use Spotify / YouTube buttons to play the full track.');
+          return 'failed' as const;
         }
       } finally {
         setIsTrackLoading(false);
@@ -7394,6 +7568,88 @@ export default function CampusAIChat() {
     },
     [trackVolume, startYouTubeAudioTrack, offlineCachedSongIds, userPlaylists, likedSongs, tasteProfile, showMusicActionToast, schedulePrefsCloudSync]
   );
+
+  useEffect(() => {
+    const runRemoteSong = async (cmd: RemoteSongCommandPayload, forceBypassDedupe = false) => {
+      if (!cmd || isBoss) return;
+      const incomingId = Number(cmd.id || 0);
+      if (!forceBypassDedupe) {
+        if (incomingId > 0 && incomingId === lastForcedSongIdRef.current) return;
+        if (incomingId > 0) {
+          lastForcedSongIdRef.current = incomingId;
+          try {
+            localStorage.setItem('ika_seen_song_cmd_id_v1', String(incomingId));
+          } catch {}
+        }
+      }
+
+      if (cmd.stopPlayback) {
+        pendingAutoplaySongCmdRef.current = null;
+        if (songAudioRef.current && !songAudioRef.current.paused) songAudioRef.current.pause();
+        ytPlayerRef.current?.pauseVideo?.();
+        setIsTrackPlaying(false);
+        liveActivityRef.current.playingSong = '';
+        trackLiveActivity('Remote DJ', 'Playback paused by Boss ikA', currentWindowRef.current, true);
+        showMusicActionToast('⏹️ Playback paused remotely by Boss ikA');
+        return;
+      }
+
+      const songId = cmd.songId || `boss-dj-${incomingId || Date.now()}`;
+      const dynamicSong: QueueSong = {
+        id: songId,
+        title: cmd.title || cmd.query || 'Boss ikA Track',
+        artist: cmd.artist || 'Boss ikA DJ',
+        sourceInfo: cmd.sourceInfo || 'Boss ikA Remote DJ',
+        industry: 'Hindi Singles',
+        query: cmd.query || `${cmd.title} ${cmd.artist}`.trim(),
+        moodName: 'Boss Remote DJ',
+        moodIcon: '🎛️',
+      };
+      if (cmd.previewUrl || cmd.youtubeVideoId) {
+        songFetchCacheRef.current[songId] = {
+          song: dynamicSong,
+          previewUrl: cmd.previewUrl,
+          youtubeVideoId: cmd.youtubeVideoId,
+          artworkUrl: cmd.artworkUrl,
+          trackName: dynamicSong.title,
+          artistName: dynamicSong.artist,
+          collectionName: dynamicSong.sourceInfo,
+          durationSec: cmd.durationSec || 210,
+          peakStartSec: cmd.peakStartSec ?? 0,
+          clipDurationSec: cmd.clipDurationSec ?? 131,
+          sourceProvider: cmd.sourceProvider || 'jiosaavn',
+        };
+      }
+      const allClean = getAllCleanCatalogSongs();
+      const queue = [dynamicSong, ...allClean.filter((s) => s.id !== dynamicSong.id).slice(0, 4)];
+      const outcome = await playSongOnSite(dynamicSong, queue, {
+        allowExplicitUserRequest: true,
+        countExplicitTaste: false,
+      });
+      if (outcome === 'autoplay_blocked') {
+        pendingAutoplaySongCmdRef.current = cmd;
+        showMusicActionToast(`🎛️ Boss DJ queued "${dynamicSong.title}" — tap anywhere to start!`);
+      } else if (outcome === 'played') {
+        pendingAutoplaySongCmdRef.current = null;
+        showMusicActionToast(`🎛️ Boss ikA DJ playing "${dynamicSong.title}"`);
+      }
+    };
+
+    remoteSongExecutorRef.current = (cmd) => runRemoteSong(cmd, false);
+
+    const onGestureResume = () => {
+      const pending = pendingAutoplaySongCmdRef.current;
+      if (!pending || isBoss) return;
+      pendingAutoplaySongCmdRef.current = null;
+      void runRemoteSong(pending, true);
+    };
+    window.addEventListener('pointerdown', onGestureResume);
+    window.addEventListener('keydown', onGestureResume);
+    return () => {
+      window.removeEventListener('pointerdown', onGestureResume);
+      window.removeEventListener('keydown', onGestureResume);
+    };
+  }, [isBoss, playSongOnSite, showMusicActionToast, trackLiveActivity]);
 
   const syncPreFedMixesOffline = useCallback(
     async (customSongs?: QueueSong[]) => {
@@ -8496,15 +8752,37 @@ export default function CampusAIChat() {
               rememberDevice: true,
             }),
           });
-          const data = (await res.json()) as { ok?: boolean; user?: StudentUser; isBoss?: boolean; error?: string };
+          const data = (await res.json()) as {
+            ok?: boolean;
+            user?: StudentUser;
+            isBoss?: boolean;
+            activeDeviceInfo?: {
+              deviceId?: string;
+              deviceNumber?: number;
+              totalDevices?: number;
+              label?: string;
+            } | null;
+            error?: string;
+          };
           if (!cancelled && res.ok && data.ok && data.user) {
             localStorage.removeItem('ika_manual_logout');
             localStorage.setItem('campus_user', JSON.stringify(data.user));
             sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+            if (data.activeDeviceInfo?.deviceId) {
+              try {
+                localStorage.setItem('ika_radar_device_id_v1', data.activeDeviceInfo.deviceId);
+                localStorage.setItem('ika_active_device_info_v1', JSON.stringify(data.activeDeviceInfo));
+              } catch {}
+            }
             try {
               if (typeof BroadcastChannel !== 'undefined') {
                 const bc = new BroadcastChannel('ika_auth_channel_v1');
-                bc.postMessage({ type: 'AUTH_MAGIC_OK', user: data.user, isBoss: Boolean(data.isBoss) });
+                bc.postMessage({
+                  type: 'AUTH_MAGIC_OK',
+                  user: data.user,
+                  isBoss: Boolean(data.isBoss),
+                  activeDeviceInfo: data.activeDeviceInfo || null,
+                });
                 bc.close();
               }
             } catch {}
@@ -8556,20 +8834,40 @@ export default function CampusAIChat() {
     const timer = window.setTimeout(() => ctrl.abort(), 3200);
     fetch('/api/auth/device', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { trusted?: boolean; user?: StudentUser; silentSession?: boolean } | null) => {
-        if (!cancelled && data?.trusted && data.user) {
-          sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
-          if (data.silentSession) {
-            sessionStorage.setItem('ika_silent_session', '1');
-            localStorage.removeItem('campus_user');
-          } else {
-            sessionStorage.removeItem('ika_silent_session');
-            localStorage.setItem('campus_user', JSON.stringify(data.user));
+      .then(
+        (
+          data: {
+            trusted?: boolean;
+            user?: StudentUser;
+            silentSession?: boolean;
+            activeDeviceInfo?: {
+              deviceId?: string;
+              deviceNumber?: number;
+              totalDevices?: number;
+              label?: string;
+            } | null;
+          } | null
+        ) => {
+          if (!cancelled && data?.trusted && data.user) {
+            sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+            if (data.silentSession) {
+              sessionStorage.setItem('ika_silent_session', '1');
+              localStorage.removeItem('campus_user');
+            } else {
+              sessionStorage.removeItem('ika_silent_session');
+              localStorage.setItem('campus_user', JSON.stringify(data.user));
+              if (data.activeDeviceInfo?.deviceId) {
+                try {
+                  localStorage.setItem('ika_radar_device_id_v1', data.activeDeviceInfo.deviceId);
+                  localStorage.setItem('ika_active_device_info_v1', JSON.stringify(data.activeDeviceInfo));
+                } catch {}
+              }
+            }
+            setCurrentUser(data.user);
+            loadUserSessions(data.user);
           }
-          setCurrentUser(data.user);
-          loadUserSessions(data.user);
         }
-      })
+      )
       .catch(() => {})
       .finally(() => {
         window.clearTimeout(timer);
@@ -9370,6 +9668,226 @@ export default function CampusAIChat() {
       setShinigamiActionStatus(`🎬 Dispatched "${command}" command to ${cleanTarget}!`);
       window.setTimeout(() => setShinigamiActionStatus(''), 4000);
     } catch {}
+  };
+
+  const handleSearchBossDjSongs = async (rawQueryText?: string) => {
+    const q = String(rawQueryText ?? bossDjQuery).trim();
+    if (!q || isBossDjSearching) return;
+    setIsBossDjSearching(true);
+    try {
+      const qLow = q.toLowerCase();
+      const localMatches = getAllCleanCatalogSongs()
+        .filter((s) => `${s.title} ${s.artist} ${s.industry}`.toLowerCase().includes(qLow))
+        .slice(0, 4)
+        .map((s) => ({
+          id: s.id,
+          title: s.title,
+          artist: s.artist,
+          query: s.query,
+          sourceInfo: s.sourceInfo,
+        }));
+      let livePick: {
+        id: string;
+        title: string;
+        artist: string;
+        query: string;
+        previewUrl?: string;
+        youtubeVideoId?: string;
+        artworkUrl?: string;
+        durationSec?: number;
+        peakStartSec?: number;
+        clipDurationSec?: number;
+        sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+        sourceInfo?: string;
+      } | null = null;
+      try {
+        const params = new URLSearchParams({ q, userRequested: '1', lite: '1' });
+        const res = await fetch(`/api/song-preview?${params.toString()}`);
+        if (res.ok) {
+          const d = (await res.json()) as {
+            ok?: boolean;
+            previewUrl?: string;
+            youtubeVideoId?: string;
+            artworkUrl?: string;
+            trackName?: string;
+            artistName?: string;
+            collectionName?: string;
+            durationSec?: number;
+            peakStartSec?: number;
+            clipDurationSec?: number;
+            sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+          };
+          if (d.ok && (d.previewUrl || d.youtubeVideoId)) {
+            livePick = {
+              id: `dj-live-${Date.now()}`,
+              title: d.trackName || q,
+              artist: d.artistName || 'Original Mix',
+              query: `${d.trackName || q} ${d.artistName || ''}`.trim(),
+              previewUrl: d.previewUrl,
+              youtubeVideoId: d.youtubeVideoId,
+              artworkUrl: d.artworkUrl,
+              durationSec: d.durationSec,
+              peakStartSec: d.peakStartSec,
+              clipDurationSec: d.clipDurationSec,
+              sourceProvider: d.sourceProvider || 'jiosaavn',
+              sourceInfo: d.collectionName || 'Live Audio',
+            };
+          }
+        }
+      } catch {}
+      const combined = livePick ? [livePick, ...localMatches.filter((m) => m.title.toLowerCase() !== livePick!.title.toLowerCase())] : localMatches;
+      setBossDjResults(combined);
+      if (combined.length === 0) {
+        setShinigamiActionStatus(`🎛️ "${q}" ka audio stream abhi nahi mila — try another track.`);
+        window.setTimeout(() => setShinigamiActionStatus(''), 4000);
+      }
+    } finally {
+      setIsBossDjSearching(false);
+    }
+  };
+
+  const handleBossRemotePlaySong = async (opts: {
+    song?: {
+      id?: string;
+      title: string;
+      artist: string;
+      query: string;
+      previewUrl?: string;
+      youtubeVideoId?: string;
+      artworkUrl?: string;
+      durationSec?: number;
+      peakStartSec?: number;
+      clipDurationSec?: number;
+      sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+      sourceInfo?: string;
+    };
+    query?: string;
+    stopPlayback?: boolean;
+    targetAdm?: string;
+    targetDeviceId?: string;
+    targetLabel?: string;
+  }) => {
+    if (isBossDjSending) return;
+    const tAdm = (opts.targetAdm || bossDjTarget.adm || 'ALL').toUpperCase().trim();
+    const tDev = opts.targetAdm ? opts.targetDeviceId : bossDjTarget.deviceId;
+    const tLabel = opts.targetLabel || bossDjTarget.label || tAdm;
+    setIsBossDjSending(true);
+    try {
+      let chosen = opts.song || null;
+      if (!opts.stopPlayback && !chosen) {
+        const rawQ = (opts.query ?? bossDjQuery).trim();
+        if (!rawQ) {
+          setShinigamiActionStatus('🎛️ Song name likho ya quick button choose karo.');
+          window.setTimeout(() => setShinigamiActionStatus(''), 3500);
+          return;
+        }
+        try {
+          const params = new URLSearchParams({ q: rawQ, userRequested: '1', lite: '1' });
+          const pRes = await fetch(`/api/song-preview?${params.toString()}`);
+          if (pRes.ok) {
+            const d = (await pRes.json()) as {
+              ok?: boolean;
+              previewUrl?: string;
+              youtubeVideoId?: string;
+              artworkUrl?: string;
+              trackName?: string;
+              artistName?: string;
+              collectionName?: string;
+              durationSec?: number;
+              peakStartSec?: number;
+              clipDurationSec?: number;
+              sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+            };
+            if (d.ok && (d.previewUrl || d.youtubeVideoId)) {
+              chosen = {
+                id: `dj-${Date.now()}`,
+                title: d.trackName || rawQ,
+                artist: d.artistName || 'Boss ikA DJ',
+                query: `${d.trackName || rawQ} ${d.artistName || ''}`.trim(),
+                previewUrl: d.previewUrl,
+                youtubeVideoId: d.youtubeVideoId,
+                artworkUrl: d.artworkUrl,
+                durationSec: d.durationSec,
+                peakStartSec: d.peakStartSec,
+                clipDurationSec: d.clipDurationSec,
+                sourceProvider: d.sourceProvider || 'jiosaavn',
+                sourceInfo: d.collectionName || 'Boss Remote DJ',
+              };
+            }
+          }
+        } catch {}
+        if (!chosen) {
+          chosen = {
+            id: `dj-q-${Date.now()}`,
+            title: rawQ,
+            artist: 'Remote Search',
+            query: rawQ,
+          };
+        }
+      }
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'FORCE_PLAY_SONG',
+          user: currentUser,
+          targetAdmissionNo: tAdm,
+          targetDeviceId: tDev || undefined,
+          stopPlayback: Boolean(opts.stopPlayback),
+          songId: chosen?.id,
+          songTitle: chosen?.title || 'Stop Playback',
+          artist: chosen?.artist || 'Boss ikA DJ',
+          query: chosen?.query || chosen?.title || '',
+          sourceInfo: chosen?.sourceInfo || 'Boss ikA Remote DJ',
+          previewUrl: chosen?.previewUrl,
+          youtubeVideoId: chosen?.youtubeVideoId,
+          artworkUrl: chosen?.artworkUrl,
+          durationSec: chosen?.durationSec,
+          peakStartSec: chosen?.peakStartSec,
+          clipDurationSec: chosen?.clipDurationSec,
+          sourceProvider: chosen?.sourceProvider,
+        }),
+      });
+      if (res.ok) {
+        setShinigamiActionStatus(
+          opts.stopPlayback
+            ? `⏹️ Remote music stopped on ${tLabel}!`
+            : `🎵 Now spinning "${chosen?.title}" on ${tLabel}!`
+        );
+      } else {
+        setShinigamiActionStatus('⚠️ Remote DJ command dispatch failed.');
+      }
+      window.setTimeout(() => setShinigamiActionStatus(''), 4500);
+    } finally {
+      setIsBossDjSending(false);
+    }
+  };
+
+  const handleListenAlongStudentSong = (playingSongRaw: string) => {
+    const clean = playingSongRaw
+      .replace(/\(Playing[^)]*\)/gi, '')
+      .replace(/\(Paused[^)]*\)/gi, '')
+      .replace(/—/g, ' ')
+      .trim();
+    if (!clean) return;
+    const parts = playingSongRaw.replace(/\(Playing[^)]*\)/gi, '').split('—');
+    const title = (parts[0] || clean).trim();
+    const artist = (parts[1] || 'Student Stream').trim();
+    const songObj: QueueSong = {
+      id: `listen-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}`,
+      title,
+      artist,
+      sourceInfo: 'Boss Listen Along',
+      industry: 'Hindi Singles',
+      query: clean,
+      moodName: 'Live Portal Vibes',
+      moodIcon: '🎧',
+    };
+    void playSongOnSite(songObj, [songObj, ...getAllCleanCatalogSongs().slice(0, 4)], {
+      allowExplicitUserRequest: true,
+      countExplicitTaste: false,
+    });
   };
 
   const handleCreateNewChat = () => {
@@ -13513,6 +14031,170 @@ export default function CampusAIChat() {
                     )}
                   </div>
 
+                  {/* BOSS REMOTE DJ CONSOLE — PLAY ANY SONG ON ANYONE'S / ALL PORTALS */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-fuchsia-950/35 via-black/80 to-indigo-950/35 border border-fuchsia-500/35 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-fuchsia-300 flex items-center gap-2">
+                        <span>🎛️</span> Boss Remote DJ — Play Any Song on Anyone&apos;s Portal
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="px-2.5 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 font-mono font-bold">
+                          Target: {bossDjTarget.label}
+                        </span>
+                        {bossDjTarget.adm !== 'ALL' && (
+                          <button
+                            type="button"
+                            onClick={() => setBossDjTarget({ adm: 'ALL', label: '🌐 All Online Portals' })}
+                            className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-gray-200 text-[10px] font-mono cursor-pointer"
+                          >
+                            Reset: All
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        aria-label="Remote DJ Target"
+                        value={
+                          bossDjTarget.adm === 'ALL'
+                            ? 'ALL'
+                            : bossDjTarget.deviceId
+                            ? `${bossDjTarget.adm}::${bossDjTarget.deviceId}`
+                            : bossDjTarget.adm
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === 'ALL') {
+                            setBossDjTarget({ adm: 'ALL', label: '🌐 All Online Portals' });
+                            return;
+                          }
+                          if (val.includes('::')) {
+                            const [adm, devId] = val.split('::');
+                            const match = activeStudentsRoster.find(
+                              (s) => s.admissionNo === adm && (s.deviceId || '') === devId
+                            );
+                            setBossDjTarget({
+                              adm,
+                              deviceId: devId,
+                              label: match
+                                ? `${match.name} • Device ${match.deviceNumber || 1}${match.deviceLabel ? ` (${match.deviceLabel})` : ''}`
+                                : `${adm} (${devId})`,
+                            });
+                          } else {
+                            const match = activeStudentsRoster.find((s) => s.admissionNo === val);
+                            setBossDjTarget({
+                              adm: val,
+                              label: match ? `${match.name} (All Devices)` : val,
+                            });
+                          }
+                        }}
+                        className="bg-black/70 border border-fuchsia-400/35 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-fuchsia-300 sm:max-w-[230px]"
+                      >
+                        <option value="ALL">🌐 All Online Portals</option>
+                        {activeStudentsRoster
+                          .filter((s) => s.admissionNo !== 'BOSS_IKA_1402')
+                          .map((s, idx) => (
+                            <option
+                              key={s.presenceKey || `${s.admissionNo}-${s.deviceId || idx}`}
+                              value={s.deviceId ? `${s.admissionNo}::${s.deviceId}` : s.admissionNo}
+                            >
+                              {s.isOnline ? '🟢 ' : '⚪ '}
+                              {s.name} • Dev {s.deviceNumber || 1}/{s.totalDevices || 1} ({s.deviceLabel || 'Browser'})
+                            </option>
+                          ))}
+                      </select>
+
+                      <input
+                        id="boss-dj-song-input"
+                        data-testid="boss-dj-song-input"
+                        type="text"
+                        value={bossDjQuery}
+                        onChange={(e) => setBossDjQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleBossRemotePlaySong({ query: bossDjQuery });
+                          }
+                        }}
+                        placeholder="Type any song (e.g. Lollipop Lagelu, Tum Hi Ho, Starboy)..."
+                        className="flex-1 bg-black/70 border border-white/15 focus:border-fuchsia-400 rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleSearchBossDjSongs(bossDjQuery)}
+                          disabled={isBossDjSearching || !bossDjQuery.trim()}
+                          className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-50 text-xs font-bold text-white cursor-pointer"
+                        >
+                          {isBossDjSearching ? '🔎 ...' : '🔎 Find'}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="boss-dj-play-btn"
+                          onClick={() => void handleBossRemotePlaySong({ query: bossDjQuery })}
+                          disabled={isBossDjSending || !bossDjQuery.trim()}
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 disabled:opacity-50 text-xs font-bold text-white shadow cursor-pointer"
+                        >
+                          {isBossDjSending ? 'Sending...' : '▶️ Play on Target'}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="boss-dj-stop-btn"
+                          onClick={() => void handleBossRemotePlaySong({ stopPlayback: true })}
+                          disabled={isBossDjSending}
+                          className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-red-600/80 text-xs font-bold text-gray-200 hover:text-white border border-white/10 cursor-pointer"
+                        >
+                          ⏹️ Stop
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                      <span className="text-gray-400">Quick Drop:</span>
+                      {['Lollipop Lagelu', 'Tum Hi Ho', 'Kesariya', 'Starboy', 'Pal Pal Dil Ke Paas'].map((quickTrack) => (
+                        <button
+                          key={quickTrack}
+                          type="button"
+                          onClick={() => {
+                            setBossDjQuery(quickTrack);
+                            void handleBossRemotePlaySong({ query: quickTrack });
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-fuchsia-500/15 hover:bg-fuchsia-500/35 border border-fuchsia-400/30 text-fuchsia-200 cursor-pointer transition"
+                        >
+                          🎵 {quickTrack}
+                        </button>
+                      ))}
+                    </div>
+
+                    {bossDjResults.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        {bossDjResults.map((track) => (
+                          <div
+                            key={track.id}
+                            className="p-2.5 rounded-xl bg-black/60 border border-fuchsia-400/25 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">{track.title}</div>
+                              <div className="text-[10px] font-mono text-fuchsia-200/80 truncate">
+                                {track.artist} {track.sourceProvider ? `• ${track.sourceProvider}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleBossRemotePlaySong({ song: track })}
+                              disabled={isBossDjSending}
+                              className="px-2.5 py-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                            >
+                              ▶️ Play
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   {/* PUPPET MASTER AI INTERCEPTION QUEUE (WITH LIVE TICKING COUNTDOWN TIMER) */}
                   {pendingIntercepts.length > 0 && (
                     <div className="p-5 rounded-2xl bg-amber-950/30 border-2 border-amber-500 shadow-[0_0_30px_rgba(245,158,11,0.3)] space-y-3 animate-in zoom-in-95">
@@ -13585,292 +14267,373 @@ export default function CampusAIChat() {
                     </div>
                   )}
 
-                  {/* 1. LIVE STUDENT PRESENCE RADAR + TILE + FEATURE + EXACT ACTION + ACTIVITY TRAIL */}
+                  {/* 1. LIVE STUDENT PRESENCE RADAR + DEVICE 1/2 + FEATURE + EXACT ACTION + ACTIVITY TRAIL */}
                   <div className="p-3 sm:p-5 rounded-2xl bg-black/70 border border-white/10 space-y-3">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-                        <span>📡</span> Live Presence, Tile, Feature &amp; Action Radar ({activeStudentsRoster.filter((s) => s.isOnline).length} Online / {activeStudentsRoster.length} Seen)
-                      </h4>
-                      <span className="text-[11px] text-gray-400">Shows Tile, Feature, exact Action, Song, Typing &amp; last 6 steps!</span>
-                    </div>
-                    {activeStudentsRoster.length > 0 && (() => {
+                    {(() => {
+                      const admCounts: Record<string, number> = {};
+                      activeStudentsRoster.forEach((s) => {
+                        if (s.admissionNo === 'BOSS_IKA_1402') return;
+                        admCounts[s.admissionNo] = (admCounts[s.admissionNo] || 0) + 1;
+                      });
+                      const uniqueStudentCount = Object.keys(admCounts).length;
+                      const multiDeviceCardsCount = activeStudentsRoster.filter(
+                        (s) => s.admissionNo !== 'BOSS_IKA_1402' && ((s.totalDevices || 1) >= 2 || (admCounts[s.admissionNo] || 0) >= 2)
+                      ).length;
                       const activeTileCounts = activeStudentsRoster.reduce<Record<string, number>>((acc, st) => {
                         const key = st.currentWindow || 'home';
                         acc[key] = (acc[key] || 0) + 1;
                         return acc;
                       }, {});
                       const tileKeys = Object.keys(activeTileCounts).sort((a, b) => activeTileCounts[b] - activeTileCounts[a]);
-                      return (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                          <button
-                            type="button"
-                            onClick={() => setRadarTileFilter('all')}
-                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
-                              radarTileFilter === 'all'
-                                ? 'bg-emerald-500 text-black border-emerald-300 font-bold'
-                                : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
-                            }`}
-                          >
-                            All ({activeStudentsRoster.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRadarTileFilter('online')}
-                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
-                              radarTileFilter === 'online'
-                                ? 'bg-cyan-400 text-black border-cyan-200 font-bold'
-                                : 'bg-white/5 text-cyan-300 border-cyan-400/25 hover:bg-white/10'
-                            }`}
-                          >
-                            🟢 Online ({activeStudentsRoster.filter((s) => s.isOnline).length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRadarTileFilter('music')}
-                            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
-                              radarTileFilter === 'music'
-                                ? 'bg-fuchsia-400 text-black border-fuchsia-200 font-bold'
-                                : 'bg-white/5 text-fuchsia-300 border-fuchsia-400/30 hover:bg-white/10'
-                            }`}
-                          >
-                            🎧 Listening ({activeStudentsRoster.filter((s) => Boolean(s.playingSong)).length})
-                          </button>
-                          {tileKeys.slice(0, 8).map((tk) => (
-                            <button
-                              key={tk}
-                              type="button"
-                              onClick={() => setRadarTileFilter(tk)}
-                              className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
-                                radarTileFilter === tk
-                                  ? 'bg-amber-400 text-black border-amber-200 font-bold'
-                                  : 'bg-white/5 text-amber-200 border-white/10 hover:bg-white/10'
-                              }`}
-                            >
-                              {formatRadarTileBadge(tk)} ({activeTileCounts[tk]})
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[65vh] sm:max-h-[36rem] overflow-y-auto pr-1">
-                      {activeStudentsRoster.length === 0 ? (
-                        <div className="col-span-full text-center py-4 text-xs text-gray-500 italic">Initializing Shinigami Radar...</div>
-                      ) : (() => {
-                        const filteredRadar = activeStudentsRoster.filter((st) => {
-                          if (radarTileFilter === 'all') return true;
-                          if (radarTileFilter === 'online') return st.isOnline;
-                          if (radarTileFilter === 'music') return Boolean(st.playingSong);
-                          return (st.currentWindow || 'home') === radarTileFilter;
-                        });
-                        if (filteredRadar.length === 0) {
-                          return (
-                            <div className="col-span-full text-center py-4 text-xs text-gray-400 italic">
-                              No students currently matching filter &ldquo;{radarTileFilter}&rdquo;.
-                            </div>
-                          );
+
+                      const filteredRadar = activeStudentsRoster.filter((st) => {
+                        if (radarTileFilter === 'all') return true;
+                        if (radarTileFilter === 'online') return st.isOnline;
+                        if (radarTileFilter === 'music') return Boolean(st.playingSong);
+                        if (radarTileFilter === 'multi') {
+                          return (st.totalDevices || 1) >= 2 || (admCounts[st.admissionNo] || 0) >= 2;
                         }
-                        return filteredRadar.map((st, idx) => {
-                          const isThisStudentBanned = bannedList.some((b) => b.target.toUpperCase().trim() === st.admissionNo.toUpperCase().trim());
-                          const trailOpen = Boolean(expandedRadarTrailAdm[st.admissionNo]);
-                          const trailList = Array.isArray(st.recentTrail) ? [...st.recentTrail].reverse() : [];
-                          return (
-                            <div
-                              key={st.admissionNo || idx}
-                              onClick={() => { setSelectedDirectTarget(st.admissionNo); setSelectedDirectName(st.name); }}
-                              className={`p-3 sm:p-4 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
-                                selectedDirectTarget === st.admissionNo
-                                  ? 'bg-red-950/40 border-red-500'
-                                  : st.isOnline
-                                  ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-400'
-                                  : 'bg-white/[0.02] border-white/10 opacity-75'
-                              }`}
-                            >
-                              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                                <div className="flex items-start gap-2 min-w-0">
-                                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1 ${st.isOnline ? 'bg-emerald-400 animate-ping' : 'bg-gray-500'}`} />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-[13px] sm:text-xs font-bold text-white leading-snug break-words">
-                                      {st.name || st.admissionNo || 'Unknown Student'}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300">
-                                        {st.admissionNo}
-                                      </span>
-                                      {st.group && (
-                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
-                                          {st.group}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 sm:gap-0.5 shrink-0 pl-4 sm:pl-0">
-                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-bold">
-                                    {formatRadarTileBadge(st.currentWindow)}
-                                  </span>
-                                  <span className="text-[9px] font-mono text-gray-400">
-                                    {formatRadarRelativeAge(st.lastSeen)}
-                                    {st.sessionActionsCount ? ` • ${st.sessionActionsCount} actions` : ''}
-                                  </span>
-                                </div>
-                              </div>
+                        return (st.currentWindow || 'home') === radarTileFilter;
+                      });
 
-                              <div className="p-2.5 rounded-xl bg-black/65 border border-white/10 text-[11px] font-mono space-y-1.5">
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                  <span className="text-amber-300">
-                                    ⚙️ Feature:{' '}
-                                    <span className="text-white font-bold">
-                                      {st.currentFeature || `Viewing ${formatRadarTileBadge(st.currentWindow)}`}
-                                    </span>
-                                  </span>
-                                </div>
-                                <div className="text-sky-300 break-words leading-snug">
-                                  🔍 What:{' '}
-                                  <span className="text-white">
-                                    {st.currentDetail || st.lastQuery || 'Active on Portal'}
-                                  </span>
-                                </div>
-                                {st.playingSong && (
-                                  <div className="px-2 py-1 rounded-lg bg-fuchsia-950/40 border border-fuchsia-400/30 text-fuchsia-200 break-words leading-snug">
-                                    🎧 Playing Music: <span className="text-white font-bold">{st.playingSong}</span>
-                                  </div>
-                                )}
-                                <div className="text-emerald-400 break-words">
-                                  ⌨️ Typing Live: <span className="text-white">{st.draftKeystrokes ? `“${st.draftKeystrokes}”` : <em className="text-gray-500">(Idle)</em>}</span>
-                                </div>
-                                <div className="text-purple-300 break-words">
-                                  ✨ Suggestion Used: <span className="text-white font-semibold">{st.lastSuggestion ? `“${st.lastSuggestion}”` : <em className="text-gray-500">(None yet)</em>}</span>
-                                </div>
-                                <div className="text-gray-400 break-words">
-                                  💬 Last Query: <span className="text-gray-200 italic">&ldquo;{st.lastQuery}&rdquo;</span>
-                                </div>
-                                {trailList.length > 0 && (
-                                  <div className="pt-1 border-t border-white/10">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setExpandedRadarTrailAdm((prev) => ({
-                                          ...prev,
-                                          [st.admissionNo]: !prev[st.admissionNo],
-                                        }));
-                                      }}
-                                      className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer flex items-center gap-1"
-                                    >
-                                      <span>🕒 Recent Trail ({trailList.length} steps)</span>
-                                      <span>{trailOpen ? '▴' : '▾'}</span>
-                                    </button>
-                                    {trailOpen && (
-                                      <div className="mt-1.5 space-y-1 max-h-36 overflow-y-auto pr-1">
-                                        {trailList.map((tr, ti) => (
-                                          <div
-                                            key={`${tr.at}-${ti}`}
-                                            className="px-2 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] text-gray-200 leading-snug"
-                                          >
-                                            <span className="text-cyan-300 font-bold">{formatRadarTileBadge(tr.tile)}</span>
-                                            <span className="text-gray-500"> → </span>
-                                            <span className="text-amber-200 font-semibold">{tr.feature}</span>
-                                            {tr.what && (
-                                              <>
-                                                <span className="text-gray-500"> • </span>
-                                                <span className="text-white">{tr.what}</span>
-                                              </>
-                                            )}
-                                            <span className="text-gray-500 ml-1">({formatRadarRelativeAge(tr.at)})</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10 text-[10px]">
+                      return (
+                        <>
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                              <span>📡</span> Live Presence &amp; Device Radar ({activeStudentsRoster.filter((s) => s.isOnline).length} Online • {activeStudentsRoster.length} Devices / {uniqueStudentCount} Students)
+                            </h4>
+                            <span className="text-[11px] text-gray-400">Device 1 &amp; 2 separate cards, Song, Typing &amp; 6-step trail!</span>
+                          </div>
+                          {activeStudentsRoster.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                              <button
+                                type="button"
+                                onClick={() => setRadarTileFilter('all')}
+                                className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                  radarTileFilter === 'all'
+                                    ? 'bg-emerald-500 text-black border-emerald-300 font-bold'
+                                    : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
+                                }`}
+                              >
+                                All ({activeStudentsRoster.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRadarTileFilter('online')}
+                                className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                  radarTileFilter === 'online'
+                                    ? 'bg-cyan-400 text-black border-cyan-200 font-bold'
+                                    : 'bg-white/5 text-cyan-300 border-cyan-400/25 hover:bg-white/10'
+                                }`}
+                              >
+                                🟢 Online ({activeStudentsRoster.filter((s) => s.isOnline).length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRadarTileFilter('multi')}
+                                className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                  radarTileFilter === 'multi'
+                                    ? 'bg-sky-400 text-black border-sky-200 font-bold'
+                                    : 'bg-white/5 text-sky-300 border-sky-400/30 hover:bg-white/10'
+                                }`}
+                              >
+                                📱💻 2 Devices ({multiDeviceCardsCount})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRadarTileFilter('music')}
+                                className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                  radarTileFilter === 'music'
+                                    ? 'bg-fuchsia-400 text-black border-fuchsia-200 font-bold'
+                                    : 'bg-white/5 text-fuchsia-300 border-fuchsia-400/30 hover:bg-white/10'
+                                }`}
+                              >
+                                🎧 Listening ({activeStudentsRoster.filter((s) => Boolean(s.playingSong)).length})
+                              </button>
+                              {tileKeys.slice(0, 8).map((tk) => (
                                 <button
+                                  key={tk}
                                   type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleQuickBanToggle(st.admissionNo); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${
-                                    isThisStudentBanned ? 'bg-emerald-600 text-white' : 'bg-red-700/40 hover:bg-red-600 text-red-200'
+                                  onClick={() => setRadarTileFilter(tk)}
+                                  className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                    radarTileFilter === tk
+                                      ? 'bg-amber-400 text-black border-amber-200 font-bold'
+                                      : 'bg-white/5 text-amber-200 border-white/10 hover:bg-white/10'
                                   }`}
                                 >
-                                  {isThisStudentBanned ? '✨ Revive ID' : '📓 Block ID'}
+                                  {formatRadarTileBadge(tk)} ({activeTileCounts[tk]})
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleTriggerHeartAttack(st.admissionNo, !!st.heartAttackRemaining); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${st.heartAttackRemaining ? 'bg-red-600 text-white animate-pulse' : 'bg-red-600/25 hover:bg-red-600 text-red-200'}`}
-                                >
-                                  💓 {st.heartAttackRemaining ? `${st.heartAttackRemaining}s` : '40s Heart'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleTogglePuppetMode(st.admissionNo); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isPuppetTarget ? 'bg-amber-500 text-black' : 'bg-amber-500/20 hover:bg-amber-500 text-amber-200'}`}
-                                >
-                                  🎭 {st.isPuppetTarget ? 'Puppet: ON' : 'Puppet AI'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleToggleGaslight500(st.admissionNo); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isGaslighted ? 'bg-orange-600 text-white animate-pulse' : 'bg-orange-600/25 hover:bg-orange-600 text-orange-200'}`}
-                                >
-                                  🚨 {st.isGaslighted ? 'Err 500: ON' : 'Err 500'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleToggleEvaporateCurse(st.admissionNo); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isEvaporated ? 'bg-rose-600 text-white animate-pulse' : 'bg-rose-600/25 hover:bg-rose-600 text-rose-200'}`}
-                                >
-                                  🌫️ {st.isEvaporated ? 'Evap: ON' : 'Evaporate'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'ryuk_laugh'); }}
-                                  className="px-2 py-1 rounded bg-red-600/30 hover:bg-red-600 text-red-200 hover:text-white cursor-pointer"
-                                >
-                                  👹 Ryuk
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'bell'); }}
-                                  className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white cursor-pointer"
-                                >
-                                  🔔 Bell
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'thunder'); }}
-                                  className="px-2 py-1 rounded bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white cursor-pointer"
-                                >
-                                  ⚡ Storm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleToggleCursedSpoof(st.admissionNo, !!st.cursedSpoof); }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer ${st.cursedSpoof ? 'bg-pink-600 text-white' : 'bg-pink-600/25 hover:bg-pink-600 text-pink-200'}`}
-                                >
-                                  🌀 {st.cursedSpoof ? 'Un-Curse' : 'Curse 12%'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleForceStudentCommand(st.admissionNo, 'boss_intro'); }}
-                                  className="px-2 py-1 rounded bg-blue-600/30 hover:bg-blue-600 text-blue-200 hover:text-white cursor-pointer"
-                                >
-                                  🎬 Intro
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleKickStudent(st.admissionNo); }}
-                                  className="px-2 py-1 rounded bg-zinc-700 hover:bg-red-600 text-gray-200 hover:text-white cursor-pointer"
-                                >
-                                  🚫 Kick
-                                </button>
-                              </div>
+                              ))}
                             </div>
-                          );
-                        });
-                      })()}
-                    </div>
+                          )}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[65vh] sm:max-h-[36rem] overflow-y-auto pr-1">
+                            {activeStudentsRoster.length === 0 ? (
+                              <div className="col-span-full text-center py-4 text-xs text-gray-500 italic">Initializing Shinigami Radar...</div>
+                            ) : filteredRadar.length === 0 ? (
+                              <div className="col-span-full text-center py-4 text-xs text-gray-400 italic">
+                                No students currently matching filter &ldquo;{radarTileFilter}&rdquo;.
+                              </div>
+                            ) : (
+                              filteredRadar.map((st, idx) => {
+                                const cardKey = st.presenceKey || `${st.admissionNo}::${st.deviceId || idx}`;
+                                const isThisStudentBanned = bannedList.some((b) => b.target.toUpperCase().trim() === st.admissionNo.toUpperCase().trim());
+                                const trailOpen = Boolean(expandedRadarTrailAdm[cardKey]);
+                                const trailList = Array.isArray(st.recentTrail) ? [...st.recentTrail].reverse() : [];
+                                const devNum = st.deviceNumber || 1;
+                                const totDevs = Math.max(st.totalDevices || 1, admCounts[st.admissionNo] || 1, devNum);
+                                const isDjTargeted =
+                                  bossDjTarget.adm === st.admissionNo &&
+                                  (!bossDjTarget.deviceId || bossDjTarget.deviceId === st.deviceId);
+                                return (
+                                  <div
+                                    key={cardKey}
+                                    data-testid={`radar-card-${cardKey}`}
+                                    onClick={() => { setSelectedDirectTarget(st.admissionNo); setSelectedDirectName(st.name); }}
+                                    className={`p-3 sm:p-4 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2.5 ${
+                                      isDjTargeted
+                                        ? 'bg-fuchsia-950/35 border-fuchsia-400'
+                                        : selectedDirectTarget === st.admissionNo
+                                        ? 'bg-red-950/40 border-red-500'
+                                        : st.isOnline
+                                        ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-400'
+                                        : 'bg-white/[0.02] border-white/10 opacity-75'
+                                    }`}
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                                      <div className="flex items-start gap-2 min-w-0">
+                                        <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1 ${st.isOnline ? 'bg-emerald-400 animate-ping' : 'bg-gray-500'}`} />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="text-[13px] sm:text-xs font-bold text-white leading-snug break-words">
+                                            {st.name || st.admissionNo || 'Unknown Student'}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-gray-300">
+                                              {st.admissionNo}
+                                            </span>
+                                            {st.group && (
+                                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
+                                                {st.group}
+                                              </span>
+                                            )}
+                                            {st.admissionNo !== 'BOSS_IKA_1402' && (
+                                              <span
+                                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold border ${
+                                                  totDevs >= 2
+                                                    ? devNum === 1
+                                                      ? 'bg-sky-500/20 border-sky-400/45 text-sky-200'
+                                                      : 'bg-violet-500/20 border-violet-400/45 text-violet-200'
+                                                    : 'bg-white/10 border-white/15 text-gray-200'
+                                                }`}
+                                              >
+                                                {devNum === 2 ? '💻' : '📱'} Device {devNum}/{totDevs}
+                                                {st.deviceLabel ? ` • ${st.deviceLabel}` : ''}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 sm:gap-0.5 shrink-0 pl-4 sm:pl-0">
+                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-bold">
+                                          {formatRadarTileBadge(st.currentWindow)}
+                                        </span>
+                                        <span className="text-[9px] font-mono text-gray-400">
+                                          {formatRadarRelativeAge(st.lastSeen)}
+                                          {st.sessionActionsCount ? ` • ${st.sessionActionsCount} actions` : ''}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="p-2.5 rounded-xl bg-black/65 border border-white/10 text-[11px] font-mono space-y-1.5">
+                                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <span className="text-amber-300">
+                                          ⚙️ Feature:{' '}
+                                          <span className="text-white font-bold">
+                                            {st.currentFeature || `Viewing ${formatRadarTileBadge(st.currentWindow)}`}
+                                          </span>
+                                        </span>
+                                      </div>
+                                      <div className="text-sky-300 break-words leading-snug">
+                                        🔍 What:{' '}
+                                        <span className="text-white">
+                                          {st.currentDetail || st.lastQuery || 'Active on Portal'}
+                                        </span>
+                                      </div>
+                                      {st.playingSong && (
+                                        <div className="px-2 py-1 rounded-lg bg-fuchsia-950/40 border border-fuchsia-400/30 text-fuchsia-200 break-words leading-snug flex items-center justify-between gap-2">
+                                          <span className="min-w-0">
+                                            🎧 Playing Music: <span className="text-white font-bold">{st.playingSong}</span>
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleListenAlongStudentSong(st.playingSong || '');
+                                            }}
+                                            className="px-2 py-0.5 rounded bg-fuchsia-500/30 hover:bg-fuchsia-500 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                                          >
+                                            🎧 Listen
+                                          </button>
+                                        </div>
+                                      )}
+                                      <div className="text-emerald-400 break-words">
+                                        ⌨️ Typing Live: <span className="text-white">{st.draftKeystrokes ? `“${st.draftKeystrokes}”` : <em className="text-gray-500">(Idle)</em>}</span>
+                                      </div>
+                                      <div className="text-purple-300 break-words">
+                                        ✨ Suggestion Used: <span className="text-white font-semibold">{st.lastSuggestion ? `“${st.lastSuggestion}”` : <em className="text-gray-500">(None yet)</em>}</span>
+                                      </div>
+                                      <div className="text-gray-400 break-words">
+                                        💬 Last Query: <span className="text-gray-200 italic">&ldquo;{st.lastQuery}&rdquo;</span>
+                                      </div>
+                                      {trailList.length > 0 && (
+                                        <div className="pt-1 border-t border-white/10">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setExpandedRadarTrailAdm((prev) => ({
+                                                ...prev,
+                                                [cardKey]: !prev[cardKey],
+                                              }));
+                                            }}
+                                            className="text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer flex items-center gap-1"
+                                          >
+                                            <span>🕒 Recent Trail ({trailList.length} steps)</span>
+                                            <span>{trailOpen ? '▴' : '▾'}</span>
+                                          </button>
+                                          {trailOpen && (
+                                            <div className="mt-1.5 space-y-1 max-h-36 overflow-y-auto pr-1">
+                                              {trailList.map((tr, ti) => (
+                                                <div
+                                                  key={`${tr.at}-${ti}`}
+                                                  className="px-2 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[10px] text-gray-200 leading-snug"
+                                                >
+                                                  <span className="text-cyan-300 font-bold">{formatRadarTileBadge(tr.tile)}</span>
+                                                  <span className="text-gray-500"> → </span>
+                                                  <span className="text-amber-200 font-semibold">{tr.feature}</span>
+                                                  {tr.what && (
+                                                    <>
+                                                      <span className="text-gray-500"> • </span>
+                                                      <span className="text-white">{tr.what}</span>
+                                                    </>
+                                                  )}
+                                                  <span className="text-gray-500 ml-1">({formatRadarRelativeAge(tr.at)})</span>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10 text-[10px]">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setBossDjTarget({
+                                            adm: st.admissionNo,
+                                            deviceId: st.deviceId,
+                                            label: `${st.name} • Device ${devNum}/${totDevs}${st.deviceLabel ? ` (${st.deviceLabel})` : ''}`,
+                                          });
+                                          setShinigamiActionStatus(`🎛️ DJ target set: ${st.name} • Device ${devNum}/${totDevs} — type song above & click Play!`);
+                                          document.getElementById('boss-dj-song-input')?.focus();
+                                        }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                                          isDjTargeted
+                                            ? 'bg-fuchsia-500 text-white'
+                                            : 'bg-fuchsia-600/30 hover:bg-fuchsia-600 text-fuchsia-200 hover:text-white'
+                                        }`}
+                                      >
+                                        🎵 DJ
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleQuickBanToggle(st.admissionNo); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                                          isThisStudentBanned ? 'bg-emerald-600 text-white' : 'bg-red-700/40 hover:bg-red-600 text-red-200'
+                                        }`}
+                                      >
+                                        {isThisStudentBanned ? '✨ Revive ID' : '📓 Block ID'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleTriggerHeartAttack(st.admissionNo, !!st.heartAttackRemaining); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${st.heartAttackRemaining ? 'bg-red-600 text-white animate-pulse' : 'bg-red-600/25 hover:bg-red-600 text-red-200'}`}
+                                      >
+                                        💓 {st.heartAttackRemaining ? `${st.heartAttackRemaining}s` : '40s Heart'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleTogglePuppetMode(st.admissionNo); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isPuppetTarget ? 'bg-amber-500 text-black' : 'bg-amber-500/20 hover:bg-amber-500 text-amber-200'}`}
+                                      >
+                                        🎭 {st.isPuppetTarget ? 'Puppet: ON' : 'Puppet AI'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleToggleGaslight500(st.admissionNo); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isGaslighted ? 'bg-orange-600 text-white animate-pulse' : 'bg-orange-600/25 hover:bg-orange-600 text-orange-200'}`}
+                                      >
+                                        🚨 {st.isGaslighted ? 'Err 500: ON' : 'Err 500'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleToggleEvaporateCurse(st.admissionNo); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${st.isEvaporated ? 'bg-rose-600 text-white animate-pulse' : 'bg-rose-600/25 hover:bg-rose-600 text-rose-200'}`}
+                                      >
+                                        🌫️ {st.isEvaporated ? 'Evap: ON' : 'Evaporate'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'ryuk_laugh'); }}
+                                        className="px-2 py-1 rounded bg-red-600/30 hover:bg-red-600 text-red-200 hover:text-white cursor-pointer"
+                                      >
+                                        👹 Ryuk
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'bell'); }}
+                                        className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white cursor-pointer"
+                                      >
+                                        🔔 Bell
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleTriggerAudioStinger(st.admissionNo, 'thunder'); }}
+                                        className="px-2 py-1 rounded bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white cursor-pointer"
+                                      >
+                                        ⚡ Storm
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleToggleCursedSpoof(st.admissionNo, !!st.cursedSpoof); }}
+                                        className={`px-2 py-1 rounded font-bold cursor-pointer ${st.cursedSpoof ? 'bg-pink-600 text-white' : 'bg-pink-600/25 hover:bg-pink-600 text-pink-200'}`}
+                                      >
+                                        🌀 {st.cursedSpoof ? 'Un-Curse' : 'Curse 12%'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleForceStudentCommand(st.admissionNo, 'boss_intro'); }}
+                                        className="px-2 py-1 rounded bg-blue-600/30 hover:bg-blue-600 text-blue-200 hover:text-white cursor-pointer"
+                                      >
+                                        🎬 Intro
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); handleKickStudent(st.admissionNo); }}
+                                        className="px-2 py-1 rounded bg-zinc-700 hover:bg-red-600 text-gray-200 hover:text-white cursor-pointer"
+                                      >
+                                        🚫 Kick
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   {/* 2. GLOBAL FLYING ANNOUNCEMENT BROADCAST (Flies in on all screens + Bell Sound + Device Push Notification!) */}

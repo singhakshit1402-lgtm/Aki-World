@@ -3,20 +3,27 @@ import crypto from 'node:crypto';
 import { sendSmtpMail } from '@/lib/smtpMailer';
 import { readCloudMeta, writeCloudMeta } from '@/lib/cloudJsonStore';
 import { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
+import {
+  TRUST_COOKIE_NAME,
+  TRUST_MAX_AGE_SEC,
+  MAX_TRUSTED_DEVICES,
+  type TrustedDeviceRecord,
+  getAuthSecretKey as getSecretKey,
+  encodeSignedAuthToken as encodeSignedToken,
+  decodeSignedAuthToken as decodeSignedToken,
+  parseDeviceLabel,
+  formatIstDateTime,
+  getIstDayKey,
+  toPublicDeviceSummary,
+  findPublicDeviceById,
+} from '@/lib/deviceIdentity';
 
-const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
-const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days
+export { parseDeviceLabel };
+
 const CHALLENGE_TTL_MS = 1000 * 60 * 10; // 10 minutes
-const MAX_TRUSTED_DEVICES = 2;
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45s cooldown per student
 const OTP_MAX_PER_12H = 6; // protects 500/day Gmail quota
 const OTP_STATS_KV_KEY = 'ika_otp_audit_stats_v1';
-
-interface TrustedDeviceRecord {
-  deviceId: string;
-  label: string;
-  lastLoginAt: number;
-}
 
 interface StudentDeviceStoreRecord {
   devices: TrustedDeviceRecord[];
@@ -36,105 +43,6 @@ const gAuthMem = globalThis as unknown as {
   __IKA_OTP_STATS_FALLBACK__?: OtpAuditStats;
 };
 if (!gAuthMem.__IKA_DEVICE_FALLBACK__) gAuthMem.__IKA_DEVICE_FALLBACK__ = {};
-
-function getSecretKey(): Buffer {
-  const raw =
-    process.env.AUTH_DEVICE_SECRET ||
-    process.env.VAPID_PRIVATE_KEY ||
-    process.env.GEMINI_API_KEY ||
-    'ika-world-abes-local-dev-secret-v1';
-  return crypto.createHash('sha256').update(raw).digest();
-}
-
-function signHmac(payloadB64: string): string {
-  return crypto.createHmac('sha256', getSecretKey()).update(payloadB64).digest('base64url');
-}
-
-function encodeSignedToken(data: Record<string, unknown>): string {
-  const payload = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
-  const sig = signHmac(payload);
-  return `${payload}.${sig}`;
-}
-
-function decodeSignedToken<T extends Record<string, unknown>>(token: string | undefined | null): T | null {
-  if (!token || typeof token !== 'string') return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [payload, sig] = parts;
-  if (!payload || !sig) return null;
-  const expected = signHmac(payload);
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return null;
-  }
-  try {
-    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as T;
-  } catch {
-    return null;
-  }
-}
-
-export function parseDeviceLabel(ua: string): string {
-  const s = (ua || '').toLowerCase();
-  const os = s.includes('iphone')
-    ? 'iPhone'
-    : s.includes('ipad')
-    ? 'iPad'
-    : s.includes('android')
-    ? 'Android'
-    : s.includes('windows')
-    ? 'Windows PC'
-    : s.includes('mac os') || s.includes('macintosh')
-    ? 'Mac'
-    : s.includes('linux')
-    ? 'Linux'
-    : 'Browser';
-  const browser = s.includes('edg/')
-    ? 'Edge'
-    : s.includes('opr/') || s.includes('opera')
-    ? 'Opera'
-    : s.includes('chrome') && !s.includes('edg/')
-    ? 'Chrome'
-    : s.includes('safari') && !s.includes('chrome')
-    ? 'Safari'
-    : s.includes('firefox')
-    ? 'Firefox'
-    : 'App';
-  return `${os} • ${browser}`;
-}
-
-function formatIstDateTime(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }).format(new Date(ms));
-  } catch {
-    return new Date(ms).toISOString();
-  }
-}
-
-function getIstDayKey(): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
-
-function toPublicDeviceSummary(devices: TrustedDeviceRecord[]) {
-  return devices.map((d) => ({
-    deviceId: d.deviceId,
-    label: d.label,
-    lastLoginAt: d.lastLoginAt,
-    lastLoginIst: formatIstDateTime(d.lastLoginAt),
-  }));
-}
 
 async function loadStudentDeviceState(admNo: string): Promise<StudentDeviceStoreRecord> {
   const key = `ika_dev2:${admNo.toUpperCase()}`;
@@ -171,6 +79,7 @@ async function recordAndDispatchOtpAudit(params: {
   admissionNo: string;
   toEmail: string;
   deviceLabel: string;
+  slotNote?: string;
   isBoss: boolean;
 }): Promise<void> {
   const dayKey = getIstDayKey();
@@ -190,6 +99,7 @@ async function recordAndDispatchOtpAudit(params: {
   await writeCloudMeta(OTP_STATS_KV_KEY, nextStats);
 
   const sentAtIst = formatIstDateTime(Date.now());
+  const deviceWithSlot = params.slotNote ? `${params.deviceLabel} (${params.slotNote})` : params.deviceLabel;
   const logPayload = {
     totalSent: nextStats.totalSent,
     todaySent: nextStats.todaySent,
@@ -197,6 +107,7 @@ async function recordAndDispatchOtpAudit(params: {
     studentName: params.studentName,
     toEmail: params.toEmail,
     device: params.deviceLabel,
+    deviceSlot: params.slotNote || 'Slot 1',
     sentAtIst,
   };
   console.info('[OTP_OUTBOUND_LOG]', JSON.stringify(logPayload));
@@ -208,7 +119,7 @@ async function recordAndDispatchOtpAudit(params: {
       `🔐 OTP #${nextStats.totalSent} Sent (Today: ${nextStats.todaySent})`,
       `👤 To: ${params.studentName} (${params.admissionNo})${params.isBoss ? ' [GOD]' : ''}`,
       `📧 Email: ${params.toEmail}`,
-      `📱 Device: ${params.deviceLabel}`,
+      `📱 Device: ${deviceWithSlot}`,
       `🕒 ${sentAtIst} IST`,
     ].join('\n');
     try {
@@ -234,7 +145,7 @@ async function recordAndDispatchOtpAudit(params: {
         body: JSON.stringify(
           isDiscord
             ? {
-                content: `🔐 **OTP #${nextStats.totalSent}** (Today: ${nextStats.todaySent}) → **${params.studentName}** (\`${params.admissionNo}\`) • \`${params.toEmail}\` • 📱 ${params.deviceLabel} • ${sentAtIst}`,
+                content: `🔐 **OTP #${nextStats.totalSent}** (Today: ${nextStats.todaySent}) → **${params.studentName}** (\`${params.admissionNo}\`) • \`${params.toEmail}\` • 📱 ${deviceWithSlot} • ${sentAtIst}`,
               }
             : { event: 'OTP_SENT', ...logPayload }
         ),
@@ -258,7 +169,7 @@ async function recordAndDispatchOtpAudit(params: {
         from: `"Campus Hub Audit" <${smtpUser}>`,
         to: auditEmail,
         subject: `OTP #${nextStats.totalSent} sent to ${params.studentName} (${params.admissionNo})`,
-        text: `OTP Audit #${nextStats.totalSent} (Today: ${nextStats.todaySent})\nStudent: ${params.studentName}\nAdmission No: ${params.admissionNo}\nEmail: ${params.toEmail}\nDevice: ${params.deviceLabel}\nTime: ${sentAtIst} IST`,
+        text: `OTP Audit #${nextStats.totalSent} (Today: ${nextStats.todaySent})\nStudent: ${params.studentName}\nAdmission No: ${params.admissionNo}\nEmail: ${params.toEmail}\nDevice: ${deviceWithSlot}\nTime: ${sentAtIst} IST`,
       });
     } catch {}
   }
@@ -668,11 +579,18 @@ async function registerVerifiedDeviceSlot(params: {
   admissionNo: string;
   ua: string;
   replaceDeviceId?: string;
-}): Promise<{ deviceId: string; activeDevices: ReturnType<typeof toPublicDeviceSummary> }> {
+}): Promise<{
+  deviceId: string;
+  activeDevices: ReturnType<typeof toPublicDeviceSummary>;
+  activeDeviceInfo: ReturnType<typeof findPublicDeviceById>;
+}> {
   const state = await loadStudentDeviceState(params.admissionNo);
   const now = Date.now();
   const label = parseDeviceLabel(params.ua);
-  let devices = [...state.devices];
+  let devices = state.devices.map((d) => ({
+    ...d,
+    registeredAt: d.registeredAt ?? d.lastLoginAt,
+  }));
 
   if (devices.length >= MAX_TRUSTED_DEVICES) {
     if (params.replaceDeviceId) {
@@ -691,6 +609,7 @@ async function registerVerifiedDeviceSlot(params: {
     deviceId: newDeviceId,
     label,
     lastLoginAt: now,
+    registeredAt: now,
   });
   await saveStudentDeviceState(params.admissionNo, {
     ...state,
@@ -701,6 +620,7 @@ async function registerVerifiedDeviceSlot(params: {
   return {
     deviceId: newDeviceId,
     activeDevices: toPublicDeviceSummary(devices),
+    activeDeviceInfo: findPublicDeviceById(devices, newDeviceId),
   };
 }
 
@@ -725,6 +645,7 @@ export async function GET(req: NextRequest) {
       isBoss: resolved.isBoss,
       silentSession: !resolved.isBoss,
       activeDevices: [],
+      activeDeviceInfo: null,
     });
   }
 
@@ -747,6 +668,7 @@ export async function GET(req: NextRequest) {
     user: resolved.user,
     isBoss: resolved.isBoss,
     activeDevices: toPublicDeviceSummary(state.devices),
+    activeDeviceInfo: findPublicDeviceById(state.devices, trusted.deviceId),
   });
 }
 
@@ -842,6 +764,7 @@ export async function POST(req: NextRequest) {
             user: resolved.user,
             isBoss: resolved.isBoss,
             activeDevices: toPublicDeviceSummary(state.devices),
+            activeDeviceInfo: findPublicDeviceById(state.devices, matchedSlot.deviceId),
           });
           if (body.rememberDevice !== false) {
             attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, matchedSlot.deviceId);
@@ -858,6 +781,7 @@ export async function POST(req: NextRequest) {
             user: resolved.user,
             isBoss: resolved.isBoss,
             activeDevices: reg.activeDevices,
+            activeDeviceInfo: reg.activeDeviceInfo,
           });
           if (body.rememberDevice !== false) {
             attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
@@ -999,6 +923,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const replacedTarget = replaceId
+        ? activeDevicesSummary.find((d) => d.deviceId === replaceId)
+        : undefined;
+      const otpSlotNote = replacedTarget
+        ? `Replacing Device ${replacedTarget.deviceNumber}: ${replacedTarget.label}`
+        : `Slot ${Math.min(MAX_TRUSTED_DEVICES, activeDevicesSummary.length + 1)} of ${MAX_TRUSTED_DEVICES}`;
+
       await saveStudentDeviceState(resolved.admissionNo, {
         ...state,
         lastOtpSentAt: now,
@@ -1012,6 +943,7 @@ export async function POST(req: NextRequest) {
           admissionNo: resolved.admissionNo,
           toEmail: resolved.derivedEmail,
           deviceLabel,
+          slotNote: otpSlotNote,
           isBoss: resolved.isBoss,
         });
       });
@@ -1080,6 +1012,7 @@ export async function POST(req: NextRequest) {
         user: resolved.user,
         isBoss: resolved.isBoss,
         activeDevices: reg.activeDevices,
+        activeDeviceInfo: reg.activeDeviceInfo,
       });
       if (body.rememberDevice !== false) {
         attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
@@ -1124,6 +1057,7 @@ export async function POST(req: NextRequest) {
         user: resolved.user,
         isBoss: resolved.isBoss,
         activeDevices: reg.activeDevices,
+        activeDeviceInfo: reg.activeDeviceInfo,
       });
       if (body.rememberDevice !== false) {
         attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);
@@ -1161,6 +1095,7 @@ export async function POST(req: NextRequest) {
         user: resolved.user,
         isBoss: resolved.isBoss,
         activeDevices: reg.activeDevices,
+        activeDeviceInfo: reg.activeDeviceInfo,
       });
       if (body.rememberDevice !== false) {
         attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, reg.deviceId);

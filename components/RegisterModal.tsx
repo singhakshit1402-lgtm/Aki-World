@@ -13,9 +13,19 @@ export { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type StudentUser };
 
 interface DeviceSummaryItem {
   deviceId: string;
+  deviceNumber?: number;
+  totalDevices?: number;
   label: string;
   lastLoginAt: number;
   lastLoginIst: string;
+}
+
+function persistClientDeviceInfo(info?: DeviceSummaryItem | null, silentSession = false) {
+  if (typeof window === 'undefined' || silentSession || !info?.deviceId) return;
+  try {
+    localStorage.setItem('ika_radar_device_id_v1', info.deviceId);
+    localStorage.setItem('ika_active_device_info_v1', JSON.stringify(info));
+  } catch {}
 }
 
 interface OtpChallengeState {
@@ -54,11 +64,14 @@ export default function RegisterModal({
   const [limitInfo, setLimitInfo] = useState<DeviceLimitState | null>(null);
   const [selectedReplaceId, setSelectedReplaceId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAutoTypingOtp, setIsAutoTypingOtp] = useState(false);
   const [error, setError] = useState(initialError);
   const [infoNotice, setInfoNotice] = useState('');
   const [animationType, setAnimationType] = useState<'none' | 'popper' | 'boss'>('none');
   const [matchedUser, setMatchedUser] = useState<StudentUser | null>(null);
   const loginTimerRef = useRef<number | null>(null);
+  const autoTypeTimerRef = useRef<number | null>(null);
+  const lastRejectedClipOtpRef = useRef<string>('');
 
   useEffect(() => {
     if (initialError) setError(initialError);
@@ -69,10 +82,19 @@ export default function RegisterModal({
       if (loginTimerRef.current !== null) {
         window.clearTimeout(loginTimerRef.current);
       }
+      if (autoTypeTimerRef.current !== null) {
+        window.clearTimeout(autoTypeTimerRef.current);
+      }
     };
   }, []);
 
-  const triggerVerifiedEntry = (detectedUser: StudentUser, isBossFlag: boolean, silentSession = false) => {
+  const triggerVerifiedEntry = (
+    detectedUser: StudentUser,
+    isBossFlag: boolean,
+    silentSession = false,
+    activeDeviceInfo?: DeviceSummaryItem | null
+  ) => {
+    persistClientDeviceInfo(activeDeviceInfo, silentSession);
     setMatchedUser(detectedUser);
     if (!silentSession) {
       void subscribeDeviceForAnnouncements(detectedUser);
@@ -95,7 +117,7 @@ export default function RegisterModal({
     }, 3400);
   };
 
-  // Same-device instant verification sync (BroadcastChannel + storage + permission-safe clipboard auto-fill + fast CHECK_MAGIC)
+  // Same-device instant verification sync (BroadcastChannel + storage + permission-safe clipboard auto-type + fast CHECK_MAGIC)
   const verifyingOtpRef = useRef<boolean>(false);
 
   const submitOtpCode = React.useCallback(
@@ -125,13 +147,16 @@ export default function RegisterModal({
           ok?: boolean;
           user?: StudentUser;
           isBoss?: boolean;
+          activeDeviceInfo?: DeviceSummaryItem | null;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.user) {
+          lastRejectedClipOtpRef.current = cleanOtp;
           setError(data.error || 'Galat code! Dobara check karke daalein.');
           return;
         }
-        triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+        lastRejectedClipOtpRef.current = '';
+        triggerVerifiedEntry(data.user, Boolean(data.isBoss), false, data.activeDeviceInfo || null);
       } catch {
         setError('Verify karte waqt network error aaya.');
       } finally {
@@ -140,6 +165,36 @@ export default function RegisterModal({
       }
     },
     [challenge, animationType, isSubmitting, rememberDevice]
+  );
+
+  const animateAutoTypeOtp = React.useCallback(
+    (rawDigits: string) => {
+      const cleanDigits = rawDigits.replace(/\D/g, '').slice(0, 6);
+      if (cleanDigits.length !== 6 || !challenge || animationType !== 'none' || verifyingOtpRef.current) {
+        return;
+      }
+      if (autoTypeTimerRef.current !== null) {
+        window.clearTimeout(autoTypeTimerRef.current);
+      }
+      setError('');
+      setInfoNotice('⚡ Code detected — Auto-typing OTP...');
+      setIsAutoTypingOtp(true);
+      let idx = 1;
+      const stepType = () => {
+        setOtpInput(cleanDigits.slice(0, idx));
+        if (idx < 6) {
+          idx += 1;
+          autoTypeTimerRef.current = window.setTimeout(stepType, 32);
+        } else {
+          autoTypeTimerRef.current = window.setTimeout(() => {
+            setIsAutoTypingOtp(false);
+            void submitOtpCode(cleanDigits);
+          }, 90);
+        }
+      };
+      stepType();
+    },
+    [challenge, animationType, submitOtpCode]
   );
 
   const tryClipboardAutoOtp = React.useCallback(
@@ -154,20 +209,22 @@ export default function RegisterModal({
           return;
         }
         const clipText = (await navigator.clipboard.readText()).trim();
-        const m = clipText.match(/\b(\d{6})\b/);
+        const m = clipText.match(/(?:^|\D)(\d{6})(?:\D|$)/);
         if (m?.[1]) {
-          setOtpInput(m[1]);
-          void submitOtpCode(m[1]);
+          if (!fromUserTap && m[1] === lastRejectedClipOtpRef.current) {
+            return;
+          }
+          animateAutoTypeOtp(m[1]);
         } else if (fromUserTap) {
           setError('Clipboard me 6-digit OTP code nahi mila — mail me se code copy karke tap karein.');
         }
       } catch {
         if (fromUserTap) {
-          setError('Browser ne clipboard read allow nahi kiya — mail me se 6-digit code type karein.');
+          setError('Browser ne clipboard read allow nahi kiya — mail me se code copy karke seedha Ctrl+V / paste karein.');
         }
       }
     },
-    [step, challenge, animationType, submitOtpCode]
+    [step, challenge, animationType, animateAutoTypeOtp]
   );
 
   useEffect(() => {
@@ -179,7 +236,16 @@ export default function RegisterModal({
         void tryClipboardAutoOtp(false);
       }
     };
+    const onGlobalPaste = (e: ClipboardEvent) => {
+      const pasted = e.clipboardData?.getData('text') || '';
+      const m = pasted.match(/(?:^|\D)(\d{6})(?:\D|$)/);
+      if (m?.[1]) {
+        e.preventDefault();
+        animateAutoTypeOtp(m[1]);
+      }
+    };
     window.addEventListener('focus', onReturnFocus);
+    window.addEventListener('paste', onGlobalPaste);
     document.addEventListener('visibilitychange', onReturnFocus);
 
     let bc: BroadcastChannel | null = null;
@@ -187,10 +253,15 @@ export default function RegisterModal({
       try {
         bc = new BroadcastChannel('ika_auth_channel_v1');
         bc.onmessage = (ev) => {
-          const msg = ev.data as { type?: string; user?: StudentUser; isBoss?: boolean } | null;
+          const msg = ev.data as {
+            type?: string;
+            user?: StudentUser;
+            isBoss?: boolean;
+            activeDeviceInfo?: DeviceSummaryItem | null;
+          } | null;
           if (active && msg?.type === 'AUTH_MAGIC_OK' && msg.user) {
             setInfoNotice('Verified! Logging you in...');
-            triggerVerifiedEntry(msg.user, Boolean(msg.isBoss));
+            triggerVerifiedEntry(msg.user, Boolean(msg.isBoss), false, msg.activeDeviceInfo || null);
           }
         };
       } catch {}
@@ -215,11 +286,16 @@ export default function RegisterModal({
             }),
           });
           if (!res.ok) return;
-          const data = (await res.json()) as { verified?: boolean; user?: StudentUser; isBoss?: boolean };
+          const data = (await res.json()) as {
+            verified?: boolean;
+            user?: StudentUser;
+            isBoss?: boolean;
+            activeDeviceInfo?: DeviceSummaryItem | null;
+          };
           if (active && data.verified && data.user) {
             if (interval !== null) window.clearInterval(interval);
             setInfoNotice('Verified! Logging you in...');
-            triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+            triggerVerifiedEntry(data.user, Boolean(data.isBoss), false, data.activeDeviceInfo || null);
           }
         } catch {}
       }, 2000);
@@ -228,11 +304,12 @@ export default function RegisterModal({
     return () => {
       active = false;
       window.removeEventListener('focus', onReturnFocus);
+      window.removeEventListener('paste', onGlobalPaste);
       document.removeEventListener('visibilitychange', onReturnFocus);
       if (bc) bc.close();
       if (interval !== null) window.clearInterval(interval);
     };
-  }, [step, challenge, animationType, rememberDevice, tryClipboardAutoOtp]);
+  }, [step, challenge, animationType, rememberDevice, tryClipboardAutoOtp, animateAutoTypeOtp]);
 
   const handleStartLogin = async (
     e?: React.FormEvent,
@@ -276,6 +353,7 @@ export default function RegisterModal({
         maxDevices?: number;
         currentDeviceLabel?: string;
         activeDevices?: DeviceSummaryItem[];
+        activeDeviceInfo?: DeviceSummaryItem | null;
         crossDevicePollEnabled?: boolean;
         devPreviewOtp?: string;
         devMagicToken?: string;
@@ -306,11 +384,18 @@ export default function RegisterModal({
 
       if (data.status === 'trusted_auto_login' && data.user) {
         setInfoNotice('Device verified!');
-        triggerVerifiedEntry(data.user, Boolean(data.isBoss), Boolean(data.silentSession));
+        triggerVerifiedEntry(
+          data.user,
+          Boolean(data.isBoss),
+          Boolean(data.silentSession),
+          data.activeDeviceInfo || null
+        );
         return;
       }
 
       if (data.status === 'otp_sent' && data.challengeToken && data.admissionNo) {
+        lastRejectedClipOtpRef.current = '';
+        setIsAutoTypingOtp(false);
         setChallenge({
           admissionNo: data.admissionNo,
           studentName: data.studentName || 'Student',
@@ -355,12 +440,18 @@ export default function RegisterModal({
           rememberDevice,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; user?: StudentUser; isBoss?: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        user?: StudentUser;
+        isBoss?: boolean;
+        activeDeviceInfo?: DeviceSummaryItem | null;
+        error?: string;
+      };
       if (!res.ok || !data.ok || !data.user) {
         setError(data.error || 'Verification failed');
         return;
       }
-      triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+      triggerVerifiedEntry(data.user, Boolean(data.isBoss), false, data.activeDeviceInfo || null);
     } finally {
       setIsSubmitting(false);
     }
@@ -549,9 +640,11 @@ export default function RegisterModal({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">
-                            {idx === 0 ? '🟢 ' : '🕒 '}
-                            {dev.label}
+                          <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/35 text-[9px] font-mono text-amber-200 shrink-0">
+                              Device {dev.deviceNumber ?? idx + 1}/{dev.totalDevices ?? limitInfo.maxDevices}
+                            </span>
+                            <span className="truncate">{dev.label}</span>
                           </div>
                           <div className="text-[10px] font-mono text-amber-200/90 mt-0.5">
                             Last login: {dev.lastLoginIst}
@@ -613,10 +706,10 @@ export default function RegisterModal({
                 </p>
                 {challenge && challenge.activeDevices.length > 0 && (
                   <div className="pt-1.5 border-t border-emerald-400/20 text-[10px] text-slate-300 space-y-0.5">
-                    <div className="text-amber-300 font-semibold">🕒 Last Login History:</div>
-                    {challenge.activeDevices.map((d) => (
+                    <div className="text-amber-300 font-semibold">🕒 Last Login History (Max 2 Devices):</div>
+                    {challenge.activeDevices.map((d, dIdx) => (
                       <div key={d.deviceId} className="font-mono text-slate-200 truncate">
-                        • {d.label} ({d.lastLoginIst})
+                        • Device {d.deviceNumber ?? dIdx + 1}: {d.label} ({d.lastLoginIst})
                       </div>
                     ))}
                   </div>
@@ -638,7 +731,7 @@ export default function RegisterModal({
                 </div>
               )}
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <label htmlFor="abes-otp-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between gap-2">
                   <span>6-Digit Verification Code</span>
                   <div className="flex items-center gap-2">
@@ -646,13 +739,37 @@ export default function RegisterModal({
                       type="button"
                       data-testid="otp-paste-btn"
                       onClick={() => void tryClipboardAutoOtp(true)}
-                      className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-emerald-500/25 border border-white/15 text-[10px] font-mono text-emerald-200 cursor-pointer transition"
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-mono font-bold text-emerald-200 cursor-pointer transition shadow-sm"
                     >
-                      📋 Paste OTP
+                      ⚡ Auto-Type from Clipboard
                     </button>
-                    <span className="text-[10px] text-slate-400 font-mono">Valid 10 min</span>
+                    <span className="text-[10px] text-slate-400 font-mono">10m</span>
                   </div>
                 </label>
+
+                <div className="grid grid-cols-6 gap-1.5 px-1" aria-hidden="true">
+                  {Array.from({ length: 6 }).map((_, slotIdx) => {
+                    const ch = otpInput[slotIdx] || '';
+                    const isActiveSlot = otpInput.length === slotIdx || (otpInput.length === 6 && slotIdx === 5);
+                    return (
+                      <div
+                        key={slotIdx}
+                        className={`h-9 rounded-xl border flex items-center justify-center font-mono text-base font-extrabold transition-all duration-150 ${
+                          ch
+                            ? isAutoTypingOtp
+                              ? 'bg-emerald-500/30 border-emerald-300 text-white scale-105 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
+                              : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-100'
+                            : isActiveSlot
+                            ? 'bg-black/60 border-white/35 text-slate-500'
+                            : 'bg-black/40 border-white/15 text-slate-600'
+                        }`}
+                      >
+                        {ch || '•'}
+                      </div>
+                    );
+                  })}
+                </div>
+
                 <input
                   id="abes-otp-input"
                   name="otp"
@@ -666,14 +783,18 @@ export default function RegisterModal({
                   value={otpInput}
                   onChange={(e) => {
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setIsAutoTypingOtp(false);
                     setOtpInput(digits);
                     if (digits.length === 6) {
                       void submitOtpCode(digits);
                     }
                   }}
-                  placeholder="• • • • • •"
-                  className="w-full bg-black/55 border border-white/20 rounded-2xl px-4 py-3 text-center text-white placeholder-slate-500 outline-none focus:border-emerald-400/60 transition shadow-inner font-mono text-xl font-bold tracking-[0.35em]"
+                  placeholder="Type ya Ctrl+V paste 6-digit OTP"
+                  className="w-full bg-black/55 border border-white/20 rounded-2xl px-4 py-2.5 text-center text-white placeholder-slate-500 outline-none focus:border-emerald-400/60 transition shadow-inner font-mono text-base font-bold tracking-[0.25em]"
                 />
+                <p className="text-[10px] text-slate-400 text-center leading-tight">
+                  Mail copy karke yahan wapas aayein ya <strong className="text-emerald-300">Auto-Type</strong> tap karein — OS Autofill & same-device link auto-verify ON hai.
+                </p>
               </div>
 
               {error && (
