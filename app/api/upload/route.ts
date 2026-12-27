@@ -218,8 +218,8 @@ export async function POST(req: NextRequest) {
     const badge = (formData.get('badge') as string) || 'Notice';
     const uploader = (formData.get('uploader') as string) || 'Boss ikA (Shinigami)';
     const rawTarget = (formData.get('targetSection') as string) || 'both';
-    const targetSection: 'CSE-2' | 'CSE-8' | 'both' =
-      rawTarget === 'CSE-2' || rawTarget === 'CSE-8' ? rawTarget : 'both';
+    const targetSection: 'CSE-2' | 'CSE-8' | 'CSE-12' | 'both' =
+      rawTarget === 'CSE-2' || rawTarget === 'CSE-8' || rawTarget === 'CSE-12' ? rawTarget : 'both';
 
     if (allFiles.length === 0) {
       return NextResponse.json({ success: false, error: 'Koi file select nahi ki gayi!' }, { status: 400 });

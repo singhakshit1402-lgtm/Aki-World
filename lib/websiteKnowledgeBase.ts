@@ -203,9 +203,8 @@ export function getFullWebsiteKnowledgeDigest(
   isBoss = false,
   userQuery = ''
 ): string {
-  const isCSE8 = userSection.toUpperCase() === 'CSE-8';
   const pulse = getLiveAcademicPulse();
-  const liveClass = getLiveClassStatus(isCSE8);
+  const liveClass = getLiveClassStatus(userSection);
   const liveHeader = `### [REAL-TIME ACADEMIC STATUS RIGHT NOW (${pulse.istDateStr}, ${pulse.dayName} IST)]
 - Current Academic Phase: ${pulse.headline}
 - Upcoming Milestones: ${pulse.subline}
@@ -219,7 +218,7 @@ ${pulse.upcomingHoliday ? `- Next Holiday: ${pulse.upcomingHoliday}\n` : ''}- ${
 
   const needsFullRoster =
     !userQuery ||
-    /\b(student|students|roster|girl|girls|boy|boys|female|male|hosteller|day scholar|roll|admission|name|list|how many|kitne|kaun|cse-?2|cse-?8|agrima|batch|group|g1|g2)\b/i.test(
+    /\b(student|students|roster|girl|girls|boy|boys|female|male|hosteller|day scholar|roll|admission|name|list|how many|kitne|kaun|cse-?2|cse-?8|cse-?12|rudransh|agrima|batch|group|g1|g2)\b/i.test(
       userQuery
     );
 
@@ -258,8 +257,8 @@ export function searchWebsiteKnowledgeLocal(
     ...WEBSITE_KNOWLEDGE_SECTIONS,
     {
       id: 'student-roster-all',
-      title: 'Student Roster (CSE-2 & CSE-8 Boys, Girls & Counts)',
-      tags: ['student', 'students', 'roster', 'girl', 'girls', 'boy', 'boys', 'how many', 'total', 'roll', 'admission', 'hosteller', 'cse-2', 'cse-8'],
+      title: 'Student Roster (CSE-2, CSE-8 & CSE-12 Boys, Girls & Counts)',
+      tags: ['student', 'students', 'roster', 'girl', 'girls', 'boy', 'boys', 'how many', 'total', 'roll', 'admission', 'hosteller', 'cse-2', 'cse-8', 'cse-12', 'rudransh'],
       content: getStudentRosterDigest(isBoss),
     },
   ];

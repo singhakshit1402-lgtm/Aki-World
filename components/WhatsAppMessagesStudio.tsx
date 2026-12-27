@@ -208,7 +208,10 @@ export default function WhatsAppMessagesStudio({
     const uName = autoFillDetails ? currentUser?.name || '[Your Name]' : '[Your Name]';
     const uAdm = autoFillDetails ? currentUser?.admissionNo || '[Admission No]' : '[Admission No]';
     const uRoll =
-      autoFillDetails && currentUser?.rollNo !== undefined && currentUser?.rollNo !== ''
+      autoFillDetails &&
+      currentUser?.rollNo !== undefined &&
+      currentUser?.rollNo !== '' &&
+      String(currentUser.rollNo) !== '0'
         ? String(currentUser.rollNo)
         : '[Roll No]';
     const uSec = autoFillDetails ? currentUser?.section || 'CSE-2' : '[Section]';

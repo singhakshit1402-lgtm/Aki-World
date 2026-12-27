@@ -34,6 +34,7 @@ export async function sendSmtpMail(opts: {
     ? tls.connect({ host, port, servername: host })
     : net.connect({ host, port });
 
+  socket.setNoDelay(true);
   socket.setTimeout(15000);
 
   let buffer = '';
@@ -116,6 +117,7 @@ export async function sendSmtpMail(opts: {
         );
         upgraded.once('error', reject);
       });
+      socket.setNoDelay(true);
       socket.setTimeout(15000);
       attachListeners(socket);
       await sendCmd(`EHLO ${senderDomain}`, '250');
@@ -178,7 +180,8 @@ export async function sendSmtpMail(opts: {
     }
 
     try {
-      await sendCmd('QUIT', '221');
+      // Gmail/SMTP has already accepted DATA with 250 OK; send QUIT without blocking on 221 roundtrip
+      socket.write('QUIT\r\n');
     } catch {}
   } finally {
     try {

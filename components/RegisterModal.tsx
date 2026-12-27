@@ -5,10 +5,11 @@ import { subscribeDeviceForAnnouncements } from '@/lib/clientPush';
 import {
   CSE2_ROSTER,
   CSE8_ROSTER,
+  CSE12_ROSTER,
   type StudentUser,
 } from '@/lib/studentRosters';
 
-export { CSE2_ROSTER, CSE8_ROSTER, type StudentUser };
+export { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type StudentUser };
 
 interface DeviceSummaryItem {
   deviceId: string;
@@ -94,41 +95,144 @@ export default function RegisterModal({
     }, 3400);
   };
 
-  // Cross-device magic check when explicitly enabled
-  useEffect(() => {
-    if (step !== 'otp' || !challenge?.crossDevicePollEnabled || animationType !== 'none') return;
-    let active = true;
-    const pollStartedAt = Date.now();
-    const interval = window.setInterval(async () => {
-      if (!active || Date.now() - pollStartedAt > 120000) {
-        window.clearInterval(interval);
+  // Same-device instant verification sync (BroadcastChannel + storage + permission-safe clipboard auto-fill + fast CHECK_MAGIC)
+  const verifyingOtpRef = useRef<boolean>(false);
+
+  const submitOtpCode = React.useCallback(
+    async (rawCode: string) => {
+      if (!challenge || animationType !== 'none' || isSubmitting || verifyingOtpRef.current) return;
+      const cleanOtp = rawCode.replace(/\D/g, '').slice(0, 6);
+      if (cleanOtp.length !== 6) {
+        setError('Email me aaya poora 6-digit OTP code daalein.');
         return;
       }
+
+      verifyingOtpRef.current = true;
+      setError('');
+      setIsSubmitting(true);
       try {
         const res = await fetch('/api/auth/device', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'CHECK_MAGIC',
+            action: 'VERIFY_OTP',
+            otp: cleanOtp,
             challengeToken: challenge.challengeToken,
             rememberDevice,
           }),
         });
-        if (!res.ok) return;
-        const data = (await res.json()) as { verified?: boolean; user?: StudentUser; isBoss?: boolean };
-        if (active && data.verified && data.user) {
-          window.clearInterval(interval);
-          setInfoNotice('Verified! Logging you in...');
-          triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: StudentUser;
+          isBoss?: boolean;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.user) {
+          setError(data.error || 'Galat code! Dobara check karke daalein.');
+          return;
         }
+        triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+      } catch {
+        setError('Verify karte waqt network error aaya.');
+      } finally {
+        verifyingOtpRef.current = false;
+        setIsSubmitting(false);
+      }
+    },
+    [challenge, animationType, isSubmitting, rememberDevice]
+  );
+
+  const tryClipboardAutoOtp = React.useCallback(
+    async (fromUserTap: boolean) => {
+      if (step !== 'otp' || !challenge || animationType !== 'none' || verifyingOtpRef.current) return;
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) return;
+      try {
+        if (!fromUserTap && navigator.permissions?.query) {
+          const perm = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName });
+          if (perm.state !== 'granted') return;
+        } else if (!fromUserTap) {
+          return;
+        }
+        const clipText = (await navigator.clipboard.readText()).trim();
+        const m = clipText.match(/\b(\d{6})\b/);
+        if (m?.[1]) {
+          setOtpInput(m[1]);
+          void submitOtpCode(m[1]);
+        } else if (fromUserTap) {
+          setError('Clipboard me 6-digit OTP code nahi mila — mail me se code copy karke tap karein.');
+        }
+      } catch {
+        if (fromUserTap) {
+          setError('Browser ne clipboard read allow nahi kiya — mail me se 6-digit code type karein.');
+        }
+      }
+    },
+    [step, challenge, animationType, submitOtpCode]
+  );
+
+  useEffect(() => {
+    if (step !== 'otp' || !challenge || animationType !== 'none') return;
+    let active = true;
+
+    const onReturnFocus = () => {
+      if (!document.hidden) {
+        void tryClipboardAutoOtp(false);
+      }
+    };
+    window.addEventListener('focus', onReturnFocus);
+    document.addEventListener('visibilitychange', onReturnFocus);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('ika_auth_channel_v1');
+        bc.onmessage = (ev) => {
+          const msg = ev.data as { type?: string; user?: StudentUser; isBoss?: boolean } | null;
+          if (active && msg?.type === 'AUTH_MAGIC_OK' && msg.user) {
+            setInfoNotice('Verified! Logging you in...');
+            triggerVerifiedEntry(msg.user, Boolean(msg.isBoss));
+          }
+        };
       } catch {}
-    }, 3500);
+    }
+
+    let interval: number | null = null;
+    if (challenge.crossDevicePollEnabled) {
+      const pollStartedAt = Date.now();
+      interval = window.setInterval(async () => {
+        if (!active || Date.now() - pollStartedAt > 120000) {
+          if (interval !== null) window.clearInterval(interval);
+          return;
+        }
+        try {
+          const res = await fetch('/api/auth/device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'CHECK_MAGIC',
+              challengeToken: challenge.challengeToken,
+              rememberDevice,
+            }),
+          });
+          if (!res.ok) return;
+          const data = (await res.json()) as { verified?: boolean; user?: StudentUser; isBoss?: boolean };
+          if (active && data.verified && data.user) {
+            if (interval !== null) window.clearInterval(interval);
+            setInfoNotice('Verified! Logging you in...');
+            triggerVerifiedEntry(data.user, Boolean(data.isBoss));
+          }
+        } catch {}
+      }, 2000);
+    }
 
     return () => {
       active = false;
-      window.clearInterval(interval);
+      window.removeEventListener('focus', onReturnFocus);
+      document.removeEventListener('visibilitychange', onReturnFocus);
+      if (bc) bc.close();
+      if (interval !== null) window.clearInterval(interval);
     };
-  }, [step, challenge, animationType, rememberDevice]);
+  }, [step, challenge, animationType, rememberDevice, tryClipboardAutoOtp]);
 
   const handleStartLogin = async (
     e?: React.FormEvent,
@@ -234,42 +338,7 @@ export default function RegisterModal({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!challenge || animationType !== 'none' || isSubmitting) return;
-    const cleanOtp = otpInput.replace(/\D/g, '');
-    if (cleanOtp.length !== 6) {
-      setError('Email me aaya poora 6-digit OTP code daalein.');
-      return;
-    }
-
-    setError('');
-    setIsSubmitting(true);
-    try {
-      const res = await fetch('/api/auth/device', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'VERIFY_OTP',
-          otp: cleanOtp,
-          challengeToken: challenge.challengeToken,
-          rememberDevice,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        user?: StudentUser;
-        isBoss?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.user) {
-        setError(data.error || 'Galat code! Dobara check karke daalein.');
-        return;
-      }
-      triggerVerifiedEntry(data.user, Boolean(data.isBoss));
-    } catch {
-      setError('Verify karte waqt network error aaya.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    await submitOtpCode(otpInput);
   };
 
   const handleDevMagicClick = async () => {
@@ -570,20 +639,38 @@ export default function RegisterModal({
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="abes-otp-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between">
+                <label htmlFor="abes-otp-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between gap-2">
                   <span>6-Digit Verification Code</span>
-                  <span className="text-[10px] text-slate-400 font-mono">Valid 10 min</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="otp-paste-btn"
+                      onClick={() => void tryClipboardAutoOtp(true)}
+                      className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-emerald-500/25 border border-white/15 text-[10px] font-mono text-emerald-200 cursor-pointer transition"
+                    >
+                      📋 Paste OTP
+                    </button>
+                    <span className="text-[10px] text-slate-400 font-mono">Valid 10 min</span>
+                  </div>
                 </label>
                 <input
                   id="abes-otp-input"
+                  name="otp"
                   data-testid="otp-code-input"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  autoFocus
                   maxLength={6}
                   required
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setOtpInput(digits);
+                    if (digits.length === 6) {
+                      void submitOtpCode(digits);
+                    }
+                  }}
                   placeholder="• • • • • •"
                   className="w-full bg-black/55 border border-white/20 rounded-2xl px-4 py-3 text-center text-white placeholder-slate-500 outline-none focus:border-emerald-400/60 transition shadow-inner font-mono text-xl font-bold tracking-[0.35em]"
                 />

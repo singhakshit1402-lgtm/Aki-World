@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { sendSmtpMail } from '@/lib/smtpMailer';
 import { readCloudMeta, writeCloudMeta } from '@/lib/cloudJsonStore';
-import { CSE2_ROSTER, CSE8_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
+import { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
 
 const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
 const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days
@@ -267,7 +267,7 @@ async function recordAndDispatchOtpAudit(params: {
 export interface ResolvedRosterStudent {
   admissionNo: string;
   entry: RosterEntry;
-  section: 'CSE-2' | 'CSE-8';
+  section: 'CSE-2' | 'CSE-8' | 'CSE-12';
   isBoss: boolean;
   overrideNoOtp?: boolean;
   silentSession?: boolean;
@@ -310,7 +310,7 @@ function maskEmailAddress(email: string): string {
 function matchRosterByInput(rawInput: string): {
   admissionNo: string;
   entry: RosterEntry;
-  section: 'CSE-2' | 'CSE-8';
+  section: 'CSE-2' | 'CSE-8' | 'CSE-12';
 } | null {
   const raw = rawInput.trim().toLowerCase();
   if (!raw) return null;
@@ -325,9 +325,9 @@ function matchRosterByInput(rawInput: string): {
 
   let foundAdmNo = '';
   let foundEntry: RosterEntry | null = null;
-  let detectedSection: 'CSE-2' | 'CSE-8' = 'CSE-2';
+  let detectedSection: 'CSE-2' | 'CSE-8' | 'CSE-12' = 'CSE-2';
 
-  const scanRoster = (roster: Record<string, RosterEntry>, section: 'CSE-2' | 'CSE-8') => {
+  const scanRoster = (roster: Record<string, RosterEntry>, section: 'CSE-2' | 'CSE-8' | 'CSE-12') => {
     for (const [admNo, entry] of Object.entries(roster)) {
       const fullLower = admNo.toLowerCase();
       const shortLower = fullLower.replace(/^20(?=\d{2}[a-z])/i, '');
@@ -351,7 +351,9 @@ function matchRosterByInput(rawInput: string): {
   };
 
   if (!scanRoster(CSE2_ROSTER, 'CSE-2')) {
-    scanRoster(CSE8_ROSTER, 'CSE-8');
+    if (!scanRoster(CSE8_ROSTER, 'CSE-8')) {
+      scanRoster(CSE12_ROSTER, 'CSE-12');
+    }
   }
 
   if (!foundEntry || !foundAdmNo) return null;
@@ -513,10 +515,10 @@ async function sendVerificationEmail(params: {
 }): Promise<{ ok: boolean; provider: string; error?: string }> {
   const firstName = params.studentName.split(' ')[0] || 'Student';
   const includeMagicUrl = process.env.ENABLE_EMAIL_MAGIC_LINK === 'true';
-  const subject = `Login code ${params.otpCode} for ${firstName}`;
+  const subject = `${params.otpCode} is your Campus Hub code`;
   const text = includeMagicUrl
-    ? `Hi ${firstName},\n\nYour Campus Hub login code for ${params.admissionNo} is ${params.otpCode}.\n\nOr open this link:\n${params.magicUrl}\n\nValid for 10 minutes.`
-    : `Hi ${firstName},\n\nYour Campus Hub login code for ${params.admissionNo} is: ${params.otpCode}\n\nValid for 10 minutes.`;
+    ? `${params.otpCode} is your Campus Hub verification code for ${firstName} (${params.admissionNo}).\n\nOr tap link:\n${params.magicUrl}\n\nValid 10 min.`
+    : `${params.otpCode} is your Campus Hub verification code for ${firstName} (${params.admissionNo}).\n\nValid for 10 minutes.`;
   const html = includeMagicUrl
     ? `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px 12px; color: #0f172a;">

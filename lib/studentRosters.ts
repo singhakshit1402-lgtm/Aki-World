@@ -3,7 +3,7 @@ export interface StudentUser {
   email: string;
   admissionNo: string;
   rollNo: number;
-  section: 'CSE-2' | 'CSE-8';
+  section: 'CSE-2' | 'CSE-8' | 'CSE-12';
   group: string;
   gender: 'M' | 'F';
   residency: 'Hosteller' | 'Day Scholar';
@@ -183,6 +183,11 @@ export const CSE8_ROSTER: Record<string, RosterEntry> = {
   '2026B01011199': { rollNo: 77, name: 'MOHIT KUMAR', group: 'G2', gender: 'M', residency: 'Day Scholar' },
 };
 
+// CSE-12 Verified Student Entries (Common All-CSE Academic Access)
+export const CSE12_ROSTER: Record<string, RosterEntry> = {
+  '2026B01010899': { rollNo: 0, name: 'RUDRANSH SHUKLA', group: 'G1', gender: 'M', residency: 'Day Scholar' },
+};
+
 function isProtectedEntry(admNo: string, entry: RosterEntry, isBoss: boolean): boolean {
   if (isBoss) return false;
   return (
@@ -205,10 +210,10 @@ function summarizeSectionRoster(
   const hostellers = visible.filter(([, e]) => e.residency === 'Hosteller');
 
   const girlsLine = girls
-    .map(([adm, e]) => `Roll ${e.rollNo}: ${e.name} (${adm}, ${e.group}, ${e.residency})`)
+    .map(([adm, e]) => `${e.rollNo > 0 ? `Roll ${e.rollNo}: ` : ''}${e.name} (${adm}, ${e.group}, ${e.residency})`)
     .join('; ');
   const boysLine = boys
-    .map(([adm, e]) => `${e.rollNo}.${e.name}[${adm},${e.group}${e.residency === 'Hosteller' ? ',Hosteller' : ''}]`)
+    .map(([adm, e]) => `${e.rollNo > 0 ? `${e.rollNo}.` : ''}${e.name}[${adm},${e.group}${e.residency === 'Hosteller' ? ',Hosteller' : ''}]`)
     .join(', ');
 
   return `${sectionLabel} Summary: Total=${visible.length} students (Boys=${boys.length}, Girls=${girls.length}, Hostellers=${hostellers.length}, DayScholars=${visible.length - hostellers.length}).
@@ -223,25 +228,37 @@ function summarizeSectionRoster(
 export function getStudentRosterDigest(isBoss: boolean): string {
   const cse2Visible = Object.entries(CSE2_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
   const cse8Visible = Object.entries(CSE8_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
-  const totalStudents = cse2Visible.length + cse8Visible.length;
-  const totalBoys = cse2Visible.filter(([, e]) => e.gender === 'M').length + cse8Visible.filter(([, e]) => e.gender === 'M').length;
-  const totalGirls = cse2Visible.filter(([, e]) => e.gender === 'F').length + cse8Visible.filter(([, e]) => e.gender === 'F').length;
+  const cse12Visible = Object.entries(CSE12_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
+  const totalStudents = cse2Visible.length + cse8Visible.length + cse12Visible.length;
+  const totalBoys =
+    cse2Visible.filter(([, e]) => e.gender === 'M').length +
+    cse8Visible.filter(([, e]) => e.gender === 'M').length +
+    cse12Visible.filter(([, e]) => e.gender === 'M').length;
+  const totalGirls =
+    cse2Visible.filter(([, e]) => e.gender === 'F').length +
+    cse8Visible.filter(([, e]) => e.gender === 'F').length +
+    cse12Visible.filter(([, e]) => e.gender === 'F').length;
 
-  return `Grand Roster Total across CSE-2 & CSE-8: ${totalStudents} students (Boys=${totalBoys}, Girls=${totalGirls}).
+  return `Grand Roster Total across CSE-2, CSE-8 & CSE-12: ${totalStudents} students (Boys=${totalBoys}, Girls=${totalGirls}).
 ${summarizeSectionRoster('CSE-2', CSE2_ROSTER, isBoss)}
 
-${summarizeSectionRoster('CSE-8', CSE8_ROSTER, isBoss)}`;
+${summarizeSectionRoster('CSE-8', CSE8_ROSTER, isBoss)}
+
+${summarizeSectionRoster('CSE-12', CSE12_ROSTER, isBoss)}`;
 }
 
 /** Lightweight counts-only roster summary (~350 bytes) for fast Gemini calls on non-roster questions. */
 export function getCompactRosterSummary(isBoss: boolean): string {
   const c2 = Object.entries(CSE2_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
   const c8 = Object.entries(CSE8_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
+  const c12 = Object.entries(CSE12_ROSTER).filter(([a, e]) => !isProtectedEntry(a, e, isBoss));
   const b2 = c2.filter(([, e]) => e.gender === 'M').length;
   const g2 = c2.length - b2;
   const b8 = c8.filter(([, e]) => e.gender === 'M').length;
   const g8 = c8.length - b8;
-  return `Student Totals: Grand Total=${c2.length + c8.length} | CSE-2=${c2.length} (Boys=${b2}, Girls=${g2}) | CSE-8=${c8.length} (Boys=${b8}, Girls=${g8}).`;
+  const b12 = c12.filter(([, e]) => e.gender === 'M').length;
+  const g12 = c12.length - b12;
+  return `Student Totals: Grand Total=${c2.length + c8.length + c12.length} | CSE-2=${c2.length} (Boys=${b2}, Girls=${g2}) | CSE-8=${c8.length} (Boys=${b8}, Girls=${g8}) | CSE-12=${c12.length} (Boys=${b12}, Girls=${g12}).`;
 }
 
 /** Scrubs private Agrima Gupta mentions from any output sent to non-Boss users. */

@@ -34,7 +34,7 @@ export interface TileUploadItem {
   uploadedAt: string;
   uploadedAtMs: number;
   uploadedBy: string;
-  targetSection?: 'CSE-2' | 'CSE-8' | 'both';
+  targetSection?: 'CSE-2' | 'CSE-8' | 'CSE-12' | 'both' | 'all';
 }
 
 interface RemoteUploadSnapshot {
@@ -446,7 +446,7 @@ export function matchUploadedFiles<
   const qLower = query.toLowerCase().trim();
   const visible = items.filter((u) => {
     if (isBoss) return true;
-    if (!u.targetSection || u.targetSection === 'both') return true;
+    if (!u.targetSection || u.targetSection === 'both' || u.targetSection === 'all') return true;
     return !userSection || u.targetSection === userSection;
   });
 

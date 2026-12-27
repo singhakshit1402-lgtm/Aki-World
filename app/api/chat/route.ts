@@ -37,13 +37,14 @@ import {
 import {
   CSE2_ROSTER,
   CSE8_ROSTER,
+  CSE12_ROSTER,
   redactConfidentialIdentity,
   redactPrivateStudentForNonBoss,
 } from '@/lib/studentRosters';
 
 function isVerifiedRosterPresenceKey(admOrKey: string): boolean {
   const up = (admOrKey || '').toUpperCase().trim();
-  return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up]);
+  return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up] || CSE12_ROSTER[up]);
 }
 import { readCloudJson, readCloudMeta, writeCloudJson, writeCloudMeta } from '@/lib/cloudJsonStore';
 
@@ -311,7 +312,11 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (loaded.puppetTargets && typeof loaded.puppetTargets === 'object') MATRIX.puppetTargets = loaded.puppetTargets;
   if (loaded.cursedSpoofs && typeof loaded.cursedSpoofs === 'object') MATRIX.cursedSpoofs = loaded.cursedSpoofs;
   if (loaded.audioStingerQueue && typeof loaded.audioStingerQueue === 'object') MATRIX.audioStingerQueue = loaded.audioStingerQueue;
-  if ('audioStingerAll' in loaded) MATRIX.audioStingerAll = loaded.audioStingerAll || null;
+  const nowLoad = Date.now();
+  if ('audioStingerAll' in loaded) {
+    const sa = loaded.audioStingerAll;
+    MATRIX.audioStingerAll = sa && typeof sa.triggeredAt === 'number' && nowLoad - sa.triggeredAt < 45000 ? sa : null;
+  }
   if (Array.isArray(loaded.marketplace)) MATRIX.marketplace = loaded.marketplace;
   if (typeof loaded.broadcast === 'string') MATRIX.broadcast = loaded.broadcast;
   if (typeof loaded.broadcastId === 'number') MATRIX.broadcastId = loaded.broadcastId;
@@ -320,7 +325,16 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (loaded.studentCards && typeof loaded.studentCards === 'object') MATRIX.studentCards = loaded.studentCards;
   if (Array.isArray(loaded.kickedUsers)) MATRIX.kickedUsers = loaded.kickedUsers;
   if (loaded.forcedCommands && typeof loaded.forcedCommands === 'object') MATRIX.forcedCommands = loaded.forcedCommands;
-  if ('forcedCommandAll' in loaded) MATRIX.forcedCommandAll = loaded.forcedCommandAll || null;
+  if ('forcedCommandAll' in loaded) {
+    const fc = loaded.forcedCommandAll;
+    MATRIX.forcedCommandAll = fc && typeof fc.triggeredAt === 'number' && nowLoad - fc.triggeredAt < 45000 ? fc : null;
+  }
+  if (MATRIX.audioStingerQueue['ALL']) {
+    const qAll = MATRIX.audioStingerQueue['ALL'];
+    if (typeof qAll === 'string' || !qAll?.id || nowLoad - qAll.id >= 45000) {
+      delete MATRIX.audioStingerQueue['ALL'];
+    }
+  }
   if (loaded.pendingIntercepts && typeof loaded.pendingIntercepts === 'object') {
     Object.entries(loaded.pendingIntercepts).forEach(([k, v]) => {
       const local = MATRIX.pendingIntercepts[k];
@@ -693,7 +707,7 @@ export async function POST(req: NextRequest) {
     // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
     const isSilentInspect = Boolean(body?.silentInspect);
     const isAuthorizedPresence = Boolean(
-      !isSilentInspect && user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm])
+      !isSilentInspect && user && currentAdm && (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm] || CSE12_ROSTER[currentAdm])
     );
     if (user && currentAdm && isAuthorizedPresence) {
       const stateKey = isBoss ? 'BOSS_IKA_1402' : currentAdm;
@@ -852,8 +866,14 @@ export async function POST(req: NextRequest) {
           audioStingerId = MATRIX.audioStingerAll.id;
         } else if (MATRIX.audioStingerQueue['ALL']) {
           const allItem = MATRIX.audioStingerQueue['ALL'];
-          audioStinger = typeof allItem === 'string' ? allItem : allItem.sound;
-          audioStingerId = typeof allItem === 'string' ? now : allItem.id;
+          const itemId = typeof allItem === 'string' ? 0 : Number(allItem?.id || 0);
+          if (itemId > 0 && now - itemId < 45000) {
+            audioStinger = typeof allItem === 'string' ? allItem : allItem.sound;
+            audioStingerId = itemId;
+          } else {
+            delete MATRIX.audioStingerQueue['ALL'];
+            pollConsumedMutation = true;
+          }
         }
       }
       if (pollConsumedMutation) {
@@ -1741,9 +1761,12 @@ export async function POST(req: NextRequest) {
         }
       }
       if (/\b(timetable|time\s*table|datesheet|schedule|class\s*timing)\b/i.test(rawQuery) && !/\b(exam\s*schedule|mid\s*term\s*schedule)\b/i.test(rawQuery)) {
-        const wantsCse8 = /\bcse[\s\-]*8\b/i.test(rawQuery) || (!/\bcse[\s\-]*2\b/i.test(rawQuery) && String(user?.section || '').toUpperCase().includes('CSE-8'));
+        const userSecUpper = String(user?.section || '').toUpperCase();
+        const wantsCse8 = /\bcse[\s\-]*8\b/i.test(rawQuery) || (!/\bcse[\s\-]*2\b/i.test(rawQuery) && userSecUpper.includes('CSE-8'));
+        const wantsCse2 = /\bcse[\s\-]*2\b/i.test(rawQuery) || (!wantsCse8 && !/\bcse[\s\-]*12\b/i.test(rawQuery) && !userSecUpper.includes('CSE-12'));
         if (wantsCse8) addStaticDoc('📅 Section CSE-8 Official Timetable (PDF)', '/cse8.pdf');
-        else addStaticDoc('📅 Section CSE-2 Official Timetable (PDF)', '/cse2.pdf');
+        else if (wantsCse2) addStaticDoc('📅 Section CSE-2 Official Timetable (PDF)', '/cse2.pdf');
+        else addStaticDoc('🗓️ Official ABES Academic Calendar & COE Notice (PDF)', '/academic_calendar.pdf');
       }
       if (/\b(academic\s*calendar|calendar|holiday\s*list|coe\s*notice)\b/i.test(rawQuery)) {
         addStaticDoc('🗓️ Official ABES Academic Calendar & COE Notice (PDF)', '/academic_calendar.pdf');

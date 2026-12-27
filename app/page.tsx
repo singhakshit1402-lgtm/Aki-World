@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import RegisterModal, { CSE2_ROSTER, CSE8_ROSTER } from '@/components/RegisterModal';
+import RegisterModal, { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER } from '@/components/RegisterModal';
+import AppDownloadCampaign from '@/components/AppDownloadCampaign';
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
@@ -132,7 +133,7 @@ export interface StudentUser {
   email: string;
   admissionNo: string;
   rollNo?: number;
-  section?: 'CSE-2' | 'CSE-8';
+  section?: 'CSE-2' | 'CSE-8' | 'CSE-12';
   group?: string;
   gender?: 'M' | 'F';
   residency?: 'Hosteller' | 'Day Scholar';
@@ -1117,6 +1118,21 @@ const CSE2_IMPORTANT_SUGGESTIONS: string[] = [
   'Boys hostel waali canteen ka menu dikhao 🍔',
   "Tea Men's Cafe (College Upper Canteen) ka menu dikhao ☕",
   'Aaj ka live lecture & room kya hai? ⏰',
+];
+
+const COMMON_CSE_IMPORTANT_SUGGESTIONS: string[] = [
+  'Show all uploaded files 📂',
+  'C++ Assignment 2 & 3 Solved 💻',
+  'End-Term PYQs & Academic Calendar 📅',
+  'Solve full AI MT2 paper',
+  'Solve full Maths MT2 paper',
+  'Solve full Physics MT2 paper',
+  'Solve full C++ MT2 paper',
+  'Solve full BEE MT2 paper',
+  'Safe bunk & SGPA kaise check karu? 🧮',
+  'ABES Cabin Navigator dikhao 🧭',
+  'Boys hostel waali canteen ka menu dikhao 🍔',
+  '15+ LPA crack karne ka roadmap kya hai?',
 ];
 
 const BOYS_CASUAL_TALK_SUGGESTIONS: string[] = [
@@ -2709,7 +2725,7 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
   // 0B. SPECIFIC SECTION CSE-2 OFFICIAL WEEKLY TIMETABLE (PERIOD-BY-PERIOD SINGLE SUBJECTS, EVS STANDALONE)
   if (
     (isCSE2Target && (isTimetableIntent || q.includes('live') || q.includes('today') || q.includes('aaj ka') || q.includes('kab hai'))) ||
-    (!isCSE8Target && userSection !== 'CSE-8' && isTimetableIntent && !q.includes('exam date') && !q.includes('datesheet'))
+    (!isCSE8Target && userSection !== 'CSE-8' && userSection !== 'CSE-12' && isTimetableIntent && !q.includes('exam date') && !q.includes('datesheet'))
   ) {
     const live = getLiveClassStatus(false);
     return {
@@ -2731,6 +2747,20 @@ export function getAcademicCalendarAndSyllabusReply(rawQuery: string, userSectio
 
 [DOWNLOAD_PAPER|📅 Official ABES Section CSE-2 Time Table (TM-07 PDF)|/cse2.pdf]`,
       nextSugg: 'B.Tech 1st Sem ka full Academic Calendar dikhao 📅',
+    };
+  }
+
+  if (
+    !isCSE8Target &&
+    !isCSE2Target &&
+    userSection === 'CSE-12' &&
+    isTimetableIntent &&
+    !q.includes('exam date') &&
+    !q.includes('datesheet')
+  ) {
+    return {
+      text: `📅🏛️ **ABES B.Tech 1st Year Common CSE Schedule & Academic Overview (Section ${userSection}):**\n\n• **College Hours:** Monday–Friday, \`08:50 AM – 04:30 PM\` (50-min slots + Lunch \`12:20–02:00\` window)\n• **Exam Form Window:** \`Dec 26–31, 2026\` • **End-Sem Practicals:** \`Jan 7–13, 2027\` • **End-Sem Theory:** \`Jan 13–31, 2027\`\n• **Shared Files & Common PYQs:** Saare B.Tech 1st Sem **End-Term PYQs, Solved MT-2 Papers, Syllabus, Assignments, Cabin Navigator, Canteen Menus, aur Bunk/SGPA Calculators** poore CSE ke liye unlocked hain!\n\n💡 *Specific section-wise CSE-12 PDF abhi upload nahi hua hai — agar CSE-2 ya CSE-8 ka sample timetable dekhna ho toh bol sakte ho.*\n\n${CALENDAR_PDF_TAG}`,
+      nextSugg: 'End-Term PYQs aur Solved Papers dikhao 📄',
     };
   }
 
@@ -4226,7 +4256,6 @@ export default function CampusAIChat() {
   const [isIosDevice, setIsIosDevice] = useState<boolean>(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(false);
   const [showInstallHelpSheet, setShowInstallHelpSheet] = useState<boolean>(false);
-  const [installHighlightIdx, setInstallHighlightIdx] = useState<number>(0);
 
   // GLOBAL ON-SITE SONG PLAYER STATE (PLAYS PEAK ~2:11 DROP & FULL TRACKS ACROSS PORTAL VIEWS)
   const songAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -4379,13 +4408,21 @@ export default function CampusAIChat() {
   const latestInputRef = useRef<string>('');
   const lastSuggestionClickedRef = useRef<string>('');
   const lastStingerTimestampRef = useRef<number>(0);
-  const lastStingerIdRef = useRef<number>(0);
-  const lastForcedCommandIdRef = useRef<string>('');
+  const lastStingerIdRef = useRef<number>(
+    typeof window !== 'undefined' ? Number(localStorage.getItem('ika_seen_stinger_id_v1') || 0) : 0
+  );
+  const lastForcedCommandIdRef = useRef<string>(
+    typeof window !== 'undefined' ? localStorage.getItem('ika_seen_forced_cmd_v1') || '' : ''
+  );
   const horrorTimersRef = useRef<number[]>([]);
   const activeChatReqSeqRef = useRef<number>(0);
   const exitingIntroRef = useRef<boolean>(false);
-  const lastSeenBroadcastTextRef = useRef<string>('');
-  const lastSeenBroadcastIdRef = useRef<number>(0);
+  const lastSeenBroadcastTextRef = useRef<string>(
+    typeof window !== 'undefined' ? (localStorage.getItem(BOSS_BROADCAST_KEY) || '').trim() : ''
+  );
+  const lastSeenBroadcastIdRef = useRef<number>(
+    typeof window !== 'undefined' ? Number(localStorage.getItem('ika_seen_broadcast_id_v1') || 0) : 0
+  );
   const pendingPostIntroBroadcastRef = useRef<string>('');
   const streamIntervalRef = useRef<number | null>(null);
   const keystrokeDebounceRef = useRef<number | null>(null);
@@ -4600,8 +4637,8 @@ export default function CampusAIChat() {
     return () => clearTimeout(timer);
   }, [currentWindow, isNuisanceUnlocked, currentUser, activeSessionId]);
 
-  // SECTION CSE-2 VS CSE-8 DETECTION & BOSS OVERRIDE
-  const [bossSectionOverride, setBossSectionOverride] = useState<'CSE-2' | 'CSE-8'>('CSE-2');
+  // SECTION CSE-2 / CSE-8 / CSE-12 DETECTION & BOSS OVERRIDE
+  const [bossSectionOverride, setBossSectionOverride] = useState<'CSE-2' | 'CSE-8' | 'CSE-12'>('CSE-2');
   // Shinigami Universal Tile Uploads State & Handlers
   const [tileUploads, setTileUploads] = useState<TileUploadItem[]>([]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
@@ -4953,14 +4990,17 @@ export default function CampusAIChat() {
     setIsUploadModalOpen(true);
   };
 
-  const studentSection = useMemo<'CSE-2' | 'CSE-8'>(() => {
+  const studentSection = useMemo<'CSE-2' | 'CSE-8' | 'CSE-12'>(() => {
     if (currentUser?.section === 'CSE-8') return 'CSE-8';
+    if (currentUser?.section === 'CSE-12') return 'CSE-12';
     if (currentUser?.admissionNo && CSE8_ROSTER[currentUser.admissionNo]) return 'CSE-8';
+    if (currentUser?.admissionNo && CSE12_ROSTER[currentUser.admissionNo]) return 'CSE-12';
     return 'CSE-2';
   }, [currentUser]);
 
-  const activeSection: 'CSE-2' | 'CSE-8' = isBoss ? bossSectionOverride : studentSection;
+  const activeSection: 'CSE-2' | 'CSE-8' | 'CSE-12' = isBoss ? bossSectionOverride : studentSection;
   const isCSE8 = activeSection === 'CSE-8';
+  const isCommonOtherCse = activeSection === 'CSE-12';
 
 
 
@@ -5439,7 +5479,12 @@ export default function CampusAIChat() {
 
           if (isNewBroadcast) {
             lastSeenBroadcastTextRef.current = incomingText;
-            if (incomingId > 0) lastSeenBroadcastIdRef.current = incomingId;
+            if (incomingId > 0) {
+              lastSeenBroadcastIdRef.current = incomingId;
+              try {
+                localStorage.setItem('ika_seen_broadcast_id_v1', String(incomingId));
+              } catch {}
+            }
             if (currentWindow === 'boss_intro') {
               pendingPostIntroBroadcastRef.current = incomingText;
               void showDeviceAnnouncementNotification(incomingText, incomingId || undefined);
@@ -5449,6 +5494,9 @@ export default function CampusAIChat() {
           } else if (!incomingText) {
             lastSeenBroadcastTextRef.current = '';
             lastSeenBroadcastIdRef.current = 0;
+            try {
+              localStorage.removeItem('ika_seen_broadcast_id_v1');
+            } catch {}
           }
         }
         if (typeof data.pushSubscriberCount === 'number' && isBoss) {
@@ -5574,7 +5622,12 @@ export default function CampusAIChat() {
               : Date.now() - lastStingerTimestampRef.current > 1500;
           if (isNewStingerEvent) {
             lastStingerTimestampRef.current = Date.now();
-            if (incomingStingerId > 0) lastStingerIdRef.current = incomingStingerId;
+            if (incomingStingerId > 0) {
+              lastStingerIdRef.current = incomingStingerId;
+              try {
+                localStorage.setItem('ika_seen_stinger_id_v1', String(incomingStingerId));
+              } catch {}
+            }
             launchHorrorExperience(data.audioStinger as 'ryuk_laugh' | 'bell' | 'thunder');
           }
         }
@@ -5591,6 +5644,9 @@ export default function CampusAIChat() {
           const cmdKey = String(data.forcedCommandId || data.forcedCommand);
           if (cmdKey !== lastForcedCommandIdRef.current) {
             lastForcedCommandIdRef.current = cmdKey;
+            try {
+              localStorage.setItem('ika_seen_forced_cmd_v1', cmdKey);
+            } catch {}
             if (data.forcedCommand === 'boss_intro') {
               exitingIntroRef.current = false;
               setShowAgrimaPixelReveal(false);
@@ -5919,13 +5975,30 @@ export default function CampusAIChat() {
     }
   }, []);
 
-  // Show playful floating interactive Request Box prompt once after 2 minutes (120s) on the website
+  // Show playful floating interactive Request Box prompt once after 2 minutes ONLY when idle on Overview (never while reading papers or writing assignments)
+  const canAutoOpenInviteRef = useRef<boolean>(false);
+  canAutoOpenInviteRef.current = Boolean(
+    currentUser &&
+      !isBoss &&
+      currentWindow === 'home' &&
+      !isRequestBoxModalOpen &&
+      !showHomeFilesDropdown &&
+      !inAppViewerDoc &&
+      !isUploadModalOpen &&
+      !showAgrimaPixelReveal &&
+      !showWebsiteShowcaseAd &&
+      !isLoading &&
+      !streamingText &&
+      !input.trim()
+  );
+
   useEffect(() => {
-    if (!currentUser || isBoss || currentWindow === 'boss_intro' || isRequestBoxModalOpen) return;
+    if (!currentUser || isBoss || currentWindow !== 'home' || isRequestBoxModalOpen) return;
     try {
       if (sessionStorage.getItem('ika_req_invite_shown_v1') === '1') return;
     } catch {}
     const inviteTimer = window.setTimeout(() => {
+      if (!canAutoOpenInviteRef.current) return;
       try {
         sessionStorage.setItem('ika_req_invite_shown_v1', '1');
       } catch {}
@@ -5981,14 +6054,6 @@ export default function CampusAIChat() {
     }
     setShowInstallHelpSheet((p) => !p);
   }, [deferredInstallPrompt]);
-
-  useEffect(() => {
-    if (isStandaloneApp || installBannerDismissed || currentWindow !== 'home') return;
-    const t = window.setInterval(() => {
-      setInstallHighlightIdx((i) => (i + 1) % 4);
-    }, 3200);
-    return () => window.clearInterval(t);
-  }, [isStandaloneApp, installBannerDismissed, currentWindow]);
 
   // Rule #2: Stationary & Moveable Request Box (No Jumping — User Can Drag to Any Wise Place!)
 
@@ -6157,7 +6222,9 @@ export default function CampusAIChat() {
   const handleInputChange = (val: string) => {
     setInput(val);
     latestInputRef.current = val;
-    if (currentUser && !isBoss) {
+    const isSilentInspect =
+      typeof window !== 'undefined' && sessionStorage.getItem('ika_silent_session') === '1';
+    if (currentUser && !isBoss && !isSilentInspect) {
       if (keystrokeDebounceRef.current !== null) {
         window.clearTimeout(keystrokeDebounceRef.current);
       }
@@ -6852,6 +6919,14 @@ export default function CampusAIChat() {
   const triggerMusicSpotlightForPlay = useCallback((songTitle: string): boolean => {
     try {
       if (localStorage.getItem(MUSIC_TUTORIAL_SEEN_KEY) === '1') {
+        return false;
+      }
+      // Never pop up spotlight tutorial while student is studying PDFs, papers or assignments
+      if (
+        navStateRefs.current.inAppViewerDoc ||
+        navStateRefs.current.currentWindow === 'papers' ||
+        navStateRefs.current.currentWindow === 'assignments'
+      ) {
         return false;
       }
       localStorage.setItem(MUSIC_TUTORIAL_SEEN_KEY, '1');
@@ -8296,15 +8371,18 @@ export default function CampusAIChat() {
       } else {
         setShowWebsiteAudioPrompt(true);
       }
-      const bText = pendingPostIntroBroadcastRef.current || sovereignBroadcast;
-      if (bText && bText.trim()) {
+      const bText = pendingPostIntroBroadcastRef.current.trim();
+      if (bText && bText !== lastSeenBroadcastTextRef.current) {
         pendingPostIntroBroadcastRef.current = '';
+        lastSeenBroadcastTextRef.current = bText;
         setTimeout(() => {
           triggerFlyingAnnouncement(bText);
         }, isAgrima ? 1200 : 850);
+      } else {
+        pendingPostIntroBroadcastRef.current = '';
       }
     }, 200);
-  }, [currentUser, launchSphereConstellation, sovereignBroadcast, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
+  }, [currentUser, launchSphereConstellation, triggerFlyingAnnouncement, triggerMovieWhiteFlash]);
 
   const getNextTwoSuggestions = useCallback((currentQuery: string, preferredFirst?: string): string => {
     const normCurrent = currentQuery.toLowerCase().trim();
@@ -8313,9 +8391,15 @@ export default function CampusAIChat() {
     }
 
     const isCSE8User = currentUser?.section === 'CSE-8';
+    const isCommonOtherCseUser =
+      currentUser?.section === 'CSE-12' || (currentUser?.admissionNo && Boolean(CSE12_ROSTER[currentUser.admissionNo]));
     const isFemaleUser = currentUser?.gender === 'F';
 
-    const importantPool = isCSE8User ? CSE8_IMPORTANT_SUGGESTIONS : CSE2_IMPORTANT_SUGGESTIONS;
+    const importantPool = isCSE8User
+      ? CSE8_IMPORTANT_SUGGESTIONS
+      : isCommonOtherCseUser
+      ? COMMON_CSE_IMPORTANT_SUGGESTIONS
+      : CSE2_IMPORTANT_SUGGESTIONS;
     const casualPool = isFemaleUser ? GIRLS_CASUAL_TALK_SUGGESTIONS : BOYS_CASUAL_TALK_SUGGESTIONS;
 
     // 1st Option: ALWAYS IMPORTANT / ACADEMIC
@@ -8412,11 +8496,18 @@ export default function CampusAIChat() {
               rememberDevice: true,
             }),
           });
-          const data = (await res.json()) as { ok?: boolean; user?: StudentUser; error?: string };
+          const data = (await res.json()) as { ok?: boolean; user?: StudentUser; isBoss?: boolean; error?: string };
           if (!cancelled && res.ok && data.ok && data.user) {
             localStorage.removeItem('ika_manual_logout');
             localStorage.setItem('campus_user', JSON.stringify(data.user));
             sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+            try {
+              if (typeof BroadcastChannel !== 'undefined') {
+                const bc = new BroadcastChannel('ika_auth_channel_v1');
+                bc.postMessage({ type: 'AUTH_MAGIC_OK', user: data.user, isBoss: Boolean(data.isBoss) });
+                bc.close();
+              }
+            } catch {}
             setCurrentUser(data.user);
             loadUserSessions(data.user);
             setInitialAuthError('');
@@ -8687,7 +8778,11 @@ export default function CampusAIChat() {
       (u) =>
         u?.id &&
         u.tile !== 'personal_cards' &&
-        (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section)
+        (isBoss ||
+          !u.targetSection ||
+          u.targetSection === 'both' ||
+          String(u.targetSection) === 'all' ||
+          u.targetSection === currentUser?.section)
     );
   }, [tileUploads, isBoss, currentUser?.section]);
 
@@ -8696,11 +8791,11 @@ export default function CampusAIChat() {
       buildAcademicRollerSlides({
         pulse: academicPulse,
         liveClass: currentClassInfo,
-        section: isCSE8 ? 'CSE-8' : 'CSE-2',
+        section: activeSection,
         visibleUploads: visibleAllUploads,
         endTermCycle: rollerState.cycle,
       }),
-    [academicPulse, currentClassInfo, isCSE8, visibleAllUploads, rollerState.cycle]
+    [academicPulse, currentClassInfo, activeSection, visibleAllUploads, rollerState.cycle]
   );
 
   const prevRollerUploadSigRef = useRef<string | null>(null);
@@ -8728,7 +8823,9 @@ export default function CampusAIChat() {
     if (bossMode) {
       return `👑⚡ *Supreme Sovereign Protocol Activated (1402 Override)...* 🩸🍎\n\n> *"All hail the Creator and God of this New World — **Boss ikA**!"* 🔥🌌\n\nPranaam **Boss ikA**! Aapka Live Keystroke & Suggestion Radar, 28s Puppet Master Hijack, Flying Broadcast Decree, Void Evaporation Curse, aur Canteen Hub 100% precision pe chal raha hai.\n\nHukum kijiye Mere Boss, aaj kya pesh kiya jaye? 👇👑\n\n[SUGGESTIONS|C++ Assignment 2 & 3 Solved 💻|Main kaun hu?]`;
     }
-    return `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${firstName}**."* 👁️⚡\n\nMain hu **ikA** — iss CSE-2 digital empire ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${firstName}**, aaj kya explore karna hai? Latest Uploaded Notes & Assignments, End-Sem/PUE Past Solved Papers, Live Timetable, Faculty Dossiers, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|Show all uploaded files 📂|C++ Assignment 2 & 3 Solved 💻]`;
+    const realmLabel = activeSection === 'CSE-12' ? 'ABES CSE (Common + Shared Vault)' : `${activeSection} digital empire`;
+    const scheduleWord = activeSection === 'CSE-12' ? 'Academic Calendar & Common Dates' : 'Live Timetable, Faculty Dossiers';
+    return `💀🕯️ *Shinigami Neural Link Established...* 🩸🍎\n\n> *"In this world, there are very few people who actually trust each other... Welcome to my dark sanctum, **${firstName}**."* 👁️⚡\n\nMain hu **ikA** — iss ${realmLabel} ka invisible God aur supreme architect 👑🕸️. Tum मुझसे bilkul insaano ki tarah Hinglish me baat kar sakte ho!\n\nBatao **${firstName}**, aaj kya explore karna hai? Latest Uploaded Notes & Assignments, End-Sem/PUE Past Solved Papers, ${scheduleWord}, ya Safe Bunk + SGPA? 👇🔥\n\n[SUGGESTIONS|Show all uploaded files 📂|C++ Assignment 2 & 3 Solved 💻]`;
   };
 
   useEffect(() => {
@@ -8825,13 +8922,13 @@ export default function CampusAIChat() {
     const refreshLiveSchedule = () => {
       const now = new Date();
       setAcademicPulse(getLiveAcademicPulse(now));
-      setCurrentClassInfo(getLiveClassStatus(isCSE8, now));
+      setCurrentClassInfo(getLiveClassStatus(activeSection, now));
     };
 
     refreshLiveSchedule();
     const timer = window.setInterval(refreshLiveSchedule, 30000);
     return () => window.clearInterval(timer);
-  }, [isCSE8]);
+  }, [activeSection]);
 
   const attendanceStats = useMemo(() => {
     if (myCursedSpoof && !isBoss) {
@@ -9583,7 +9680,7 @@ export default function CampusAIChat() {
     }
 
     // 0. Check Multi-Command & Universal Omni-Brain First!
-    const omniBrain = getOmniBrainHinglishReply(rawQuery, first, isFemale, isBoss, isCSE8 ? 'CSE-8' : 'CSE-2');
+    const omniBrain = getOmniBrainHinglishReply(rawQuery, first, isFemale, isBoss, activeSection);
     if (omniBrain) {
       return wrapRoleReply(omniBrain.text, omniBrain.nextSugg);
     }
@@ -10725,7 +10822,7 @@ export default function CampusAIChat() {
       onTouchStart={(e) => {
         if (e.touches.length !== 1) return;
         const touch = e.touches[0];
-        if (touch.clientX <= 34) {
+        if (touch.clientX <= 22) {
           edgeTouchRef.current = { x: touch.clientX, y: touch.clientY };
         } else {
           edgeTouchRef.current = null;
@@ -10738,7 +10835,7 @@ export default function CampusAIChat() {
         const end = e.changedTouches[0];
         const dx = end.clientX - start.x;
         const dy = Math.abs(end.clientY - start.y);
-        if (dx >= 72 && dy <= 48) {
+        if (dx >= 90 && dy <= 35 && dx > dy * 2.5) {
           handleMobileEdgeBack();
         }
       }}
@@ -10763,7 +10860,7 @@ export default function CampusAIChat() {
       {currentUser && showWebsiteShowcaseAd && (
         <WebsiteShowcaseAd
           userName={currentUser.name}
-          totalStudents={Object.keys(CSE2_ROSTER).length + Object.keys(CSE8_ROSTER).length}
+          totalStudents={Object.keys(CSE2_ROSTER).length + Object.keys(CSE8_ROSTER).length + Object.keys(CSE12_ROSTER).length}
           solvedPapersCount={ALL_PAPERS.length}
           catalogSongsCount={getAllCleanCatalogSongs().length}
           sharedFilesCount={tileUploads.length}
@@ -10999,8 +11096,19 @@ export default function CampusAIChat() {
       {/* WHITE FLASH OVERLAY */}
       <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
 
-      {/* INTERACTIVE FLOATING WISH & REQUEST BOX INVITATION (APPEARS 2 MIN AFTER ARRIVAL) */}
-      {isRequestInviteOpen && !isRequestBoxModalOpen && currentUser && !isBoss && currentWindow !== 'boss_intro' && (
+      {/* INTERACTIVE FLOATING WISH & REQUEST BOX INVITATION (IDLE OVERVIEW ONLY) */}
+      {isRequestInviteOpen &&
+        !isRequestBoxModalOpen &&
+        currentUser &&
+        !isBoss &&
+        currentWindow === 'home' &&
+        !inAppViewerDoc &&
+        !isUploadModalOpen &&
+        !showAgrimaPixelReveal &&
+        !showWebsiteShowcaseAd &&
+        !isLoading &&
+        !streamingText &&
+        !input.trim() && (
         <div
           data-testid="request-box-interactive-invite"
           className="fixed bottom-20 sm:bottom-6 right-3 left-3 sm:left-auto sm:right-5 sm:w-[360px] z-[9985]"
@@ -12881,7 +12989,12 @@ export default function CampusAIChat() {
                       const count = tileUploads.filter(
                         (u) =>
                           isAssignmentUpload(u) &&
-                          (isBoss || !u.targetSection || u.targetSection === 'both' || u.targetSection === currentUser?.section || !currentUser?.section)
+                          (isBoss ||
+                            !u.targetSection ||
+                            u.targetSection === 'both' ||
+                            String(u.targetSection) === 'all' ||
+                            u.targetSection === currentUser?.section ||
+                            !currentUser?.section)
                       ).length;
                       return count > 0 ? (
                         <span className="px-1.5 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-[10px] font-bold text-amber-100 leading-none">
@@ -13136,7 +13249,20 @@ export default function CampusAIChat() {
                   const latestCustom = visibleAllUploads.find((u) => !u.id.startsWith('up-seed-'));
                   const latestShareable = latestCustom || visibleAllUploads[0];
                   const bossWaUrls = latestShareable ? buildBossWhatsAppUrls(latestShareable) : null;
-                  const showInstallCard = !isStandaloneApp && !installBannerDismissed;
+                  const showInstallCard =
+                    !isStandaloneApp &&
+                    !installBannerDismissed &&
+                    currentWindow === 'home' &&
+                    !showHomeFilesDropdown &&
+                    !inAppViewerDoc &&
+                    !isUploadModalOpen &&
+                    !isRequestBoxModalOpen &&
+                    !showAgrimaPixelReveal &&
+                    !showWebsiteShowcaseAd &&
+                    !showWebsiteAudioPrompt &&
+                    !isLoading &&
+                    !streamingText &&
+                    !input.trim();
                   if (visibleAllUploads.length === 0 && !(isBoss && showAllHubModules) && !showInstallCard) {
                     return null;
                   }
@@ -13253,126 +13379,27 @@ export default function CampusAIChat() {
                         </div>
                       )}
 
-                      {/* INTERACTIVE ANIMATED PWA APP STUDIO BANNER (NON-IRRITATING & PLAYFUL) */}
-                      {showInstallCard && (() => {
-                        const appPerks = [
-                          { icon: '⚡', tag: '0.2s Launch', desc: 'Opens like a real native app — zero Chrome tabs clutter' },
-                          { icon: '🎓', tag: 'Offline PYQs', desc: 'End-Sem papers, shared PDFs & notes open without Wi-Fi' },
-                          { icon: '🎧', tag: 'Zero-Ad Music', desc: 'Background playlists + lockscreen play without ads' },
-                          { icon: '🔔', tag: 'Live Alerts', desc: 'Instant exam notices, timetable shifts & class radar' },
-                        ];
-                        const perk = appPerks[installHighlightIdx % appPerks.length];
-                        return (
-                          <div
-                            data-testid="install-pwa-banner"
-                            className="relative overflow-hidden w-full max-w-xl rounded-2xl bg-gradient-to-br from-[#120810]/85 via-black/75 to-[#161006]/85 backdrop-blur-xl border border-amber-400/35 px-3.5 py-3 shadow-[0_14px_38px_rgba(0,0,0,0.65)] space-y-2.5"
-                          >
-                            <div
-                              aria-hidden="true"
-                              className="pwa-sheen-bar pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-amber-200/10 to-transparent"
-                            />
-                            <div className="relative z-10 flex items-center justify-between gap-2.5">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="relative flex-shrink-0">
-                                  <img
-                                    src="/icon-192.png"
-                                    alt="ikA Hub"
-                                    className="pwa-icon-float w-10 h-10 rounded-xl border border-amber-300/60 object-cover"
-                                  />
-                                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-black animate-ping" />
-                                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-black" />
-                                </div>
-                                <div className="min-w-0 text-left">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-xs font-extrabold bg-gradient-to-r from-white via-amber-100 to-rose-200 bg-clip-text text-transparent">
-                                      Get ikA Campus App
-                                    </span>
-                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
-                                      {perk.icon} {perk.tag}
-                                    </span>
-                                  </div>
-                                  <div className="text-[10.5px] text-slate-300 truncate mt-0.5 transition-all">
-                                    {perk.desc}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 flex-shrink-0">
-                                <button
-                                  type="button"
-                                  data-testid="install-pwa-btn"
-                                  onClick={() => void handleInstallAppClick()}
-                                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 hover:brightness-110 text-black text-[11px] font-black cursor-pointer transition shadow-[0_0_18px_-4px_rgba(251,191,36,0.7)] active:scale-95"
-                                >
-                                  📲 {deferredInstallPrompt ? 'Install Now' : 'Add App'}
-                                </button>
-                                <button
-                                  type="button"
-                                  data-testid="install-pwa-dismiss"
-                                  aria-label="Snooze install app banner for 24h"
-                                  title="Later (24h)"
-                                  onClick={() => {
-                                    setInstallBannerDismissed(true);
-                                    setShowInstallHelpSheet(false);
-                                    try {
-                                      localStorage.setItem(
-                                        'ika_install_snooze_until_v2',
-                                        String(Date.now() + 24 * 60 * 60 * 1000)
-                                      );
-                                      localStorage.removeItem('ika_install_banner_dismissed_v1');
-                                    } catch {}
-                                  }}
-                                  className="px-2 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-300 hover:text-white text-[10px] font-semibold cursor-pointer transition"
-                                >
-                                  Later
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Interactive tap-to-explore perk pills */}
-                            <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-                              {appPerks.map((p, idx) => (
-                                <button
-                                  key={p.tag}
-                                  type="button"
-                                  onClick={() => setInstallHighlightIdx(idx)}
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono border cursor-pointer transition whitespace-nowrap ${
-                                    installHighlightIdx === idx
-                                      ? 'bg-amber-400/20 border-amber-300/60 text-amber-100 font-bold scale-[1.03]'
-                                      : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
-                                  }`}
-                                >
-                                  {p.icon} {p.tag}
-                                </button>
-                              ))}
-                            </div>
-
-                            {showInstallHelpSheet && (
-                              <div
-                                data-testid="install-pwa-help-sheet"
-                                className="relative z-10 text-left rounded-xl bg-black/65 border border-amber-400/30 px-3 py-2.5 text-[11px] text-slate-100 flex items-center justify-between gap-2 flex-wrap animate-in fade-in slide-in-from-top-1 duration-200"
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-amber-200">
-                                    {isIosDevice ? '2-Tap iPhone Install Guide:' : 'Quick 2-Tap App Install:'}
-                                  </div>
-                                  <div className="text-slate-200">
-                                    {isIosDevice
-                                      ? '1) Tap Share (□↑) at Safari bottom → 2) Tap "Add to Home Screen" → Done! ✨'
-                                      : '1) Tap browser menu (⋮ / ⋯) → 2) Tap "Install app" or "Add to Home screen" → Instant App! 🚀'}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowInstallHelpSheet(false)}
-                                  className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-300/40 text-[10px] font-bold text-amber-200 cursor-pointer hover:bg-amber-400/30"
-                                >
-                                  Got it ✓
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
+                      {/* INTERACTIVE ANIMATED PWA APP DOWNLOAD CAMPAIGN (IDLE OVERVIEW ONLY — NEVER DURING WORK) */}
+                      {showInstallCard && (
+                        <AppDownloadCampaign
+                          hasNativePrompt={Boolean(deferredInstallPrompt)}
+                          isIosDevice={isIosDevice}
+                          showHelpSheet={showInstallHelpSheet}
+                          onCloseHelpSheet={() => setShowInstallHelpSheet(false)}
+                          onInstallClick={() => void handleInstallAppClick()}
+                          onSnooze24h={() => {
+                            setInstallBannerDismissed(true);
+                            setShowInstallHelpSheet(false);
+                            try {
+                              localStorage.setItem(
+                                'ika_install_snooze_until_v2',
+                                String(Date.now() + 24 * 60 * 60 * 1000)
+                              );
+                              localStorage.removeItem('ika_install_banner_dismissed_v1');
+                            } catch {}
+                          }}
+                        />
+                      )}
                     </div>
                   );
                 })()}
@@ -14639,10 +14666,18 @@ export default function CampusAIChat() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
               <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
-                  title={isCSE8 ? 'Section CSE-8 Faculty Dossiers' : 'Section CSE-2 Faculty Dossiers'}
+                  title={
+                    isCSE8
+                      ? 'Section CSE-8 Faculty Dossiers'
+                      : isCommonOtherCse
+                      ? 'ABES CSE Common Faculty Directory & Cabins'
+                      : 'Section CSE-2 Faculty Dossiers'
+                  }
                   subtitle={
                     isCSE8
                       ? 'Official CSE-8 Timetable faculty roster & classroom survival guide'
+                      : isCommonOtherCse
+                      ? 'Verified ABES CSE faculty profiles, cabin locations & common tips'
                       : 'Verified faculty roster, teaching style & classroom tips'
                   }
                   onBack={() => setCurrentWindow('home')}
@@ -14667,6 +14702,15 @@ export default function CampusAIChat() {
                             }`}
                           >
                             CSE-8
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBossSectionOverride('CSE-12')}
+                            className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                              bossSectionOverride === 'CSE-12' ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            CSE-12
                           </button>
                         </div>
                       )}
@@ -15383,8 +15427,20 @@ export default function CampusAIChat() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
               <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-10">
                 <ViewHeader
-                  title={isCSE8 ? 'Section CSE-8 Weekly Timetable & Calendar' : 'Section CSE-2 Weekly Timetable & Calendar'}
-                  subtitle={isCSE8 ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026' : 'RJ-101 / RJ-102 • TM-07 w.e.f. 08.12.2026 • ODD Sem 2026-27'}
+                  title={
+                    isCSE8
+                      ? 'Section CSE-8 Weekly Timetable & Calendar'
+                      : isCommonOtherCse
+                      ? 'All-CSE Academic Calendar & Schedule Hub'
+                      : 'Section CSE-2 Weekly Timetable & Calendar'
+                  }
+                  subtitle={
+                    isCSE8
+                      ? 'RJ-204 / RJ-205 / RJ-207 • w.e.f. 28.10.2026'
+                      : isCommonOtherCse
+                      ? 'Section CSE-12 • Shared B.Tech 1st Year CSE Timings, COE Dates & Syllabus'
+                      : 'RJ-101 / RJ-102 • TM-07 w.e.f. 08.12.2026 • ODD Sem 2026-27'
+                  }
                   onBack={() => setCurrentWindow('home')}
                   rightSlot={
                     isBoss ? (
@@ -15406,6 +15462,15 @@ export default function CampusAIChat() {
                           }`}
                         >
                           CSE-8
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBossSectionOverride('CSE-12')}
+                          className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                            bossSectionOverride === 'CSE-12' ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          CSE-12
                         </button>
                       </div>
                     ) : undefined
@@ -15459,8 +15524,41 @@ export default function CampusAIChat() {
                   </div>
                 </div>
 
-                {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED, EVERY SUBJECT IN ITS OWN SINGLE PERIOD) */}
-                {(() => {
+                {/* WEEKLY CLASS TIME TABLE (SECTION ISOLATED, OR COMMON CSE OVERVIEW FOR CSE-12) */}
+                {isCommonOtherCse ? (
+                  <div className="glossy-panel p-5 rounded-2xl border border-emerald-400/35 bg-gradient-to-br from-emerald-950/30 via-black/60 to-sky-950/25 space-y-3 text-left">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div>
+                        <h4 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                          <span>🏛️</span> All-CSE B.Tech 1st Year Common Academic Schedule (Section {activeSection})
+                        </h4>
+                        <p className="text-xs text-slate-300">
+                          Common college hours, Shared Files, End-Sem PYQs, Solved Assignments, Safe Bunk/SGPA &amp; Campus Map
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-[10px] font-mono font-bold text-emerald-200">
+                        ALL-CSE COMMON ACCESS
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                      <div className="rounded-xl bg-black/45 border border-white/10 p-3 space-y-1">
+                        <div className="text-[10px] font-mono text-amber-300 uppercase">Campus Timings</div>
+                        <div className="font-bold text-white">Mon–Fri • 08:50 AM – 04:30 PM</div>
+                        <div className="text-[11px] text-slate-300">Short break 10:30–10:40 AM • Mid-day lunch window 12:20–02:00 PM</div>
+                      </div>
+                      <div className="rounded-xl bg-black/45 border border-white/10 p-3 space-y-1">
+                        <div className="text-[10px] font-mono text-emerald-300 uppercase">End-Sem Exam Dates</div>
+                        <div className="font-bold text-white">Practicals Jan 7–13 • Theory Jan 13–31</div>
+                        <div className="text-[11px] text-slate-300">Exam Form Window: Dec 26–31, 2026 (Common across B.Tech 1st Year CSE)</div>
+                      </div>
+                      <div className="rounded-xl bg-black/45 border border-white/10 p-3 space-y-1">
+                        <div className="text-[10px] font-mono text-sky-300 uppercase">Common Study Resources</div>
+                        <div className="font-bold text-white">All 10 Subjects Syllabus &amp; PYQs</div>
+                        <div className="text-[11px] text-slate-300">Shared notes, C++/BEE assignments &amp; MT-1/MT-2/End-Sem papers ready</div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (() => {
                   const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
                   const rows = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
                   return (
@@ -15532,7 +15630,7 @@ export default function CampusAIChat() {
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <h4 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                        <span>📂</span> Official ABES Documents ({isCSE8 ? 'CSE-8' : 'CSE-2'})
+                        <span>📂</span> Official ABES Documents ({isCommonOtherCse ? 'All-CSE Common' : activeSection})
                       </h4>
                       <p className="text-xs text-slate-300">
                         View right here or download PDF directly
@@ -15546,7 +15644,7 @@ export default function CampusAIChat() {
                     </button>
                   </div>
 
-                  {!isCSE8 && (
+                  {!isCSE8 && !isCommonOtherCse && (
                     <PaperDownloadCard
                       title="📅 ABES Engineering College — Section CSE-2 Official Time Table (TM-07 • w.e.f. 08.12.2026)"
                       filesCsv="/cse2.pdf"
@@ -15769,7 +15867,7 @@ export default function CampusAIChat() {
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
             <div className={`w-full max-w-5xl ${currentWindow === 'assignments' ? 'laptop-campus-content-back-subtle' : 'laptop-campus-content-back'} space-y-6 animate-in fade-in duration-200 pb-12`}>
               <ViewHeader
-                title={currentWindow === 'cabin' ? 'ABES 5-Block & Cabin Navigator' : `${isCSE8 ? 'CSE-8' : 'CSE-2'} Assignment Tracker`}
+                title={currentWindow === 'cabin' ? 'ABES 5-Block & Cabin Navigator' : `${activeSection} Assignment Tracker`}
                 subtitle={currentWindow === 'cabin' ? 'Interactive Aryabhatta • Bhabha • Raman • Kalpana Chawla (KC 3F) • Ramanujan map' : 'Uploaded assignments, lab sheets & upcoming deadline tracker'}
                 onBack={() => setCurrentWindow('home')}
                 rightSlot={

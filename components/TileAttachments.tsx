@@ -37,7 +37,7 @@ export default function TileAttachments({
   onOpenUploadModal,
 }: TileAttachmentsProps) {
   const [selectedPreviewImage, setSelectedPreviewImage] = useState<TileUploadItem | null>(null);
-  const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8'>('all');
+  const [bossSectionFilter, setBossSectionFilter] = useState<'all' | 'CSE-2' | 'CSE-8' | 'CSE-12'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'folders' | 'flat'>('folders');
   const [selectedFolder, setSelectedFolder] = useState<UploadFolderId | null>(null);
@@ -52,15 +52,18 @@ export default function TileAttachments({
 
     if (!matchesTile) return false;
 
+    const isCommonUpload = !u.targetSection || u.targetSection === 'both' || String(u.targetSection) === 'all';
+
     if (isBoss) {
       if (bossSectionFilter === 'all') return true;
-      if (bossSectionFilter === 'CSE-2') return u.targetSection === 'CSE-2' || u.targetSection === 'both' || !u.targetSection;
-      if (bossSectionFilter === 'CSE-8') return u.targetSection === 'CSE-8' || u.targetSection === 'both' || !u.targetSection;
+      if (bossSectionFilter === 'CSE-2') return u.targetSection === 'CSE-2' || isCommonUpload;
+      if (bossSectionFilter === 'CSE-8') return u.targetSection === 'CSE-8' || isCommonUpload;
+      if (bossSectionFilter === 'CSE-12') return String(u.targetSection || '') === 'CSE-12' || isCommonUpload;
       return true;
     }
 
-    // Student filtering
-    if (!u.targetSection || u.targetSection === 'both') return true;
+    // Student filtering: all shared/common uploads ('both'/'all'/untagged) + student's own section
+    if (isCommonUpload) return true;
     if (userSection && u.targetSection === userSection) return true;
     if (!userSection) return true;
     return false;
@@ -337,6 +340,17 @@ export default function TileAttachments({
                 }`}
               >
                 CSE-8
+              </button>
+              <button
+                type="button"
+                onClick={() => setBossSectionFilter('CSE-12')}
+                className={`px-2 py-0.5 rounded-lg transition cursor-pointer ${
+                  bossSectionFilter === 'CSE-12'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                CSE-12
               </button>
             </div>
           )}

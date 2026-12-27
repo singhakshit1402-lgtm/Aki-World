@@ -783,8 +783,9 @@ export default function AgrimaCelestialFinale({
     >
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
-      {/* TOP PROTOCOL HEADER (CLEAN, NO EXIT/SKIP BUTTONS WHILE ANIMATING) */}
-      <div className="relative z-10 w-full max-w-2xl px-5 pt-5 flex items-center justify-center text-[11px] font-mono">
+      {/* TOP PROTOCOL HEADER + CLEAN SMALL SKIP BUTTON */}
+      <div className="relative z-10 w-full max-w-3xl px-4 sm:px-6 pt-4 sm:pt-5 flex items-center justify-between gap-2 text-[11px] font-mono">
+        <span className="hidden sm:inline-block w-16" aria-hidden="true" />
         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-950/65 border border-pink-400/45 text-pink-200 uppercase tracking-widest">
           <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
           {stage === 'sphere'
@@ -797,6 +798,21 @@ export default function AgrimaCelestialFinale({
             ? `Queen ${userName.split(' ')[0]} • Crowned`
             : `${userName.split(' ')[0]} • Stardust`}
         </span>
+        <button
+          type="button"
+          data-testid="constellation-skip-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (exitTimerRef.current !== null) {
+              window.clearTimeout(exitTimerRef.current);
+              exitTimerRef.current = null;
+            }
+            onComplete();
+          }}
+          className="px-3 py-1 rounded-full bg-white/10 hover:bg-pink-500/25 border border-white/20 hover:border-pink-300/60 text-pink-100 hover:text-white text-[11px] font-sans font-semibold tracking-wide transition cursor-pointer active:scale-95"
+        >
+          Skip →
+        </button>
       </div>
 
       {/* BOTTOM STAGE TITLE, PRE-NAME EXPLORE TIP, INTERACTIVE RIPPLE HINT & ENTER OVERVIEW */}

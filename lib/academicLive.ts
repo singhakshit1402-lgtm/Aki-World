@@ -274,7 +274,7 @@ export interface LiveClassStatus {
   room: string;
 }
 
-export function getLiveClassStatus(isCSE8: boolean, now = new Date()): LiveClassStatus {
+export function getLiveClassStatus(sectionOrIsCse8: boolean | string, now = new Date()): LiveClassStatus {
   const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   const year = ist.getFullYear();
   const month = ist.getMonth();
@@ -286,14 +286,39 @@ export function getLiveClassStatus(isCSE8: boolean, now = new Date()): LiveClass
     (h) => h.year === year && h.month === month && date >= h.startDay && date <= h.endDay
   );
 
-  const schedule = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
-  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
-  const dayRow = schedule.find((r) => r.dayIndex === day);
+  const normalizedSec =
+    typeof sectionOrIsCse8 === 'boolean'
+      ? sectionOrIsCse8
+        ? 'CSE-8'
+        : 'CSE-2'
+      : String(sectionOrIsCse8 || 'CSE-2').toUpperCase().trim();
+  const isOtherCommonCse = normalizedSec !== 'CSE-2' && normalizedSec !== 'CSE-8';
+  const isCSE8 = normalizedSec === 'CSE-8';
 
   if (currentHoliday) {
     return { status: 'Holiday', text: `Holiday: ${currentHoliday.name}`, room: 'Campus Closed' };
   }
-  if (day === 0 || day === 6 || !dayRow) {
+  if (day === 0 || day === 6) {
+    return { status: 'Weekend', text: 'No lectures scheduled today 🎉', room: 'Next: Mon 08:50 AM' };
+  }
+  if (isOtherCommonCse) {
+    if (currentMins >= 16 * 60 + 30) {
+      return { status: 'Over', text: 'Academic hours concluded for today 📚', room: 'ABES Campus' };
+    }
+    if (currentMins >= 10 * 60 + 30 && currentMins < 10 * 60 + 40) {
+      return { status: 'Break', text: 'Short Break (10:30 – 10:40 AM)', room: 'ABES Campus' };
+    }
+    if (currentMins >= 12 * 60 + 20 && currentMins < 14 * 60) {
+      return { status: 'Campus', text: 'Mid-Day / Lunch Hours Active (Common CSE)', room: 'ABES Campus' };
+    }
+    return { status: 'All-CSE', text: 'B.Tech 1st Year Common CSE Hub Active', room: '08:50 AM – 04:30 PM' };
+  }
+
+  const schedule = isCSE8 ? CSE8_WEEKLY_SCHEDULE : CSE2_WEEKLY_SCHEDULE;
+  const timings = isCSE8 ? CSE8_PERIOD_TIMINGS : CSE2_PERIOD_TIMINGS;
+  const dayRow = schedule.find((r) => r.dayIndex === day);
+
+  if (!dayRow) {
     return { status: 'Weekend', text: 'No lectures scheduled today 🎉', room: 'Next: Mon 08:50 AM' };
   }
   if (currentMins < 8 * 60 + 50) {
@@ -640,7 +665,19 @@ function buildBellEventObject(params: {
  * - 10 mins before After-Lunch Class (01:00–01:09 PM for CSE-2, 01:50–01:59 PM for CSE-8)
  * - Class Over Time at end of day (04:30–04:39 PM IST)
  */
-export function evaluateClassBellEvent(isCSE8: boolean, now = new Date()): ClassBellEvent | null {
+export function evaluateClassBellEvent(
+  sectionOrIsCse8: boolean | string,
+  now = new Date()
+): ClassBellEvent | null {
+  const normalizedSec =
+    typeof sectionOrIsCse8 === 'boolean'
+      ? sectionOrIsCse8
+        ? 'CSE-8'
+        : 'CSE-2'
+      : String(sectionOrIsCse8 || 'CSE-2').toUpperCase().trim();
+  if (normalizedSec !== 'CSE-2' && normalizedSec !== 'CSE-8') return null;
+  const isCSE8 = normalizedSec === 'CSE-8';
+
   const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   const year = ist.getFullYear();
   const month = ist.getMonth();
@@ -817,6 +854,8 @@ export function buildRandomBossPromoHookUrl(item: {
       ? 'CSE-2'
       : item.targetSection === 'CSE-8'
       ? 'CSE-8'
+      : item.targetSection === 'CSE-12'
+      ? 'CSE-12'
       : 'ABES CSE';
 
   const promoTemplates: Array<{ badge: string; headline: string; body: string }> = [
@@ -887,7 +926,9 @@ export function buildBossWhatsAppUrls(item: {
       ? 'CSE-2'
       : item.targetSection === 'CSE-8'
       ? 'CSE-8'
-      : 'All Sections (CSE-2 & CSE-8)';
+      : item.targetSection === 'CSE-12'
+      ? 'CSE-12'
+      : 'All CSE Sections';
   const directFileLink = `https://ki-world.vercel.app/?open=shared&fileId=${encodeURIComponent(item.id)}`;
   const fullMsg = [
     '📂 *New File Uploaded on ikA Campus Hub!* 🔥',
@@ -980,7 +1021,9 @@ export function buildAcademicRollerSlides(params: {
     subtitle:
       section === 'CSE-8'
         ? `${pulse.dayName} schedule (w.e.f. 28.10.2026) • Updates every day automatically`
-        : `${pulse.dayName} schedule (TM-07 • w.e.f. 08.12.2026) • Single slots & PDF`,
+        : section === 'CSE-2'
+        ? `${pulse.dayName} schedule (TM-07 • w.e.f. 08.12.2026) • Single slots & PDF`
+        : `Common B.Tech 1st Year CSE Academic Pulse • Shared Notes & End-Sem PYQs`,
     ctaLabel: 'Time Table ↗',
     actionType: 'view',
     target: 'timetable',

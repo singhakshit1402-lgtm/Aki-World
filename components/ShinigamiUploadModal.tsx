@@ -112,7 +112,7 @@ export default function ShinigamiUploadModal({
 }: ShinigamiUploadModalProps) {
   const [selectedTile, setSelectedTile] = useState<string>(() => normalizeTileId(initialTileId));
   const [selectedFolder, setSelectedFolder] = useState<string>('auto');
-  const [targetSection, setTargetSection] = useState<'CSE-2' | 'CSE-8' | 'both'>('both');
+  const [targetSection, setTargetSection] = useState<'CSE-2' | 'CSE-8' | 'CSE-12' | 'both'>('both');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState<string>('');
   const [description, setDescription] = useState<string>('');
@@ -360,7 +360,7 @@ export default function ShinigamiUploadModal({
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
               2. Target Section (Kaunse Section ke liye hai?):
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => setTargetSection('both')}
@@ -371,7 +371,7 @@ export default function ShinigamiUploadModal({
                 }`}
               >
                 <span>🌟</span>
-                <span>Both (CSE-2 &amp; CSE-8)</span>
+                <span>All CSE (Common)</span>
               </button>
               <button
                 type="button"
@@ -396,6 +396,18 @@ export default function ShinigamiUploadModal({
               >
                 <span>🟣</span>
                 <span>CSE-8 Only</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTargetSection('CSE-12')}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                  targetSection === 'CSE-12'
+                    ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
+                    : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <span>🟢</span>
+                <span>CSE-12 Only</span>
               </button>
             </div>
           </div>
