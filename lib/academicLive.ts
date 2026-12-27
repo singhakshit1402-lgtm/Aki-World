@@ -753,6 +753,7 @@ export interface AcademicRollerSlide {
   ctaLabel: string;
   actionType: 'view' | 'chat' | 'open_upload' | 'camera';
   target: string;
+  termTab?: 'all' | 'mt1' | 'mt2' | 'endterm';
 }
 
 export type WhatsAppUnicodeFontStyle =
@@ -984,16 +985,17 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
-  // 4. Official ABES COE End-Term Notice (Jan 7–31, 2027)
+  // 4. Official ABES COE End-Term Notice & Direct End-Term PYQ Papers Redirect
   slides.push({
     id: 'coe-endterm-notice-jan2027',
-    tag: 'COE NOTICE',
-    icon: '🏛️',
-    title: `COE End-Term Notice (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Ended' : `in ${pulse.countdowns.examForm}d`})`,
-    subtitle: 'Practicals & ERP Sessional Marks: Jan 7–13 • Theory Exams (1st & 2nd Yr): Jan 13–31 • Formalities before Jan 7',
-    ctaLabel: 'Exam Dates ↗',
+    tag: 'END-TERM PYQ',
+    icon: '🎓',
+    title: `End-Term Papers & COE Schedule (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Live' : `in ${pulse.countdowns.examForm}d`})`,
+    subtitle: 'All 10 Sem-1 End-Term PYQ PDFs + Solved Keys Ready • Practicals Jan 7–13 • Theory Exams Jan 13–31',
+    ctaLabel: 'End-Term Papers ↗',
     actionType: 'view',
-    target: 'timetable',
+    target: 'papers',
+    termTab: 'endterm',
   });
 
   // 5. Key Active Seed Study PDFs (only those not deleted!)
@@ -1044,6 +1046,7 @@ export function buildAcademicRollerSlides(params: {
     ctaLabel: 'Solved Papers ↗',
     actionType: 'view',
     target: 'papers',
+    termTab: 'all',
   });
 
   // 8. 75% Safe Bunk + SGPA Suite

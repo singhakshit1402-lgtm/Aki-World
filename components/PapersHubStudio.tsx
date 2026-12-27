@@ -107,6 +107,37 @@ export default function PapersHubStudio({
   const [quickFilter, setQuickFilter] = useState<'all' | 'endterm_ready' | 'pending'>('all');
   const [activeSubjectId, setActiveSubjectId] = useState<string>(() => papers[0]?.id || 'maths');
   const [layoutMode, setLayoutMode] = useState<'desk' | 'index'>('desk');
+  const [directLinkCopied, setDirectLinkCopied] = useState(false);
+
+  const directLinkUrl = useMemo(() => {
+    const base =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://ki-world.vercel.app';
+    const params = new URLSearchParams({ open: 'papers' });
+    if (selectedTerm !== 'all') params.set('term', selectedTerm);
+    return `${base}/?${params.toString()}`;
+  }, [selectedTerm]);
+
+  const handleCopyDirectPapersLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(directLinkUrl);
+      setDirectLinkCopied(true);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = directLinkUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setDirectLinkCopied(true);
+      } catch {}
+    }
+    window.setTimeout(() => setDirectLinkCopied(false), 2600);
+  }, [directLinkUrl]);
 
   useEffect(() => {
     const syncKeys = () => setOfflineKeys(getOfflineCachedDocKeys());
@@ -318,6 +349,23 @@ export default function PapersHubStudio({
                     📋 All PDFs Table
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  data-testid="papers-copy-direct-link-btn"
+                  onClick={handleCopyDirectPapersLink}
+                  title={`Copy direct link: ${directLinkUrl}`}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-xs font-bold text-emerald-100 transition active:scale-95 cursor-pointer flex items-center gap-1.5"
+                >
+                  <span>{directLinkCopied ? '✓' : '🔗'}</span>
+                  <span>
+                    {directLinkCopied
+                      ? 'Direct Link Copied!'
+                      : selectedTerm === 'endterm'
+                      ? 'Copy End-Term Link'
+                      : 'Copy Direct Link'}
+                  </span>
+                </button>
 
                 <button
                   type="button"

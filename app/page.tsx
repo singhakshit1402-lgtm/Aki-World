@@ -4028,6 +4028,7 @@ export default function CampusAIChat() {
     }
   });
   const [isAuthChecked, setIsAuthChecked] = useState(false);
+  const [initialAuthError, setInitialAuthError] = useState('');
 
   const [currentWindow, setCurrentWindow] = useState<WindowView>('home');
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -4607,7 +4608,7 @@ export default function CampusAIChat() {
   const [highlightedUploadId, setHighlightedUploadId] = useState<string | null>(null);
   const highlightUploadTimerRef = useRef<number | null>(null);
   const highlightScrollTimersRef = useRef<number[]>([]);
-  const pendingDeepLinkRef = useRef<{ open?: string; fileId?: string } | null>(null);
+  const pendingDeepLinkRef = useRef<{ open?: string; fileId?: string; term?: string } | null>(null);
   const homeInputRef = useRef<HTMLInputElement | null>(null);
   const footerInputRef = useRef<HTMLInputElement | null>(null);
   const [geminiStatus, setGeminiStatus] = useState<{
@@ -8355,23 +8356,15 @@ export default function CampusAIChat() {
   }, []);
 
   useEffect(() => {
-    const savedUserStr = sessionStorage.getItem('campus_tab_user') || localStorage.getItem('campus_user');
-    if (savedUserStr) {
-      try {
-        const u: StudentUser = JSON.parse(savedUserStr);
-        sessionStorage.setItem('campus_tab_user', JSON.stringify(u));
-        setCurrentUser(u);
-        loadUserSessions(u);
-      } catch {
-        localStorage.removeItem('campus_user');
-      }
-    }
+    let qAuthMagic = '';
     try {
       const sp = new URLSearchParams(window.location.search);
-      const qOpen = sp.get('open')?.trim() || '';
-      const qFileId = sp.get('fileId')?.trim() || '';
-      if (qOpen || qFileId) {
-        const dl = { open: qOpen, fileId: qFileId };
+      qAuthMagic = (sp.get('authMagic') || '').trim();
+      const qOpen = (sp.get('open') || sp.get('view') || '').trim();
+      const qFileId = (sp.get('fileId') || '').trim();
+      const qTerm = (sp.get('term') || sp.get('tab') || '').trim().toLowerCase();
+      if (qOpen || qFileId || qTerm) {
+        const dl = { open: qOpen, fileId: qFileId, term: qTerm };
         pendingDeepLinkRef.current = dl;
         sessionStorage.setItem('ika_pending_deep_link_v1', JSON.stringify(dl));
       } else {
@@ -8380,8 +8373,96 @@ export default function CampusAIChat() {
           pendingDeepLinkRef.current = JSON.parse(savedDl);
         }
       }
+      if (qAuthMagic) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
     } catch {}
-    setIsAuthChecked(true);
+
+    if (qAuthMagic) {
+      let cancelled = false;
+      (async () => {
+        try {
+          const res = await fetch('/api/auth/device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'VERIFY_MAGIC',
+              magicToken: qAuthMagic,
+              rememberDevice: true,
+            }),
+          });
+          const data = (await res.json()) as { ok?: boolean; user?: StudentUser; error?: string };
+          if (!cancelled && res.ok && data.ok && data.user) {
+            localStorage.removeItem('ika_manual_logout');
+            localStorage.setItem('campus_user', JSON.stringify(data.user));
+            sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+            setCurrentUser(data.user);
+            loadUserSessions(data.user);
+            setInitialAuthError('');
+          } else if (!cancelled) {
+            setInitialAuthError(data.error || 'Email verification link invalid ya expire ho chuka hai.');
+          }
+        } catch {
+          if (!cancelled) {
+            setInitialAuthError('Verification link check nahi ho paaya. Admission No. se OTP daalkar login karein.');
+          }
+        } finally {
+          if (!cancelled) setIsAuthChecked(true);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const savedUserStr = sessionStorage.getItem('campus_tab_user') || localStorage.getItem('campus_user');
+    if (savedUserStr) {
+      try {
+        const u: StudentUser = JSON.parse(savedUserStr);
+        sessionStorage.setItem('campus_tab_user', JSON.stringify(u));
+        setCurrentUser(u);
+        loadUserSessions(u);
+        setIsAuthChecked(true);
+        return;
+      } catch {
+        localStorage.removeItem('campus_user');
+      }
+    }
+
+    let manualLoggedOut = false;
+    try {
+      manualLoggedOut = localStorage.getItem('ika_manual_logout') === '1';
+    } catch {}
+
+    if (manualLoggedOut) {
+      setIsAuthChecked(true);
+      return;
+    }
+
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 3200);
+    fetch('/api/auth/device', { cache: 'no-store', signal: ctrl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { trusted?: boolean; user?: StudentUser } | null) => {
+        if (!cancelled && data?.trusted && data.user) {
+          localStorage.setItem('campus_user', JSON.stringify(data.user));
+          sessionStorage.setItem('campus_tab_user', JSON.stringify(data.user));
+          setCurrentUser(data.user);
+          loadUserSessions(data.user);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (!cancelled) setIsAuthChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
   }, [loadUserSessions]);
 
   const scrollToUploadInSharedFiles = useCallback(
@@ -8449,12 +8530,22 @@ export default function CampusAIChat() {
     if (dl.fileId || dl.open === 'shared') {
       scrollToUploadInSharedFiles(dl.fileId || '', true);
     } else if (dl.open && allowedDirectViews.has(dl.open)) {
+      if (dl.open === 'papers' && (dl.term === 'all' || dl.term === 'mt1' || dl.term === 'mt2' || dl.term === 'endterm')) {
+        setSelectedTerm(dl.term as PaperTermTab);
+      }
       setCurrentWindow(dl.open as WindowView);
+    } else if (!dl.open && (dl.term === 'endterm' || dl.term === 'mt1' || dl.term === 'mt2')) {
+      setSelectedTerm(dl.term as PaperTermTab);
+      setCurrentWindow('papers');
     }
   }, [isAuthChecked, currentUser, currentWindow, scrollToUploadInSharedFiles]);
 
   const handleLoginSuccess = (user: StudentUser) => {
     unlockMobileAudio();
+    try {
+      localStorage.removeItem('ika_manual_logout');
+    } catch {}
+    setInitialAuthError('');
     sessionStorage.setItem('campus_tab_user', JSON.stringify(user));
     localStorage.setItem('campus_user', JSON.stringify(user));
     try {
@@ -8476,7 +8567,9 @@ export default function CampusAIChat() {
     setBossIntroTime(0);
 
     // If user arrived via a direct shared-file/feature deep link from WhatsApp, open target right away without trapping in long intro
-    let hasPendingDeepLink = Boolean(pendingDeepLinkRef.current?.fileId || pendingDeepLinkRef.current?.open);
+    let hasPendingDeepLink = Boolean(
+      pendingDeepLinkRef.current?.fileId || pendingDeepLinkRef.current?.open || pendingDeepLinkRef.current?.term
+    );
     if (!hasPendingDeepLink) {
       try {
         hasPendingDeepLink = Boolean(sessionStorage.getItem('ika_pending_deep_link_v1'));
@@ -9171,6 +9264,7 @@ export default function CampusAIChat() {
     sessionStorage.removeItem('campus_tab_user');
     localStorage.removeItem('campus_user');
     try {
+      localStorage.setItem('ika_manual_logout', '1');
       localStorage.removeItem(MUSIC_TUTORIAL_SEEN_KEY);
       sessionStorage.removeItem('ika_req_invite_shown_v1');
     } catch {}
@@ -10331,6 +10425,9 @@ export default function CampusAIChat() {
   const handleRollerAction = useCallback(
     (slide: AcademicRollerSlide) => {
       if (slide.actionType === 'view') {
+        if (slide.target === 'papers' && slide.termTab) {
+          setSelectedTerm(slide.termTab);
+        }
         setCurrentWindow(slide.target as WindowView);
       } else if (slide.actionType === 'camera') {
         chatCameraInputRef.current?.click();
@@ -10596,7 +10693,7 @@ export default function CampusAIChat() {
         themeVariant={activePortalTheme}
         paused={showAgrimaPixelReveal || showWebsiteShowcaseAd || currentWindow === 'boss_intro'}
       />
-      {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} />}
+      {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} initialError={initialAuthError} />}
       {currentUser && showWebsiteShowcaseAd && (
         <WebsiteShowcaseAd
           userName={currentUser.name}
