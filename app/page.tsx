@@ -4206,7 +4206,8 @@ export default function CampusAIChat() {
   const [shailjaPhotoTab, setShailjaPhotoTab] = useState<'campus' | 'aesthetic'>('campus');
 
   const [academicPulse, setAcademicPulse] = useState<LiveAcademicPulse>(INITIAL_ACADEMIC_PULSE);
-  const [rollerIndex, setRollerIndex] = useState(0);
+  const [rollerState, setRollerState] = useState<{ idx: number; cycle: number }>({ idx: 0, cycle: 0 });
+  const rollerIndex = rollerState.idx;
   const [isRollerHovered, setIsRollerHovered] = useState(false);
   const [isRollerButtonPaused, setIsRollerButtonPaused] = useState(false);
   const rollerResumeTimerRef = useRef<number | null>(null);
@@ -4935,7 +4936,7 @@ export default function CampusAIChat() {
     setTileUploads(combined);
     await saveUploadsToDb(combined);
     persistCompactUploadsToStorage(combined);
-    setRollerIndex(0);
+    setRollerState({ idx: 0, cycle: 0 });
     if (rollerResumeTimerRef.current !== null) {
       window.clearTimeout(rollerResumeTimerRef.current);
       rollerResumeTimerRef.current = null;
@@ -8665,8 +8666,9 @@ export default function CampusAIChat() {
         liveClass: currentClassInfo,
         section: isCSE8 ? 'CSE-8' : 'CSE-2',
         visibleUploads: visibleAllUploads,
+        endTermCycle: rollerState.cycle,
       }),
-    [academicPulse, currentClassInfo, isCSE8, visibleAllUploads]
+    [academicPulse, currentClassInfo, isCSE8, visibleAllUploads, rollerState.cycle]
   );
 
   const prevRollerUploadSigRef = useRef<string | null>(null);
@@ -8679,9 +8681,12 @@ export default function CampusAIChat() {
         (u) => !u.id.startsWith('up-seed-') && !prevSet.has(u.id)
       );
       if (hasAddedCustom) {
-        setRollerIndex(0);
+        setRollerState({ idx: 0, cycle: 0 });
       } else {
-        setRollerIndex((prev) => (rollerSlides.length > 0 ? prev % rollerSlides.length : 0));
+        setRollerState((prev) => ({
+          idx: rollerSlides.length > 0 ? prev.idx % rollerSlides.length : 0,
+          cycle: prev.cycle,
+        }));
       }
     }
     prevRollerUploadSigRef.current = sig;
@@ -8732,7 +8737,17 @@ export default function CampusAIChat() {
   const stepRollerWithCooldown = useCallback(
     (delta: number) => {
       if (rollerSlides.length <= 1) return;
-      setRollerIndex((prev) => (prev + delta + rollerSlides.length) % rollerSlides.length);
+      setRollerState((prev) => {
+        const len = rollerSlides.length;
+        const rawNext = prev.idx + delta;
+        if (rawNext >= len) {
+          return { idx: 0, cycle: prev.cycle + 1 };
+        }
+        if (rawNext < 0) {
+          return { idx: len - 1, cycle: Math.max(0, prev.cycle - 1) };
+        }
+        return { idx: rawNext, cycle: prev.cycle };
+      });
       setIsRollerButtonPaused(true);
       if (rollerResumeTimerRef.current !== null) {
         window.clearTimeout(rollerResumeTimerRef.current);
@@ -8761,7 +8776,14 @@ export default function CampusAIChat() {
   useEffect(() => {
     if (currentWindow !== 'home' || rollerSlides.length <= 1 || isRollerPaused) return;
     const timer = window.setInterval(
-      () => setRollerIndex((prev) => (prev + 1) % rollerSlides.length),
+      () =>
+        setRollerState((prev) => {
+          const nextIdx = prev.idx + 1;
+          if (nextIdx >= rollerSlides.length) {
+            return { idx: 0, cycle: prev.cycle + 1 };
+          }
+          return { idx: nextIdx, cycle: prev.cycle };
+        }),
       3800
     );
     return () => window.clearInterval(timer);

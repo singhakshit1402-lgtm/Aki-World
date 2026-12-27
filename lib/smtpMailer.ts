@@ -1,8 +1,14 @@
 import tls from 'node:tls';
 import net from 'node:net';
+import crypto from 'node:crypto';
 
 function sanitizeHeader(v: string): string {
   return v.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function wrapBase64Mime(str: string): string {
+  const b64 = Buffer.from(str, 'utf8').toString('base64');
+  return (b64.match(/.{1,76}/g) || ['']).join('\r\n');
 }
 
 /**
@@ -89,12 +95,13 @@ export async function sendSmtpMail(opts: {
   };
 
   try {
+    const senderDomain = (user.split('@')[1] || 'gmail.com').replace(/[^a-z0-9.-]/gi, '') || 'gmail.com';
     const greeting = await readResp();
     if (!greeting.startsWith('220')) {
       throw new Error(`SMTP greeting failed: ${greeting}`);
     }
 
-    await sendCmd(`EHLO campus-hub.local`, '250');
+    await sendCmd(`EHLO ${senderDomain}`, '250');
 
     if (!useImplicitTls) {
       await sendCmd('STARTTLS', '220');
@@ -111,7 +118,7 @@ export async function sendSmtpMail(opts: {
       });
       socket.setTimeout(15000);
       attachListeners(socket);
-      await sendCmd(`EHLO campus-hub.local`, '250');
+      await sendCmd(`EHLO ${senderDomain}`, '250');
     }
 
     await sendCmd('AUTH LOGIN', '334');
@@ -122,12 +129,19 @@ export async function sendSmtpMail(opts: {
     await sendCmd(`RCPT TO:<${sanitizeHeader(to)}>`, '250');
     await sendCmd('DATA', '354');
 
-    const boundary = `ika_bnd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const boundary = `ika_bnd_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${senderDomain}>`;
+    const rfcDate = new Date().toUTCString();
     const encodedSubject = `=?UTF-8?B?${Buffer.from(sanitizeHeader(subject), 'utf8').toString('base64')}?=`;
     const bodyLines = [
+      `Date: ${rfcDate}`,
+      `Message-ID: ${messageId}`,
       `From: ${sanitizeHeader(from)}`,
+      `Reply-To: <${sanitizeHeader(user)}>`,
       `To: <${sanitizeHeader(to)}>`,
       `Subject: ${encodedSubject}`,
+      'Auto-Submitted: auto-generated',
+      'X-Auto-Response-Suppress: OOF, AutoReply',
       'MIME-Version: 1.0',
       `Content-Type: multipart/alternative; boundary="${boundary}"`,
       '',
@@ -135,13 +149,13 @@ export async function sendSmtpMail(opts: {
       'Content-Type: text/plain; charset="UTF-8"',
       'Content-Transfer-Encoding: base64',
       '',
-      Buffer.from(text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+      wrapBase64Mime(text),
       '',
       `--${boundary}`,
       'Content-Type: text/html; charset="UTF-8"',
       'Content-Transfer-Encoding: base64',
       '',
-      Buffer.from(html, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+      wrapBase64Mime(html),
       '',
       `--${boundary}--`,
       '.',

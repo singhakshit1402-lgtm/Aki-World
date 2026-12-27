@@ -931,12 +931,25 @@ export function buildAcademicRollerSlides(params: {
   liveClass: LiveClassStatus;
   section: string;
   visibleUploads: RollerUploadSummary[];
+  endTermCycle?: number;
 }): AcademicRollerSlide[] {
-  const { pulse, liveClass, section, visibleUploads } = params;
+  const { pulse, liveClass, section, visibleUploads, endTermCycle = 0 } = params;
   const slides: AcademicRollerSlide[] = [];
   const todayIstYmd = pulse.istYmd || 'live';
   const customUploads = visibleUploads.filter((u) => !u.id.startsWith('up-seed-'));
   const seedUploads = visibleUploads.filter((u) => u.id.startsWith('up-seed-'));
+
+  const endTermSlide: AcademicRollerSlide = {
+    id: 'coe-endterm-notice-jan2027',
+    tag: 'END-TERM PYQ',
+    icon: '🎓',
+    title: `End-Term Papers & COE Schedule (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Live' : `in ${pulse.countdowns.examForm}d`})`,
+    subtitle: 'All 10 Sem-1 End-Term PYQ PDFs + Solved Keys Ready • Practicals Jan 7–13 • Theory Exams Jan 13–31',
+    ctaLabel: 'End-Term Papers ↗',
+    actionType: 'view',
+    target: 'papers',
+    termTab: 'endterm',
+  };
 
   // 1. Live Active Shared Uploads (ALL current non-seed uploads; deleted items vanish immediately!)
   customUploads.slice(0, 20).forEach((u) => {
@@ -985,20 +998,7 @@ export function buildAcademicRollerSlides(params: {
     target: 'timetable',
   });
 
-  // 4. Official ABES COE End-Term Notice & Direct End-Term PYQ Papers Redirect
-  slides.push({
-    id: 'coe-endterm-notice-jan2027',
-    tag: 'END-TERM PYQ',
-    icon: '🎓',
-    title: `End-Term Papers & COE Schedule (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Live' : `in ${pulse.countdowns.examForm}d`})`,
-    subtitle: 'All 10 Sem-1 End-Term PYQ PDFs + Solved Keys Ready • Practicals Jan 7–13 • Theory Exams Jan 13–31',
-    ctaLabel: 'End-Term Papers ↗',
-    actionType: 'view',
-    target: 'papers',
-    termTab: 'endterm',
-  });
-
-  // 5. Key Active Seed Study PDFs (only those not deleted!)
+  // 4. Key Active Seed Study PDFs (only those not deleted!)
   seedUploads.slice(0, 4).forEach((u) => {
     slides.push({
       id: `upload-${u.id}`,
@@ -1060,6 +1060,11 @@ export function buildAcademicRollerSlides(params: {
     actionType: 'view',
     target: 'bunk_sgpa',
   });
+
+  // Position End-Term slide at #1 on cycle 0, then +1 on every full cycle wrap (pos 2, 3, 4...)
+  const totalSlots = slides.length + 1;
+  const insertPos = Math.max(0, Math.floor(endTermCycle)) % totalSlots;
+  slides.splice(insertPos, 0, endTermSlide);
 
   return slides;
 }

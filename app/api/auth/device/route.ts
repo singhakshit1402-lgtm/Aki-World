@@ -235,27 +235,33 @@ async function sendVerificationEmail(params: {
   otpCode: string;
   magicUrl: string;
 }): Promise<{ ok: boolean; provider: string; error?: string }> {
-  const subject = `${params.otpCode} — ikA's World Login Code (1-Tap Link Inside)`;
+  const firstName = params.studentName.split(' ')[0] || 'Student';
+  const subject = `Your verification code: ${params.otpCode} (ABES Campus Hub)`;
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; background: #090b10; color: #f8fafc; border: 1px solid #1e293b; border-radius: 18px; padding: 28px;">
-      <div style="display: inline-block; padding: 6px 12px; border-radius: 10px; background: #450a0a; border: 1px solid #ef4444; color: #fca5a5; font-weight: 800; font-size: 13px; letter-spacing: 0.08em;">ikA's WORLD • ABESEC</div>
-      <h2 style="margin: 18px 0 8px; font-size: 20px; color: #ffffff;">Verify this device, ${params.studentName.split(' ')[0]} 👋</h2>
-      <p style="margin: 0 0 18px; font-size: 14px; color: #cbd5e1; line-height: 1.5;">
-        Login request received for Admission No. <strong>${params.admissionNo}</strong>. Tap the instant button below if you opened this email on the same device, or enter the 6-digit code:
-      </p>
-      <div style="text-align: center; margin: 22px 0;">
-        <a href="${params.magicUrl}" style="display: inline-block; background: linear-gradient(90deg, #dc2626, #e11d48); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 13px 26px; border-radius: 12px;">⚡ Tap to Verify &amp; Login Now</a>
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px 12px; color: #0f172a;">
+      <div style="max-width: 480px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
+        <p style="margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #475569; text-transform: uppercase;">ABES Campus Hub</p>
+        <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 700; color: #0f172a;">Hi ${firstName}, verify your login</h2>
+        <p style="margin: 0 0 18px; font-size: 14px; color: #334155; line-height: 1.55;">
+          Enter the 6-digit verification code below for Admission No. <strong>${params.admissionNo}</strong>:
+        </p>
+        <div style="background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; text-align: center; margin: 0 0 20px;">
+          <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0f172a; font-family: Consolas, Monaco, monospace;">${params.otpCode}</span>
+        </div>
+        <p style="margin: 0 0 16px; font-size: 14px; color: #334155; line-height: 1.55;">
+          Or sign in directly from this link if you opened this email on your device:
+        </p>
+        <p style="margin: 0 0 22px;">
+          <a href="${params.magicUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 8px;">Sign in to Campus Hub</a>
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 18px 0;" />
+        <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.5;">
+          This verification code is valid for 10 minutes. Once verified, this browser is remembered as a trusted device. If you did not request this code, you can safely ignore this message.
+        </p>
       </div>
-      <div style="background: #111827; border: 1px dashed #334155; border-radius: 14px; padding: 16px; text-align: center; margin: 18px 0;">
-        <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: #94a3b8; margin-bottom: 6px;">6-Digit Verification Code</div>
-        <div style="font-size: 32px; font-weight: 900; letter-spacing: 0.25em; color: #34d399; font-family: monospace;">${params.otpCode}</div>
-      </div>
-      <p style="margin: 14px 0 0; font-size: 12px; color: #64748b; line-height: 1.5;">
-        Expires in 10 minutes. Once verified, this browser becomes a <strong>Trusted Device</strong> (no repeated OTP needed here; new devices will still ask for verification).
-      </p>
     </div>
   `;
-  const text = `ikA's World Device Verification\n\nHi ${params.studentName.split(' ')[0]} (${params.admissionNo}),\n\nYour 6-digit OTP code is: ${params.otpCode}\nOr tap this 1-Click Magic Login Link:\n${params.magicUrl}\n\nValid for 10 minutes. After verification this device stays remembered.`;
+  const text = `Hi ${firstName},\n\nYour ABES Campus Hub verification code for Admission No. ${params.admissionNo} is: ${params.otpCode}\n\nOr sign in directly using this link:\n${params.magicUrl}\n\nValid for 10 minutes. Once verified, your device stays remembered.`;
 
   // 1. Brevo HTTP API (300/day free)
   const brevoKey = process.env.BREVO_API_KEY?.trim();
@@ -269,7 +275,7 @@ async function sendVerificationEmail(params: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          sender: { name: "ikA's World Campus Hub", email: senderEmail },
+          sender: { name: 'ABES Campus Hub', email: senderEmail },
           to: [{ email: params.toEmail, name: params.studentName }],
           subject,
           htmlContent: html,
@@ -324,7 +330,7 @@ async function sendVerificationEmail(params: {
         secure: smtpPort === 465,
         user: smtpUser,
         pass: smtpPass,
-        from: `"ikA's World ABESEC" <${smtpUser}>`,
+        from: `"ABES Campus Hub" <${smtpUser}>`,
         to: params.toEmail,
         subject,
         html,
