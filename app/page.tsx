@@ -4528,6 +4528,7 @@ export default function CampusAIChat() {
   const pendingAutoplaySongCmdRef = useRef<RemoteSongCommandPayload | null>(null);
   const remoteSongExecutorRef = useRef<((cmd: RemoteSongCommandPayload) => Promise<void>) | null>(null);
   const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
+  const [auraPulseKey, setAuraPulseKey] = useState<number>(0);
 
   useEffect(() => {
     const onKeyShortcut = (e: KeyboardEvent) => {
@@ -4646,6 +4647,7 @@ export default function CampusAIChat() {
 
   const selectPortalTheme = useCallback((mode: 'auto' | SkyThemeVariant) => {
     setUserThemeMode(mode);
+    setAuraPulseKey((prev) => prev + 1);
     try {
       localStorage.setItem('ika_portal_theme_v1', mode);
     } catch {}
@@ -11674,6 +11676,15 @@ export default function CampusAIChat() {
         </div>
       )}
 
+      {/* AURA CHANGE SHOCKWAVE RING (TACTILE VISUAL FEEDBACK WHEN SWITCHING THEME ORB) */}
+      {auraPulseKey > 0 && (
+        <div
+          key={auraPulseKey}
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none z-[65] rounded-2xl border-2 border-[var(--theme-border-hover)] shadow-[inset_0_0_90px_var(--theme-glow)] aura-shockwave-flash"
+        />
+      )}
+
       {/* WHITE FLASH OVERLAY */}
       <div className={`fixed inset-0 bg-white z-[999] pointer-events-none transition-opacity duration-700 ease-out ${isWhiteFlashing ? 'opacity-100' : 'opacity-0'}`} />
 
@@ -13098,18 +13109,6 @@ export default function CampusAIChat() {
             >
               {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
             </button>
-            {currentUser && (
-              <button
-                type="button"
-                data-testid="topbar-spotlight-btn"
-                onClick={() => setIsSpotlightOpen(true)}
-                title="Quick Jump Spotlight (Ctrl+K / ⌘K)"
-                className="px-2.5 py-1 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.15] hover:border-white/30 text-slate-200 hover:text-white text-[11px] font-mono cursor-pointer transition flex items-center gap-1 active:scale-95"
-              >
-                <span>⌘K</span>
-                <span className="hidden sm:inline text-[10px] text-slate-300">Jump</span>
-              </button>
-            )}
             {!isStandaloneApp && installBannerDismissed && (
               <button
                 type="button"
@@ -13384,39 +13383,59 @@ export default function CampusAIChat() {
                     {academicPulse.nextExamDays > 0 ? ` in ${academicPulse.nextExamDays}d` : ''}
                   </p>
 
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/45 border border-white/15 backdrop-blur-md shadow-sm">
-                    <span className="text-[9px] font-mono uppercase tracking-wider text-slate-300">Aura</span>
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#050710]/92 border border-white/30 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.85),0_0_22px_-6px_var(--theme-glow)]">
+                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-white/85">Aura</span>
                     {(
                       [
-                        { id: 'death_note', dot: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]', title: 'Crimson Death Note' },
-                        { id: 'sakura_pink', dot: 'bg-pink-400 shadow-[0_0_8px_rgba(244,114,182,0.8)]', title: 'Sakura Rose' },
-                        { id: 'l_sapphire', dot: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]', title: 'L Sapphire' },
-                        { id: 'kira_gold', dot: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]', title: 'Kira Gold' },
+                        {
+                          id: 'death_note',
+                          dot: 'bg-[#FF1E56] shadow-[0_0_14px_rgba(255,30,86,0.95)]',
+                          label: 'Crimson',
+                          title: 'Hyper Neon Crimson',
+                        },
+                        {
+                          id: 'sakura_pink',
+                          dot: 'bg-[#FF66C4] shadow-[0_0_14px_rgba(255,102,196,0.95)]',
+                          label: 'Blossom',
+                          title: 'Electric Blossom Pink',
+                        },
+                        {
+                          id: 'l_sapphire',
+                          dot: 'bg-[#00F5D4] shadow-[0_0_14px_rgba(0,245,212,0.95)]',
+                          label: 'Cyber',
+                          title: 'Cyber Electric Cyan',
+                        },
+                        {
+                          id: 'kira_gold',
+                          dot: 'bg-[#FFE600] shadow-[0_0_14px_rgba(255,230,0,0.95)]',
+                          label: 'Solar',
+                          title: 'Laser Solar Gold',
+                        },
                       ] as const
-                    ).map((orb) => (
-                      <button
-                        key={orb.id}
-                        type="button"
-                        onClick={() => selectPortalTheme(orb.id)}
-                        title={orb.title}
-                        aria-label={`Switch theme to ${orb.title}`}
-                        className={`w-3.5 h-3.5 rounded-full transition transform cursor-pointer ${orb.dot} ${
-                          activePortalTheme === orb.id
-                            ? 'ring-2 ring-white scale-110'
-                            : 'opacity-65 hover:opacity-100 hover:scale-110'
-                        }`}
-                      />
-                    ))}
-                    <span className="w-px h-3 bg-white/15 mx-0.5" />
-                    <button
-                      type="button"
-                      onClick={() => setIsSpotlightOpen(true)}
-                      className="text-[10px] font-mono text-slate-200 hover:text-white cursor-pointer flex items-center gap-1 transition"
-                      title="Open Instant Portal Spotlight (Ctrl+K)"
-                    >
-                      <span>⚡</span>
-                      <span>Ctrl+K</span>
-                    </button>
+                    ).map((orb) => {
+                      const active = activePortalTheme === orb.id;
+                      return (
+                        <button
+                          key={orb.id}
+                          type="button"
+                          onClick={() => selectPortalTheme(orb.id)}
+                          title={orb.title}
+                          aria-label={`Switch theme to ${orb.title}`}
+                          className={`rounded-full transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                            active
+                              ? 'px-2 py-0.5 bg-white/15 border border-white/75 shadow-[0_0_14px_rgba(255,255,255,0.35)] scale-105'
+                              : 'p-0.5 hover:scale-110 opacity-90 hover:opacity-100'
+                          }`}
+                        >
+                          <span className={`w-3.5 h-3.5 rounded-full border border-white/60 ${orb.dot}`} />
+                          {active && (
+                            <span className="text-[10px] font-mono font-bold text-white leading-none pr-0.5">
+                              {orb.label}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

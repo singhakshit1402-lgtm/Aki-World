@@ -911,12 +911,12 @@ export default function CinematicSkyBackground({
         const isGold = variant === 'kira_gold';
 
         const accentRgb = isPink
-          ? '244, 114, 182'
+          ? '255, 102, 196'
           : isCyan
-          ? '56, 189, 248'
+          ? '0, 245, 212'
           : isGold
-          ? '251, 191, 36'
-          : '239, 68, 68';
+          ? '255, 230, 0'
+          : '255, 42, 85';
 
         ctx.clearRect(0, 0, w, h);
 
@@ -1032,40 +1032,52 @@ export default function CinematicSkyBackground({
           const isNight = !info.isDay;
           const isMorning = info.hours >= 5.0 && info.hours < 12.25;
 
-          // LUMINOUS NON-BLACKY COSMIC SKY GRADIENT (bright radiant indigo/cyan/rose/sunset colours, minimal darkness)
+          // THEME-RESPONSIVE LUMINOUS SKY PALETTE SO MOBILE AURA SWITCHING TRANSFORMS THE ENTIRE WORLD
           const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-          if (isMorning && !isDesktop) {
-            bgGrad.addColorStop(0, '#0284c7');
-            bgGrad.addColorStop(0.36, '#6366f1');
-            bgGrad.addColorStop(0.72, '#ec4899');
-            bgGrad.addColorStop(1, '#fb923c');
-          } else if (info.isDay) {
-            bgGrad.addColorStop(0, '#2563eb');
-            bgGrad.addColorStop(0.38, '#7c3aed');
-            bgGrad.addColorStop(0.74, '#f43f5e');
-            bgGrad.addColorStop(1, '#fb923c');
-          } else if (!isDesktop) {
-            bgGrad.addColorStop(0, '#2e1065');
-            bgGrad.addColorStop(0.36, '#6d28d9');
-            bgGrad.addColorStop(0.72, '#be185d');
-            bgGrad.addColorStop(1, '#ea580c');
+          if (isCyan) {
+            bgGrad.addColorStop(0, isMorning ? '#064e89' : '#030b1c');
+            bgGrad.addColorStop(0.36, isMorning ? '#0284c7' : '#0f3b8c');
+            bgGrad.addColorStop(0.72, isMorning ? '#0ea5e9' : '#0369a1');
+            bgGrad.addColorStop(1, isMorning ? '#22d3ee' : '#06b6d4');
+          } else if (isGold) {
+            bgGrad.addColorStop(0, isMorning ? '#451a03' : '#140b03');
+            bgGrad.addColorStop(0.38, isMorning ? '#92400e' : '#582c06');
+            bgGrad.addColorStop(0.74, isMorning ? '#d97706' : '#b45309');
+            bgGrad.addColorStop(1, isMorning ? '#facc15' : '#f59e0b');
+          } else if (isPink) {
+            bgGrad.addColorStop(0, isMorning ? '#4a044e' : '#1d0736');
+            bgGrad.addColorStop(0.36, isMorning ? '#a21caf' : '#86198f');
+            bgGrad.addColorStop(0.72, isMorning ? '#ec4899' : '#db2777');
+            bgGrad.addColorStop(1, isMorning ? '#fb7185' : '#f472b6');
           } else {
-            bgGrad.addColorStop(0, '#1e0b36');
-            bgGrad.addColorStop(0.55, '#581c4a');
-            bgGrad.addColorStop(1, '#9a3412');
+            bgGrad.addColorStop(0, isMorning ? '#3b0718' : '#140309');
+            bgGrad.addColorStop(0.36, isMorning ? '#881337' : '#6b0724');
+            bgGrad.addColorStop(0.72, isMorning ? '#be123c' : '#be123c');
+            bgGrad.addColorStop(1, isMorning ? '#fb7185' : '#e11d48');
           }
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, w, h);
 
-          // Soft Luminous Celestial Sphere Core Aura (bright colorful nebula glow, no black void)
+          // Theme-Tuned Luminous Celestial Sphere Core Aura (impactful mobile glow)
           const celestialBias = isNight ? moonDir[0] : sunDir[0];
           const sphereCx = w * (0.5 + celestialBias * 0.06);
           const sphereCy = h * 0.42;
           const sphereR = Math.min(w, h) * 0.27;
 
-          const haloGrad = ctx.createRadialGradient(sphereCx, sphereCy, sphereR * 0.15, sphereCx, sphereCy, sphereR * 2.3);
-          haloGrad.addColorStop(0, isMorning ? 'rgba(103, 232, 249, 0.44)' : 'rgba(244, 114, 182, 0.42)');
-          haloGrad.addColorStop(0.45, isMorning ? 'rgba(244, 114, 182, 0.24)' : 'rgba(251, 146, 60, 0.24)');
+          const haloGrad = ctx.createRadialGradient(sphereCx, sphereCy, sphereR * 0.15, sphereCx, sphereCy, sphereR * 2.4);
+          if (isCyan) {
+            haloGrad.addColorStop(0, 'rgba(34, 211, 238, 0.56)');
+            haloGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.26)');
+          } else if (isGold) {
+            haloGrad.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+            haloGrad.addColorStop(0.45, 'rgba(251, 146, 60, 0.28)');
+          } else if (isPink) {
+            haloGrad.addColorStop(0, 'rgba(244, 114, 182, 0.54)');
+            haloGrad.addColorStop(0.45, 'rgba(192, 132, 252, 0.26)');
+          } else {
+            haloGrad.addColorStop(0, 'rgba(251, 113, 133, 0.54)');
+            haloGrad.addColorStop(0.45, 'rgba(244, 63, 94, 0.28)');
+          }
           haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = haloGrad;
           ctx.fillRect(0, 0, w, h);
@@ -1078,10 +1090,16 @@ export default function CinematicSkyBackground({
             const rStar = 1.4 + (sIdx % 3) * 0.95;
             ctx.fillStyle =
               sIdx % 3 === 0
-                ? `rgba(165, 243, 252, ${0.90 * pulse})`
+                ? `rgba(${accentRgb}, ${0.95 * pulse})`
                 : sIdx % 3 === 1
-                ? `rgba(251, 207, 232, ${0.88 * pulse})`
-                : `rgba(255, 255, 255, ${0.92 * pulse})`;
+                ? `rgba(255, 255, 255, ${0.92 * pulse})`
+                : isCyan
+                ? `rgba(103, 232, 249, ${0.90 * pulse})`
+                : isGold
+                ? `rgba(254, 240, 138, ${0.90 * pulse})`
+                : isPink
+                ? `rgba(251, 207, 232, ${0.90 * pulse})`
+                : `rgba(254, 205, 211, ${0.90 * pulse})`;
             ctx.beginPath();
             ctx.moveTo(sx, sy - rStar * 2.0);
             ctx.lineTo(sx + rStar * 0.52, sy - rStar * 0.52);
@@ -1095,12 +1113,12 @@ export default function CinematicSkyBackground({
             ctx.fill();
           }
 
-          // Tilted Dual Rotating Celestial Sphere Orbit Rings + Gliding Satellite Nodes
+          // Tilted Dual Rotating Celestial Sphere Orbit Rings + Theme Satellite Nodes
           ctx.save();
           ctx.translate(sphereCx, sphereCy);
           ctx.rotate(-0.24);
-          ctx.strokeStyle = 'rgba(103, 232, 249, 0.52)';
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = `rgba(${accentRgb}, 0.68)`;
+          ctx.lineWidth = 1.6;
           ctx.setLineDash([10, 8]);
           ctx.lineDashOffset = -t * 18;
           ctx.beginPath();
@@ -1108,7 +1126,13 @@ export default function CinematicSkyBackground({
           ctx.stroke();
 
           ctx.rotate(0.48);
-          ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+          ctx.strokeStyle = isCyan
+            ? 'rgba(165, 243, 252, 0.55)'
+            : isGold
+            ? 'rgba(254, 240, 138, 0.58)'
+            : isPink
+            ? 'rgba(251, 207, 232, 0.58)'
+            : 'rgba(254, 205, 211, 0.55)';
           ctx.setLineDash([6, 10]);
           ctx.lineDashOffset = t * 15;
           ctx.beginPath();
@@ -1120,9 +1144,15 @@ export default function CinematicSkyBackground({
             const ang = t * (0.60 + sat * 0.16) + sat * ((Math.PI * 2) / 3);
             const px = Math.cos(ang) * (sphereR * 1.42);
             const py = Math.sin(ang) * (sphereR * 0.44);
-            ctx.fillStyle = sat === 0 ? '#67e8f9' : sat === 1 ? '#f9a8d4' : '#fde047';
+            ctx.fillStyle = isCyan
+              ? sat === 1 ? '#ffffff' : '#00f5d4'
+              : isGold
+              ? sat === 1 ? '#ffffff' : '#fde047'
+              : isPink
+              ? sat === 1 ? '#a5f3fc' : '#ff77bc'
+              : sat === 1 ? '#fde047' : '#ff3b6b';
             ctx.beginPath();
-            ctx.arc(px, py, 3.1, 0, Math.PI * 2);
+            ctx.arc(px, py, 3.3, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
@@ -1260,16 +1290,16 @@ export default function CinematicSkyBackground({
         className="absolute inset-0 w-full h-full block"
       />
       <div
-        className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
+        className={`absolute inset-0 pointer-events-none transition-all duration-500 ${
           cinemaMode
             ? 'opacity-0'
             : themeVariant === 'sakura_pink'
-            ? 'bg-gradient-to-b from-pink-950/15 via-transparent to-[#09020b]/30 opacity-100'
+            ? 'bg-gradient-to-b from-fuchsia-950/20 via-transparent to-[#14031c]/45 shadow-[inset_0_0_72px_-12px_rgba(255,102,196,0.45)] opacity-100'
             : themeVariant === 'l_sapphire'
-            ? 'bg-gradient-to-b from-sky-950/15 via-transparent to-[#040a16]/30 opacity-100'
+            ? 'bg-gradient-to-b from-cyan-950/20 via-transparent to-[#021224]/45 shadow-[inset_0_0_72px_-12px_rgba(0,245,212,0.45)] opacity-100'
             : themeVariant === 'kira_gold'
-            ? 'bg-gradient-to-b from-amber-950/15 via-transparent to-[#0c0802]/30 opacity-100'
-            : 'bg-gradient-to-b from-red-950/15 via-transparent to-[#080205]/30 opacity-100'
+            ? 'bg-gradient-to-b from-amber-950/20 via-transparent to-[#140b02]/45 shadow-[inset_0_0_72px_-12px_rgba(255,230,0,0.45)] opacity-100'
+            : 'bg-gradient-to-b from-rose-950/20 via-transparent to-[#120206]/45 shadow-[inset_0_0_72px_-12px_rgba(255,42,85,0.45)] opacity-100'
         }`}
       />
     </div>
