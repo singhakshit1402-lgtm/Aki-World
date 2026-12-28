@@ -116,7 +116,7 @@ export default function RegisterModal({
         localStorage.removeItem('ika_manual_logout');
       } catch {}
       onSuccess(detectedUser, { silentSession });
-    }, 3400);
+    }, isBossFlag ? 3200 : 1400);
   };
 
   // Same-device instant verification sync (BroadcastChannel + storage + permission-safe clipboard auto-type + fast CHECK_MAGIC)
@@ -496,59 +496,48 @@ export default function RegisterModal({
         </div>
       )}
 
-      {/* 🎉 PARTY POPPER FOR STUDENTS */}
+      {/* ✨ VERIFIED WELCOME TOAST FOR STUDENTS */}
       {animationType === 'popper' && matchedUser && (
-        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden flex items-center justify-center">
-          {Array.from({ length: 40 }).map((_, i) => (
-            <div
-              key={i}
-              className="absolute text-2xl md:text-4xl animate-bounce"
-              style={{
-                top: `${(i * 13) % 92}%`,
-                left: `${(i * 19) % 96}%`,
-                animationDuration: `${0.8 + (i % 4) * 0.3}s`,
-                opacity: 0.9,
-              }}
-            >
-              {['🎉', '🎊', '🥳', '✨', '⚡', '👑', '🔥'][i % 7]}
+        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden flex items-center justify-center bg-[#040712]/70 backdrop-blur-sm">
+          <div className="relative z-10 p-6 sm:p-8 rounded-3xl bg-[#0B1222]/95 border border-sky-400/35 shadow-[0_24px_70px_rgba(0,0,0,0.85)] text-center space-y-3.5 max-w-sm mx-4 animate-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-400/40 flex items-center justify-center text-3xl">
+              ✓
             </div>
-          ))}
-          <div className="relative z-10 p-8 md:p-10 rounded-3xl bg-gradient-to-br from-zinc-950 via-red-950/90 to-black border-2 border-red-500/50 shadow-[0_0_80px_rgba(220,38,38,0.5)] text-center space-y-4 max-w-md mx-4 animate-in zoom-in-75 duration-300">
-            <div className="text-6xl animate-bounce">🎉👑🎊</div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/20 border border-red-400/40 text-red-300 text-xs font-bold uppercase tracking-widest">
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-semibold uppercase tracking-wider">
               Verified {matchedUser.section || 'Student'} • {matchedUser.group}
             </div>
-            <h3 className="text-2xl md:text-3xl font-black bg-gradient-to-r from-red-400 via-white to-red-300 bg-clip-text text-transparent">
-              Our Boss invites you! 🥳🚀
+            <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Welcome, {matchedUser.name.split(' ')[0]}!
             </h3>
-            <p className="text-sm text-gray-200 font-medium leading-relaxed">
-              Swagat hai <strong className="text-white">{matchedUser.name}</strong> ({matchedUser.admissionNo})! Boss <strong className="text-red-500">ikA</strong> welcomes you! ⚡
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Opening your <strong className="text-white">ABES Campus Help AI</strong> workspace ({matchedUser.admissionNo})...
             </p>
           </div>
         </div>
       )}
 
-      {/* CLEAN LOGIN BOX (ADMISSION NO -> MAX 2 DEVICES -> 6-DIGIT OTP) */}
+      {/* CLEAN TRUSTED LOGIN CARD (ADMISSION NO -> MAX 2 DEVICES -> 6-DIGIT OTP) */}
       {animationType === 'none' && (
-        <div className="glossy-panel relative w-full max-w-[min(100%,26rem)] p-6 sm:p-8 rounded-3xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.8)] space-y-5 animate-in fade-in zoom-in-95 duration-200">
+        <div className="relative w-full max-w-[min(100%,25rem)] p-5 sm:p-7 rounded-3xl bg-[#0B1120]/92 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.85)] space-y-5 animate-in fade-in zoom-in-95 duration-200">
           <div className="text-center space-y-2">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-zinc-900 via-black to-red-950 border border-red-500/45 flex items-center justify-center text-xl font-black text-red-400 shadow-lg">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-sky-500/20 via-slate-900 to-indigo-950 border border-sky-400/35 flex items-center justify-center text-lg font-black text-sky-300 shadow-lg">
               ikA
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-slate-300 uppercase tracking-widest">
-              ABES Campus Hub • Student Access
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-sky-500/10 border border-sky-400/25 text-[10px] font-semibold text-sky-200 tracking-wide">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span>ABES Campus Help AI • Student Portal</span>
             </div>
-            <h2 className="text-2xl font-bold text-white tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               {step === 'admission'
-                ? 'Sign in with Admission No.'
+                ? 'Sign in to Campus AI'
                 : step === 'device_limit'
                 ? '2 / 2 Devices Active'
                 : 'Verify Your Device'}
             </h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-300 leading-relaxed max-w-xs mx-auto">
               {step === 'admission' ? (
                 <>
-                  Sirf apna <strong className="text-white">Admission No.</strong> daalein!
+                  PYQs, notes, timetable, attendance &amp; AI help. Enter your <strong className="text-white">Admission No.</strong> to begin.
                 </>
               ) : step === 'device_limit' ? (
                 <>
@@ -556,7 +545,7 @@ export default function RegisterModal({
                 </>
               ) : (
                 <>
-                  Code bheja gaya hai <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong> par — mail me aaya 6-digit code daalein.
+                  6-digit code sent to <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong>. Enter it below to verify.
                 </>
               )}
             </p>
@@ -567,6 +556,7 @@ export default function RegisterModal({
               <div className="space-y-1.5">
                 <label htmlFor="abes-admission-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between">
                   <span>Admission Number</span>
+                  <span className="text-[10px] font-normal text-slate-400">@abes.ac.in auto-verify</span>
                 </label>
                 <input
                   id="abes-admission-input"
@@ -577,19 +567,19 @@ export default function RegisterModal({
                   value={admissionInput}
                   onChange={(e) => setAdmissionInput(e.target.value)}
                   placeholder="2026B01010*** ya 26B01010***"
-                  className="w-full bg-black/50 border border-white/15 rounded-2xl px-4 py-3 text-white placeholder-slate-500 outline-none focus:border-white/40 transition shadow-inner font-mono text-sm tracking-wide uppercase"
+                  className="w-full bg-black/45 border border-white/15 rounded-2xl px-4 py-3 text-white placeholder-slate-500 outline-none focus:border-sky-400/70 transition shadow-inner font-mono text-base sm:text-sm tracking-wide uppercase"
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5 px-1 text-[11px] text-slate-300">
+              <div className="flex items-center justify-between px-1 text-[11px] text-slate-300">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={rememberDevice}
                     onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="accent-emerald-400 rounded cursor-pointer"
+                    className="accent-sky-400 rounded cursor-pointer w-3.5 h-3.5"
                   />
-                  <span>Remember this device</span>
+                  <span>Keep this device trusted</span>
                 </label>
               </div>
 
@@ -609,9 +599,9 @@ export default function RegisterModal({
                 type="submit"
                 data-testid="admission-login-submit"
                 disabled={isSubmitting}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-red-700 to-rose-600 hover:from-red-600 hover:to-rose-500 disabled:opacity-60 text-white border border-red-400/30 font-bold text-sm shadow-lg transition transform active:scale-[0.99] cursor-pointer"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 disabled:opacity-60 text-white border border-sky-400/30 font-semibold text-sm shadow-lg transition transform active:scale-[0.99] cursor-pointer"
               >
-                {isSubmitting ? 'Checking Device & Sending Mail...' : 'Continue to Portal →'}
+                {isSubmitting ? 'Verifying Device...' : 'Continue to Portal →'}
               </button>
             </form>
           )}

@@ -1277,18 +1277,18 @@ export default function CinematicSkyBackground({
       <div
         className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
           cinemaMode ? 'opacity-0' : 'opacity-100'
-        }`}
+        } bg-[#050814]/45 md:bg-transparent`}
         style={{
-          background:
+          backgroundImage:
             themeVariant === 'neon_emerald'
-              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 255, 157, 0.36) 0%, rgba(0, 255, 157, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 255, 157, 0.32) 0%, rgba(0, 255, 157, 0.10) 42%, rgba(0, 0, 0, 0) 76%)'
               : themeVariant === 'sakura_pink'
-              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 224, 248, 0.34) 0%, rgba(255, 180, 232, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 224, 248, 0.30) 0%, rgba(255, 180, 232, 0.10) 42%, rgba(0, 0, 0, 0) 76%)'
               : themeVariant === 'l_sapphire'
-              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 240, 255, 0.38) 0%, rgba(0, 240, 255, 0.13) 42%, rgba(0, 0, 0, 0) 76%)'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 240, 255, 0.34) 0%, rgba(0, 240, 255, 0.11) 42%, rgba(0, 0, 0, 0) 76%)'
               : themeVariant === 'kira_gold'
-              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 230, 0, 0.36) 0%, rgba(255, 210, 40, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
-              : 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 30, 86, 0.36) 0%, rgba(255, 30, 86, 0.12) 42%, rgba(0, 0, 0, 0) 76%)',
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 230, 0, 0.32) 0%, rgba(255, 210, 40, 0.10) 42%, rgba(0, 0, 0, 0) 76%)'
+              : 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 30, 86, 0.32) 0%, rgba(255, 30, 86, 0.10) 42%, rgba(0, 0, 0, 0) 76%)',
         }}
       />
     </div>
