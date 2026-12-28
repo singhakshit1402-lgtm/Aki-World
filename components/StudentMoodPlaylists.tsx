@@ -644,7 +644,12 @@ export default function StudentMoodPlaylists({
     );
   };
 
-  const handlePlayCollectionHero = (songs: QueueSong[], shuffleStart = false, queueLabel?: string) => {
+  const handlePlayCollectionHero = (
+    songs: QueueSong[],
+    shuffleStart = false,
+    queueLabel?: string,
+    lockQueue = true
+  ) => {
     if (songs.length === 0) return;
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const cachedSet = offlineCachedSongIds;
@@ -664,7 +669,7 @@ export default function StudentMoodPlaylists({
       return;
     }
     const queue = shuffleStart || isShuffleOn || isOffline ? shuffleTracks(effective) : effective;
-    onPlaySongOnSite?.(queue[0], queue, { lockQueue: true, queueLabel });
+    onPlaySongOnSite?.(queue[0], queue, { lockQueue, queueLabel });
   };
 
   const handleCreatePlaylistSubmit = (e: React.FormEvent) => {
@@ -710,7 +715,8 @@ export default function StudentMoodPlaylists({
             song,
             queueContext,
             Boolean(options?.allowExplicitUserRequest),
-            !options?.allowExplicitUserRequest && stage.kind !== 'home' && stage.kind !== 'search',
+            // Liked Songs & custom user playlists stay strictly inside themselves; Mood playlists can inter-mood shuffle!
+            !options?.allowExplicitUserRequest && (stage.kind === 'liked' || stage.kind === 'playlist'),
             stage.kind === 'liked' ? 'Liked Songs' : stage.kind === 'playlist' ? activeUserPlaylist?.name : stage.kind === 'mood' ? activeMood?.name : undefined
           )
         }
@@ -1379,7 +1385,7 @@ export default function StudentMoodPlaylists({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handlePlayCollectionHero(mood.songs.map((s) => ({ ...s, moodId: mood.id, moodName: mood.name, moodIcon: mood.icon })), true, mood.name);
+                          handlePlayCollectionHero(mood.songs.map((s) => ({ ...s, moodId: mood.id, moodName: mood.name, moodIcon: mood.icon })), true, mood.name, false);
                         }}
                         className="w-8 h-8 rounded-full bg-[#1DB954] text-black text-xs font-black flex items-center justify-center opacity-90 sm:opacity-0 group-hover:opacity-100 shadow-lg cursor-pointer transition"
                       >
@@ -1529,7 +1535,7 @@ export default function StudentMoodPlaylists({
                             onClick={(e) => {
                               e.stopPropagation();
                               const cleanSongs = mood.songs.map((s) => ({ ...s, moodId: mood.id, moodName: mood.name, moodIcon: mood.icon }));
-                              handlePlayCollectionHero(cleanSongs, false);
+                              handlePlayCollectionHero(cleanSongs, false, mood.name, false);
                             }}
                             aria-label={`Play ${mood.name}`}
                             className="absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[#1DB954] hover:scale-105 text-black font-black text-sm flex items-center justify-center shadow-xl opacity-90 sm:opacity-0 group-hover:opacity-100 translate-y-1 group-hover:translate-y-0 transition-all cursor-pointer"
@@ -1753,7 +1759,7 @@ export default function StudentMoodPlaylists({
                         <div className="flex items-center gap-2.5 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => handlePlayCollectionHero(currentCollectionSongs, false, heroTitle)}
+                            onClick={() => handlePlayCollectionHero(currentCollectionSongs, false, heroTitle, stage.kind === 'liked' || stage.kind === 'playlist')}
                             disabled={currentCollectionSongs.length === 0}
                             className="w-11 h-11 rounded-full bg-[#1DB954] hover:bg-[#1ed760] hover:scale-105 disabled:opacity-40 text-black text-base font-black flex items-center justify-center shadow-lg cursor-pointer transition"
                             title="Play all"
@@ -1765,7 +1771,7 @@ export default function StudentMoodPlaylists({
 
                           <button
                             type="button"
-                            onClick={() => handlePlayCollectionHero(currentCollectionSongs, true, heroTitle)}
+                            onClick={() => handlePlayCollectionHero(currentCollectionSongs, true, heroTitle, stage.kind === 'liked' || stage.kind === 'playlist')}
                             disabled={currentCollectionSongs.length === 0}
                             className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition"
                           >

@@ -665,7 +665,7 @@ export default function FoldersExplorer({
                         }}
                         className="px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-[12px] font-medium text-emerald-200 cursor-pointer active:scale-95 transition"
                       >
-                        {sharedId === item.id ? '✓ Link Copied' : '🔗 Share'}
+                        {sharedId === item.id ? '✓ Link Copy Hua' : '🔗 Share'}
                       </button>
                       {isAssgn && (
                         <button

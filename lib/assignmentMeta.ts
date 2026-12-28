@@ -136,8 +136,8 @@ export function getDueStatusInfo(isoDate: string | null | undefined, now = new D
   if (daysLeft < 0) {
     return {
       isoDate,
-      label: `Due ${pretty}`,
-      chipText: `Overdue ${Math.abs(daysLeft)}d`,
+      label: `Last Date: ${pretty}`,
+      chipText: `Overdue ${Math.abs(daysLeft)} din`,
       daysLeft,
       urgency: 'overdue',
       badgeClass: 'bg-rose-500/20 text-rose-200 border-rose-400/40',
@@ -146,8 +146,8 @@ export function getDueStatusInfo(isoDate: string | null | undefined, now = new D
   if (daysLeft === 0) {
     return {
       isoDate,
-      label: `Due ${pretty}`,
-      chipText: 'Due Today!',
+      label: `Last Date: ${pretty}`,
+      chipText: 'Aaj Last Date!',
       daysLeft,
       urgency: 'today',
       badgeClass: 'bg-amber-500/25 text-amber-100 border-amber-300/50 animate-pulse',
@@ -156,8 +156,8 @@ export function getDueStatusInfo(isoDate: string | null | undefined, now = new D
   if (daysLeft <= 2) {
     return {
       isoDate,
-      label: `Due ${pretty}`,
-      chipText: daysLeft === 1 ? 'Due Tomorrow' : `Due in ${daysLeft}d`,
+      label: `Last Date: ${pretty}`,
+      chipText: daysLeft === 1 ? 'Kal Last Date hai' : `${daysLeft} din baaki`,
       daysLeft,
       urgency: 'soon',
       badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/35',
@@ -165,8 +165,8 @@ export function getDueStatusInfo(isoDate: string | null | undefined, now = new D
   }
   return {
     isoDate,
-    label: `Due ${pretty}`,
-    chipText: `Due ${pretty} (${daysLeft}d)`,
+    label: `Last Date: ${pretty}`,
+    chipText: `Last Date: ${pretty} (${daysLeft} din)`,
     daysLeft,
     urgency: 'upcoming',
     badgeClass: 'bg-sky-500/15 text-sky-200 border-sky-400/30',

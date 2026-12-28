@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { InAppDocumentPayload } from '@/lib/academicLive';
+import { getDueStatusInfo } from '@/lib/assignmentMeta';
 import {
   getOfflineCachedDocKeys,
   normalizeDocCacheKey,
@@ -194,7 +195,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
         setPdfErrorMsg(
           navigator.onLine
             ? ''
-            : 'This PDF was not cached before going offline. Open it once while online to save it permanently.'
+            : 'Yeh PDF offline jaane se pehle cache nahi hui thi. Ek baar online khol lo, hamesha offline chalegi!'
         );
         return;
       }
@@ -230,6 +231,8 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
     };
   }, [doc]);
 
+  const dueInfo = useMemo(() => getDueStatusInfo(doc?.dueDate), [doc?.dueDate]);
+
   if (!doc) return null;
 
   const isImageDoc =
@@ -260,7 +263,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
             <span>Back</span>
           </button>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs sm:text-sm font-bold text-white truncate">{doc.title}</span>
               {isCachedOffline && (
                 <span
@@ -268,6 +271,14 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
                   className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 flex-shrink-0"
                 >
                   📴 Offline Ready
+                </span>
+              )}
+              {dueInfo && (
+                <span
+                  data-testid="in-app-pdf-due-badge"
+                  className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${dueInfo.badgeClass}`}
+                >
+                  ⏰ {dueInfo.chipText}
                 </span>
               )}
             </div>
@@ -378,9 +389,10 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
 
       <div className="flex-shrink-0 px-3 py-2 bg-[#10121a] border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-300">
         <span className="truncate">
+          {dueInfo ? `⏰ ${dueInfo.label} (${dueInfo.chipText}) • ` : ''}
           {isCachedOffline
-            ? 'Saved offline • Tap ← Back or swipe right to stay inside ikA Hub.'
-            : 'Swipe right or tap ← Back to return smoothly without closing ikA Hub.'}
+            ? 'Offline saved hai • ← Back ya right swipe karo app me rehne ke liye.'
+            : 'Wapas jaane ke liye ← Back ya right swipe karo.'}
         </span>
         <a
           href={doc.downloadUrl || resolvedSrc || doc.url}

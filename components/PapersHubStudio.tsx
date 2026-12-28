@@ -121,9 +121,19 @@ export default function PapersHubStudio({
   const [cachingUrl, setCachingUrl] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<'all' | 'endterm_ready' | 'pending'>('all');
   const [activeSubjectId, setActiveSubjectId] = useState<string>(() => papers[0]?.id || 'maths');
+  const [subjectModalOpen, setSubjectModalOpen] = useState<boolean>(false);
   const [layoutMode, setLayoutMode] = useState<'desk' | 'index'>('desk');
   const [directLinkCopied, setDirectLinkCopied] = useState(false);
   const [sharedPaperKey, setSharedPaperKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!subjectModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSubjectModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [subjectModalOpen]);
 
   const handleSharePaper = useCallback(async (url: string, label: string, key: string) => {
     const res = await shareDirectLink({
@@ -321,185 +331,148 @@ export default function PapersHubStudio({
       `}</style>
 
       <div className="w-full max-w-6xl space-y-4 pb-16 animate-in fade-in duration-300">
-        {/* TOP TRANSLUCENT EXAM TELEMETRY CONSOLE */}
-        <header className="desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/38 p-4 sm:p-5 shadow-[0_24px_65px_-22px_rgba(0,0,0,0.75)]">
-          <div
-            aria-hidden="true"
-            className="desk-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
-          />
-          <div className="relative z-10 flex flex-col gap-3.5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
+        {/* COMPACT SLEEK PAPERS TOOLBAR */}
+        <header className="desk-glass rounded-2xl border border-white/[0.14] bg-slate-950/42 px-3 py-2.5 sm:px-4 sm:py-3 shadow-lg space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={onBack}
+                className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.14] text-[11px] font-semibold text-white transition active:scale-95 cursor-pointer flex-shrink-0"
+              >
+                ← Hub
+              </button>
+              <h2 className="text-sm sm:text-base font-bold text-white truncate">
+                Papers Hub
+              </h2>
+              <span className="hidden md:inline-block px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-amber-400/15 text-amber-100 border border-amber-300/30">
+                Make-Up 4–11 Jan • End 16–29 Jan
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-black/35 border border-white/[0.12]">
                 <button
                   type="button"
-                  onClick={onBack}
-                  className="mt-0.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.15] text-xs font-semibold text-white transition active:scale-95 cursor-pointer flex-shrink-0"
+                  onClick={() => setLayoutMode('desk')}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition cursor-pointer ${
+                    layoutMode === 'desk' ? 'bg-white/20 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
                 >
-                  ← Hub
+                  Squares
                 </button>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-amber-100 bg-clip-text text-transparent">
-                      ABES Exam Papers Hub
-                    </h2>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/15 text-amber-100 border border-amber-300/35">
-                      Make-Up Jan 4–11 • End-Term Jan 16–29
-                    </span>
-                  </div>
-                  <p className="text-[11px] sm:text-xs text-slate-300/90 mt-0.5">
-                    Tap any subject square below to view End-Term PYQs, MT-1/MT-2 sheets, official exam dates, share links &amp; AI solver.
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setLayoutMode('index')}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition cursor-pointer ${
+                    layoutMode === 'index' ? 'bg-white/20 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Table
+                </button>
               </div>
+              <button
+                type="button"
+                data-testid="papers-copy-direct-link-btn"
+                onClick={handleCopyDirectPapersLink}
+                title={`Copy direct link: ${directLinkUrl}`}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-[10.5px] font-bold text-emerald-100 cursor-pointer"
+              >
+                {directLinkCopied ? '✓ Copied' : '🔗 Link'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSendQuery('Show all last year end term question papers PDF', true)}
+                className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-300/35 text-[10.5px] font-bold text-cyan-100 cursor-pointer"
+              >
+                🤖 AI PYQs
+              </button>
+            </div>
+          </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center p-0.5 rounded-xl bg-black/35 border border-white/[0.12]">
-                  <button
-                    type="button"
-                    onClick={() => setLayoutMode('desk')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                      layoutMode === 'desk'
-                        ? 'bg-white/20 text-white'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    🧭 Square Tabs
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLayoutMode('index')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                      layoutMode === 'index'
-                        ? 'bg-white/20 text-white'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    📋 All PDFs Table
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="papers-copy-direct-link-btn"
-                  onClick={handleCopyDirectPapersLink}
-                  title={`Copy direct link: ${directLinkUrl}`}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-xs font-bold text-emerald-100 transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-                >
-                  <span>{directLinkCopied ? '✓' : '🔗'}</span>
-                  <span>
-                    {directLinkCopied
-                      ? 'Direct Link Copied!'
-                      : selectedTerm === 'endterm'
-                      ? 'Copy End-Term Link'
-                      : 'Copy Direct Link'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    onSendQuery('Show all last year end term question papers PDF', true)
-                  }
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/25 via-indigo-500/25 to-fuchsia-500/25 hover:from-cyan-500/40 hover:to-fuchsia-500/40 border border-cyan-300/35 text-xs font-bold text-white transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-                >
-                  <span>🤖</span>
-                  <span>Ask AI: All End-Term PYQs</span>
-                </button>
+          <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-white/[0.08]">
+            <div className="flex items-center gap-2">
+              <span className="text-[10.5px] font-mono text-emerald-200 whitespace-nowrap">
+                {revisedCount}/{papers.length} Revised ({prepPct}%)
+              </span>
+              <div className="h-1 w-16 rounded-full bg-white/[0.1] overflow-hidden hidden sm:block">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300"
+                  style={{ width: `${Math.max(4, prepPct)}%` }}
+                />
               </div>
             </div>
 
-            {/* Progress Bar + Segmented Exam Term Tabs */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2.5 border-t border-white/[0.1]">
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                <span className="text-[11px] font-semibold text-emerald-200 whitespace-nowrap flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                  Prep: {revisedCount}/{papers.length} ({prepPct}%)
-                </span>
-                <div className="h-1.5 flex-1 max-w-xs rounded-full bg-white/[0.08] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-300 transition-all duration-500"
-                    style={{ width: `${Math.max(4, prepPct)}%` }}
-                  />
-                </div>
-              </div>
-
-              <div
-                role="tablist"
-                aria-label="Exam Term Filter"
-                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-black/30 border border-white/[0.12]"
-              >
-                {(
-                  [
-                    { id: 'all', label: '✨ All Terms', activeCls: 'bg-white/20 text-white border-white/30' },
-                    { id: 'endterm', label: `🎓 End-Term PYQs (${totalEndTermPdfs})`, activeCls: 'bg-amber-500/30 text-amber-100 border-amber-300/45' },
-                    { id: 'mt2', label: '🟣 MT-2 + Keys', activeCls: 'bg-purple-500/30 text-purple-100 border-purple-300/40' },
-                    { id: 'mt1', label: '📘 MT-1', activeCls: 'bg-sky-500/30 text-sky-100 border-sky-300/40' },
-                  ] as const
-                ).map((tab) => {
-                  const active = selectedTerm === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      role="tab"
-                      aria-selected={active}
-                      type="button"
-                      onClick={() => onSelectTerm(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer active:scale-95 ${
-                        active
-                          ? tab.activeCls
-                          : 'border-transparent text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div role="tablist" aria-label="Exam Term Filter" className="inline-flex items-center gap-1 flex-wrap">
+              {(
+                [
+                  { id: 'all', label: 'All', activeCls: 'bg-white/20 text-white border-white/30' },
+                  { id: 'endterm', label: `End-Term (${totalEndTermPdfs})`, activeCls: 'bg-amber-500/30 text-amber-100 border-amber-300/45' },
+                  { id: 'mt2', label: 'MT-2', activeCls: 'bg-purple-500/30 text-purple-100 border-purple-300/40' },
+                  { id: 'mt1', label: 'MT-1', activeCls: 'bg-sky-500/30 text-sky-100 border-sky-300/40' },
+                ] as const
+              ).map((tab) => {
+                const active = selectedTerm === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => onSelectTerm(tab.id)}
+                    className={`px-2.5 py-0.5 rounded-lg text-[10.5px] font-semibold border transition cursor-pointer ${
+                      active ? tab.activeCls : 'border-transparent text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </header>
 
-        {/* FILTER STRIP */}
-        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+        {/* COMPACT SEARCH & QUICK CHIPS */}
+        <div className="flex flex-col sm:flex-row gap-1.5 items-stretch sm:items-center">
           <div className="relative flex-1">
-            <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 text-xs">
+            <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]">
               🔍
             </span>
             <input
               type="text"
               value={paperSearch}
               onChange={(e) => onPaperSearchChange(e.target.value)}
-              placeholder="Filter subject or course code (e.g. 25CS101, Maths, C++, Physics, BEE)..."
-              className="w-full rounded-2xl bg-slate-950/38 backdrop-blur-xl border border-white/[0.14] focus:border-cyan-300/45 pl-9 pr-9 py-2 text-xs text-white placeholder-slate-400 outline-none transition"
+              placeholder="Subject ya code search karo (e.g. 25CS101, Maths, BEE)..."
+              className="w-full rounded-xl bg-slate-950/40 backdrop-blur-xl border border-white/[0.12] focus:border-cyan-300/45 pl-8 pr-8 py-1.5 text-xs text-white placeholder-slate-400 outline-none transition"
             />
             {paperSearch && (
               <button
                 type="button"
                 onClick={() => onPaperSearchChange('')}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-300 hover:text-white cursor-pointer"
               >
                 ✕
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             {(
               [
                 { id: 'all', label: `All (${papers.length})` },
-                { id: 'endterm_ready', label: `🎓 End-Term Ready (${endTermSubjectCount})` },
-                { id: 'pending', label: `⏳ Unrevised (${papers.length - revisedCount})` },
+                { id: 'endterm_ready', label: `End-Term (${endTermSubjectCount})` },
+                { id: 'pending', label: `Baaki (${papers.length - revisedCount})` },
               ] as const
             ).map((chip) => (
               <button
                 key={chip.id}
                 type="button"
                 onClick={() => setQuickFilter(chip.id)}
-                className={`px-3 py-2 rounded-2xl text-[11px] font-semibold backdrop-blur-xl border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-semibold backdrop-blur-xl border transition cursor-pointer ${
                   quickFilter === chip.id
                     ? 'bg-cyan-500/25 border-cyan-300/45 text-cyan-100'
-                    : 'bg-slate-950/35 border-white/[0.12] text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                    : 'bg-slate-950/35 border-white/[0.1] text-slate-300 hover:text-white'
                 }`}
               >
                 {chip.label}
@@ -538,7 +511,10 @@ export default function PapersHubStudio({
                       key={`sq-${p.id}`}
                       type="button"
                       data-testid={`paper-index-${p.id}`}
-                      onClick={() => setActiveSubjectId(p.id)}
+                      onClick={() => {
+                        setActiveSubjectId(p.id);
+                        setSubjectModalOpen(true);
+                      }}
                       style={
                         selected
                           ? {
@@ -605,12 +581,21 @@ export default function PapersHubStudio({
                 })}
               </section>
 
-              {/* FOCUSED SUBJECT PAPERS STAGE */}
-              <section
-                onMouseMove={handleInspectorPointerMove}
-                style={{ '--desk-glow': hexToRgba(activeAccent, 0.2) } as React.CSSProperties}
-                className="desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/42 p-4 sm:p-6 space-y-5 shadow-[0_22px_60px_-20px_rgba(0,0,0,0.75)]"
-              >
+              {/* SUBJECT PAPERS MODAL (OPENS RIGHT ON CLICKING ANY SQUARE!) */}
+              {subjectModalOpen && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`${activePaper.name} Papers`}
+                  onClick={() => setSubjectModalOpen(false)}
+                  className="fixed inset-0 z-[150] bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+                >
+                  <section
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseMove={handleInspectorPointerMove}
+                    style={{ '--desk-glow': hexToRgba(activeAccent, 0.2) } as React.CSSProperties}
+                    className="w-full max-w-3xl max-h-[88vh] overflow-y-auto desk-glass rounded-3xl border border-white/[0.18] bg-[#0b0e17]/95 p-4 sm:p-6 space-y-4 shadow-[0_28px_80px_rgba(0,0,0,0.88)] micro-modal-pop"
+                  >
                 <div aria-hidden="true" className="desk-spotlight" />
                 <div
                   aria-hidden="true"
@@ -661,17 +646,27 @@ export default function PapersHubStudio({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onToggleRevised(activePaper.id)}
-                    className={`self-start px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer active:scale-95 flex-shrink-0 ${
-                      revisedPapersMap[activePaper.id]
-                        ? 'bg-emerald-500/30 border-emerald-300/50 text-emerald-100'
-                        : 'bg-white/[0.08] border-white/[0.15] text-slate-200 hover:bg-white/[0.16]'
-                    }`}
-                  >
-                    {revisedPapersMap[activePaper.id] ? '✅ Marked Revised' : '○ Mark Subject Revised'}
-                  </button>
+                  <div className="flex items-center gap-2 self-start flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onToggleRevised(activePaper.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer active:scale-95 ${
+                        revisedPapersMap[activePaper.id]
+                          ? 'bg-emerald-500/30 border-emerald-300/50 text-emerald-100'
+                          : 'bg-white/[0.08] border-white/[0.15] text-slate-200 hover:bg-white/[0.16]'
+                      }`}
+                    >
+                      {revisedPapersMap[activePaper.id] ? '✅ Revised' : '○ Revise'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubjectModalOpen(false)}
+                      aria-label="Close papers modal"
+                      className="w-8 h-8 rounded-full bg-white/10 hover:bg-rose-500/40 border border-white/20 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
 
                 {/* STAGE 1: VERIFIED LAST-YEAR END-TERM PYQs */}
@@ -889,12 +884,14 @@ export default function PapersHubStudio({
                     <span>🤖</span>
                     <span>
                       {selectedTerm === 'endterm' && (activePaper.endTerm?.length || 0) > 0
-                        ? `Get ${activePaper.short} End-Term PDF in Chat`
-                        : `Open ${activePaper.short} Papers in AI Chat`}
+                        ? `${activePaper.short} End-Term PDF Chat me`
+                        : `${activePaper.short} Papers Chat me`}
                     </span>
                   </button>
                 </div>
-              </section>
+                  </section>
+                </div>
+              )}
             </div>
           )
         ) : (

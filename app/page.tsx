@@ -420,8 +420,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/maths_mt1.jpg',
     mt2: '/papers/sem1/maths_mt2.jpg',
     endTerm: [
-      { label: 'End-Term PYQ Set-1 (Official 2025-26)', url: '/papers/endterm/maths_end.pdf', sizeLabel: '744 KB', pages: 3, autoCached: true },
-      { label: 'End-Term PYQ Set-2 (Scanned Pack)', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '7.4 MB', pages: 2, onDemandHeavy: true },
+      { label: 'End-Term PYQ Set-1 (Official 2025-26)', url: '/papers/endterm/maths_end.pdf', sizeLabel: '336 KB', pages: 3, autoCached: true },
+      { label: 'End-Term PYQ Set-2 (Compressed Pack)', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '195 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -433,7 +433,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/physics_mt1.jpg',
     mt2: '/papers/sem1/physics_mt2.jpg',
     endTerm: [
-      { label: 'Applied Physics End-Term PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '505 KB', pages: 2, autoCached: true },
+      { label: 'Applied Physics End-Term PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '228 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -445,8 +445,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/ds_mt1.jpg',
     mt2: '/papers/sem1/ds_mt2.jpg',
     endTerm: [
-      { label: 'C++ End-Term PYQ Paper', url: '/papers/endterm/cpp_end.pdf', sizeLabel: '468 KB', pages: 2, autoCached: true },
-      { label: 'C++ Complete All-Sets Bundle', url: '/papers/endterm/cpp_all_end.pdf', sizeLabel: '8.9 MB', pages: 5, onDemandHeavy: true },
+      { label: 'C++ End-Term PYQ Paper', url: '/papers/endterm/cpp_end.pdf', sizeLabel: '214 KB', pages: 2, autoCached: true },
+      { label: 'C++ Complete All-Sets Bundle', url: '/papers/endterm/cpp_all_end.pdf', sizeLabel: '532 KB', pages: 5, autoCached: true },
     ],
   },
   {
@@ -468,7 +468,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/electrical_mt1.jpg',
     mt2: '/papers/sem1/electrical_mt2.jpg',
     endTerm: [
-      { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '624 KB', pages: 2, autoCached: true },
+      { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '266 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -480,7 +480,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/electronics_mt1.jpg',
     mt2: '/papers/sem1/electronics_mt2.jpg',
     endTerm: [
-      { label: 'Electronics End-Term PYQ', url: '/papers/endterm/electronics_end.pdf', sizeLabel: '520 KB', pages: 2, autoCached: true },
+      { label: 'Electronics End-Term PYQ', url: '/papers/endterm/electronics_end.pdf', sizeLabel: '231 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -492,7 +492,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/evs_mt1.jpg',
     mt2: '/papers/sem1/evs_mt2.jpg',
     endTerm: [
-      { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '505 KB', pages: 2, autoCached: true },
+      { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '226 KB', pages: 2, autoCached: true },
     ],
   },
   {
@@ -514,7 +514,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/mechanical_mt1.jpg',
     mt2: '/papers/sem1/mechanical_mt2.jpg',
     endTerm: [
-      { label: 'Mechanical End-Term PYQ', url: '/papers/endterm/mechanical_end.pdf', sizeLabel: '1.6 MB', pages: 6, autoCached: true },
+      { label: 'Mechanical End-Term PYQ', url: '/papers/endterm/mechanical_end.pdf', sizeLabel: '723 KB', pages: 6, autoCached: true },
     ],
   },
   {
@@ -526,7 +526,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt1: '/papers/sem1/ai_mt1.jpg',
     mt2: '/papers/sem1/ai_mt2.jpg',
     endTerm: [
-      { label: 'AI / Python End-Term PYQ', url: '/papers/endterm/ai_end.pdf', sizeLabel: '532 KB', pages: 3, autoCached: true },
+      { label: 'AI / Python End-Term PYQ', url: '/papers/endterm/ai_end.pdf', sizeLabel: '255 KB', pages: 3, autoCached: true },
     ],
   },
 ];
@@ -17726,14 +17726,14 @@ export default function CampusAIChat() {
                 onClick={() => setAssignmentDonePrompt(null)}
                 className="w-full py-2 rounded-2xl text-[11px] text-slate-400 hover:text-white cursor-pointer"
               >
-                Later
+                Baad mein
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* GENTLE ONCE-A-DAY ASSIGNMENT DUE REMINDER */}
+      {/* GENTLE ONCE-A-DAY ASSIGNMENT DUE REMINDER (HINGLISH) */}
       {dueSoonReminder && currentUser && !inAppViewerDoc && !assignmentDonePrompt && (
         <div className="fixed bottom-24 sm:bottom-6 right-3 sm:right-5 z-[9940] max-w-xs w-[calc(100vw-24px)] rounded-2xl bg-zinc-950/92 backdrop-blur-xl border border-amber-400/45 p-3.5 shadow-2xl micro-modal-pop flex items-start justify-between gap-2.5">
           <div className="space-y-1 min-w-0">
@@ -17752,7 +17752,7 @@ export default function CampusAIChat() {
                 }}
                 className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer"
               >
-                Open Assignments
+                Assignments Kholo
               </button>
               {typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default' && (
                 <button
@@ -17760,15 +17760,15 @@ export default function CampusAIChat() {
                   onClick={() => {
                     void Notification.requestPermission().then((perm) => {
                       if (perm === 'granted') {
-                        new Notification('Assignment Reminder', {
-                          body: `${dueSoonReminder.title} — ${dueSoonReminder.chipText}`,
+                        new Notification('Assignment Reminder ⏰', {
+                          body: `${dueSoonReminder.title} — ${dueSoonReminder.chipText}!`,
                         });
                       }
                     });
                   }}
                   className="text-[10px] text-sky-300 hover:text-sky-200 cursor-pointer"
                 >
-                  Enable Alerts
+                  Alerts ON karo
                 </button>
               )}
             </div>
