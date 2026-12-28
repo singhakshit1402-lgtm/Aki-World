@@ -355,161 +355,36 @@ export function extractPlainTextSnippet(buffer: Buffer, fileName: string, mime: 
   return '';
 }
 
-const SEARCH_STOP_WORDS = new Set([
-  'the', 'is', 'are', 'was', 'were', 'for', 'and', 'can', 'you', 'give', 'me', 'show',
-  'find', 'search', 'get', 'tell', 'about', 'what', 'which', 'where', 'when', 'why', 'who',
-  'how', 'does', 'did', 'please', 'plz', 'pls', 'dikhao', 'batao', 'do', 'kya', 'hai', 'ka', 'ki',
-  'ke', 'se', 'ko', 'mein', 'me', 'on', 'in', 'at', 'of', 'to', 'by', 'as', 'an', 'be',
-  'or', 'my', 'we', 'us', 'it', 'with', 'from', 'this', 'that', 'these', 'those', 'all',
-  'uploaded', 'upload', 'uploads', 'files', 'file', 'document', 'documents', 'doc', 'docs',
-  'pdf', 'pdfs', 'image', 'photo', 'boss', 'ika', 'room', 'rate', 'price', 'today', 'time', 'both',
-  'notes', 'explain', 'example', 'examples', 'meaning', 'define', 'definition', 'solve', 'solved',
-  'question', 'questions', 'answer', 'answers', 'hindi', 'hinglish', 'english', 'simple', 'step',
-  'steps', 'topic', 'concept', 'concepts', 'difference', 'between', 'help', 'samjhao',
-  'bataiye', 'likho', 'theorem', 'numerical', 'numericals', 'formula', 'formulas',
-  'unit', 'chapter', 'discuss', 'discussion', 'kaise', 'kyon', 'wala', 'wali', 'waale', 'waali', 'wale',
-  'mam', 'maam', 'madam', 'sir', 'prof', 'professor', 'teacher', 'faculty', 'bhai', 'yaar', 'dost',
-  'bhejo', 'send', 'share', 'chahiye', 'chaiye', 'dedo', 'de', 'karo', 'kardo', 'krdo', 'open', 'link',
-  'download', 'sheet', 'sheets', 'material', 'kaunsi', 'konsi', 'konsa', 'kaun',
-]);
+import {
+  matchUploadedFilesPure,
+  matchUploadedFilesDetailed,
+  classifyFileQueryIntent,
+  extractResourceRefs,
+  formatResourceRefLabel,
+  sortUploadsNaturally,
+  isItemVisibleToUser,
+  type FileMatchResult,
+  type FileQueryIntent,
+  type ResourceRef,
+} from '@/lib/fileIntentEngine';
 
-const SHORT_ALLOWED_TOKENS = new Set(['ai', 'ml', 'os', 'db', 'cn', 'c#', 'js', 'py', 'go', 'c+', 'ee', 'ds', 'dt']);
-
-const TOKEN_SYNONYM_MAP: Record<string, string[]> = {
-  cpp: ['c++', '25cs101', 'ds'],
-  '25cs101': ['cpp', 'c++', 'ds'],
-  electrical: ['bee', 'ee', '25el101'],
-  bee: ['electrical', 'ee', '25el101'],
-  ee: ['electrical', 'bee', '25el101'],
-  '25el101': ['electrical', 'bee', 'ee'],
-  physics: ['25as101', 'phy'],
-  maths: ['math', 'mathematics', 'flas', '25as102'],
-  math: ['maths', 'mathematics', 'flas', '25as102'],
-  electronics: ['ece', 'bec', '25ec101'],
-  evs: ['environment', 'sustainability', '25as103'],
-  mechanical: ['mech', '25me101'],
-  mech: ['mechanical', '25me101'],
-  soft: ['softskills', '25hu101'],
-  softskills: ['soft', 'communication', '25hu101'],
-  dt: ['design', 'thinking', '25hu102'],
-  design: ['dt', '25hu102'],
-  ai: ['artificial', 'intelligence', '25ai101'],
-  assignment: ['assign', 'asignment'],
-  assign: ['assignment'],
-  asignment: ['assignment'],
-  timetable: ['schedule', 'datesheet', 'time'],
-  schedule: ['timetable', 'datesheet'],
-  syllabus: ['units', 'curriculum'],
+export {
+  matchUploadedFilesDetailed,
+  classifyFileQueryIntent,
+  extractResourceRefs,
+  formatResourceRefLabel,
+  sortUploadsNaturally,
+  isItemVisibleToUser,
+  type FileMatchResult,
+  type FileQueryIntent,
+  type ResourceRef,
 };
-
-function extractSearchTokens(qLower: string): { base: string[]; unitRefs: string[] } {
-  const normalized = qLower
-    .replace(/\bc\+\+/g, 'cpp ')
-    .replace(/\bma['’`]?am\b/g, ' ')
-    .replace(/[^a-z0-9\s+#.-]/g, ' ');
-  const baseSet = new Set<string>();
-  for (const rawWord of normalized.split(/\s+/)) {
-    const w = rawWord.trim();
-    if (!w || SEARCH_STOP_WORDS.has(w)) continue;
-    if (w.length >= 3 || SHORT_ALLOWED_TOKENS.has(w)) {
-      baseSet.add(w);
-    }
-  }
-
-  const unitRefs: string[] = [];
-  for (const m of qLower.matchAll(/\b(?:unit|assignment|assign|module|ch|chapter|no\.?)\s*[-#:]?\s*(\d{1,2})\b/gi)) {
-    const n = m[1];
-    unitRefs.push(n, `unit-${n}`, `unit ${n}`, `assignment ${n}`, `assignment-${n}`);
-    baseSet.delete(n);
-  }
-  return { base: Array.from(baseSet), unitRefs: Array.from(new Set(unitRefs)) };
-}
-
-function tokenMatchesText(text: string, tok: string): boolean {
-  if (!text || !tok) return false;
-  const variants = [tok, ...(TOKEN_SYNONYM_MAP[tok] || [])];
-  return variants.some((v) => {
-    if (v.length <= 3) {
-      const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(text);
-    }
-    return text.includes(v);
-  });
-}
 
 export function matchUploadedFiles<
   T extends Pick<
     TileUploadItem,
-    'id' | 'tile' | 'title' | 'description' | 'badge' | 'keywords' | 'aiSummary' | 'extractedText' | 'fileName' | 'targetSection'
+    'id' | 'tile' | 'folder' | 'title' | 'description' | 'badge' | 'keywords' | 'aiSummary' | 'extractedText' | 'fileName' | 'targetSection' | 'uploadedAtMs'
   >
 >(query: string, items: T[], userSection?: string, isBoss = false): T[] {
-  const qLower = query.toLowerCase().trim();
-  const visible = items.filter((u) => {
-    if (isBoss) return true;
-    if (!u.targetSection || u.targetSection === 'both' || u.targetSection === 'all') return true;
-    return !userSection || u.targetSection === userSection;
-  });
-
-  if (visible.length === 0) return [];
-
-  const isListAllFilesIntent =
-    /\b(all uploaded|uploaded files|all files|shared files|boss.*upload|kya upload|recent upload|show uploads|list uploads)\b/i.test(
-      qLower
-    );
-
-  const { base: queryTokens, unitRefs } = extractSearchTokens(qLower);
-
-  if (isListAllFilesIntent && queryTokens.length === 0 && unitRefs.length === 0) {
-    return visible.slice(0, 6);
-  }
-
-  if (queryTokens.length === 0 && unitRefs.length === 0) return [];
-
-  const scored = visible
-    .map((item) => {
-      const titleL = (item.title || '').toLowerCase();
-      const fileL = (item.fileName || '').toLowerCase();
-      const descL = (item.description || '').toLowerCase();
-      const sumL = (item.aiSummary || '').toLowerCase();
-      const kwL = (item.keywords || []).join(' ').toLowerCase();
-      const badgeL = `${item.badge || ''} ${item.tile || ''}`.toLowerCase();
-      const textL = (item.extractedText || '').toLowerCase();
-
-      let score = 0;
-      let matchedTokens = 0;
-      for (const tok of queryTokens) {
-        let matchedThisTok = false;
-        if (tokenMatchesText(titleL, tok)) { score += 35; matchedThisTok = true; }
-        if (tokenMatchesText(kwL, tok)) { score += 26; matchedThisTok = true; }
-        if (tokenMatchesText(sumL, tok)) { score += 22; matchedThisTok = true; }
-        if (tokenMatchesText(descL, tok)) { score += 18; matchedThisTok = true; }
-        if (tokenMatchesText(fileL, tok)) { score += 18; matchedThisTok = true; }
-        if (tokenMatchesText(badgeL, tok)) { score += 14; matchedThisTok = true; }
-        if (tokenMatchesText(textL, tok)) { score += 12; matchedThisTok = true; }
-        if (matchedThisTok) matchedTokens += 1;
-      }
-
-      if (unitRefs.length > 0 && unitRefs.some((uTok) => tokenMatchesText(`${titleL} ${fileL} ${kwL} ${sumL} ${descL}`, uTok))) {
-        score += 24;
-        matchedTokens += 1;
-      }
-      return { item, score, matchedTokens };
-    })
-    .filter((x) => {
-      if (x.score < 34) return false;
-      if (queryTokens.length >= 3 && x.matchedTokens < 2 && x.score < 48) return false;
-      return true;
-    })
-    .sort((a, b) => b.score - a.score);
-
-  if (scored.length === 0 && isListAllFilesIntent) {
-    return visible.slice(0, 6);
-  }
-  if (scored.length === 0) return [];
-  const topScore = scored[0].score;
-  const topMatched = scored[0].matchedTokens;
-  return scored
-    .filter((x) => x.score >= Math.max(34, Math.floor(topScore * 0.65)) && x.matchedTokens >= Math.max(1, topMatched - 1))
-    .slice(0, 5)
-    .map((x) => x.item);
+  return matchUploadedFilesPure(query, items, userSection, isBoss);
 }

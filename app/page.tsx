@@ -34,6 +34,8 @@ import {
 } from '@/components/MobileIcons';
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
+import FoldersExplorer from '@/components/FoldersExplorer';
+import { matchUploadedFilesDetailed } from '@/lib/fileIntentEngine';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
 import NuisanceCertificate, {
   FEMALE_ARCHETYPES,
@@ -392,6 +394,7 @@ type WindowView =
   | 'canteen'
   | 'cabin'
   | 'assignments'
+  | 'folders'
   | 'card_studio'
   | 'nuisance_cert'
   | 'whatsapp';
@@ -10782,10 +10785,11 @@ export default function CampusAIChat() {
       Array.from(priorAssistantStr.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
     );
     const userRequestedFileOrDownload =
-      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*pdf|question\s*bank|dikhao|bhejo|send\s*(?:file|pdf)|share\s*(?:file|pdf)|show\s+all)\b/i.test(
+      /\b(uploaded|uploads|upload|files?|pdfs?|docx?|pptx?|download|attachment|attached|sheets?|documents?|notes\s*pdf|question\s*bank|dikha(?:o|na)?|bhej(?:o|do|de|na)?|dedo|dede|chahiye|chaiye|chiye|give\s+(?:me\s+)?|send\s+|share\s+|provide\s+|open\s+(?:the\s+)?|link\s+(?:for|of)|where\s+is|show\s+all|experiments?|expts?|exp[\s._\-]*\d*|practicals?|prac[\s._\-]*\d*|labs?)\b/i.test(
         effectiveQuery
       );
     const userRequestedRepeatPdf =
+      userRequestedFileOrDownload ||
       /\b(again|dubara|phir\s*se|re-?send|repeat)\b/i.test(effectiveQuery);
 
     const cleanSessionReply = (rawReply: string): string => {
@@ -11041,30 +11045,42 @@ export default function CampusAIChat() {
         .split(/\s+/)
         .filter((t) => (t.length >= 3 || ['ai', 'ml', 'os', 'db', 'cn'].includes(t)) && !contextStop.has(t));
       let attachedBinaryCount = 0;
-      // Prioritize query-matching uploads first before trimming to 28 items to save Vercel request bandwidth
+      // Strictly prioritize exact matched uploads first so Experiment 8 / Assignment 3 never drops out of context
+      const strictUploadMatches = matchUploadedFilesDetailed(
+        effectiveQuery,
+        tileUploadsRef.current,
+        currentUser?.section,
+        isBoss
+      );
+      const exactMatchIdSet = new Set(strictUploadMatches.exactMatches.map((m) => m.id));
       const uploadMatchesQuery = (u: TileUploadItem): boolean => {
+        if (exactMatchIdSet.has(u.id)) return true;
+        if (strictUploadMatches.exactMatches.length > 0) return false;
         const kwText = Array.isArray(u.keywords) ? u.keywords.join(' ') : '';
         const hay = `${u.title} ${u.fileName} ${kwText} ${u.aiSummary || ''} ${u.description || ''} ${u.extractedText || ''} ${u.badge || ''} ${u.tile}`.toLowerCase();
         return priorUploadIds.has(u.id) || qTokens.some((tok) => hay.includes(tok));
       };
-      const prioritizedUploads = [...tileUploadsRef.current].sort((a, b) => {
-        const aM = uploadMatchesQuery(a) ? 1 : 0;
-        const bM = uploadMatchesQuery(b) ? 1 : 0;
-        if (aM !== bM) return bM - aM;
-        return (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0);
-      });
+      const prioritizedUploads = tileUploadsRef.current
+        .filter((u) => isBoss || u.tile !== 'personal_cards')
+        .sort((a, b) => {
+          const aExact = exactMatchIdSet.has(a.id) ? 2 : uploadMatchesQuery(a) ? 1 : 0;
+          const bExact = exactMatchIdSet.has(b.id) ? 2 : uploadMatchesQuery(b) ? 1 : 0;
+          if (aExact !== bExact) return bExact - aExact;
+          return (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0);
+        });
       const uploadedContext = requestAttachment
         ? []
         : prioritizedUploads.slice(0, 28).map((u) => {
-            const isMatched = uploadMatchesQuery(u);
+            const isMatched = exactMatchIdSet.has(u.id) || uploadMatchesQuery(u);
             const wantsSolveOrRead = /\b(solve|explain|read|summarize|summary|answer|full|all|q\.?\s*\d|part\s*[a-z0-9])\b/i.test(effectiveQuery);
             const shouldSkipBinary = !userRequestedFileOrDownload && !wantsSolveOrRead && priorUploadIds.has(u.id);
             const includeInlineData =
-              !shouldSkipBinary && isMatched && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_400_000);
+              !shouldSkipBinary && exactMatchIdSet.has(u.id) && attachedBinaryCount < 1 && Boolean(u.dataUrl && u.dataUrl.length <= 2_400_000);
             if (includeInlineData) attachedBinaryCount += 1;
             return {
               id: u.id,
               tile: u.tile,
+              folder: u.folder,
               title: u.title,
               fileName: u.fileName,
               fileType: u.fileType,
@@ -12810,13 +12826,14 @@ export default function CampusAIChat() {
               >
                 <span className="flex items-center gap-1.5"><span>📚</span> Academics</span>
                 <span className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                  <span>6</span>
+                  <span>7</span>
                   <span>{sidebarDropdowns.academics ? '▾' : '▸'}</span>
                 </span>
               </button>
               {sidebarDropdowns.academics && (
                 <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
                   <button onClick={() => {setCurrentWindow('home'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'home' ? activeNavClass : inactiveNavClass}`}><span>🏠</span> Home Overview</button>
+                  <button onClick={() => {setCurrentWindow('folders'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'folders' ? activeNavClass : inactiveNavClass}`}><span>📁</span> Folders &amp; Uploads</button>
                   <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? activeNavClass : inactiveNavClass}`}><span>⏰</span> Timetable &amp; Calendar</button>
                   <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? activeNavClass : inactiveNavClass}`}><span>📄</span> Solved Sample Papers</button>
                   <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? activeNavClass : inactiveNavClass}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
@@ -13288,7 +13305,7 @@ export default function CampusAIChat() {
           {/* VIEW 0: ULTRA-CLEAN LIVING MODERN CAMPUS AI OVERVIEW */}
           {currentWindow === 'home' && (
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-2 sm:pt-3 pb-4 sm:pb-5 flex flex-col">
-              <div className="relative w-full max-w-[440px] sm:max-w-2xl lg:max-w-3xl mx-auto my-auto flex flex-col items-center text-center space-y-4 sm:space-y-4">
+              <div className="relative w-full max-w-[440px] sm:max-w-2xl lg:max-w-3xl mx-auto my-auto flex flex-col items-center text-center space-y-3.5 sm:space-y-4">
                 {/* Soft GPU-composited breathing ambient aura glow behind hero */}
                 <div
                   aria-hidden="true"
@@ -13299,7 +13316,7 @@ export default function CampusAIChat() {
                   }}
                 />
 
-                {/* 1. COMPACT LIVING STATUS PILL (1-LINE ON MOBILE, FULL CONTROLS ON DESKTOP) */}
+                {/* 1. PROMINENT LIVING NEWS & NEW UPLOAD BAR (CLEARLY NOTICEABLE, SLEEK MODERN GLASS) */}
                 {rollerSlides.length > 0 && (() => {
                   const safeIdx = rollerIndex % rollerSlides.length;
                   const slide = rollerSlides[safeIdx];
@@ -13307,7 +13324,11 @@ export default function CampusAIChat() {
                   return (
                     <div
                       data-testid="academic-roller"
-                      className="live-stagger-1 relative overflow-hidden max-w-full sm:w-full sm:max-w-xl mx-auto rounded-full modern-glass px-3.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-2.5 text-left transition-all duration-300"
+                      className={`live-stagger-1 relative overflow-hidden w-full max-w-[440px] sm:max-w-2xl mx-auto rounded-2xl modern-glass px-3.5 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-3 text-left transition-all duration-300 border ${
+                        isUploadSlide
+                          ? '!border-emerald-400/40 shadow-[0_14px_34px_-12px_rgba(16,185,129,0.34)]'
+                          : '!border-sky-400/40 shadow-[0_14px_34px_-12px_rgba(56,189,248,0.30)]'
+                      }`}
                     >
                       <button
                         type="button"
@@ -13319,42 +13340,64 @@ export default function CampusAIChat() {
                           if (e.pointerType === 'mouse') setIsRollerHovered(false);
                         }}
                         onClick={() => handleRollerAction(slide)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
                       >
-                        <span
-                          className={`live-beacon w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                        <div
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center text-lg flex-shrink-0 ${
                             isUploadSlide
-                              ? 'bg-emerald-400 text-emerald-400'
-                              : 'bg-sky-400 text-sky-400'
+                              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                              : 'bg-sky-500/15 border-sky-400/35 text-sky-200'
                           }`}
-                        />
+                        >
+                          {slide.icon}
+                        </div>
                         <div
                           key={`${slide.id}-${safeIdx}`}
-                          className="live-ticker-swap min-w-0 flex-1 flex items-center gap-2"
+                          className="live-ticker-swap min-w-0 flex-1 space-y-0.5"
                         >
-                          <span className="text-[12px] sm:text-[13px] font-medium text-white/95 group-hover:text-white truncate">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                isUploadSlide
+                                  ? 'bg-emerald-500/20 text-emerald-200'
+                                  : 'bg-sky-500/20 text-sky-200'
+                              }`}
+                            >
+                              <span
+                                className={`live-beacon w-1.5 h-1.5 rounded-full ${
+                                  isUploadSlide ? 'bg-emerald-400 text-emerald-400' : 'bg-sky-400 text-sky-400'
+                                }`}
+                              />
+                              {slide.tag}
+                            </span>
+                            <span className="hidden sm:inline text-[10px] font-mono text-slate-400">
+                              {safeIdx + 1}/{rollerSlides.length}
+                            </span>
+                          </div>
+                          <div className="text-[13.5px] sm:text-[15px] font-semibold text-white group-hover:text-sky-100 leading-snug truncate">
                             {slide.title}
-                          </span>
-                          <span className="hidden sm:inline text-[11px] text-slate-400 truncate">
+                          </div>
+                          <div className="text-[11.5px] sm:text-[12.5px] text-slate-300 leading-tight truncate">
                             {slide.subtitle}
-                          </span>
+                          </div>
                         </div>
-                        <span className="sm:hidden text-slate-400 group-hover:text-white flex-shrink-0">
-                          <IconChevronRight className="w-3.5 h-3.5" />
+                        <span className="sm:hidden px-2.5 py-1 rounded-full bg-white text-slate-950 text-[10.5px] font-semibold flex-shrink-0 inline-flex items-center gap-0.5">
+                          <span>Open</span>
+                          <IconChevronRight className="w-3 h-3" />
                         </span>
                       </button>
 
-                      <div className="hidden sm:flex items-center gap-1.5 flex-shrink-0 pl-2 border-l border-white/10">
+                      <div className="hidden sm:flex items-center gap-1.5 flex-shrink-0 pl-3 border-l border-white/10">
                         <span
                           data-testid="roller-status-badge"
-                          className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/[0.06] text-slate-300"
+                          className="text-[9.5px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-300"
                         >
-                          {isRollerButtonPaused ? 'PAUSED 7s' : isRollerHovered ? 'PAUSED' : `${safeIdx + 1}/${rollerSlides.length}`}
+                          {isRollerButtonPaused ? 'PAUSED 7s' : isRollerHovered ? 'PAUSED' : 'LIVE'}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleRollerAction(slide)}
-                          className="px-2.5 py-1 rounded-full bg-white text-slate-950 hover:bg-slate-100 text-[11px] font-semibold transition cursor-pointer active:scale-95"
+                          className="px-3 py-1.5 rounded-full bg-white text-slate-950 hover:bg-slate-100 text-[11.5px] font-semibold transition cursor-pointer active:scale-95"
                         >
                           {slide.ctaLabel}
                         </button>
@@ -13365,7 +13408,7 @@ export default function CampusAIChat() {
                             e.stopPropagation();
                             stepRollerWithCooldown(-1);
                           }}
-                          className="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 flex items-center justify-center cursor-pointer transition"
+                          className="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 flex items-center justify-center cursor-pointer transition"
                         >
                           <IconChevronLeft className="w-3.5 h-3.5" />
                         </button>
@@ -13376,18 +13419,18 @@ export default function CampusAIChat() {
                             e.stopPropagation();
                             stepRollerWithCooldown(1);
                           }}
-                          className="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 flex items-center justify-center cursor-pointer transition"
+                          className="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 flex items-center justify-center cursor-pointer transition"
                         >
                           <IconChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
                       {rollerSlides.length > 1 && (
-                        <div className="absolute bottom-0 left-3 right-3 h-[1px] bg-white/[0.06] overflow-hidden pointer-events-none">
+                        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/[0.08] overflow-hidden pointer-events-none">
                           <div
                             key={`${slide.id}-${safeIdx}`}
                             className={`h-full origin-left ${
-                              isUploadSlide ? 'bg-emerald-400/70' : 'bg-sky-400/70'
+                              isUploadSlide ? 'bg-emerald-400' : 'bg-sky-400'
                             }`}
                             style={{
                               animation: 'rollerProgress 3.8s linear forwards',
@@ -16932,6 +16975,22 @@ export default function CampusAIChat() {
             </div>
           </div>
         )}
+      {/* VIEW: MODERN FOLDERS EXPLORER (EXPERIMENTS, ASSIGNMENTS, NOTES, PAPERS, SUBJECTS) */}
+      {currentWindow === 'folders' && (
+        <FoldersExplorer
+          uploads={tileUploads}
+          isBoss={isBoss}
+          userSection={currentUser?.section}
+          onDelete={isBoss ? handleDeleteUpload : undefined}
+          onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
+          onAskAi={(prompt) => {
+            setCurrentWindow('chat');
+            void sendQuery(prompt, true);
+          }}
+          onBackHome={() => setCurrentWindow('home')}
+          onOpenPapers={() => setCurrentWindow('papers')}
+        />
+      )}
       </main>
 
         {/* PERSISTENT IN-WEBSITE MINI AUDIO BAR & YOUTUBE AUDIO BRIDGE */}
@@ -17353,16 +17412,16 @@ export default function CampusAIChat() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentWindow('timetable')}
+                onClick={() => setCurrentWindow('folders')}
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition cursor-pointer active:scale-90 ${
-                  currentWindow === 'timetable' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                  currentWindow === 'folders' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {currentWindow === 'timetable' && (
+                {currentWindow === 'folders' && (
                   <span aria-hidden="true" className="dock-active-pill absolute inset-0 rounded-full bg-white/[0.11] -z-10" />
                 )}
-                <IconClock className="w-[18px] h-[18px]" />
-                <span className="text-[10px] font-medium leading-none">Classes</span>
+                <IconFolder className="w-[18px] h-[18px]" />
+                <span className="text-[10px] font-medium leading-none">Folders</span>
               </button>
               <button
                 type="button"
@@ -17580,6 +17639,14 @@ export default function CampusAIChat() {
               subtitle: 'MT-1, MT-2 & last-year question papers',
               category: 'Jump',
               onSelect: () => setCurrentWindow('papers'),
+            },
+            {
+              id: 'jump-folders',
+              icon: '📁',
+              title: 'Folders & Uploaded Files',
+              subtitle: 'Experiments, Assignments, Notes & Subject folders sorted cleanly',
+              category: 'Jump',
+              onSelect: () => setCurrentWindow('folders'),
             },
             {
               id: 'jump-assignments',

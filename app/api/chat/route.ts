@@ -10,8 +10,10 @@ import {
 import {
   type TileUploadItem,
   detectActiveStorageProvider,
+  formatResourceRefLabel,
   getStoredUploadsAsync,
-  matchUploadedFiles,
+  isItemVisibleToUser,
+  matchUploadedFilesDetailed,
   saveStoredUploadsAsync,
 } from '@/lib/uploadStore';
 import {
@@ -1843,11 +1845,11 @@ export async function POST(req: NextRequest) {
       Array.from(priorAssistantText.matchAll(/\[DOWNLOAD_PAPER\|[^|\]]+\|([^\]]+)\]/g)).map((m) => m[1].trim())
     );
     const wantsFileExplicitly =
-      /\b(uploaded|uploads|upload|file|files|pdf|pdfs|download|attachment|attached|sheet|sheets|document|docs|notes\s*(?:pdf|file)|question\s*(?:bank|paper)|timetable\s*(?:pdf|file)|syllabus\s*(?:pdf|file)|calendar\s*(?:pdf|file)|dikhao|bhejo|dedo|send\s*(?:file|pdf|notes)|share\s*(?:file|pdf|notes)|provide\s*file|show\s+all)\b/i.test(
+      /\b(uploaded|uploads|upload|files?|pdfs?|docx?|pptx?|download|attachment|attached|sheets?|documents?|notes\s*(?:pdf|file)|question\s*(?:bank|paper)|timetable\s*(?:pdf|file)|syllabus\s*(?:pdf|file)|calendar\s*(?:pdf|file)|dikha(?:o|na)?|bhej(?:o|do|de|na)?|dedo|dede|chahiye|chaiye|chiye|give\s+(?:me\s+)?|send\s+|share\s+|provide\s+|open\s+(?:the\s+)?|link\s+(?:for|of)|where\s+is|show\s+all|experiments?|expts?|exp[\s._\-]*\d*|practicals?|prac[\s._\-]*\d*|labs?)\b/i.test(
         rawQuery
       );
     const wantsPdfOrRepeatExplicitly =
-      /\b(pdf|pdfs|download|sheet|sheets|document|docs|question\s*bank|again|dubara|phir\s*se|re-?send)\b/i.test(
+      /\b(pdf|pdfs|download|sheet|sheets|document|docs|question\s*bank|again|dubara|phir\s*se|re-?send|give\s+me|send|share|bhej|dedo|dikhao|link|open|file)\b/i.test(
         rawQuery
       );
 
@@ -1858,7 +1860,7 @@ export async function POST(req: NextRequest) {
         clean === 'c assignment' ||
         clean === 'cpp assignment')
     ) {
-      if (isAssign2Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'))) {
+      if (isAssign2Req && !isAssign3Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_2.pdf'))) {
         return NextResponse.json({
           reply: formatRoleReply(
             "📘⚡ **OFFICIAL ABES C++ ASSIGNMENT NO. 2 [25CS101] — FULL SOLVED PAPERS** 🏛️\n*(Autonomous B.Tech 1st Year • Session 2026–27 • Unit 2: Operators & Selection Control)*\n\n[DOWNLOAD_PAPER|📘 C++ Solved Assignment No. 2 (PDF)|/cpp_assignment_2.pdf]\n\n### 📋 All 5 Questions Solved Step-by-Step:\n• **Q.1:** Operators in C/C++, 8 Category Table, Precedence vs Associativity (`10 + 20 * 3 - 8 / 4 * 2 = 66`).\n• **Q.2:** Triangle Classification (Equilateral, Isosceles, Scalene, Right-Angled) Flowchart & Code.\n• **Q.3:** Break in switch-case & Character-based Menu Calculator program.\n• **Q.4:** Arbitrary Palindrome Number Checker program using `long long`.\n• **Q.5:** Formula value of `y` calculation using Switch Case for N = 1, 2, 3, 4 with zero-division safeguard.",
@@ -1869,7 +1871,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      if (isAssign3Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'))) {
+      if (isAssign3Req && !isAssign2Req && (wantsPdfOrRepeatExplicitly || !alreadyShownPaperUrls.has('/cpp_assignment_3.pdf'))) {
         return NextResponse.json({
           reply: formatRoleReply(
             "📙⚡ **OFFICIAL ABES C++ ASSIGNMENT NO. 3 [25CS101] — FULL SOLVED PAPERS** 🏛️\n*(Autonomous B.Tech 1st Year • Session 2026–27 • Unit 3: Looping Constructs & Arrays)*\n\n[DOWNLOAD_PAPER|📙 C++ Solved Assignment No. 3 (PDF)|/cpp_assignment_3.pdf]\n\n### 📋 All 6 Questions Solved Step-by-Step:\n• **Q.1:** Syntax of all Looping Statements with Examples (`for`, `while`, `do-while`).\n• **Q.2:** Differences: break vs continue, for vs while, while vs do-while.\n• **Q.3:** Armstrong Number Checker program with complete Flowchart logic (e.g. 153).\n• **Q.4:** Prime Numbers from m to n (m < n) user input range program.\n• **Q.5:** Centered Star Pyramid Pattern (5 rows) nested loops program.\n• **Q.6:** Square Matrix of order n: Primary Diagonal Sum, Secondary Diagonal Sum, Max and Min elements.",
@@ -1882,7 +1884,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ========================================================================
-    // 4. FULL WEBSITE KNOWLEDGE + SELF-LEARNING MEMORY + UPLOAD SEARCH + GEMINI
+    // 4. FULL WEBSITE KNOWLEDGE + SELF-LEARNING MEMORY + STRICT UPLOAD ENGINE
     // ========================================================================
     const [{ uploads: serverUploads }, { entries: initialLearnedEntries }] = await Promise.all([
       getStoredUploadsAsync(),
@@ -1899,37 +1901,52 @@ export async function POST(req: NextRequest) {
       (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)
     );
 
-    const learnedEntries = initialLearnedEntries;
-    const coveredUploadIds = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
-    const uploadBacklogItem =
-      geminiActive && allKnownUploads.length > 0
-        ? allKnownUploads.find((u) => !coveredUploadIds.has(u.id))
-        : undefined;
-
-    const rawMatchedFiles = matchUploadedFiles(
+    const matchResult = matchUploadedFilesDetailed(
       rawQuery,
       allKnownUploads,
       user?.section,
       isBoss
     );
+    const {
+      exactMatches: rawMatchedFiles,
+      nearMatches: sameKindNearMatches,
+      missingRefs,
+      intent: fileIntent,
+    } = matchResult;
+
+    // Strictly hide personal_cards & wrong-section uploads from Gemini's catalog too!
+    const visibleCatalogUploads = allKnownUploads.filter((u) =>
+      isItemVisibleToUser(u, user?.section, isBoss, fileIntent.wantsPersonalCards)
+    );
+
+    const learnedEntries = initialLearnedEntries;
+    const coveredUploadIds = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
+    const uploadBacklogItem =
+      geminiActive && visibleCatalogUploads.length > 0
+        ? visibleCatalogUploads.find((u) => !coveredUploadIds.has(u.id))
+        : undefined;
+
     const hasResourceTopicIntent =
-      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5])\b/i.test(
+      fileIntent.mode === 'fetch_exact_file' ||
+      fileIntent.mode === 'list_files' ||
+      fileIntent.requestedRefs.length > 0 ||
+      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution\s*pdf|solutions\s*(?:pdf|file)|unit[\s\-]*[1-5]|experiments?|expts?|exp[\s._\-]*\d+|practicals?|labs?)\b/i.test(
         rawQuery
       );
     const hasUploadOrDocReference =
-      /\b(assignment|assign|asignment|assignments|notes|question\s*(?:bank|paper)|paper|papers|pyq|pyqs|end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|timetable|time\s*table|datesheet|schedule|syllabus|calendar|sheet|sheets|solution|solutions|pdf|pdfs|file|files|uploaded|upload|document|docs|unit[\s\-]*[1-5])\b/i.test(
-        rawQuery
-      ) ||
-      /\b(solve|explain|read|check|summarize|summary|answer)\s+(?:this|the|my|full|all|above|that|uploaded|pdf|file|doc|sheet|paper|assignment)\b/i.test(
+      hasResourceTopicIntent ||
+      /\b(pdf|pdfs|file|files|uploaded|upload|document|docs|solution|solutions)\b/i.test(rawQuery) ||
+      /\b(solve|explain|read|check|summarize|summary|answer)\s+(?:this|the|my|full|all|above|that|uploaded|pdf|file|doc|sheet|paper|assignment|exp|experiment|lab)\b/i.test(
         rawQuery
       );
     const isSpecificQuestionOrTheory =
-      !wantsFileExplicitly &&
-      !hasUploadOrDocReference &&
-      (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|derivation|difference|meaning|numerical|calculate|formula|code\s+(?:and|or)\s+concept|concept\s+samjhao|quality\s*factor|resonanc|meissner)\b/i.test(
-        rawQuery
-      ) ||
-        /\b(solve|program|code|write)\b/i.test(rawQuery));
+      fileIntent.mode === 'solve_or_explain' ||
+      (!wantsFileExplicitly &&
+        !hasUploadOrDocReference &&
+        (/\b(q\.?\s*\d|question\s*\d|break\s+in|explain|what\s+is|how\s+does|kya\s+hota|samjhao|example|why|derive|derivation|difference|meaning|numerical|calculate|formula|code\s+(?:and|or)\s+concept|concept\s+samjhao|quality\s*factor|resonanc|meissner)\b/i.test(
+          rawQuery
+        ) ||
+          /\b(solve|program|code|write)\b/i.test(rawQuery)));
     const isExplicitContinuation =
       priorAssistantText.length > 80 &&
       /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|remaining|baki|baaki|why\s+is|step\s*by\s*step|q\.?\s*\d|part\s*[a-z0-9])\b/i.test(
@@ -1951,30 +1968,27 @@ export async function POST(req: NextRequest) {
           }
         : undefined;
 
-    // Smart PDF & Full-Solve Rule:
-    // 1. contextMatchedFiles ALWAYS feeds matched uploaded files (or previously shown upload on follow-up) to Gemini so solving/explaining uploaded files works 100%!
-    // 2. matchedFiles (UI download cards) shows each card ONCE unless the user explicitly asks for the file/PDF again (zero spam, saves bandwidth!).
+    // 1. contextMatchedFiles feeds ONLY strict exact matches (never unrelated files!) to Gemini.
+    // 2. matchedFiles (UI download cards) always shows exact matches when user explicitly requests a file/upload/experiment!
     const priorReferencedUploads =
-      isExplicitContinuation && alreadyShownUploadIds.size > 0
-        ? allKnownUploads.filter((u) => alreadyShownUploadIds.has(u.id)).slice(0, 2)
+      isExplicitContinuation && alreadyShownUploadIds.size > 0 && fileIntent.mode !== 'fetch_exact_file'
+        ? visibleCatalogUploads.filter((u) => alreadyShownUploadIds.has(u.id)).slice(0, 2)
         : [];
     const contextMatchedFiles = ephemeralAttachment
       ? []
       : rawMatchedFiles.length > 0 && (wantsFileExplicitly || hasResourceTopicIntent || hasUploadOrDocReference)
-      ? rawMatchedFiles.slice(0, 3)
+      ? rawMatchedFiles.slice(0, 4)
       : priorReferencedUploads;
     const matchedFiles = ephemeralAttachment
       ? []
+      : fileIntent.mode === 'fetch_exact_file' || fileIntent.mode === 'list_files'
+      ? rawMatchedFiles
       : wantsFileExplicitly
-      ? (rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id)).length > 0
-          ? rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id))
-          : wantsPdfOrRepeatExplicitly
-          ? rawMatchedFiles.slice(0, 2)
-          : [])
+      ? rawMatchedFiles.filter((f) => wantsPdfOrRepeatExplicitly || !alreadyShownUploadIds.has(f.id))
       : isSpecificQuestionOrTheory || isExplicitContinuation
       ? []
       : hasResourceTopicIntent || hasUploadOrDocReference
-      ? rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 2)
+      ? rawMatchedFiles.filter((f) => !alreadyShownUploadIds.has(f.id)).slice(0, 3)
       : [];
 
     const matchedLearned = matchLearnedKnowledge(rawQuery, learnedEntries, 16, isBoss);
@@ -1990,24 +2004,51 @@ export async function POST(req: NextRequest) {
     const addStaticDoc = (label: string, url: string) => {
       const baseName = url.split('/').pop()?.toLowerCase() || '';
       if (baseName && matchedFileNames.has(baseName)) return;
-      if (!wantsPdfOrRepeatExplicitly && alreadyShownPaperUrls.has(url)) return;
+      if (!wantsPdfOrRepeatExplicitly && fileIntent.mode !== 'fetch_exact_file' && alreadyShownPaperUrls.has(url)) return;
       if (!staticDocCandidates.some((d) => d.url === url)) {
         staticDocCandidates.push({ label, url });
       }
     };
 
+    const requestedAssignNums = new Set(
+      fileIntent.requestedRefs.filter((r) => r.kind === 'assignment').map((r) => r.num)
+    );
+    const requestedUnitNums = new Set(
+      fileIntent.requestedRefs.filter((r) => r.kind === 'unit').map((r) => r.num)
+    );
+    const requestedExpNums = new Set(
+      fileIntent.requestedRefs.filter((r) => r.kind === 'experiment').map((r) => r.num)
+    );
+
     const allowStaticMatch =
       !ephemeralAttachment &&
       !isSpecificQuestionOrTheory &&
+      requestedExpNums.size === 0 && // Experiments come strictly from uploaded files, never static papers/assignments
       (wantsFileExplicitly || hasResourceTopicIntent || hasUploadOrDocReference);
     if (allowStaticMatch) {
       if (hasCppWord && hasAssignWord) {
-        if (isAssign2Req || !isAssign3Req) addStaticDoc('📘 C++ Solved Assignment No. 2 (PDF)', '/cpp_assignment_2.pdf');
-        if (isAssign3Req || !isAssign2Req) addStaticDoc('📙 C++ Solved Assignment No. 3 (PDF)', '/cpp_assignment_3.pdf');
+        if (requestedAssignNums.size === 0 && requestedUnitNums.size === 0) {
+          addStaticDoc('📘 C++ Solved Assignment No. 2 (PDF)', '/cpp_assignment_2.pdf');
+          addStaticDoc('📙 C++ Solved Assignment No. 3 (PDF)', '/cpp_assignment_3.pdf');
+        } else {
+          if (requestedAssignNums.has(2) || requestedUnitNums.has(2)) {
+            addStaticDoc('📘 C++ Solved Assignment No. 2 (PDF)', '/cpp_assignment_2.pdf');
+          }
+          if (requestedAssignNums.has(3) || requestedUnitNums.has(3)) {
+            addStaticDoc('📙 C++ Solved Assignment No. 3 (PDF)', '/cpp_assignment_3.pdf');
+          }
+        }
       }
-      if (/\b(ee|bee|electrical|25el101)\b/i.test(rawQuery) && (hasAssignWord || /\bunit[\s\-]*2\b/i.test(rawQuery) || wantsFileExplicitly)) {
-        addStaticDoc('⚡ EE Unit-2 Official Assignment (PDF)', '/Assignment_Unit-2_EE.pdf');
-        if (/\b(sol|solution|solutions|solved|answer)\b/i.test(rawQuery) || wantsFileExplicitly) {
+      if (
+        /\b(ee|bee|electrical|25el101)\b/i.test(rawQuery) &&
+        (hasAssignWord || requestedUnitNums.has(2) || (wantsFileExplicitly && requestedAssignNums.size === 0 && requestedUnitNums.size === 0)) &&
+        (requestedAssignNums.size === 0 || requestedAssignNums.has(2)) &&
+        (requestedUnitNums.size === 0 || requestedUnitNums.has(2))
+      ) {
+        if (!fileIntent.wantsSolutionDoc) {
+          addStaticDoc('⚡ EE Unit-2 Official Assignment (PDF)', '/Assignment_Unit-2_EE.pdf');
+        }
+        if (fileIntent.wantsSolutionDoc || !fileIntent.wantsQuestionBank) {
           addStaticDoc('⚡ EE Unit-2 Solved Assignment (PDF)', '/ee_assignment_2_solutions.pdf');
         }
       }
@@ -2044,7 +2085,6 @@ export async function POST(req: NextRequest) {
           } else if (asksMt2 && !asksMt1 && !asksEndTerm) {
             addStaticDoc(`🟣 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
           } else {
-            // Return End-Term PYQs + MT-2 / MT-1 cleanly when user asks generally or asks for all
             matchedPaper.endTermFiles.forEach((ef) => addStaticDoc(ef.label, ef.url));
             if (asksAll || (!asksMt1 && !asksMt2)) {
               addStaticDoc(`🟣 ${matchedPaper.shortName} Official MT-2 Paper`, matchedPaper.mt2Files[0]);
@@ -2055,7 +2095,6 @@ export async function POST(req: NextRequest) {
             }
           }
         } else if (asksEndTerm || (/\bpyq|pyqs\b/i.test(rawQuery) && !asksMt1 && !asksMt2)) {
-          // Return all End-Term last-year PYQ PDFs directly in Chat
           SEM1_PAPERS.forEach((p) => {
             if (p.endTermFiles.length > 0) {
               addStaticDoc(p.endTermFiles[0].label, p.endTermFiles[0].url);
@@ -2071,6 +2110,119 @@ export async function POST(req: NextRequest) {
       .map((d) => `\n[DOWNLOAD_PAPER|${d.label}|${d.url}]`)
       .join('');
 
+    // ========================================================================
+    // 4B. STRICT DETERMINISTIC FILE-RETURN ROUTER (ZERO HALLUCINATION, 0ms!)
+    // ========================================================================
+    if (!ephemeralAttachment && (fileIntent.mode === 'fetch_exact_file' || fileIntent.mode === 'list_files')) {
+      // Exact upload(s) found -> return ONLY those verified file cards immediately!
+      if (matchedFiles.length > 0) {
+        const headingLabel =
+          fileIntent.mode === 'list_files'
+            ? `📂 **Portal Files Found (${matchedFiles.length}):**`
+            : matchedFiles.length === 1
+            ? `✅ **Exact Uploaded File Found:**`
+            : `✅ **Exact Matching Uploaded Files (${matchedFiles.length}):**`;
+        const summaryLines = matchedFiles
+          .map((f, idx) => {
+            const about =
+              f.aiSummary ||
+              f.description ||
+              (f.extractedText ? f.extractedText.slice(0, 140) : `${f.fileType.toUpperCase()} file`);
+            return `${idx + 1}. **${f.title}** *(\`${f.fileName}\`)*\n   ↳ ${about}`;
+          })
+          .join('\n\n');
+        const firstTitle = matchedFiles[0].title.slice(0, 34);
+        return NextResponse.json({
+          reply: redactConfidentialIdentity(
+            redactPrivateStudentForNonBoss(
+              formatRoleReply(
+                `${headingLabel}\n\n${summaryLines}${cppPdfBlock}${fileTagsBlock}\n\n*Neeche **Open** ya **Download** button par tap karo!* 👇`,
+                `Explain ${firstTitle}`,
+                'Show all uploaded files 📂'
+              ),
+              isBoss
+            ),
+            rawQuery
+          ),
+          matchedUploads: matchedFiles,
+          geminiActive: false,
+          geminiConfigured: geminiActive,
+          learnedCount: visibleLearnedTotal,
+          strictFileMatch: true,
+        });
+      }
+
+      // Specific numbered resource (e.g., "give me experiment 8") is MISSING -> refuse to fabricate or attach wrong files!
+      if (missingRefs.length > 0 && staticDocCandidates.length === 0) {
+        const refLabel = missingRefs.map((r) => formatResourceRefLabel(r)).join(', ');
+        const availableNote =
+          sameKindNearMatches.length > 0
+            ? `\n\n### 📁 Available Related Uploads *(Note: ${refLabel} is NOT among these)*:\n${sameKindNearMatches
+                .map((m, i) => `${i + 1}. **${m.title}** *(\`${m.fileName}\`)*`)
+                .join('\n')}`
+            : `\n\n*(Abhi is category ki koi uploaded file portal par nahi mili — **Folders** tab me sab uploaded files sorted milengi.)*`;
+        return NextResponse.json({
+          reply: redactConfidentialIdentity(
+            redactPrivateStudentForNonBoss(
+              formatRoleReply(
+                `❌ **${refLabel} ki uploaded file abhi portal par nahi mili.**\n\nMaine jaan-bujhkar koi galat/unrelated file ya apne mann se banaya hua unverified solution attach nahi kiya hai.${availableNote}\n\n💡 *Agar tum chahte ho ki main **${refLabel}** ka concept/theory alag se samjhaun, toh likho: **"Explain ${refLabel}"**.*`,
+                `Explain ${refLabel}`,
+                'Show all uploaded files 📂'
+              ),
+              isBoss
+            ),
+            rawQuery
+          ),
+          matchedUploads: [],
+          geminiActive: false,
+          geminiConfigured: geminiActive,
+          learnedCount: visibleLearnedTotal,
+          missingFileRefs: missingRefs.map((r) => formatResourceRefLabel(r)),
+        });
+      }
+
+      // Exact static PDF match (e.g. End-Term papers, syllabus, academic calendar, timetable) when no upload matched
+      if (staticDocCandidates.length > 0 && fileIntent.mode === 'fetch_exact_file') {
+        const docSummary = staticDocCandidates
+          .slice(0, paperLimit)
+          .map((d, i) => `${i + 1}. **${d.label}**`)
+          .join('\n');
+        return NextResponse.json({
+          reply: redactConfidentialIdentity(
+            redactPrivateStudentForNonBoss(
+              formatRoleReply(
+                `✅ **Exact Portal Document${staticDocCandidates.length > 1 ? 's' : ''} Ready (${staticDocCandidates.slice(0, paperLimit).length}):**\n\n${docSummary}${cppPdfBlock}\n\n*Direct **View** ya **Download** par tap karo!* 👇`,
+                'Show all uploaded files 📂',
+                'Solve full AI MT2 paper'
+              ),
+              isBoss
+            ),
+            rawQuery
+          ),
+          matchedUploads: [],
+          geminiActive: false,
+          geminiConfigured: geminiActive,
+          learnedCount: visibleLearnedTotal,
+          strictFileMatch: true,
+        });
+      }
+
+      // User explicitly asked to list all files but portal vault has 0 matching files
+      if (fileIntent.mode === 'list_files') {
+        return NextResponse.json({
+          reply: formatRoleReply(
+            `📂 **Abhi is search/category ke liye koi uploaded file portal par nahi hai.**\n\nSaare available documents aur subject folders dekhne ke liye neeche **Folders** tab open karo!`,
+            'Show all uploaded files 📂',
+            'End-Term papers dikhao'
+          ),
+          matchedUploads: [],
+          geminiActive: false,
+          geminiConfigured: geminiActive,
+          learnedCount: visibleLearnedTotal,
+        });
+      }
+    }
+
     let geminiError: string | undefined;
     if (geminiActive) {
       const geminiResult = await generateGeminiChatReply({
@@ -2084,7 +2236,7 @@ export async function POST(req: NextRequest) {
         websiteKnowledgeDigest: getFullWebsiteKnowledgeDigest(user?.section || 'CSE-2', isBoss, rawQuery),
         liveSiteSnapshot: body.liveSiteSnapshot as LiveSiteSnapshot | undefined,
         learnedFacts: matchedLearned,
-        allUploadsCatalog: allKnownUploads as UploadedFileContextItem[],
+        allUploadsCatalog: visibleCatalogUploads as UploadedFileContextItem[],
         matchedFiles: contextMatchedFiles as UploadedFileContextItem[],
         ephemeralAttachment,
       });
