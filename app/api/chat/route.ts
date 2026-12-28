@@ -288,12 +288,7 @@ const g = globalThis as unknown as {
 
 if (!g.__SHINIGAMI_MATRIX__) {
   g.__SHINIGAMI_MATRIX__ = {
-    marketplace: [
-      { id: 'm1', title: 'Casio FX-991CW Scientific Calculator', price: '₹750', tag: 'Calculator', seller: 'Senior (3rd Year)', sellerId: 'SENIOR', contact: '9811223344', icon: '🧮', seized: false },
-      { id: 'm2', title: 'Omega Mini Drafter with Sheet Roller Container', price: '₹280', tag: 'Drafter', seller: 'Mech Senior', sellerId: 'SENIOR', contact: '9877665544', icon: '📐', seized: false },
-      { id: 'm3', title: 'Higher Engineering Mathematics (B.S. Grewal)', price: '₹400', tag: 'Book', seller: 'CSE 2nd Year', sellerId: 'SENIOR', contact: '9988776655', icon: '📚', seized: false },
-      { id: 'm4', title: 'Engineering Graphics Drawing Kit + Roller Scale', price: '₹180', tag: 'Kit', seller: 'Hostel Block A', sellerId: 'SENIOR', contact: '9123456780', icon: '✏️', seized: false },
-    ],
+    marketplace: [],
     broadcast: '',
     broadcastId: 0,
     bans: [],
@@ -365,7 +360,10 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
     const sa = loaded.audioStingerAll;
     MATRIX.audioStingerAll = sa && typeof sa.triggeredAt === 'number' && nowLoad - sa.triggeredAt < 45000 ? sa : null;
   }
-  if (Array.isArray(loaded.marketplace)) MATRIX.marketplace = loaded.marketplace;
+  if (Array.isArray(loaded.marketplace)) {
+    const legacySeedIds = new Set(['m1', 'm2', 'm3', 'm4']);
+    MATRIX.marketplace = loaded.marketplace.filter((item) => item && !legacySeedIds.has(item.id));
+  }
   if (typeof loaded.broadcast === 'string') MATRIX.broadcast = loaded.broadcast;
   if (typeof loaded.broadcastId === 'number') MATRIX.broadcastId = loaded.broadcastId;
   if (Array.isArray(loaded.ikaRequests)) MATRIX.ikaRequests = loaded.ikaRequests;

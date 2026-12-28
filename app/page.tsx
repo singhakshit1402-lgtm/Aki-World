@@ -36,6 +36,7 @@ import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
 import FoldersExplorer from '@/components/FoldersExplorer';
 import BunkMasterStudio from '@/components/BunkMasterStudio';
+import DailyHinglishPromo from '@/components/DailyHinglishPromo';
 import {
   extractAssignmentDueDate,
   getDueStatusInfo,
@@ -531,12 +532,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
   },
 ];
 
-const DEFAULT_MARKETPLACE: MarketplaceItem[] = [
-  { id: 'm1', title: 'Casio FX-991CW Scientific Calculator', price: '₹750', tag: 'Calculator', seller: 'Senior (3rd Year)', contact: '9811223344', icon: '🧮', seized: false },
-  { id: 'm2', title: 'Omega Mini Drafter with Sheet Roller Container', price: '₹280', tag: 'Drafter', seller: 'Mech Senior', contact: '9877665544', icon: '📐', seized: false },
-  { id: 'm3', title: 'Higher Engineering Mathematics (B.S. Grewal)', price: '₹400', tag: 'Book', seller: 'CSE 2nd Year', contact: '9988776655', icon: '📚', seized: false },
-  { id: 'm4', title: 'Engineering Graphics Drawing Kit + Roller Scale', price: '₹180', tag: 'Kit', seller: 'Hostel Block A', contact: '9123456780', icon: '✏️', seized: false },
-];
+const LEGACY_SEEDED_MARKET_IDS = new Set(['m1', 'm2', 'm3', 'm4']);
+const DEFAULT_MARKETPLACE: MarketplaceItem[] = [];
 
 const ACADEMIC_HOLIDAYS: AcademicHoliday[] = OFFICIAL_ACADEMIC_HOLIDAYS;
 
@@ -5322,14 +5319,17 @@ export default function CampusAIChat() {
       const savedMarket = localStorage.getItem(MARKETPLACE_STORAGE_KEY);
       if (savedMarket) {
         const parsedM: MarketplaceItem[] = JSON.parse(savedMarket);
-        if (Array.isArray(parsedM) && parsedM.length > 0) {
-          setMarketplaceItems(parsedM);
-          return parsedM;
+        if (Array.isArray(parsedM)) {
+          const cleaned = parsedM.filter((it) => it && !LEGACY_SEEDED_MARKET_IDS.has(it.id));
+          setMarketplaceItems(cleaned);
+          localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(cleaned));
+          return cleaned;
         }
       } else {
-        localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(DEFAULT_MARKETPLACE));
+        localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify([]));
       }
     } catch {}
+    setMarketplaceItems([]);
     return DEFAULT_MARKETPLACE;
   }, []);
 
@@ -5701,8 +5701,9 @@ export default function CampusAIChat() {
           return;
         }
         if (Array.isArray(data.marketplace)) {
-          setMarketplaceItems(data.marketplace);
-          localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(data.marketplace));
+          const cleanedMarket = data.marketplace.filter((it: MarketplaceItem) => it && !LEGACY_SEEDED_MARKET_IDS.has(it.id));
+          setMarketplaceItems(cleanedMarket);
+          localStorage.setItem(MARKETPLACE_STORAGE_KEY, JSON.stringify(cleanedMarket));
         }
 
         // Check for new Sovereign Broadcast -> Trigger Flying Animation + Bell + Device Notification
@@ -7426,6 +7427,15 @@ export default function CampusAIChat() {
       opts?: { allowExplicitUserRequest?: boolean; countExplicitTaste?: boolean; lockQueue?: boolean; queueLabel?: string }
     ) => {
       const allowExplicit = Boolean(opts?.allowExplicitUserRequest);
+      const isCuratedMoodSong = Boolean(
+        song.moodId && STUDENT_MOOD_PLAYLISTS.some((m) => m.id === song.moodId)
+      );
+      const isLikedOrCustomPlaylistSong =
+        likedSongs.some((s) => s.id === song.id) ||
+        userPlaylists.some((p) => p.songs.some((x) => x.id === song.id));
+      // Only cache songs the user actually chose: clicked search plays, Liked Songs, own playlists, and curated Mood playlists (never random/auto-mix!)
+      const shouldCacheThisSong =
+        allowExplicit || isCuratedMoodSong || isLikedOrCustomPlaylistSong;
       if (typeof opts?.lockQueue === 'boolean') {
         queueLockedRef.current = opts.lockQueue;
         queueLabelRef.current = opts.queueLabel || '';
@@ -7557,7 +7567,7 @@ export default function CampusAIChat() {
                 sourceProvider: persistedMeta.sourceProvider || 'jiosaavn',
               };
               songFetchCacheRef.current[song.id] = info;
-              if (info.previewUrl) {
+              if (info.previewUrl && shouldCacheThisSong) {
                 void cacheSongAudioOffline(song, info.previewUrl, false);
               }
             } else {
@@ -7602,7 +7612,7 @@ export default function CampusAIChat() {
                 };
                 songFetchCacheRef.current[song.id] = info;
                 persistSongMeta(song.id, info);
-                if (info.previewUrl) {
+                if (info.previewUrl && shouldCacheThisSong) {
                   void cacheSongAudioOffline(song, info.previewUrl, false);
                 }
               } catch (fetchErr) {
@@ -8392,7 +8402,16 @@ export default function CampusAIChat() {
       } else if (snap.showHomeFilesDropdown && snap.currentWindow === 'home') {
         setShowHomeFilesDropdown(false);
       } else if (snap.currentWindow !== 'home' && snap.currentWindow !== 'boss_intro') {
-        setCurrentWindow('home');
+        const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
+        const notHandled = window.dispatchEvent(stepEv);
+        if (notHandled) {
+          setCurrentWindow('home');
+        } else {
+          // Keep current window on history stack so next Back steps out cleanly one layer at a time
+          try {
+            window.history.pushState({ ikaLayer: `win:${snap.currentWindow}` }, '');
+          } catch {}
+        }
       } else {
         suppressPushRef.current = false;
       }
@@ -8508,7 +8527,10 @@ export default function CampusAIChat() {
           }, 160);
         }
       } else if (snap.currentWindow !== 'home') {
-        setCurrentWindow('home');
+        const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
+        if (window.dispatchEvent(stepEv)) {
+          setCurrentWindow('home');
+        }
       } else {
         setShowHomeFilesDropdown(false);
       }
@@ -9476,7 +9498,7 @@ export default function CampusAIChat() {
           }
           return { idx: nextIdx, cycle: prev.cycle };
         }),
-      3800
+      6500
     );
     return () => window.clearInterval(timer);
   }, [currentWindow, isRollerPaused, rollerSlides.length]);
@@ -13249,8 +13271,13 @@ export default function CampusAIChat() {
             {currentWindow !== 'home' && (
               <button
                 type="button"
-                aria-label="Back to Home"
-                onClick={() => setCurrentWindow('home')}
+                aria-label="Back"
+                onClick={() => {
+                  const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
+                  if (window.dispatchEvent(stepEv)) {
+                    setCurrentWindow('home');
+                  }
+                }}
                 className="md:hidden w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white flex items-center justify-center cursor-pointer flex-shrink-0 active:scale-95 transition"
               >
                 <IconBack className="w-4 h-4" />
@@ -13586,7 +13613,7 @@ export default function CampusAIChat() {
                               isUploadSlide ? 'bg-emerald-400' : 'bg-sky-400'
                             }`}
                             style={{
-                              animation: 'rollerProgress 3.8s linear forwards',
+                              animation: 'rollerProgress 6.5s linear forwards',
                               animationPlayState: isRollerPaused ? 'paused' : 'running',
                             }}
                           />
@@ -17677,6 +17704,20 @@ export default function CampusAIChat() {
           </div>
         </div>
       )}
+
+      {/* DAILY RANDOM-FREE-TIME HINGLISH MARKETING MESSAGE (MAX 1/DAY, 0 API COST) */}
+      <DailyHinglishPromo
+        active={Boolean(
+          currentUser &&
+            !inAppViewerDoc &&
+            !assignmentDonePrompt &&
+            currentWindow !== 'papers' &&
+            currentWindow !== 'assignments' &&
+            currentWindow !== 'timetable' &&
+            currentWindow !== 'boss_intro'
+        )}
+        onNavigate={(target) => setCurrentWindow(target)}
+      />
 
       {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER WITH OFFLINE CACHING & BACK PROTECTION */}
       <InAppDocumentModal doc={inAppViewerDoc} onClose={handleCloseInAppViewer} />

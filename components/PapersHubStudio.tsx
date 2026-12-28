@@ -131,8 +131,16 @@ export default function PapersHubStudio({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSubjectModalOpen(false);
     };
+    const onStepBack = (e: Event) => {
+      e.preventDefault();
+      setSubjectModalOpen(false);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('ika:step-back', onStepBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('ika:step-back', onStepBack);
+    };
   }, [subjectModalOpen]);
 
   const handleSharePaper = useCallback(async (url: string, label: string, key: string) => {

@@ -242,6 +242,18 @@ export default function StudentMoodPlaylists({
   const [liveWebError, setLiveWebError] = useState<string>('');
   const searchAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
+  const suppressNextSuggestRef = useRef<boolean>(false);
+
+  // Step-by-step Back: return to Music Studio home before leaving the Music view
+  useEffect(() => {
+    if (stage.kind === 'home') return;
+    const onStepBack = (e: Event) => {
+      e.preventDefault();
+      setStage({ kind: 'home' });
+    };
+    window.addEventListener('ika:step-back', onStepBack);
+    return () => window.removeEventListener('ika:step-back', onStepBack);
+  }, [stage.kind]);
   const [showQueuePanel, setShowQueuePanel] = useState<boolean>(false);
   const [showSleepMenu, setShowSleepMenu] = useState<boolean>(false);
   const [playlistPickerSongId, setPlaylistPickerSongId] = useState<string | null>(null);
@@ -566,6 +578,12 @@ export default function StudentMoodPlaylists({
   useEffect(() => {
     const clean = liveWebQuery.trim();
     if (suggestAbortRef.current) suggestAbortRef.current.abort();
+    if (suppressNextSuggestRef.current) {
+      suppressNextSuggestRef.current = false;
+      setLiveSuggestions([]);
+      setIsSuggesting(false);
+      return;
+    }
     if (clean.length < 3) {
       if (searchAbortRef.current) searchAbortRef.current.abort();
       setLiveSuggestions([]);
@@ -1482,6 +1500,9 @@ export default function StudentMoodPlaylists({
                               key={`home-sug-${sug.id}`}
                               type="button"
                               onClick={() => {
+                                suppressNextSuggestRef.current = true;
+                                setLiveSuggestions([]);
+                                setIsSuggesting(false);
                                 setLiveWebQuery(sug.query);
                                 setStage({ kind: 'search' });
                                 void runLiveWebSearch(sug.query);
@@ -1560,6 +1581,9 @@ export default function StudentMoodPlaylists({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    suppressNextSuggestRef.current = true;
+                    setLiveSuggestions([]);
+                    setIsSuggesting(false);
                     void runLiveWebSearch();
                   }}
                   className="flex flex-col sm:flex-row gap-2"
@@ -1617,6 +1641,9 @@ export default function StudentMoodPlaylists({
                           data-testid="live-search-suggestion-item"
                           type="button"
                           onClick={() => {
+                            suppressNextSuggestRef.current = true;
+                            setLiveSuggestions([]);
+                            setIsSuggesting(false);
                             setLiveWebQuery(sug.query);
                             void runLiveWebSearch(sug.query);
                           }}

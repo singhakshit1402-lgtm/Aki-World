@@ -277,6 +277,7 @@ export default function BunkMasterStudio({
                   value={totalClasses}
                   onChange={(e) => {
                     onChangeTotal(Math.max(0, parseInt(e.target.value, 10) || 0));
+                    setSimBunks(0);
                     setLastSyncedDate(todayYmd);
                   }}
                   className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-sm font-mono font-bold text-white outline-none focus:border-sky-400"
@@ -290,6 +291,7 @@ export default function BunkMasterStudio({
                   value={attendedClasses}
                   onChange={(e) => {
                     onChangeAttended(Math.max(0, parseInt(e.target.value, 10) || 0));
+                    setSimBunks(0);
                     setLastSyncedDate(todayYmd);
                   }}
                   className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-sm font-mono font-bold text-white outline-none focus:border-emerald-400"

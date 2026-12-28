@@ -301,6 +301,18 @@ export default function FoldersExplorer({
   const shownFiles = searchResult ? searchResult.exactMatches : baseList;
   const isDrilledIn = Boolean(activeBucket || activeSubject || trimmedQuery);
 
+  useEffect(() => {
+    if (!isDrilledIn) return;
+    const onStepBack = (e: Event) => {
+      e.preventDefault();
+      setActiveBucket(null);
+      setActiveSubject(null);
+      setSearchQuery('');
+    };
+    window.addEventListener('ika:step-back', onStepBack);
+    return () => window.removeEventListener('ika:step-back', onStepBack);
+  }, [isDrilledIn]);
+
   const primaryCards: Array<{
     id: SmartBucketId;
     title: string;
