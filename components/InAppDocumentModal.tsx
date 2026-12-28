@@ -233,6 +233,18 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
 
   const dueInfo = useMemo(() => getDueStatusInfo(doc?.dueDate), [doc?.dueDate]);
 
+  useEffect(() => {
+    if (!doc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [doc, onClose]);
+
   if (!doc) return null;
 
   const isImageDoc =

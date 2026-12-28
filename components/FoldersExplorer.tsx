@@ -23,6 +23,7 @@ import {
   matchUploadedFilesDetailed,
   sortUploadsNaturally,
 } from '@/lib/fileIntentEngine';
+import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 import {
   IconBack,
   IconChecklist,
@@ -299,19 +300,16 @@ export default function FoldersExplorer({
   }, [trimmedQuery, baseList, userSection, isBoss]);
 
   const shownFiles = searchResult ? searchResult.exactMatches : baseList;
-  const isDrilledIn = Boolean(activeBucket || activeSubject || trimmedQuery);
+  const isFolderPicked = Boolean(activeBucket || activeSubject);
+  const isDrilledIn = Boolean(isFolderPicked || trimmedQuery);
 
-  useEffect(() => {
-    if (!isDrilledIn) return;
-    const onStepBack = (e: Event) => {
-      e.preventDefault();
-      setActiveBucket(null);
-      setActiveSubject(null);
-      setSearchQuery('');
-    };
-    window.addEventListener('ika:step-back', onStepBack);
-    return () => window.removeEventListener('ika:step-back', onStepBack);
-  }, [isDrilledIn]);
+  const resetFolderDrill = () => {
+    setActiveBucket(null);
+    setActiveSubject(null);
+    setSearchQuery('');
+  };
+
+  useNavBackLayer(isFolderPicked, 'folders:drill', resetFolderDrill, 'subview');
 
   const primaryCards: Array<{
     id: SmartBucketId;
@@ -374,9 +372,9 @@ export default function FoldersExplorer({
             <button
               type="button"
               onClick={() => {
-                if (activeBucket || activeSubject || trimmedQuery) {
-                  setActiveBucket(null);
-                  setActiveSubject(null);
+                if (isFolderPicked) {
+                  closeNavLayer('folders:drill', resetFolderDrill);
+                } else if (trimmedQuery) {
                   setSearchQuery('');
                 } else {
                   onBackHome();

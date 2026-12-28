@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 import {
   buildTasteMatchedSongs,
   buildWorldTasteSearchQueries,
@@ -244,19 +245,31 @@ export default function StudentMoodPlaylists({
   const suggestAbortRef = useRef<AbortController | null>(null);
   const suppressNextSuggestRef = useRef<boolean>(false);
 
-  // Step-by-step Back: return to Music Studio home before leaving the Music view
-  useEffect(() => {
-    if (stage.kind === 'home') return;
-    const onStepBack = (e: Event) => {
-      e.preventDefault();
-      setStage({ kind: 'home' });
-    };
-    window.addEventListener('ika:step-back', onStepBack);
-    return () => window.removeEventListener('ika:step-back', onStepBack);
-  }, [stage.kind]);
   const [showQueuePanel, setShowQueuePanel] = useState<boolean>(false);
   const [showSleepMenu, setShowSleepMenu] = useState<boolean>(false);
   const [playlistPickerSongId, setPlaylistPickerSongId] = useState<string | null>(null);
+
+  const returnToMusicHome = useCallback(() => {
+    closeNavLayer('music:stage', () => setStage({ kind: 'home' }));
+  }, []);
+
+  const closeQueuePanel = useCallback(() => {
+    closeNavLayer('music:queue', () => setShowQueuePanel(false));
+  }, []);
+
+  const closeSleepMenu = useCallback(() => {
+    closeNavLayer('music:sleep', () => setShowSleepMenu(false));
+  }, []);
+
+  const closePlaylistPicker = useCallback(() => {
+    closeNavLayer('music:playlist-picker', () => setPlaylistPickerSongId(null));
+  }, []);
+
+  // Step-by-step Back: close popovers/sheets first, then sub-stage -> Music Home -> Portal Home
+  useNavBackLayer(stage.kind !== 'home', 'music:stage', () => setStage({ kind: 'home' }), 'subview');
+  useNavBackLayer(showQueuePanel, 'music:queue', () => setShowQueuePanel(false), 'overlay');
+  useNavBackLayer(showSleepMenu, 'music:sleep', () => setShowSleepMenu(false), 'overlay');
+  useNavBackLayer(Boolean(playlistPickerSongId), 'music:playlist-picker', () => setPlaylistPickerSongId(null), 'overlay');
   const [worldTasteSongs, setWorldTasteSongs] = useState<QueueSong[]>([]);
   const [isLoadingWorldTaste, setIsLoadingWorldTaste] = useState<boolean>(false);
   const [worldTasteNonce, setWorldTasteNonce] = useState<number>(0);
@@ -833,7 +846,7 @@ export default function StudentMoodPlaylists({
             <button
               type="button"
               data-testid={`add-to-playlist-btn-${song.id}`}
-              onClick={() => setPlaylistPickerSongId(isPickerOpen ? null : song.id)}
+              onClick={() => (isPickerOpen ? closePlaylistPicker() : setPlaylistPickerSongId(song.id))}
               title="Add to any playlist (or create new)"
               className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition ${
                 isPickerOpen
@@ -853,7 +866,7 @@ export default function StudentMoodPlaylists({
                   <span>Add to Playlist</span>
                   <button
                     type="button"
-                    onClick={() => setPlaylistPickerSongId(null)}
+                    onClick={closePlaylistPicker}
                     className="text-slate-300 hover:text-white cursor-pointer"
                   >
                     ✕
@@ -887,7 +900,7 @@ export default function StudentMoodPlaylists({
                     if (created) {
                       onToggleSongInPlaylist?.(created.id, song);
                     }
-                    setPlaylistPickerSongId(null);
+                    closePlaylistPicker();
                   }}
                   className="w-full px-2 py-1.5 rounded-lg bg-[#1DB954]/20 hover:bg-[#1DB954]/35 text-emerald-200 text-[11px] font-bold text-left cursor-pointer border border-emerald-400/30"
                 >
@@ -969,7 +982,7 @@ export default function StudentMoodPlaylists({
             )}
             <button
               type="button"
-              onClick={() => setStage({ kind: 'home' })}
+              onClick={returnToMusicHome}
               className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                 stage.kind === 'home' ? 'bg-[#1DB954] text-black' : 'bg-white/[0.06] text-slate-200'
               }`}
@@ -1070,7 +1083,7 @@ export default function StudentMoodPlaylists({
               <button
                 type="button"
                 data-testid="spotify-nav-home"
-                onClick={() => setStage({ kind: 'home' })}
+                onClick={returnToMusicHome}
                 className={`w-full px-3 py-2.5 rounded-xl text-left text-sm font-bold cursor-pointer flex items-center gap-3 transition ${
                   stage.kind === 'home' ? 'bg-white/12 text-white' : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
                 }`}
@@ -1830,7 +1843,7 @@ export default function StudentMoodPlaylists({
                                   data-testid="delete-playlist-btn"
                                   onClick={() => {
                                     const idToDelete = activeUserPlaylist!.id;
-                                    setStage({ kind: 'home' });
+                                    returnToMusicHome();
                                     onDeletePlaylist?.(idToDelete);
                                   }}
                                   className="px-3 py-1.5 rounded-full bg-rose-600/35 hover:bg-rose-600 border border-rose-400/50 text-xs font-bold text-white cursor-pointer"
@@ -1937,7 +1950,7 @@ export default function StudentMoodPlaylists({
                   )}
                   <button
                     type="button"
-                    onClick={() => setShowQueuePanel(false)}
+                    onClick={closeQueuePanel}
                     className="text-xs text-slate-300 hover:text-white cursor-pointer px-1.5"
                   >
                     ✕
@@ -2156,7 +2169,7 @@ export default function StudentMoodPlaylists({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowSleepMenu((p) => !p)}
+                  onClick={() => (showSleepMenu ? closeSleepMenu() : setShowSleepMenu(true))}
                   className={`px-2 h-7 rounded-lg border text-[10px] font-bold cursor-pointer ${
                     sleepTimerLabel
                       ? 'bg-indigo-500/30 border-indigo-400 text-indigo-100'
@@ -2179,7 +2192,7 @@ export default function StudentMoodPlaylists({
                         type="button"
                         onClick={() => {
                           onSetSleepTimer?.(opt.val);
-                          setShowSleepMenu(false);
+                          closeSleepMenu();
                         }}
                         className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
                       >
@@ -2193,7 +2206,7 @@ export default function StudentMoodPlaylists({
               <button
                 type="button"
                 data-testid="music-queue-toggle"
-                onClick={() => setShowQueuePanel((p) => !p)}
+                onClick={() => (showQueuePanel ? closeQueuePanel() : setShowQueuePanel(true))}
                 className={`px-2.5 h-7 rounded-lg border text-[10px] font-bold cursor-pointer ${
                   showQueuePanel || upNextQueue.length > 0
                     ? 'bg-sky-500/25 border-sky-400/50 text-sky-100'

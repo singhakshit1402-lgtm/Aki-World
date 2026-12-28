@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   buildBossWhatsAppUrls,
@@ -54,6 +55,29 @@ export default function TileAttachments({
   const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
   const [editingDateId, setEditingDateId] = useState<string | null>(null);
   const [draftDate, setDraftDate] = useState<string>('');
+
+  const folderLayerId = `tile:folder:${tileId}`;
+  const lightboxLayerId = `tile:lightbox:${tileId}`;
+
+  const closeFolderView = useCallback(() => {
+    closeNavLayer(folderLayerId, () => setSelectedFolder(null));
+  }, [folderLayerId]);
+
+  const closeLightbox = useCallback(() => {
+    closeNavLayer(lightboxLayerId, () => setSelectedPreviewImage(null));
+  }, [lightboxLayerId]);
+
+  useNavBackLayer(Boolean(selectedFolder), folderLayerId, () => setSelectedFolder(null), 'subview');
+  useNavBackLayer(Boolean(selectedPreviewImage), lightboxLayerId, () => setSelectedPreviewImage(null), 'overlay');
+
+  useEffect(() => {
+    if (!selectedPreviewImage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeLightbox();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedPreviewImage, closeLightbox]);
 
   useEffect(() => {
     setCompletedMap(loadCompletedAssignments());
@@ -426,7 +450,7 @@ export default function TileAttachments({
               <button
                 type="button"
                 data-testid="folder-back-btn"
-                onClick={() => setSelectedFolder(null)}
+                onClick={closeFolderView}
                 className="px-3 py-1 rounded-xl bg-black/60 hover:bg-black/80 border border-white/20 text-xs font-bold text-slate-100 cursor-pointer transition flex items-center gap-1.5"
               >
                 <span>←</span>
@@ -831,7 +855,7 @@ export default function TileAttachments({
       {/* Lightbox Modal for Images */}
       {selectedPreviewImage && (
         <div
-          onClick={() => setSelectedPreviewImage(null)}
+          onClick={closeLightbox}
           className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex items-center justify-center p-4 select-text cursor-zoom-out"
         >
           <div
@@ -867,7 +891,7 @@ export default function TileAttachments({
                   ⬇️ Download
                 </a>
                 <button
-                  onClick={() => setSelectedPreviewImage(null)}
+                  onClick={closeLightbox}
                   className="w-8 h-8 rounded-xl bg-white/10 hover:bg-red-600 text-gray-300 hover:text-white text-xs font-bold cursor-pointer"
                 >
                   ✕

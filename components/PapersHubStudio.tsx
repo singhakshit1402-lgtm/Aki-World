@@ -11,6 +11,7 @@ import {
   normalizeDocCacheKey,
 } from '@/lib/offlineMedia';
 import { buildPaperShareUrl, shareDirectLink } from '@/lib/assignmentMeta';
+import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 
 export type PaperTermTab = 'all' | 'mt1' | 'mt2' | 'endterm';
 
@@ -126,22 +127,22 @@ export default function PapersHubStudio({
   const [directLinkCopied, setDirectLinkCopied] = useState(false);
   const [sharedPaperKey, setSharedPaperKey] = useState<string | null>(null);
 
+  const closeSubjectModal = useCallback(() => {
+    closeNavLayer('papers:subject', () => setSubjectModalOpen(false));
+  }, []);
+
+  useNavBackLayer(subjectModalOpen, 'papers:subject', () => setSubjectModalOpen(false), 'overlay');
+
   useEffect(() => {
     if (!subjectModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSubjectModalOpen(false);
-    };
-    const onStepBack = (e: Event) => {
-      e.preventDefault();
-      setSubjectModalOpen(false);
+      if (e.key === 'Escape') closeSubjectModal();
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('ika:step-back', onStepBack);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('ika:step-back', onStepBack);
     };
-  }, [subjectModalOpen]);
+  }, [subjectModalOpen, closeSubjectModal]);
 
   const handleSharePaper = useCallback(async (url: string, label: string, key: string) => {
     const res = await shareDirectLink({
@@ -595,7 +596,7 @@ export default function PapersHubStudio({
                   role="dialog"
                   aria-modal="true"
                   aria-label={`${activePaper.name} Papers`}
-                  onClick={() => setSubjectModalOpen(false)}
+                  onClick={closeSubjectModal}
                   className="fixed inset-0 z-[150] bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
                 >
                   <section
@@ -668,7 +669,7 @@ export default function PapersHubStudio({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSubjectModalOpen(false)}
+                      onClick={closeSubjectModal}
                       aria-label="Close papers modal"
                       className="w-8 h-8 rounded-full bg-white/10 hover:bg-rose-500/40 border border-white/20 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition"
                     >

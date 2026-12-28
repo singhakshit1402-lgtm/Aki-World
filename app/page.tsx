@@ -38,6 +38,16 @@ import FoldersExplorer from '@/components/FoldersExplorer';
 import BunkMasterStudio from '@/components/BunkMasterStudio';
 import DailyHinglishPromo from '@/components/DailyHinglishPromo';
 import {
+  closeNavLayer,
+  detachNavLayer,
+  ensureNavStack,
+  pushWindowNavLayer,
+  replaceUrlPreservingNav,
+  stepBackNav,
+  unwindNavToHome,
+  useNavBackLayer,
+} from '@/lib/navStack';
+import {
   extractAssignmentDueDate,
   getDueStatusInfo,
   loadCompletedAssignments,
@@ -4179,7 +4189,33 @@ export default function CampusAIChat() {
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [initialAuthError, setInitialAuthError] = useState('');
 
-  const [currentWindow, setCurrentWindow] = useState<WindowView>('home');
+  const [currentWindow, setCurrentWindowRaw] = useState<WindowView>('home');
+  const currentWindowRef = useRef<WindowView>('home');
+  currentWindowRef.current = currentWindow;
+  const inAppViewerDocRef = useRef<InAppDocumentPayload | null>(null);
+  const setCurrentWindow = useCallback((next: WindowView) => {
+    if (next === 'boss_intro') {
+      currentWindowRef.current = 'boss_intro';
+      setCurrentWindowRaw('boss_intro');
+      return;
+    }
+    if (next === 'home') {
+      currentWindowRef.current = 'home';
+      unwindNavToHome(() => {
+        currentWindowRef.current = 'home';
+        setCurrentWindowRaw('home');
+      });
+      return;
+    }
+    const prev = currentWindowRef.current;
+    pushWindowNavLayer(next, prev === 'boss_intro' ? 'home' : prev, (restoreWin) => {
+      const safeWin = restoreWin as WindowView;
+      currentWindowRef.current = safeWin;
+      setCurrentWindowRaw(safeWin);
+    });
+    currentWindowRef.current = next;
+    setCurrentWindowRaw(next);
+  }, []);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>('');
 
@@ -4488,7 +4524,6 @@ export default function CampusAIChat() {
   const liveFlushTimerRef = useRef<number | null>(null);
   const currentUserRef = useRef<StudentUser | null>(null);
   const isBossRef = useRef<boolean>(false);
-  const currentWindowRef = useRef<WindowView>('home');
   const sessionAttachmentsRef = useRef<Record<string, ChatDraftAttachment>>({});
   const hasBossLearnedRef = useRef<boolean>(false);
   const knownLearnedCountRef = useRef<number>(0);
@@ -7197,9 +7232,9 @@ export default function CampusAIChat() {
       }
       // Never pop up spotlight tutorial while student is studying PDFs, papers or assignments
       if (
-        navStateRefs.current.inAppViewerDoc ||
-        navStateRefs.current.currentWindow === 'papers' ||
-        navStateRefs.current.currentWindow === 'assignments'
+        inAppViewerDocRef.current ||
+        currentWindowRef.current === 'papers' ||
+        currentWindowRef.current === 'assignments'
       ) {
         return false;
       }
@@ -8317,66 +8352,128 @@ export default function CampusAIChat() {
     void playSongOnSite(list[prevIdx], list);
   }, [playingTrack, playSongOnSite]);
 
-  // Global In-App Document/PDF Opener + Mobile PWA Back Gesture / History Protection
-  const prevDepthKeyRef = useRef<string>('');
-  const suppressPushRef = useRef<boolean>(false);
+  // Global In-App Document/PDF Opener + Unified Step-by-Step History Stack
   const edgeTouchRef = useRef<{ x: number; y: number } | null>(null);
-  const navStateRefs = useRef({
-    inAppViewerDoc: null as InAppDocumentPayload | null,
-    isUploadModalOpen: false,
-    isRequestBoxModalOpen: false,
-    showInstallHelpSheet: false,
-    showHomeFilesDropdown: false,
-    currentWindow: 'home' as WindowView,
-  });
-
-  useEffect(() => {
-    navStateRefs.current = {
-      inAppViewerDoc,
-      isUploadModalOpen,
-      isRequestBoxModalOpen,
-      showInstallHelpSheet,
-      showHomeFilesDropdown,
-      currentWindow,
-    };
-  }, [inAppViewerDoc, isUploadModalOpen, isRequestBoxModalOpen, showInstallHelpSheet, showHomeFilesDropdown, currentWindow]);
-
-  const activeNavDepthKey = useMemo(() => {
-    if (inAppViewerDoc) return `pdf:${inAppViewerDoc.fileName}`;
-    if (isUploadModalOpen) return 'modal:upload';
-    if (isRequestBoxModalOpen) return 'modal:request';
-    if (showInstallHelpSheet) return 'modal:install';
-    if (currentWindow !== 'home' && currentWindow !== 'boss_intro') return `win:${currentWindow}`;
-    if (showHomeFilesDropdown) return 'home:files';
-    return '';
-  }, [inAppViewerDoc, isUploadModalOpen, isRequestBoxModalOpen, showInstallHelpSheet, currentWindow, showHomeFilesDropdown]);
+  inAppViewerDocRef.current = inAppViewerDoc;
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    try {
-      if (!window.history.state?.ikaBase && !window.history.state?.ikaLayer) {
-        window.history.replaceState({ ikaBase: true }, '');
-      }
-    } catch {}
+    ensureNavStack();
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  const maybePromptAssignmentDone = useCallback((closedDoc: InAppDocumentPayload | null) => {
+    if (!closedDoc || !closedDoc.isAssignment || !closedDoc.uploadId) return;
+    const doneMap = loadCompletedAssignments();
+    if (doneMap[closedDoc.uploadId]) return;
+    window.setTimeout(() => {
+      setAssignmentDonePrompt({
+        id: closedDoc.uploadId!,
+        title: closedDoc.title || closedDoc.fileName,
+        dueDate: closedDoc.dueDate,
+      });
+    }, 160);
+  }, []);
+
+  const dismissInAppViewerLocal = useCallback(() => {
+    const closing = inAppViewerDocRef.current;
+    inAppViewerDocRef.current = null;
+    setInAppViewerDoc(null);
+    maybePromptAssignmentDone(closing);
+  }, [maybePromptAssignmentDone]);
+
+  const handleCloseInAppViewer = useCallback(() => {
+    closeNavLayer('overlay:pdf-viewer', dismissInAppViewerLocal);
+  }, [dismissInAppViewerLocal]);
+
+  const closeUploadModal = useCallback(() => {
+    closeNavLayer('modal:upload', () => setIsUploadModalOpen(false));
+  }, []);
+
+  const closeRequestBoxModal = useCallback(() => {
+    closeNavLayer('modal:request', () => setIsRequestBoxModalOpen(false));
+  }, []);
+
+  const closeInstallHelpSheet = useCallback(() => {
+    closeNavLayer('modal:install', () => setShowInstallHelpSheet(false));
+  }, []);
+
+  const closeAssignmentDonePrompt = useCallback(() => {
+    closeNavLayer('overlay:assignment-done', () => setAssignmentDonePrompt(null));
+  }, []);
+
+  const closeWebsiteShowcaseAd = useCallback(() => {
+    closeNavLayer('overlay:showcase-ad', () => setShowWebsiteShowcaseAd(false));
+  }, []);
+
+  const closeSpotlightModal = useCallback(() => {
+    closeNavLayer('overlay:spotlight', () => setIsSpotlightOpen(false));
+  }, []);
+
+  const closeMusicSpotlight = useCallback(() => {
+    closeNavLayer('overlay:music-spotlight', () => setMusicSpotlightOpen(false));
+  }, []);
+
+  const closeSidebarDrawer = useCallback(() => {
+    closeNavLayer('drawer:sidebar', () => setIsSidebarOpen(false));
+  }, []);
+
+  const closeHomeFilesDropdown = useCallback(() => {
+    closeNavLayer('home:files', () => setShowHomeFilesDropdown(false));
+  }, []);
+
+  const closeMiniQueue = useCallback(() => {
+    closeNavLayer('popover:mini-queue', () => setIsMiniQueueOpen(false));
+  }, []);
+
+  const closeSkyControls = useCallback(() => {
+    closeNavLayer('popover:sky-controls', () => setIsSkyControlsOpen(false));
+  }, []);
+
+  const closeFlyingCert = useCallback(() => {
+    closeNavLayer('overlay:flying-cert', () => setIsFlyingCertVisible(false));
+  }, []);
+
+  const completeAgrimaReveal = useCallback(() => {
+    detachNavLayer('overlay:agrima-reveal');
+    setShowAgrimaPixelReveal(false);
+    setCurrentWindow('home');
+    if (pendingAudioPromptAfterAgrimaRef.current) {
+      pendingAudioPromptAfterAgrimaRef.current = false;
+      setShowWebsiteAudioPrompt(true);
+    }
+  }, [setCurrentWindow]);
+
+  // Register every overlay, modal, drawer, and home sub-view into ONE unified LIFO history stack
+  useNavBackLayer(Boolean(currentUser && showHomeFilesDropdown && currentWindow === 'home'), 'home:files', () => setShowHomeFilesDropdown(false), 'subview');
+  useNavBackLayer(Boolean(currentUser && isSidebarOpen && isMobileViewport), 'drawer:sidebar', () => setIsSidebarOpen(false), 'drawer');
+  useNavBackLayer(Boolean(isSkyControlsOpen && isDesktopSky && !isPureCinemaMode), 'popover:sky-controls', () => setIsSkyControlsOpen(false), 'overlay');
+  useNavBackLayer(Boolean(isMiniQueueOpen && currentWindow !== 'playlists'), 'popover:mini-queue', () => setIsMiniQueueOpen(false), 'overlay');
+  useNavBackLayer(Boolean(showInstallHelpSheet), 'modal:install', () => setShowInstallHelpSheet(false), 'overlay');
+  useNavBackLayer(Boolean(isRequestBoxModalOpen && currentUser), 'modal:request', () => setIsRequestBoxModalOpen(false), 'overlay');
+  useNavBackLayer(Boolean(isBoss && isUploadModalOpen), 'modal:upload', () => setIsUploadModalOpen(false), 'overlay');
+  useNavBackLayer(Boolean(musicSpotlightOpen), 'overlay:music-spotlight', () => setMusicSpotlightOpen(false), 'overlay');
+  useNavBackLayer(Boolean(currentUser && isSpotlightOpen), 'overlay:spotlight', () => setIsSpotlightOpen(false), 'overlay');
+  useNavBackLayer(Boolean(currentUser && showWebsiteShowcaseAd), 'overlay:showcase-ad', () => setShowWebsiteShowcaseAd(false), 'overlay');
+  useNavBackLayer(Boolean(currentUser && showAgrimaPixelReveal), 'overlay:agrima-reveal', completeAgrimaReveal, 'overlay');
+  useNavBackLayer(Boolean(isFlyingCertVisible && flyingCertificateProfile), 'overlay:flying-cert', () => setIsFlyingCertVisible(false), 'overlay');
+  useNavBackLayer(Boolean(assignmentDonePrompt), 'overlay:assignment-done', () => setAssignmentDonePrompt(null), 'overlay');
+  useNavBackLayer(Boolean(inAppViewerDoc), 'overlay:pdf-viewer', dismissInAppViewerLocal, 'overlay');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    ensureNavStack();
 
     const onOpenDoc = (e: Event) => {
       const detail = (e as CustomEvent<InAppDocumentPayload>).detail;
       if (detail?.url) {
         setInAppViewerDoc(detail);
       }
-    };
-
-    const maybePromptAssignmentDone = (closedDoc: InAppDocumentPayload | null) => {
-      if (!closedDoc || !closedDoc.isAssignment || !closedDoc.uploadId) return;
-      const doneMap = loadCompletedAssignments();
-      if (doneMap[closedDoc.uploadId]) return;
-      window.setTimeout(() => {
-        setAssignmentDonePrompt({
-          id: closedDoc.uploadId!,
-          title: closedDoc.title || closedDoc.fileName,
-          dueDate: closedDoc.dueDate,
-        });
-      }, 160);
     };
 
     const onUploadsUpdatedEvent = (e: Event) => {
@@ -8386,82 +8483,22 @@ export default function CampusAIChat() {
       }
     };
 
-    const onPopState = () => {
-      const snap = navStateRefs.current;
-      suppressPushRef.current = true;
-      if (snap.inAppViewerDoc) {
-        const closing = snap.inAppViewerDoc;
-        setInAppViewerDoc(null);
-        maybePromptAssignmentDone(closing);
-      } else if (snap.isUploadModalOpen) {
-        setIsUploadModalOpen(false);
-      } else if (snap.isRequestBoxModalOpen) {
-        setIsRequestBoxModalOpen(false);
-      } else if (snap.showInstallHelpSheet) {
-        setShowInstallHelpSheet(false);
-      } else if (snap.showHomeFilesDropdown && snap.currentWindow === 'home') {
-        setShowHomeFilesDropdown(false);
-      } else if (snap.currentWindow !== 'home' && snap.currentWindow !== 'boss_intro') {
-        const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
-        const notHandled = window.dispatchEvent(stepEv);
-        if (notHandled) {
-          setCurrentWindow('home');
-        } else {
-          // Keep current window on history stack so next Back steps out cleanly one layer at a time
-          try {
-            window.history.pushState({ ikaLayer: `win:${snap.currentWindow}` }, '');
-          } catch {}
-        }
-      } else {
-        suppressPushRef.current = false;
+    const onEscapeRequestBox = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isRequestBoxModalOpen) {
+        e.preventDefault();
+        closeRequestBoxModal();
       }
-      Promise.resolve().then(() => {
-        suppressPushRef.current = false;
-      });
     };
 
     window.addEventListener('ika:open-document', onOpenDoc as EventListener);
     window.addEventListener('ika:uploads-updated', onUploadsUpdatedEvent as EventListener);
-    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onEscapeRequestBox);
     return () => {
       window.removeEventListener('ika:open-document', onOpenDoc as EventListener);
       window.removeEventListener('ika:uploads-updated', onUploadsUpdatedEvent as EventListener);
-      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onEscapeRequestBox);
     };
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (suppressPushRef.current) {
-      prevDepthKeyRef.current = activeNavDepthKey;
-      suppressPushRef.current = false;
-      return;
-    }
-    if (activeNavDepthKey && activeNavDepthKey !== prevDepthKeyRef.current) {
-      try {
-        window.history.pushState({ ikaLayer: activeNavDepthKey }, '');
-      } catch {}
-    }
-    prevDepthKeyRef.current = activeNavDepthKey;
-  }, [activeNavDepthKey]);
-
-  const handleCloseInAppViewer = useCallback(() => {
-    const closingDoc = navStateRefs.current.inAppViewerDoc;
-    if (typeof window !== 'undefined' && window.history.state?.ikaLayer?.startsWith('pdf:')) {
-      window.history.back();
-    } else {
-      setInAppViewerDoc(null);
-      if (closingDoc?.isAssignment && closingDoc.uploadId && !loadCompletedAssignments()[closingDoc.uploadId]) {
-        window.setTimeout(() => {
-          setAssignmentDonePrompt({
-            id: closingDoc.uploadId!,
-            title: closingDoc.title || closingDoc.fileName,
-            dueDate: closingDoc.dueDate,
-          });
-        }, 160);
-      }
-    }
-  }, []);
+  }, [isRequestBoxModalOpen, closeRequestBoxModal]);
 
   // Check once per session/day for pending assignments due within 48h (0 server requests!)
   useEffect(() => {
@@ -8510,31 +8547,14 @@ export default function CampusAIChat() {
   );
 
   const handleMobileEdgeBack = useCallback(() => {
-    const snap = navStateRefs.current;
-    if (snap.inAppViewerDoc || snap.isUploadModalOpen || snap.isRequestBoxModalOpen || snap.showInstallHelpSheet || (snap.currentWindow !== 'home' && snap.currentWindow !== 'boss_intro') || snap.showHomeFilesDropdown) {
-      if (typeof window !== 'undefined' && window.history.state?.ikaLayer) {
-        window.history.back();
-      } else if (snap.inAppViewerDoc) {
-        const closing = snap.inAppViewerDoc;
-        setInAppViewerDoc(null);
-        if (closing.isAssignment && closing.uploadId && !loadCompletedAssignments()[closing.uploadId]) {
-          window.setTimeout(() => {
-            setAssignmentDonePrompt({
-              id: closing.uploadId!,
-              title: closing.title || closing.fileName,
-              dueDate: closing.dueDate,
-            });
-          }, 160);
-        }
-      } else if (snap.currentWindow !== 'home') {
-        const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
-        if (window.dispatchEvent(stepEv)) {
-          setCurrentWindow('home');
-        }
-      } else {
-        setShowHomeFilesDropdown(false);
-      }
-    }
+    stepBackNav();
+  }, []);
+
+  const handleStepBackOrHome = useCallback(() => {
+    stepBackNav(() => {
+      currentWindowRef.current = 'home';
+      setCurrentWindowRaw('home');
+    });
   }, []);
 
   useEffect(() => {
@@ -8979,7 +8999,7 @@ export default function CampusAIChat() {
         }
       }
       if (qAuthMagic) {
-        window.history.replaceState({}, '', window.location.pathname);
+        replaceUrlPreservingNav(window.location.pathname);
       }
     } catch {}
 
@@ -9197,7 +9217,7 @@ export default function CampusAIChat() {
     try {
       sessionStorage.removeItem('ika_pending_deep_link_v1');
       if (window.location.search) {
-        window.history.replaceState({}, '', window.location.pathname);
+        replaceUrlPreservingNav(window.location.pathname);
       }
     } catch {}
 
@@ -11702,8 +11722,9 @@ export default function CampusAIChat() {
           offlineDocsCount={CORE_CAMPUS_OFFLINE_DOCS.length}
           offlineSongsCount={offlineCachedSongIds.size}
           liveClassText={currentClassInfo.text}
-          onClose={() => setShowWebsiteShowcaseAd(false)}
+          onClose={closeWebsiteShowcaseAd}
           onNavigate={(view) => {
+            detachNavLayer('overlay:showcase-ad');
             setShowWebsiteShowcaseAd(false);
             if (view === 'nuisance_cert' && !isNuisanceUnlocked) unlockNuisanceCertificate();
             setCurrentWindow(view);
@@ -11715,14 +11736,7 @@ export default function CampusAIChat() {
           userName={currentUser.name}
           isAgrimaMode={isAgrimaUser}
           heartEnabled={isAgrimaUser && agrimaHeartEnabled}
-          onComplete={() => {
-            setShowAgrimaPixelReveal(false);
-            setCurrentWindow('home');
-            if (pendingAudioPromptAfterAgrimaRef.current) {
-              pendingAudioPromptAfterAgrimaRef.current = false;
-              setShowWebsiteAudioPrompt(true);
-            }
-          }}
+          onComplete={completeAgrimaReveal}
         />
       )}
 
@@ -11786,7 +11800,7 @@ export default function CampusAIChat() {
         <ShinigamiUploadModal
           key={activeUploadTileId}
           isOpen={isUploadModalOpen}
-          onClose={() => setIsUploadModalOpen(false)}
+          onClose={closeUploadModal}
           initialTileId={activeUploadTileId}
           userEmail={currentUser?.email}
           onUploadSuccess={handleUploadSuccess}
@@ -12615,7 +12629,7 @@ export default function CampusAIChat() {
             </div>
             <button
               type="button"
-              onClick={() => setIsSkyControlsOpen(false)}
+              onClick={closeSkyControls}
               className="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white text-xs cursor-pointer"
             >
               ✕
@@ -12705,8 +12719,14 @@ export default function CampusAIChat() {
           4. "TO ikA" REQUEST & FEEDBACK BOX MODAL (HINGLISH EDITION)
          ===================================================================== */}
       {isRequestBoxModalOpen && currentUser && (
-        <div className="fixed inset-0 z-[9990] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none">
-          <div className="w-full max-w-xl rounded-3xl bg-zinc-950 border-2 border-red-600/80 shadow-[0_0_80px_rgba(220,38,38,0.75)] overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
+        <div
+          onClick={closeRequestBoxModal}
+          className="fixed inset-0 z-[9990] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-3xl bg-zinc-950 border-2 border-red-600/80 shadow-[0_0_80px_rgba(220,38,38,0.75)] overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col"
+          >
             <div className="px-6 py-4 bg-gradient-to-r from-red-950/80 via-black to-amber-950/50 border-b border-red-500/40 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-red-600/20 border border-red-500/50 flex items-center justify-center text-xl">
@@ -12724,7 +12744,7 @@ export default function CampusAIChat() {
                 </div>
               </div>
               <button
-                onClick={() => setIsRequestBoxModalOpen(false)}
+                onClick={closeRequestBoxModal}
                 className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-red-600 text-xs text-gray-300 hover:text-white cursor-pointer"
               >
                 ✕
@@ -12942,7 +12962,7 @@ export default function CampusAIChat() {
       {/* MOBILE DRAWER BACKDROP */}
       {isSidebarOpen && (
         <div
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={closeSidebarDrawer}
           className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 md:hidden"
           aria-hidden="true"
         />
@@ -12964,7 +12984,7 @@ export default function CampusAIChat() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsSidebarOpen(false)}
+                onClick={closeSidebarDrawer}
                 className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs cursor-pointer"
                 aria-label="Close navigation menu"
               >
@@ -13066,6 +13086,7 @@ export default function CampusAIChat() {
                     type="button"
                     data-testid="sidebar-promo-ad-btn"
                     onClick={() => {
+                      detachNavLayer('drawer:sidebar');
                       setIsSidebarOpen(false);
                       setShowWebsiteShowcaseAd(true);
                     }}
@@ -13272,12 +13293,7 @@ export default function CampusAIChat() {
               <button
                 type="button"
                 aria-label="Back"
-                onClick={() => {
-                  const stepEv = new CustomEvent('ika:step-back', { cancelable: true });
-                  if (window.dispatchEvent(stepEv)) {
-                    setCurrentWindow('home');
-                  }
-                }}
+                onClick={handleStepBackOrHome}
                 className="md:hidden w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white flex items-center justify-center cursor-pointer flex-shrink-0 active:scale-95 transition"
               >
                 <IconBack className="w-4 h-4" />
@@ -14243,7 +14259,11 @@ export default function CampusAIChat() {
                             aria-expanded={showHomeFilesDropdown}
                             onClick={() => {
                               const nextOpen = !showHomeFilesDropdown;
-                              setShowHomeFilesDropdown(nextOpen);
+                              if (nextOpen) {
+                                setShowHomeFilesDropdown(true);
+                              } else {
+                                closeHomeFilesDropdown();
+                              }
                               trackLiveActivity('Shared Files Drawer', nextOpen ? 'Opened Shared Files folders' : 'Closed Shared Files', 'home');
                               if (nextOpen) {
                                 void syncUploadsFromServer(true);
@@ -14352,7 +14372,7 @@ export default function CampusAIChat() {
                           hasNativePrompt={Boolean(deferredInstallPrompt)}
                           isIosDevice={isIosDevice}
                           showHelpSheet={showInstallHelpSheet}
-                          onCloseHelpSheet={() => setShowInstallHelpSheet(false)}
+                          onCloseHelpSheet={closeInstallHelpSheet}
                           onInstallClick={() => void handleInstallAppClick()}
                           onSnooze24h={() => {
                             setInstallBannerDismissed(true);
@@ -14382,7 +14402,7 @@ export default function CampusAIChat() {
                 <ViewHeader
                   title="Shinigami Matrix"
                   subtitle="Admin Telemetry • Broadcasts • Access Control"
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                 />
                 <div className="glossy-accent-sheen p-5 sm:p-6 rounded-2xl border border-red-500/35 space-y-6">
                   <div className="flex items-center justify-between flex-wrap gap-3 border-b border-red-500/20 pb-4">
@@ -15626,7 +15646,7 @@ export default function CampusAIChat() {
               userSection={currentUser?.section}
               onDeleteUpload={handleDeleteUpload}
               onOpenUploadModal={handleOpenUploadModal}
-              onBack={() => setCurrentWindow('home')}
+              onBack={handleStepBackOrHome}
             />
           )}
 
@@ -15639,7 +15659,7 @@ export default function CampusAIChat() {
                 <ViewHeader
                   title="ABES Canteen & Cafe Menus"
                   subtitle="Tea Men's Cafe (Upper Canteen) & K.J Cafe (Boys Hostel)"
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                   rightSlot={
                     <button
                       onClick={() => setShowCanteenBoardPhotos(!showCanteenBoardPhotos)}
@@ -15761,7 +15781,7 @@ export default function CampusAIChat() {
                 <ViewHeader
                   title="Campus Placement & Packages"
                   subtitle="Click any topic card to discuss that roadmap with AI"
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                   rightSlot={
                     <button onClick={() => sendQuery('Kya 50 LPA ka package lagta hai?', true)} className={`glossy-tile px-3 py-1.5 rounded-xl border text-xs font-medium ${accentText} hover:text-white cursor-pointer`}>
                       Ask AI ↗
@@ -15836,7 +15856,7 @@ export default function CampusAIChat() {
                       ? 'Verified ABES CSE faculty profiles, cabin locations & common tips'
                       : 'Verified faculty roster, teaching style & classroom tips'
                   }
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                   rightSlot={
                     <>
                       {isBoss && (
@@ -16476,7 +16496,7 @@ export default function CampusAIChat() {
               onDeleteUpload={handleDeleteUpload}
               onOpenUploadModal={handleOpenUploadModal}
               onSendQuery={sendQuery}
-              onBack={() => setCurrentWindow('home')}
+              onBack={handleStepBackOrHome}
             />
           )}
 
@@ -16597,7 +16617,7 @@ export default function CampusAIChat() {
                       ? 'Section CSE-12 • Shared B.Tech 1st Year CSE Timings, COE Dates & Syllabus'
                       : 'RJ-101 / RJ-102 • TM-07 w.e.f. 08.12.2026 • ODD Sem 2026-27'
                   }
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                   rightSlot={
                     isBoss ? (
                       <div className="flex items-center p-0.5 rounded-xl bg-black/55 border border-white/15 text-[11px]">
@@ -16832,7 +16852,7 @@ export default function CampusAIChat() {
           {currentWindow === 'playlists' && (
             <StudentMoodPlaylists
               userName={currentUser?.name}
-              onBackToOverview={() => setCurrentWindow('home')}
+              onBackToOverview={handleStepBackOrHome}
               playingTrack={playingTrack}
               isTrackPlaying={isTrackPlaying}
               isTrackLoading={isTrackLoading}
@@ -16899,7 +16919,7 @@ export default function CampusAIChat() {
                 <ViewHeader
                   title="P2P Student Marketplace"
                   subtitle="Synced across Laptop & Mobile — type or use form to list items"
-                  onBack={() => setCurrentWindow('home')}
+                  onBack={handleStepBackOrHome}
                   rightSlot={
                     <>
                       <button onClick={() => setShowSellForm(!showSellForm)} className={`px-3.5 py-1.5 rounded-xl ${accentBg} text-white text-xs font-semibold cursor-pointer`}>{showSellForm ? 'Close Form' : '＋ List Item'}</button>
@@ -16977,7 +16997,7 @@ export default function CampusAIChat() {
           {currentWindow === 'card_studio' && (
             <PersonalCardStudio
               currentUser={currentUser}
-              onBackToOverview={() => setCurrentWindow('home')}
+              onBackToOverview={handleStepBackOrHome}
               isBoss={isBoss}
               attachmentsSlot={
                 <TileAttachments
@@ -17000,7 +17020,7 @@ export default function CampusAIChat() {
               currentUser={currentUser}
               messages={activeSession?.messages || []}
               sessions={sessions}
-              onBack={() => setCurrentWindow('home')}
+              onBack={handleStepBackOrHome}
               isBoss={isBoss}
             />
           )}
@@ -17009,7 +17029,7 @@ export default function CampusAIChat() {
           {currentWindow === 'whatsapp' && (
             <WhatsAppMessagesStudio
               currentUser={currentUser}
-              onBackToOverview={() => setCurrentWindow('home')}
+              onBackToOverview={handleStepBackOrHome}
               onAskGeminiForCustomTemplate={(prompt) => {
                 trackLiveActivity('WhatsApp AI Edit', 'Customizing WhatsApp template via AI', 'whatsapp');
                 void sendQuery(prompt, false);
@@ -17025,7 +17045,7 @@ export default function CampusAIChat() {
               <ViewHeader
                 title={currentWindow === 'cabin' ? 'ABES 5-Block & Cabin Navigator' : `${activeSection} Assignment Tracker`}
                 subtitle={currentWindow === 'cabin' ? 'Interactive Aryabhatta • Bhabha • Raman • Kalpana Chawla (KC 3F) • Ramanujan map' : 'Uploaded assignments, lab sheets & upcoming deadline tracker'}
-                onBack={() => setCurrentWindow('home')}
+                onBack={handleStepBackOrHome}
                 rightSlot={
                   isBoss ? (
                     <button
@@ -17112,7 +17132,7 @@ export default function CampusAIChat() {
             setCurrentWindow('chat');
             void sendQuery(prompt, true);
           }}
-          onBackHome={() => setCurrentWindow('home')}
+          onBackHome={handleStepBackOrHome}
           onOpenPapers={() => setCurrentWindow('papers')}
         />
       )}
@@ -17162,6 +17182,7 @@ export default function CampusAIChat() {
                     <button
                       type="button"
                       onClick={() => {
+                        detachNavLayer('popover:mini-queue');
                         setIsMiniQueueOpen(false);
                         setCurrentWindow('playlists');
                       }}
@@ -17171,7 +17192,7 @@ export default function CampusAIChat() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setIsMiniQueueOpen(false)}
+                      onClick={closeMiniQueue}
                       className="text-xs text-slate-300 hover:text-white px-1 cursor-pointer"
                     >
                       ✕
@@ -17288,7 +17309,7 @@ export default function CampusAIChat() {
                 <button
                   type="button"
                   data-testid="mini-queue-btn"
-                  onClick={() => setIsMiniQueueOpen((p) => !p)}
+                  onClick={() => (isMiniQueueOpen ? closeMiniQueue() : setIsMiniQueueOpen(true))}
                   className={`px-2 h-7 rounded-lg text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition ${
                     isMiniQueueOpen || upNextQueue.length > 0
                       ? 'bg-sky-500/25 text-sky-100 border border-sky-400/45'
@@ -17687,6 +17708,7 @@ export default function CampusAIChat() {
             <div className="mt-3.5 flex flex-col sm:flex-row gap-2 w-full">
               <button
                 onClick={() => {
+                  detachNavLayer('overlay:flying-cert');
                   setIsFlyingCertVisible(false);
                   setCurrentWindow('nuisance_cert');
                 }}
@@ -17695,7 +17717,7 @@ export default function CampusAIChat() {
                 <span>📜 Open Full Studio (Customize &amp; Download) ↗</span>
               </button>
               <button
-                onClick={() => setIsFlyingCertVisible(false)}
+                onClick={closeFlyingCert}
                 className="py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-gray-300 hover:text-white font-bold text-xs tracking-wider uppercase transition cursor-pointer"
               >
                 ✕ Continue Chatting
@@ -17724,8 +17746,14 @@ export default function CampusAIChat() {
 
       {/* ASSIGNMENT COMPLETION PROMPT ("Aapka pura hogya ???") */}
       {assignmentDonePrompt && (
-        <div className="fixed inset-0 z-[9996] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-zinc-950/95 border border-emerald-400/40 p-5 space-y-4 shadow-[0_24px_70px_rgba(0,0,0,0.85)] micro-modal-pop text-center">
+        <div
+          onClick={closeAssignmentDonePrompt}
+          className="fixed inset-0 z-[9996] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-zinc-950/95 border border-emerald-400/40 p-5 space-y-4 shadow-[0_24px_70px_rgba(0,0,0,0.85)] micro-modal-pop text-center"
+          >
             <div className="text-3xl">📝</div>
             <div className="space-y-1">
               <h3 className="text-lg font-extrabold text-white">Aapka pura hogya ???</h3>
@@ -17743,7 +17771,7 @@ export default function CampusAIChat() {
                   const map = loadCompletedAssignments();
                   map[assignmentDonePrompt.id] = true;
                   saveCompletedAssignments(map);
-                  setAssignmentDonePrompt(null);
+                  closeAssignmentDonePrompt();
                   setDueSoonReminder((prev) => (prev?.id === assignmentDonePrompt.id ? null : prev));
                 }}
                 className="w-full py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold cursor-pointer active:scale-95 transition"
@@ -17756,7 +17784,7 @@ export default function CampusAIChat() {
                   const map = loadCompletedAssignments();
                   delete map[assignmentDonePrompt.id];
                   saveCompletedAssignments(map);
-                  setAssignmentDonePrompt(null);
+                  closeAssignmentDonePrompt();
                 }}
                 className="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-100 text-xs font-bold cursor-pointer transition"
               >
@@ -17764,7 +17792,7 @@ export default function CampusAIChat() {
               </button>
               <button
                 type="button"
-                onClick={() => setAssignmentDonePrompt(null)}
+                onClick={closeAssignmentDonePrompt}
                 className="w-full py-2 rounded-2xl text-[11px] text-slate-400 hover:text-white cursor-pointer"
               >
                 Baad mein
@@ -17832,13 +17860,13 @@ export default function CampusAIChat() {
         songTitle={musicSpotlightSongTitle}
         steps={MUSIC_SPOTLIGHT_STEPS}
         onStepChange={handleMusicSpotlightStepChange}
-        onClose={() => setMusicSpotlightOpen(false)}
+        onClose={closeMusicSpotlight}
       />
 
       {/* CTRL+K INSTANT COMMAND SPOTLIGHT PALETTE */}
       <CommandSpotlightModal
         open={Boolean(currentUser && isSpotlightOpen)}
-        onClose={() => setIsSpotlightOpen(false)}
+        onClose={closeSpotlightModal}
         actions={
           [
             {
@@ -17968,7 +17996,10 @@ export default function CampusAIChat() {
               title: 'Watch ikA World TV Commercial',
               subtitle: 'Interactive ad showcase',
               category: 'Fun',
-              onSelect: () => setShowWebsiteShowcaseAd(true),
+              onSelect: () => {
+                detachNavLayer('overlay:spotlight');
+                setShowWebsiteShowcaseAd(true);
+              },
             },
             {
               id: 'fun-constellation',
@@ -17976,7 +18007,10 @@ export default function CampusAIChat() {
               title: isAgrimaUser ? 'Replay Agrima Constellation' : 'Replay Squad Constellation',
               subtitle: 'Interactive celestial sky reveal',
               category: 'Fun',
-              onSelect: () => launchSphereConstellation(false),
+              onSelect: () => {
+                detachNavLayer('overlay:spotlight');
+                launchSphereConstellation(false);
+              },
             },
             {
               id: 'theme-emerald',

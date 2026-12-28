@@ -49,8 +49,8 @@ export default function CommandSpotlightModal({
 
   const pickItem = (item?: SpotlightActionItem) => {
     if (!item) return;
-    onClose();
     item.onSelect();
+    onClose();
   };
 
   return (

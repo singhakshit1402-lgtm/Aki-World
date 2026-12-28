@@ -80,6 +80,17 @@ export default function WebsiteShowcaseAd({
     note: string;
   }>({ active: false, pct: 0, note: '' });
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const liveData: CommercialLiveData = useMemo(
     () => ({
       userName,

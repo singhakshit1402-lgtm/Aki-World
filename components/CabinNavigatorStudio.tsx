@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 
 export type CampusBlockId = 'aryabhatta' | 'bhabha' | 'raman' | 'kc' | 'ramanujan';
 
@@ -296,14 +297,20 @@ export default function CabinNavigatorStudio({
   const [zoomPhoto, setZoomPhoto] = useState<{ src: string; caption: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string>('');
 
+  const closeZoomPhoto = useCallback(() => {
+    closeNavLayer('cabin:zoom-photo', () => setZoomPhoto(null));
+  }, []);
+
+  useNavBackLayer(Boolean(zoomPhoto), 'cabin:zoom-photo', () => setZoomPhoto(null), 'overlay');
+
   useEffect(() => {
     if (!zoomPhoto) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomPhoto(null);
+      if (e.key === 'Escape') closeZoomPhoto();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [zoomPhoto]);
+  }, [zoomPhoto, closeZoomPhoto]);
 
   const selectedBlock = useMemo(
     () => CAMPUS_BLOCKS.find((b) => b.id === selectedBlockId) || CAMPUS_BLOCKS[0],
@@ -636,7 +643,7 @@ export default function CabinNavigatorStudio({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setZoomPhoto(null)}
+          onClick={closeZoomPhoto}
           className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div onClick={(e) => e.stopPropagation()} className="max-w-2xl w-full space-y-3 text-center">
@@ -649,7 +656,7 @@ export default function CabinNavigatorStudio({
               <span className="text-xs text-slate-200 font-semibold text-left">{zoomPhoto.caption}</span>
               <button
                 type="button"
-                onClick={() => setZoomPhoto(null)}
+                onClick={closeZoomPhoto}
                 className="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold cursor-pointer flex-shrink-0"
               >
                 Close ✕
