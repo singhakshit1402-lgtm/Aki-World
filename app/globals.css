@@ -51,15 +51,27 @@
 }
 
 [data-portal-theme="kira_gold"] {
-  --theme-accent-rgb: 255, 214, 10;
-  --theme-accent-hex: #ffd60a;
-  --theme-accent-soft: #fef08a;
-  --theme-panel-bg: rgba(14, 10, 4, 0.95);
-  --theme-tile-bg: rgba(22, 15, 5, 0.91);
-  --theme-bar-bg: rgba(12, 8, 3, 0.94);
-  --theme-border: rgba(250, 204, 21, 0.56);
-  --theme-border-hover: rgba(254, 240, 138, 0.90);
-  --theme-glow: rgba(255, 200, 10, 0.54);
+  --theme-accent-rgb: 255, 230, 0;
+  --theme-accent-hex: #ffe600;
+  --theme-accent-soft: #fef9c3;
+  --theme-panel-bg: rgba(14, 11, 4, 0.94);
+  --theme-tile-bg: rgba(22, 17, 5, 0.90);
+  --theme-bar-bg: rgba(12, 9, 3, 0.93);
+  --theme-border: rgba(255, 230, 0, 0.65);
+  --theme-border-hover: rgba(254, 249, 195, 0.94);
+  --theme-glow: rgba(255, 230, 0, 0.62);
+}
+
+[data-portal-theme="neon_emerald"] {
+  --theme-accent-rgb: 0, 255, 157;
+  --theme-accent-hex: #00ff9d;
+  --theme-accent-soft: #a7f3d0;
+  --theme-panel-bg: rgba(3, 18, 13, 0.94);
+  --theme-tile-bg: rgba(4, 24, 17, 0.90);
+  --theme-bar-bg: rgba(3, 14, 10, 0.93);
+  --theme-border: rgba(0, 255, 157, 0.65);
+  --theme-border-hover: rgba(167, 243, 208, 0.94);
+  --theme-glow: rgba(0, 255, 157, 0.62);
 }
 
 @theme inline {

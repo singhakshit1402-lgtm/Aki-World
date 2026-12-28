@@ -16,7 +16,7 @@ export interface SyncedBunkSgpa {
   endSemScore: number;
 }
 
-export type SyncedThemeMode = 'auto' | 'death_note' | 'sakura_pink' | 'l_sapphire' | 'kira_gold';
+export type SyncedThemeMode = 'auto' | 'death_note' | 'sakura_pink' | 'l_sapphire' | 'kira_gold' | 'neon_emerald';
 
 export interface SyncedChatMessageSummary {
   role: 'user' | 'assistant';
@@ -187,7 +187,8 @@ export function sanitizeStudentPrefs(raw: unknown): StudentSyncedPrefs {
     obj.userThemeMode === 'death_note' ||
     obj.userThemeMode === 'sakura_pink' ||
     obj.userThemeMode === 'l_sapphire' ||
-    obj.userThemeMode === 'kira_gold'
+    obj.userThemeMode === 'kira_gold' ||
+    obj.userThemeMode === 'neon_emerald'
       ? obj.userThemeMode
       : 'auto';
 

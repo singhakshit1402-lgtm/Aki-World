@@ -4499,6 +4499,7 @@ export default function CampusAIChat() {
         saved === 'death_note' ||
         saved === 'l_sapphire' ||
         saved === 'kira_gold' ||
+        saved === 'neon_emerald' ||
         saved === 'auto'
       ) {
         return saved;
@@ -4655,7 +4656,7 @@ export default function CampusAIChat() {
   }, []);
 
   const cyclePortalTheme = useCallback(() => {
-    const order: SkyThemeVariant[] = ['death_note', 'sakura_pink', 'l_sapphire', 'kira_gold'];
+    const order: SkyThemeVariant[] = ['death_note', 'sakura_pink', 'l_sapphire', 'kira_gold', 'neon_emerald'];
     const idx = order.indexOf(activePortalTheme);
     const next = order[(idx + 1) % order.length];
     selectPortalTheme(next);
@@ -11326,11 +11327,14 @@ export default function CampusAIChat() {
     );
   }
 
+  const isEmeraldTheme = activePortalTheme === 'neon_emerald';
   const isPinkTheme = activePortalTheme === 'sakura_pink';
   const isCrimsonTheme = activePortalTheme === 'death_note';
   const isGoldTheme = activePortalTheme === 'kira_gold';
 
-  const globalBgColor = isPinkTheme
+  const globalBgColor = isEmeraldTheme
+    ? 'glossy-bar bg-[#031c14]/78'
+    : isPinkTheme
     ? 'glossy-bar bg-[#22081b]/75'
     : isCrimsonTheme
     ? 'glossy-bar bg-[#20060c]/75'
@@ -11338,7 +11342,9 @@ export default function CampusAIChat() {
     ? 'glossy-bar bg-[#201606]/75'
     : 'glossy-bar bg-[#09142c]/75';
 
-  const sidebarBgColor = isPinkTheme
+  const sidebarBgColor = isEmeraldTheme
+    ? 'glossy-panel bg-[#031811]/84'
+    : isPinkTheme
     ? 'glossy-panel bg-[#200719]/82'
     : isCrimsonTheme
     ? 'glossy-panel bg-[#1c060c]/82'
@@ -11351,7 +11357,9 @@ export default function CampusAIChat() {
   const inactiveNavClass =
     'text-slate-200 hover:bg-white/[0.09] hover:text-white border border-transparent';
 
-  const themeParticleIcons = isPinkTheme
+  const themeParticleIcons = isEmeraldTheme
+    ? ['🧬', '💚', '⚡', '✨']
+    : isPinkTheme
     ? ['🌸', '🩷', '🪷', '✨']
     : isCrimsonTheme
     ? ['🩸', '🍎', '🔥', '🪶']
@@ -11359,7 +11367,9 @@ export default function CampusAIChat() {
     ? ['🪙', '🌟', '⚡', '✨']
     : ['💎', '❄️', '💠', '✨'];
 
-  const themeParticleGlow = isPinkTheme
+  const themeParticleGlow = isEmeraldTheme
+    ? 'drop-shadow(0 0 9px rgba(0,255,157,0.92))'
+    : isPinkTheme
     ? 'drop-shadow(0 0 8px rgba(244,114,182,0.85))'
     : isCrimsonTheme
     ? 'drop-shadow(0 0 9px rgba(239,68,68,0.88))'
@@ -11367,7 +11377,9 @@ export default function CampusAIChat() {
     ? 'drop-shadow(0 0 9px rgba(251,191,36,0.88))'
     : 'drop-shadow(0 0 9px rgba(56,189,248,0.88))';
 
-  const accentText = isPinkTheme
+  const accentText = isEmeraldTheme
+    ? 'text-emerald-300'
+    : isPinkTheme
     ? 'text-pink-300'
     : isCrimsonTheme
     ? 'text-red-300'
@@ -11375,7 +11387,9 @@ export default function CampusAIChat() {
     ? 'text-amber-300'
     : 'text-sky-300';
 
-  const accentBg = isPinkTheme
+  const accentBg = isEmeraldTheme
+    ? 'bg-emerald-500'
+    : isPinkTheme
     ? 'bg-pink-500'
     : isCrimsonTheme
     ? 'bg-red-500'
@@ -11383,7 +11397,9 @@ export default function CampusAIChat() {
     ? 'bg-amber-500'
     : 'bg-sky-500';
 
-  const themeClasses = isPinkTheme
+  const themeClasses = isEmeraldTheme
+    ? 'glossy-accent-sheen bg-gradient-to-br from-emerald-900/55 via-[#041d15]/78 to-[#03100c]/84 text-white border-emerald-400/45'
+    : isPinkTheme
     ? 'glossy-accent-sheen bg-gradient-to-br from-pink-900/55 via-[#22091b]/78 to-[#120715]/82 text-white border-pink-400/40'
     : isCrimsonTheme
     ? 'glossy-accent-sheen bg-gradient-to-br from-red-900/60 via-[#1f070d]/78 to-[#11080c]/82 text-white border-red-400/40'
@@ -11391,7 +11407,9 @@ export default function CampusAIChat() {
     ? 'glossy-accent-sheen bg-gradient-to-br from-amber-800/55 via-[#211708]/78 to-[#120d06]/82 text-white border-amber-400/40'
     : 'glossy-tile text-white border-sky-400/35';
 
-  const ikaRedBlackBox = isPinkTheme
+  const ikaRedBlackBox = isEmeraldTheme
+    ? 'bg-gradient-to-tr from-emerald-400 via-teal-950 to-black border border-emerald-300/80 text-white shadow-[0_0_16px_-3px_rgba(0,255,157,0.75)]'
+    : isPinkTheme
     ? 'bg-gradient-to-tr from-pink-500 via-rose-950 to-fuchsia-900 border border-pink-300/75 text-white shadow-[0_0_16px_-3px_rgba(244,114,182,0.7)]'
     : isGoldTheme
     ? 'bg-gradient-to-tr from-amber-500 via-stone-950 to-orange-950 border border-amber-300/75 text-white shadow-[0_0_16px_-3px_rgba(251,191,36,0.7)]'
@@ -12888,14 +12906,15 @@ export default function CampusAIChat() {
                   {themeParticleIcons[0]} {showSakuraPetals ? 'FX On' : 'FX Off'}
                 </button>
               </div>
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-3 gap-1">
                 {(
                   [
                     { id: 'auto', icon: '✨', label: 'Auto' },
-                    { id: 'sakura_pink', icon: '🌸', label: 'Pink' },
+                    { id: 'neon_emerald', icon: '🧬', label: 'Mint' },
+                    { id: 'l_sapphire', icon: '💎', label: 'Cyan' },
+                    { id: 'kira_gold', icon: '🪙', label: 'Volt' },
+                    { id: 'sakura_pink', icon: '🌸', label: 'Rose' },
                     { id: 'death_note', icon: '💀', label: 'Red' },
-                    { id: 'l_sapphire', icon: '💎', label: 'Blue' },
-                    { id: 'kira_gold', icon: '🪙', label: 'Gold' },
                   ] as const
                 ).map((tOpt) => {
                   const selected = userThemeMode === tOpt.id;
@@ -13096,18 +13115,20 @@ export default function CampusAIChat() {
             <button
               type="button"
               onClick={cyclePortalTheme}
-              title={`Theme: ${isPinkTheme ? 'Sakura Pink Death Note' : isCrimsonTheme ? 'Shinigami Crimson' : isGoldTheme ? 'Kira Imperial Gold' : 'L Midnight Sapphire'} (Tap to switch)`}
+              title={`Theme: ${isEmeraldTheme ? 'Neon Mint Venom' : isPinkTheme ? 'Arctic Blossom Rose' : isCrimsonTheme ? 'Shinigami Crimson' : isGoldTheme ? 'Volt Solar Gold' : 'Cyber Electric Cyan'} (Tap to switch)`}
               className={`px-2 py-1 rounded-xl border text-[11px] font-medium transition cursor-pointer bg-black/70 ${
-                isPinkTheme
+                isEmeraldTheme
+                  ? 'border-[#00FF9D]/70 text-emerald-200'
+                  : isPinkTheme
                   ? 'border-pink-400/55 text-pink-200'
                   : isCrimsonTheme
                   ? 'border-red-400/55 text-red-200'
                   : isGoldTheme
-                  ? 'border-amber-400/55 text-amber-200'
-                  : 'border-sky-400/55 text-sky-200'
+                  ? 'border-yellow-400/65 text-yellow-200'
+                  : 'border-cyan-400/65 text-cyan-200'
               }`}
             >
-              {isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
+              {isEmeraldTheme ? '🧬' : isPinkTheme ? '🌸' : isCrimsonTheme ? '💀' : isGoldTheme ? '🪙' : '💎'}
             </button>
             {!isStandaloneApp && installBannerDismissed && (
               <button
@@ -13329,32 +13350,44 @@ export default function CampusAIChat() {
                 <div className="flex flex-col items-center space-y-2.5">
                   <div
                     className={`w-11 h-11 rounded-2xl flex items-center justify-center relative border shadow-[0_0_28px_rgba(244,63,94,0.28)] ${
-                      isPinkTheme
-                        ? 'bg-pink-950/55 border-pink-400/50 shadow-[0_0_32px_rgba(236,72,153,0.4)]'
+                      isEmeraldTheme
+                        ? 'bg-[#03261a]/75 border-[#00FF9D]/75 shadow-[0_0_34px_rgba(0,255,157,0.55)]'
+                        : isPinkTheme
+                        ? 'bg-pink-950/60 border-pink-200/75 shadow-[0_0_32px_rgba(255,210,245,0.45)]'
                         : isGoldTheme
-                        ? 'bg-amber-950/55 border-amber-400/50 shadow-[0_0_32px_rgba(245,158,11,0.35)]'
+                        ? 'bg-amber-950/60 border-yellow-300/75 shadow-[0_0_32px_rgba(255,230,0,0.45)]'
                         : isCrimsonTheme
-                        ? 'bg-red-950/60 border-red-500/50 shadow-[0_0_32px_rgba(220,38,38,0.45)]'
-                        : 'bg-sky-950/55 border-sky-400/45 shadow-[0_0_32px_rgba(56,189,248,0.35)]'
+                        ? 'bg-red-950/65 border-rose-400/70 shadow-[0_0_32px_rgba(255,30,86,0.5)]'
+                        : 'bg-cyan-950/60 border-cyan-300/75 shadow-[0_0_32px_rgba(0,240,255,0.45)]'
                     }`}
                   >
                     <span className="font-black text-sm tracking-tight text-white">ikA</span>
                     <span
-                      className={`absolute -inset-1 rounded-[18px] border border-dashed opacity-35 animate-[spin_18s_linear_infinite] pointer-events-none ${
-                        isPinkTheme ? 'border-pink-300' : isGoldTheme ? 'border-amber-300' : isCrimsonTheme ? 'border-red-400' : 'border-sky-300'
+                      className={`absolute -inset-1 rounded-[18px] border border-dashed opacity-45 animate-[spin_18s_linear_infinite] pointer-events-none ${
+                        isEmeraldTheme
+                          ? 'border-[#00FF9D]'
+                          : isPinkTheme
+                          ? 'border-pink-200'
+                          : isGoldTheme
+                          ? 'border-yellow-300'
+                          : isCrimsonTheme
+                          ? 'border-rose-400'
+                          : 'border-cyan-300'
                       }`}
                     />
                   </div>
 
                   <h1
                     className={`text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-tight bg-gradient-to-b bg-clip-text text-transparent ${
-                      isPinkTheme
-                        ? 'from-white via-pink-200 to-pink-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
+                      isEmeraldTheme
+                        ? 'from-white via-emerald-200 to-[#00FF9D] drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)]'
+                        : isPinkTheme
+                        ? 'from-white via-pink-100 to-fuchsia-300 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                         : isGoldTheme
-                        ? 'from-white via-amber-200 to-amber-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
+                        ? 'from-white via-yellow-100 to-yellow-400 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                         : isCrimsonTheme
                         ? 'from-white via-rose-200 to-red-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
-                        : 'from-white via-sky-200 to-blue-500 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
+                        : 'from-white via-cyan-100 to-cyan-400 drop-shadow-[0_4px_18px_rgba(0,0,0,0.88)]'
                     }`}
                   >
                     {(() => {
@@ -13363,53 +13396,61 @@ export default function CampusAIChat() {
                       const first = currentUser?.name.split(' ')[0] || 'Engineer';
                       return isBoss
                         ? `${greet}, Supreme Boss ikA`
-                        : `${greet}, ${first} ${isPinkTheme ? '🌸' : '👁️'}`;
+                        : `${greet}, ${first} ${isEmeraldTheme ? '🧬' : isPinkTheme ? '🌸' : '👁️'}`;
                     })()}
                   </h1>
 
                   <p
                     style={{ textShadow: '0 2px 12px rgba(0, 0, 0, 0.92), 0 1px 4px rgba(0, 0, 0, 0.95)' }}
                     className={`w-full max-w-xl mx-auto text-[10px] sm:text-xs font-mono font-semibold uppercase tracking-[0.11em] sm:tracking-[0.2em] px-3 leading-relaxed ${
-                      isPinkTheme
-                        ? 'text-pink-200'
+                      isEmeraldTheme
+                        ? 'text-emerald-200'
+                        : isPinkTheme
+                        ? 'text-pink-100'
                         : isGoldTheme
-                        ? 'text-amber-200'
+                        ? 'text-yellow-200'
                         : isCrimsonTheme
                         ? 'text-rose-200'
-                        : 'text-sky-200'
+                        : 'text-cyan-200'
                     }`}
                   >
                     {currentUser?.section || 'CSE-2'} • {currentClassInfo.text} • {academicPulse.nextExamLabel}
                     {academicPulse.nextExamDays > 0 ? ` in ${academicPulse.nextExamDays}d` : ''}
                   </p>
 
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#050710]/92 border border-white/30 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.85),0_0_22px_-6px_var(--theme-glow)]">
+                  <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-full bg-[#04060e]/92 border border-white/30 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.88),0_0_24px_-4px_var(--theme-glow)]">
                     <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-white/85">Aura</span>
                     {(
                       [
                         {
-                          id: 'death_note',
-                          dot: 'bg-[#FF1E56] shadow-[0_0_14px_rgba(255,30,86,0.95)]',
-                          label: 'Crimson',
-                          title: 'Hyper Neon Crimson',
-                        },
-                        {
-                          id: 'sakura_pink',
-                          dot: 'bg-[#FF66C4] shadow-[0_0_14px_rgba(255,102,196,0.95)]',
-                          label: 'Blossom',
-                          title: 'Electric Blossom Pink',
+                          id: 'neon_emerald',
+                          dot: 'bg-[#00FF9D] shadow-[0_0_14px_rgba(0,255,157,0.98)]',
+                          label: 'Mint',
+                          title: 'Neon Mint Venom (High Contrast)',
                         },
                         {
                           id: 'l_sapphire',
-                          dot: 'bg-[#00F5D4] shadow-[0_0_14px_rgba(0,245,212,0.95)]',
-                          label: 'Cyber',
-                          title: 'Cyber Electric Cyan',
+                          dot: 'bg-[#00F0FF] shadow-[0_0_14px_rgba(0,240,255,0.98)]',
+                          label: 'Cyan',
+                          title: 'Electric Cyber Cyan (High Contrast)',
                         },
                         {
                           id: 'kira_gold',
-                          dot: 'bg-[#FFE600] shadow-[0_0_14px_rgba(255,230,0,0.95)]',
-                          label: 'Solar',
-                          title: 'Laser Solar Gold',
+                          dot: 'bg-[#FFE600] shadow-[0_0_14px_rgba(255,230,0,0.98)]',
+                          label: 'Volt',
+                          title: 'Volt Solar Gold',
+                        },
+                        {
+                          id: 'sakura_pink',
+                          dot: 'bg-[#FFE4F8] shadow-[0_0_14px_rgba(255,228,248,0.95)]',
+                          label: 'Pearl',
+                          title: 'Arctic Blossom Pearl',
+                        },
+                        {
+                          id: 'death_note',
+                          dot: 'bg-[#FF1E56] shadow-[0_0_14px_rgba(255,30,86,0.95)]',
+                          label: 'Crimson',
+                          title: 'Hyper Crimson',
                         },
                       ] as const
                     ).map((orb) => {
@@ -13423,11 +13464,11 @@ export default function CampusAIChat() {
                           aria-label={`Switch theme to ${orb.title}`}
                           className={`rounded-full transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
                             active
-                              ? 'px-2 py-0.5 bg-white/15 border border-white/75 shadow-[0_0_14px_rgba(255,255,255,0.35)] scale-105'
+                              ? 'px-2 py-0.5 bg-white/15 border border-white/80 shadow-[0_0_14px_rgba(255,255,255,0.38)] scale-105'
                               : 'p-0.5 hover:scale-110 opacity-90 hover:opacity-100'
                           }`}
                         >
-                          <span className={`w-3.5 h-3.5 rounded-full border border-white/60 ${orb.dot}`} />
+                          <span className={`w-3.5 h-3.5 rounded-full border border-white/75 ${orb.dot}`} />
                           {active && (
                             <span className="text-[10px] font-mono font-bold text-white leading-none pr-0.5">
                               {orb.label}
@@ -13436,6 +13477,17 @@ export default function CampusAIChat() {
                         </button>
                       );
                     })}
+                    <span className="w-px h-3 bg-white/20 mx-0.5" />
+                    <button
+                      type="button"
+                      data-testid="aura-spotlight-btn"
+                      onClick={() => setIsSpotlightOpen(true)}
+                      className="text-[10px] font-mono font-bold text-white/90 hover:text-white cursor-pointer flex items-center gap-1 transition"
+                      title="Open Instant Portal Spotlight (Ctrl+K)"
+                    >
+                      <span>⚡</span>
+                      <span>Ctrl+K</span>
+                    </button>
                   </div>
                 </div>
 
@@ -13448,13 +13500,15 @@ export default function CampusAIChat() {
                     />
                     <div
                       className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden ${
-                      isPinkTheme
-                        ? 'bg-[#120710]/92 border-pink-400/55 shadow-[0_0_32px_-8px_rgba(244,114,182,0.45)] focus-within:border-pink-300/85 focus-within:shadow-[0_0_46px_rgba(236,72,153,0.42)]'
+                      isEmeraldTheme
+                        ? 'bg-[#03140e]/92 border-[#00FF9D]/75 shadow-[0_0_38px_-6px_rgba(0,255,157,0.58)] focus-within:border-[#00FF9D] focus-within:shadow-[0_0_52px_rgba(0,255,157,0.52)]'
+                        : isPinkTheme
+                        ? 'bg-[#120710]/92 border-pink-200/70 shadow-[0_0_36px_-6px_rgba(255,220,248,0.52)] focus-within:border-pink-200 focus-within:shadow-[0_0_48px_rgba(255,120,210,0.48)]'
                         : isGoldTheme
-                        ? 'bg-[#120d06]/92 border-amber-400/55 shadow-[0_0_32px_-8px_rgba(251,191,36,0.45)] focus-within:border-amber-300/85 focus-within:shadow-[0_0_46px_rgba(245,158,11,0.40)]'
+                        ? 'bg-[#120e04]/92 border-yellow-300/75 shadow-[0_0_36px_-6px_rgba(255,230,0,0.54)] focus-within:border-yellow-200 focus-within:shadow-[0_0_48px_rgba(255,230,0,0.48)]'
                         : isCrimsonTheme
-                        ? 'bg-[#110508]/93 border-red-400/55 shadow-[0_0_32px_-8px_rgba(239,68,68,0.48)] focus-within:border-red-300/85 focus-within:shadow-[0_0_46px_rgba(220,38,38,0.45)]'
-                        : 'bg-[#070c18]/92 border-sky-400/50 shadow-[0_0_32px_-8px_rgba(56,189,248,0.42)] focus-within:border-sky-300/85 focus-within:shadow-[0_0_46px_rgba(56,189,248,0.40)]'
+                        ? 'bg-[#110508]/93 border-rose-400/70 shadow-[0_0_36px_-6px_rgba(255,30,86,0.56)] focus-within:border-rose-300 focus-within:shadow-[0_0_48px_rgba(255,30,86,0.5)]'
+                        : 'bg-[#041020]/92 border-cyan-300/75 shadow-[0_0_36px_-6px_rgba(0,240,255,0.54)] focus-within:border-cyan-200 focus-within:shadow-[0_0_48px_rgba(0,240,255,0.48)]'
                     }`}
                   >
                     <form onSubmit={handleSubmit} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3.5">
@@ -13557,13 +13611,15 @@ export default function CampusAIChat() {
                           className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold transition cursor-pointer active:scale-95 flex items-center gap-1.5 ${
                             isTrackPlaying
                               ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.55)]'
+                              : isEmeraldTheme
+                              ? 'bg-[#00FF9D]/25 hover:bg-[#00FF9D]/40 border-[#00FF9D]/70 text-emerald-50'
                               : isPinkTheme
                               ? 'bg-pink-500/25 hover:bg-pink-500/40 border-pink-300/60 text-pink-50'
                               : isGoldTheme
                               ? 'bg-amber-500/25 hover:bg-amber-500/40 border-amber-300/60 text-amber-50'
                               : isCrimsonTheme
                               ? 'bg-red-500/25 hover:bg-red-500/40 border-red-300/60 text-red-50'
-                              : 'bg-sky-500/25 hover:bg-sky-500/40 border-sky-300/60 text-sky-50'
+                              : 'bg-cyan-500/25 hover:bg-cyan-500/40 border-cyan-300/65 text-cyan-50'
                           }`}
                           title={summarizeTasteProfile(tasteProfile).hasLearnedTaste ? 'Play clean songs matched to your analyzed taste' : 'Open Spotify Music Studio to search or play songs you love'}
                         >
@@ -17510,36 +17566,44 @@ export default function CampusAIChat() {
               onSelect: () => launchSphereConstellation(false),
             },
             {
-              id: 'theme-crimson',
-              icon: '💀',
-              title: 'Theme: Crimson Death Note',
-              subtitle: 'Deep crimson & shadow aura',
+              id: 'theme-emerald',
+              icon: '🧬',
+              title: 'Theme: Neon Mint Venom',
+              subtitle: 'High-contrast electric mint aura over cosmic sky',
               category: 'Theme',
-              onSelect: () => selectPortalTheme('death_note'),
-            },
-            {
-              id: 'theme-sakura',
-              icon: '🌸',
-              title: 'Theme: Sakura Rose Pink',
-              subtitle: 'Glowing cherry blossom rose aura',
-              category: 'Theme',
-              onSelect: () => selectPortalTheme('sakura_pink'),
+              onSelect: () => selectPortalTheme('neon_emerald'),
             },
             {
               id: 'theme-sapphire',
               icon: '💎',
-              title: 'Theme: L Sapphire Cyber Blue',
-              subtitle: 'Clean electric midnight sapphire aura',
+              title: 'Theme: Cyber Electric Cyan',
+              subtitle: 'Neon ice-cyan aura over cosmic sky',
               category: 'Theme',
               onSelect: () => selectPortalTheme('l_sapphire'),
             },
             {
               id: 'theme-gold',
               icon: '🪙',
-              title: 'Theme: Kira Imperial Gold',
-              subtitle: 'Luxury amber & obsidian gold aura',
+              title: 'Theme: Volt Solar Gold',
+              subtitle: 'High-voltage yellow gold aura',
               category: 'Theme',
               onSelect: () => selectPortalTheme('kira_gold'),
+            },
+            {
+              id: 'theme-sakura',
+              icon: '🌸',
+              title: 'Theme: Arctic Blossom Pearl',
+              subtitle: 'Bright frosted pearl rose aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('sakura_pink'),
+            },
+            {
+              id: 'theme-crimson',
+              icon: '💀',
+              title: 'Theme: Hyper Crimson',
+              subtitle: 'Intense crimson scarlet aura',
+              category: 'Theme',
+              onSelect: () => selectPortalTheme('death_note'),
             },
             ...(isBoss
               ? [

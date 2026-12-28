@@ -14,12 +14,14 @@ export default function RyukChatboxPerch({
   hasMusicBar?: boolean;
 }) {
   const rimRgb =
-    themeVariant === 'sakura_pink'
-      ? '244, 114, 182'
+    themeVariant === 'neon_emerald'
+      ? '0, 255, 157'
+      : themeVariant === 'sakura_pink'
+      ? '255, 224, 248'
       : themeVariant === 'l_sapphire'
-      ? '56, 189, 248'
+      ? '0, 240, 255'
       : themeVariant === 'kira_gold'
-      ? '251, 191, 36'
+      ? '255, 230, 0'
       : '249, 115, 22';
 
   const posClasses =
