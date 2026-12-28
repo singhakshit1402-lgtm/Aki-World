@@ -516,36 +516,31 @@ export default function RegisterModal({
         </div>
       )}
 
-      {/* CLEAN TRUSTED LOGIN CARD (ADMISSION NO -> MAX 2 DEVICES -> 6-DIGIT OTP) */}
+      {/* CLEAN MODERN GLASS LOGIN CARD (ADMISSION NO -> MAX 2 DEVICES -> 6-DIGIT OTP) */}
       {animationType === 'none' && (
-        <div className="relative w-full max-w-[min(100%,25rem)] p-5 sm:p-7 rounded-3xl bg-[#0B1120]/92 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.85)] space-y-5 animate-in fade-in zoom-in-95 duration-200">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-sky-500/20 via-slate-900 to-indigo-950 border border-sky-400/35 flex items-center justify-center text-lg font-black text-sky-300 shadow-lg">
+        <div className="relative w-full max-w-[min(100%,23.5rem)] overflow-hidden p-6 sm:p-7 rounded-[28px] modern-composer space-y-6 live-stagger-1">
+          <div aria-hidden="true" className="modern-composer-beam" />
+          <div className="text-center space-y-2.5">
+            <div className="w-11 h-11 mx-auto rounded-2xl bg-white/[0.06] border border-white/15 flex items-center justify-center text-base font-black text-white shadow-inner">
               ikA
             </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-sky-500/10 border border-sky-400/25 text-[10px] font-semibold text-sky-200 tracking-wide">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span>ABES Campus Help AI • Student Portal</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            <h2 className="text-[26px] sm:text-[28px] font-semibold text-white tracking-[-0.03em] leading-tight">
               {step === 'admission'
-                ? 'Sign in to Campus AI'
+                ? 'Campus AI'
                 : step === 'device_limit'
                 ? '2 / 2 Devices Active'
-                : 'Verify Your Device'}
+                : 'Verify Device'}
             </h2>
-            <p className="text-xs text-slate-300 leading-relaxed max-w-xs mx-auto">
+            <p className="text-[13px] text-slate-400 leading-relaxed max-w-[260px] mx-auto">
               {step === 'admission' ? (
-                <>
-                  PYQs, notes, timetable, attendance &amp; AI help. Enter your <strong className="text-white">Admission No.</strong> to begin.
-                </>
+                <>Enter your ABES admission number to continue.</>
               ) : step === 'device_limit' ? (
                 <>
-                  Aapka account pehle se <strong className="text-amber-300">2 devices</strong> par login hai. Yahan login karne ke liye ek purana device replace karein:
+                  Account active on <strong className="text-amber-300">2 devices</strong>. Replace one below to sign in here:
                 </>
               ) : (
                 <>
-                  6-digit code sent to <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong>. Enter it below to verify.
+                  6-digit code sent to <strong className="text-emerald-300 font-mono">{challenge?.maskedEmail}</strong>
                 </>
               )}
             </p>
@@ -553,10 +548,10 @@ export default function RegisterModal({
 
           {step === 'admission' && (
             <form onSubmit={(e) => void handleStartLogin(e)} className="space-y-4">
-              <div className="space-y-1.5">
-                <label htmlFor="abes-admission-input" className="text-xs font-semibold text-slate-200 flex items-center justify-between">
+              <div className="space-y-2">
+                <label htmlFor="abes-admission-input" className="text-[11px] font-medium text-slate-400 flex items-center justify-between px-0.5">
                   <span>Admission Number</span>
-                  <span className="text-[10px] font-normal text-slate-400">@abes.ac.in auto-verify</span>
+                  <span className="text-slate-500">@abes.ac.in</span>
                 </label>
                 <input
                   id="abes-admission-input"
@@ -566,32 +561,30 @@ export default function RegisterModal({
                   autoComplete="username"
                   value={admissionInput}
                   onChange={(e) => setAdmissionInput(e.target.value)}
-                  placeholder="2026B01010*** ya 26B01010***"
-                  className="w-full bg-black/45 border border-white/15 rounded-2xl px-4 py-3 text-white placeholder-slate-500 outline-none focus:border-sky-400/70 transition shadow-inner font-mono text-base sm:text-sm tracking-wide uppercase"
+                  placeholder="2026B01010***"
+                  className="w-full bg-[#090D18]/80 border border-white/15 rounded-2xl px-4 py-3.5 text-white placeholder-slate-500 outline-none focus:border-white/40 focus:bg-[#0B1120]/90 transition font-mono text-base sm:text-sm tracking-wide uppercase"
                 />
               </div>
 
-              <div className="flex items-center justify-between px-1 text-[11px] text-slate-300">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={rememberDevice}
-                    onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="accent-sky-400 rounded cursor-pointer w-3.5 h-3.5"
-                  />
-                  <span>Keep this device trusted</span>
-                </label>
-              </div>
+              <label className="inline-flex items-center gap-2 px-0.5 text-[12px] text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="accent-sky-400 rounded cursor-pointer w-3.5 h-3.5"
+                />
+                <span>Keep this device trusted</span>
+              </label>
 
               {infoNotice && (
-                <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs">
-                  ✓ {infoNotice}
+                <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 text-xs">
+                  {infoNotice}
                 </div>
               )}
 
               {error && (
-                <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs leading-relaxed">
-                  ⚠️ {error}
+                <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/25 text-red-300 text-xs leading-relaxed">
+                  {error}
                 </div>
               )}
 
@@ -599,9 +592,9 @@ export default function RegisterModal({
                 type="submit"
                 data-testid="admission-login-submit"
                 disabled={isSubmitting}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 disabled:opacity-60 text-white border border-sky-400/30 font-semibold text-sm shadow-lg transition transform active:scale-[0.99] cursor-pointer"
+                className="w-full py-3.5 rounded-2xl bg-white text-slate-950 hover:bg-slate-100 disabled:opacity-60 font-semibold text-sm shadow-lg transition transform active:scale-[0.98] cursor-pointer"
               >
-                {isSubmitting ? 'Verifying Device...' : 'Continue to Portal →'}
+                {isSubmitting ? 'Checking device...' : 'Continue →'}
               </button>
             </form>
           )}

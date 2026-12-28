@@ -77,8 +77,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -95,7 +95,9 @@ body {
   overscroll-behavior-x: contain;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
@@ -418,4 +420,275 @@ body {
 
 .aura-shockwave-flash {
   animation: auraWaveSweep 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ============================================================================
+   MODERN LIVING GLASS & 60FPS GPU MOTION SYSTEM (2026 FLAGSHIP MOBILE + WEB)
+   ============================================================================ */
+:root {
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes heroRiseIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liveTickerSwap {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes liveBeaconRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  70%, 100% {
+    transform: scale(2.45);
+    opacity: 0;
+  }
+}
+
+@keyframes greetingShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes ambientOrbDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(10px, -12px, 0) scale(1.08);
+    opacity: 0.62;
+  }
+}
+
+@keyframes composerGlowSlide {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes composerBreathe {
+  0%, 100% {
+    box-shadow:
+      0 18px 44px -16px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(255, 255, 255, 0.10),
+      0 0 28px -14px rgba(var(--theme-accent-rgb), 0.36);
+  }
+  50% {
+    box-shadow:
+      0 22px 52px -14px rgba(0, 0, 0, 0.78),
+      0 0 0 1px rgba(var(--theme-accent-rgb), 0.34),
+      0 0 40px -10px rgba(var(--theme-accent-rgb), 0.56);
+  }
+}
+
+@keyframes dockPopIn {
+  0% {
+    transform: scale(0.84);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.live-stagger-1 {
+  animation: heroRiseIn 480ms var(--ease-spring) 20ms both;
+}
+.live-stagger-2 {
+  animation: heroRiseIn 520ms var(--ease-spring) 90ms both;
+}
+.live-stagger-3 {
+  animation: heroRiseIn 540ms var(--ease-spring) 150ms both;
+}
+.live-stagger-4 {
+  animation: heroRiseIn 560ms var(--ease-spring) 220ms both;
+}
+.live-stagger-5 {
+  animation: heroRiseIn 580ms var(--ease-spring) 290ms both;
+}
+
+.live-ticker-swap {
+  animation: liveTickerSwap 340ms var(--ease-spring) both;
+}
+
+.live-beacon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-beacon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: liveBeaconRing 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.live-greeting-shimmer {
+  background-size: 200% 200%;
+  animation: greetingShimmer 8s ease-in-out infinite;
+}
+
+.ambient-orb-drift {
+  animation: ambientOrbDrift 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.modern-glass {
+  background: rgba(10, 14, 28, 0.68);
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
+    0 14px 36px -14px rgba(0, 0, 0, 0.68);
+}
+
+.modern-composer {
+  position: relative;
+  background: rgba(9, 13, 24, 0.80);
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  animation: composerBreathe 5.2s ease-in-out infinite;
+  transition: transform 220ms var(--ease-tactile), background 220ms ease;
+}
+
+.modern-composer:focus-within {
+  background: rgba(11, 16, 30, 0.90);
+  transform: translate3d(0, -1px, 0);
+}
+
+.modern-composer-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--theme-accent-rgb), 0.9),
+    rgba(255, 255, 255, 0.85),
+    transparent
+  );
+  animation: composerGlowSlide 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.modern-tile {
+  position: relative;
+  overflow: hidden;
+  background: rgba(10, 15, 29, 0.64);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+    0 12px 28px -14px rgba(0, 0, 0, 0.64);
+  transition:
+    transform 220ms var(--ease-spring),
+    background 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.modern-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    180px circle at 20% 0%,
+    rgba(var(--theme-accent-rgb), 0.14),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+.modern-tile:hover,
+.modern-tile:active {
+  background: rgba(19, 27, 49, 0.68);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.modern-tile:hover::before,
+.modern-tile:active::before {
+  opacity: 1;
+}
+
+.modern-tile:active {
+  transform: scale(0.965);
+}
+
+.modern-dock {
+  background: rgba(10, 14, 26, 0.72);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 18px 46px -12px rgba(0, 0, 0, 0.78);
+}
+
+.dock-active-pill {
+  animation: dockPopIn 280ms var(--ease-spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-stagger-1,
+  .live-stagger-2,
+  .live-stagger-3,
+  .live-stagger-4,
+  .live-stagger-5,
+  .live-ticker-swap,
+  .live-beacon::after,
+  .live-greeting-shimmer,
+  .ambient-orb-drift,
+  .modern-composer,
+  .modern-composer-beam,
+  .dock-active-pill {
+    animation: none !important;
+  }
 }

@@ -29,7 +29,7 @@ export default function RyukChatboxPerch({
       ? hasMusicBar
         ? '-top-[119px] sm:-top-[135px] right-1 w-[48px] sm:w-[60px]'
         : '-top-[46px] sm:-top-[58px] right-1 w-[48px] sm:w-[60px]'
-      : '-top-[86px] sm:-top-[106px] md:-top-[116px] right-0 sm:-right-2 w-[108px] sm:w-[134px] md:w-[148px]';
+      : '-top-[86px] sm:-top-[100px] md:-top-[104px] right-0 md:-right-12 lg:-right-20 w-[104px] sm:w-[122px] md:w-[132px]';
 
   return (
     <div

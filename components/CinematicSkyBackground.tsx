@@ -1102,48 +1102,48 @@ export default function CinematicSkyBackground({
             ctx.fill();
           }
 
-          // Tilted Dual Rotating Celestial Sphere Orbit Rings + Selected Aura Nodes
+          // Tilted Dual Rotating Celestial Sphere Orbit Rings (softened so foreground UI stays crisp)
           ctx.save();
           ctx.translate(sphereCx, sphereCy);
           ctx.rotate(-0.24);
-          ctx.strokeStyle = `rgba(${accentRgb}, 0.85)`;
-          ctx.lineWidth = 1.8;
-          ctx.setLineDash([10, 8]);
-          ctx.lineDashOffset = -t * 18;
+          ctx.strokeStyle = `rgba(${accentRgb}, 0.24)`;
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([10, 10]);
+          ctx.lineDashOffset = -t * 14;
           ctx.beginPath();
           ctx.ellipse(0, 0, sphereR * 1.42, sphereR * 0.44, 0, 0, Math.PI * 2);
           ctx.stroke();
 
           ctx.rotate(0.48);
           ctx.strokeStyle = isEmerald
-            ? 'rgba(167, 243, 208, 0.72)'
+            ? 'rgba(167, 243, 208, 0.18)'
             : isCyan
-            ? 'rgba(224, 242, 254, 0.72)'
+            ? 'rgba(224, 242, 254, 0.18)'
             : isGold
-            ? 'rgba(254, 249, 195, 0.75)'
+            ? 'rgba(254, 249, 195, 0.20)'
             : isPink
-            ? 'rgba(255, 255, 255, 0.78)'
-            : 'rgba(255, 190, 205, 0.72)';
-          ctx.setLineDash([6, 10]);
-          ctx.lineDashOffset = t * 15;
+            ? 'rgba(255, 255, 255, 0.20)'
+            : 'rgba(255, 190, 205, 0.18)';
+          ctx.setLineDash([6, 12]);
+          ctx.lineDashOffset = t * 12;
           ctx.beginPath();
           ctx.ellipse(0, 0, sphereR * 1.24, sphereR * 0.38, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
           for (let sat = 0; sat < 3; sat++) {
-            const ang = t * (0.60 + sat * 0.16) + sat * ((Math.PI * 2) / 3);
+            const ang = t * (0.48 + sat * 0.14) + sat * ((Math.PI * 2) / 3);
             const px = Math.cos(ang) * (sphereR * 1.42);
             const py = Math.sin(ang) * (sphereR * 0.44);
-            ctx.fillStyle = sat === 1 ? '#ffffff' : `rgba(${accentRgb}, 1)`;
+            ctx.fillStyle = sat === 1 ? 'rgba(255,255,255,0.55)' : `rgba(${accentRgb}, 0.48)`;
             ctx.beginPath();
-            ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+            ctx.arc(px, py, 2.4, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
 
-          // 3D ROTATING FIBONACCI CELESTIAL SPHERE (Glowing Stardust Globe)
-          const spinY = t * 0.38;
+          // 3D ROTATING FIBONACCI CELESTIAL SPHERE (Subtle atmospheric stardust)
+          const spinY = t * 0.32;
           const tiltX = Math.sin(t * 0.45) * 0.24 + 0.16;
           const cosY = Math.cos(spinY);
           const sinY = Math.sin(spinY);
@@ -1162,9 +1162,9 @@ export default function CinematicSkyBackground({
             const px = sphereCx + x1 * sphereR * persp;
             const py = sphereCy + y2 * sphereR * persp;
             const depthMix = Math.max(0, Math.min(1, (z2 + 1) * 0.5));
-            const pulse = 0.75 + 0.25 * Math.sin(t * 2.6 + p.phase);
-            const alpha = (0.24 + 0.74 * depthMix) * pulse;
-            const ptSize = Math.max(0.7, p.size * persp * (0.65 + 0.48 * depthMix));
+            const pulse = 0.78 + 0.22 * Math.sin(t * 2.2 + p.phase);
+            const alpha = (0.09 + 0.26 * depthMix) * pulse;
+            const ptSize = Math.max(0.65, p.size * persp * (0.58 + 0.36 * depthMix));
 
             ctx.fillStyle = `rgba(${p.color}, ${alpha})`;
             ctx.beginPath();
