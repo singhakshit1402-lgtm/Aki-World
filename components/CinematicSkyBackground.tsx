@@ -1072,9 +1072,9 @@ export default function CinematicSkyBackground({
           const sphereCy = h * 0.42;
           const sphereR = Math.min(w, h) * 0.27;
 
-          const haloGrad = ctx.createRadialGradient(sphereCx, sphereCy, sphereR * 0.14, sphereCx, sphereCy, sphereR * 2.5);
-          haloGrad.addColorStop(0, `rgba(${accentRgb}, 0.52)`);
-          haloGrad.addColorStop(0.42, `rgba(${accentRgb}, 0.22)`);
+          const haloGrad = ctx.createRadialGradient(sphereCx, sphereCy, sphereR * 0.14, sphereCx, sphereCy, sphereR * 2.2);
+          haloGrad.addColorStop(0, `rgba(${accentRgb}, 0.34)`);
+          haloGrad.addColorStop(0.45, `rgba(${accentRgb}, 0.11)`);
           haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = haloGrad;
           ctx.fillRect(0, 0, w, h);
@@ -1275,19 +1275,21 @@ export default function CinematicSkyBackground({
         className="absolute inset-0 w-full h-full block"
       />
       <div
-        className={`absolute inset-0 pointer-events-none transition-all duration-500 ${
-          cinemaMode
-            ? 'opacity-0'
-            : themeVariant === 'neon_emerald'
-            ? 'bg-gradient-to-b from-[#00ff9d]/20 via-transparent to-[#00ff9d]/20 shadow-[inset_0_0_92px_-6px_rgba(0,255,157,0.75)] opacity-100'
-            : themeVariant === 'sakura_pink'
-            ? 'bg-gradient-to-b from-white/15 via-transparent to-pink-300/20 shadow-[inset_0_0_90px_-6px_rgba(255,220,248,0.72)] opacity-100'
-            : themeVariant === 'l_sapphire'
-            ? 'bg-gradient-to-b from-cyan-300/22 via-transparent to-cyan-400/22 shadow-[inset_0_0_92px_-6px_rgba(0,240,255,0.78)] opacity-100'
-            : themeVariant === 'kira_gold'
-            ? 'bg-gradient-to-b from-yellow-300/20 via-transparent to-yellow-400/22 shadow-[inset_0_0_92px_-6px_rgba(255,230,0,0.78)] opacity-100'
-            : 'bg-gradient-to-b from-rose-500/20 via-transparent to-rose-950/35 shadow-[inset_0_0_90px_-6px_rgba(255,30,86,0.75)] opacity-100'
+        className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
+          cinemaMode ? 'opacity-0' : 'opacity-100'
         }`}
+        style={{
+          background:
+            themeVariant === 'neon_emerald'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 255, 157, 0.36) 0%, rgba(0, 255, 157, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
+              : themeVariant === 'sakura_pink'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 224, 248, 0.34) 0%, rgba(255, 180, 232, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
+              : themeVariant === 'l_sapphire'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(0, 240, 255, 0.38) 0%, rgba(0, 240, 255, 0.13) 42%, rgba(0, 0, 0, 0) 76%)'
+              : themeVariant === 'kira_gold'
+              ? 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 230, 0, 0.36) 0%, rgba(255, 210, 40, 0.12) 42%, rgba(0, 0, 0, 0) 76%)'
+              : 'radial-gradient(ellipse 78% 44% at 50% 0%, rgba(255, 30, 86, 0.36) 0%, rgba(255, 30, 86, 0.12) 42%, rgba(0, 0, 0, 0) 76%)',
+        }}
       />
     </div>
   );

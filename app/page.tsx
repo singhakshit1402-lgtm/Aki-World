@@ -11694,12 +11694,15 @@ export default function CampusAIChat() {
         </div>
       )}
 
-      {/* AURA CHANGE SHOCKWAVE RING (TACTILE VISUAL FEEDBACK WHEN SWITCHING THEME ORB) */}
+      {/* AURA CHANGE EDGE-BEAM PULSE (STARTS CLEAR FROM TOP EDGE POINT INTO CENTER) */}
       {auraPulseKey > 0 && (
         <div
           key={auraPulseKey}
           aria-hidden="true"
-          className="fixed inset-0 pointer-events-none z-[65] rounded-2xl border-2 border-[var(--theme-border-hover)] shadow-[inset_0_0_90px_var(--theme-glow)] aura-shockwave-flash"
+          className="fixed inset-0 pointer-events-none z-[65] aura-shockwave-flash"
+          style={{
+            background: 'radial-gradient(ellipse 80% 48% at 50% 0%, var(--theme-glow), transparent 72%)',
+          }}
         />
       )}
 
@@ -13418,37 +13421,37 @@ export default function CampusAIChat() {
                     {academicPulse.nextExamDays > 0 ? ` in ${academicPulse.nextExamDays}d` : ''}
                   </p>
 
-                  <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-full bg-[#04060e]/92 border border-white/30 backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.88),0_0_24px_-4px_var(--theme-glow)]">
-                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-white/85">Aura</span>
+                  <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.11] border border-white/25 backdrop-blur-md shadow-[0_6px_20px_rgba(0,0,0,0.28)]">
+                    <span className="text-[11px] font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)]">Aura</span>
                     {(
                       [
                         {
                           id: 'neon_emerald',
-                          dot: 'bg-[#00FF9D] shadow-[0_0_14px_rgba(0,255,157,0.98)]',
+                          dot: 'bg-[#00FF9D] shadow-[0_0_10px_rgba(0,255,157,0.95)]',
                           label: 'Mint',
                           title: 'Neon Mint Venom (High Contrast)',
                         },
                         {
                           id: 'l_sapphire',
-                          dot: 'bg-[#00F0FF] shadow-[0_0_14px_rgba(0,240,255,0.98)]',
+                          dot: 'bg-[#00F0FF] shadow-[0_0_10px_rgba(0,240,255,0.95)]',
                           label: 'Cyan',
                           title: 'Electric Cyber Cyan (High Contrast)',
                         },
                         {
                           id: 'kira_gold',
-                          dot: 'bg-[#FFE600] shadow-[0_0_14px_rgba(255,230,0,0.98)]',
+                          dot: 'bg-[#FFE600] shadow-[0_0_10px_rgba(255,230,0,0.95)]',
                           label: 'Volt',
                           title: 'Volt Solar Gold',
                         },
                         {
                           id: 'sakura_pink',
-                          dot: 'bg-[#FFE4F8] shadow-[0_0_14px_rgba(255,228,248,0.95)]',
+                          dot: 'bg-[#FFE4F8] shadow-[0_0_10px_rgba(255,228,248,0.92)]',
                           label: 'Pearl',
                           title: 'Arctic Blossom Pearl',
                         },
                         {
                           id: 'death_note',
-                          dot: 'bg-[#FF1E56] shadow-[0_0_14px_rgba(255,30,86,0.95)]',
+                          dot: 'bg-[#FF1E56] shadow-[0_0_10px_rgba(255,30,86,0.92)]',
                           label: 'Crimson',
                           title: 'Hyper Crimson',
                         },
@@ -13464,25 +13467,25 @@ export default function CampusAIChat() {
                           aria-label={`Switch theme to ${orb.title}`}
                           className={`rounded-full transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
                             active
-                              ? 'px-2 py-0.5 bg-white/15 border border-white/80 shadow-[0_0_14px_rgba(255,255,255,0.38)] scale-105'
-                              : 'p-0.5 hover:scale-110 opacity-90 hover:opacity-100'
+                              ? 'px-2.5 py-0.5 bg-white/20 border border-white/75 scale-105'
+                              : 'p-0.5 hover:scale-110 opacity-95 hover:opacity-100'
                           }`}
                         >
-                          <span className={`w-3.5 h-3.5 rounded-full border border-white/75 ${orb.dot}`} />
+                          <span className={`w-3.5 h-3.5 rounded-full border border-white/80 ${orb.dot}`} />
                           {active && (
-                            <span className="text-[10px] font-mono font-bold text-white leading-none pr-0.5">
+                            <span className="text-[11px] font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] leading-none pr-0.5">
                               {orb.label}
                             </span>
                           )}
                         </button>
                       );
                     })}
-                    <span className="w-px h-3 bg-white/20 mx-0.5" />
+                    <span className="w-px h-3.5 bg-white/25 mx-0.5" />
                     <button
                       type="button"
                       data-testid="aura-spotlight-btn"
                       onClick={() => setIsSpotlightOpen(true)}
-                      className="text-[10px] font-mono font-bold text-white/90 hover:text-white cursor-pointer flex items-center gap-1 transition"
+                      className="text-[11px] font-medium text-white hover:text-white cursor-pointer flex items-center gap-1 [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition"
                       title="Open Instant Portal Spotlight (Ctrl+K)"
                     >
                       <span>⚡</span>
@@ -13499,16 +13502,16 @@ export default function CampusAIChat() {
                       isNightHorror={!liveSkyInfo.isDay}
                     />
                     <div
-                      className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_20px_70px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden ${
+                      className={`relative z-10 w-full rounded-[26px] sm:rounded-[30px] border backdrop-blur-xl shadow-[0_10px_24px_-6px_rgba(0,0,0,0.52)] transition-all duration-300 overflow-hidden ${
                       isEmeraldTheme
-                        ? 'bg-[#03140e]/92 border-[#00FF9D]/75 shadow-[0_0_38px_-6px_rgba(0,255,157,0.58)] focus-within:border-[#00FF9D] focus-within:shadow-[0_0_52px_rgba(0,255,157,0.52)]'
+                        ? 'bg-[#03140e]/92 border-[#00FF9D]/75 focus-within:border-[#00FF9D]'
                         : isPinkTheme
-                        ? 'bg-[#120710]/92 border-pink-200/70 shadow-[0_0_36px_-6px_rgba(255,220,248,0.52)] focus-within:border-pink-200 focus-within:shadow-[0_0_48px_rgba(255,120,210,0.48)]'
+                        ? 'bg-[#120710]/92 border-pink-200/70 focus-within:border-pink-200'
                         : isGoldTheme
-                        ? 'bg-[#120e04]/92 border-yellow-300/75 shadow-[0_0_36px_-6px_rgba(255,230,0,0.54)] focus-within:border-yellow-200 focus-within:shadow-[0_0_48px_rgba(255,230,0,0.48)]'
+                        ? 'bg-[#120e04]/92 border-yellow-300/75 focus-within:border-yellow-200'
                         : isCrimsonTheme
-                        ? 'bg-[#110508]/93 border-rose-400/70 shadow-[0_0_36px_-6px_rgba(255,30,86,0.56)] focus-within:border-rose-300 focus-within:shadow-[0_0_48px_rgba(255,30,86,0.5)]'
-                        : 'bg-[#041020]/92 border-cyan-300/75 shadow-[0_0_36px_-6px_rgba(0,240,255,0.54)] focus-within:border-cyan-200 focus-within:shadow-[0_0_48px_rgba(0,240,255,0.48)]'
+                        ? 'bg-[#110508]/93 border-rose-400/70 focus-within:border-rose-300'
+                        : 'bg-[#041020]/92 border-cyan-300/75 focus-within:border-cyan-200'
                     }`}
                   >
                     <form onSubmit={handleSubmit} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3.5">
@@ -13664,11 +13667,11 @@ export default function CampusAIChat() {
                 </div>
 
                 {/* 3. CLEAN SINGLE-ROW TRANSLUCENT QUICK-ACTION PILLS */}
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div className="relative z-20 mt-4 sm:mt-5 flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('timetable')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 hover:border-white/55 text-xs font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>⏰</span>
                     <span>Time Table</span>
@@ -13676,7 +13679,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('papers')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 hover:border-white/55 text-xs font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📄</span>
                     <span>Solved Papers</span>
@@ -13684,7 +13687,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('assignments')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 hover:border-white/55 text-xs font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>📝</span>
                     <span>Assignments</span>
@@ -13709,7 +13712,7 @@ export default function CampusAIChat() {
                   <button
                     type="button"
                     onClick={() => setCurrentWindow('bunk_sgpa')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/25 hover:border-white/55 text-xs font-medium text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🛡️</span>
                     <span>Bunk &amp; SGPA</span>
@@ -13720,7 +13723,7 @@ export default function CampusAIChat() {
                     aria-label="Open Playlists & Music Studio"
                     title="Open Spotify-Style Playlists, Mood Mixes & Original Song Search"
                     onClick={() => setCurrentWindow('playlists')}
-                    className="playlist-marquee-trigger px-3 py-1.5 rounded-full bg-[#1DB954]/22 hover:bg-[#1DB954]/38 backdrop-blur-md border border-[#1DB954]/55 text-xs font-semibold text-emerald-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-[0_0_18px_-4px_rgba(29,185,84,0.55)] overflow-hidden"
+                    className="playlist-marquee-trigger px-3 py-1.5 rounded-full bg-[#1DB954]/22 hover:bg-[#1DB954]/38 backdrop-blur-md border border-[#1DB954]/55 text-xs font-semibold text-emerald-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 overflow-hidden"
                   >
                     <span className="flex-shrink-0">🎧</span>
                     <div className="w-[152px] sm:w-[178px] overflow-hidden playlist-marquee-mask">
@@ -13749,18 +13752,9 @@ export default function CampusAIChat() {
                   </button>
                   <button
                     type="button"
-                    data-testid="quick-pill-cabin"
-                    onClick={() => setCurrentWindow('cabin')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.18] backdrop-blur-md border theme-pill-glow text-xs font-medium text-white [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  >
-                    <span>🧭</span>
-                    <span>Cabin Navigator</span>
-                  </button>
-                  <button
-                    type="button"
                     data-testid="quick-pill-promo-ad"
                     onClick={() => setShowWebsiteShowcaseAd(true)}
-                    className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-rose-500/20 to-pink-500/25 hover:from-amber-500/40 hover:to-pink-500/40 backdrop-blur-md border border-amber-400/55 text-xs font-semibold text-amber-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] shadow-[0_0_16px_-4px_rgba(251,191,36,0.5)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-rose-500/20 to-pink-500/25 hover:from-amber-500/40 hover:to-pink-500/40 backdrop-blur-md border border-amber-400/55 text-xs font-semibold text-amber-50 [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                   >
                     <span>🎬</span>
                     <span>TV Video Ad</span>
@@ -13769,10 +13763,10 @@ export default function CampusAIChat() {
                     type="button"
                     onClick={() => setShowAllHubModules((prev) => !prev)}
                     aria-expanded={showAllHubModules}
-                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                    className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-medium [text-shadow:0_1px_4px_rgba(0,0,0,0.85)] transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
                       showAllHubModules
-                        ? `${accentBg}/30 border-[var(--theme-border-hover)] text-white shadow-[0_0_18px_-4px_var(--theme-glow)]`
-                        : 'bg-white/[0.09] hover:bg-white/[0.18] theme-pill-glow text-white'
+                        ? `${accentBg}/30 border-[var(--theme-border-hover)] text-white`
+                        : 'bg-black/35 hover:bg-black/50 border-white/25 hover:border-white/55 text-white'
                     }`}
                   >
                     <span>{showAllHubModules ? '▾' : '✨'}</span>
