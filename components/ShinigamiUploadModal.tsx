@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import { UPLOAD_FOLDER_DEFS, getUploadFolderMeta, resolveUploadFolder } from '@/lib/academicLive';
+import { compressUploadedFileAggressively } from '@/lib/fileCompressor';
 
 interface ShinigamiUploadModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ const TILE_OPTIONS = [
   { id: 'papers', label: '📄 Solved Papers & Notes', icon: '📄' },
   { id: 'assignments', label: '📝 Assignment Tracker', icon: '📝' },
   { id: 'timetable', label: '⏰ Time Table', icon: '⏰' },
-  { id: 'bunk_sgpa', label: '🛡️ Safe Bunk & SGPA', icon: '🛡️' },
+  { id: 'bunk_sgpa', label: '🛡️ Bunk Master Pro', icon: '🛡️' },
   { id: 'faculty', label: '👩‍🏫 Faculty Dossiers', icon: '👩‍🏫' },
   { id: 'playlists', label: '🎧 Mood Playlists', icon: '🎧' },
   { id: 'canteen', label: '🍔 Canteen Menus', icon: '🍔' },
@@ -112,13 +113,17 @@ export default function ShinigamiUploadModal({
 }: ShinigamiUploadModalProps) {
   const [selectedTile, setSelectedTile] = useState<string>(() => normalizeTileId(initialTileId));
   const [selectedFolder, setSelectedFolder] = useState<string>('auto');
-  const [targetSection, setTargetSection] = useState<'CSE-2' | 'CSE-8' | 'CSE-12' | 'both'>('both');
+  const [targetSection, setTargetSection] = useState<
+    'CSE-2' | 'CSE-8' | 'CSE-12' | 'CSE-4' | 'CSE-7' | 'CSE-11' | 'AIML-3' | 'both'
+  >('both');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [keywords, setKeywords] = useState<string>('');
+  const [dueDate, setDueDate] = useState<string>('');
   const [badge, setBadge] = useState<string>('Notes');
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [compressionNote, setCompressionNote] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -203,7 +208,16 @@ export default function ShinigamiUploadModal({
     setErrorMsg('');
 
     try {
-      const preparedFiles = await Promise.all(selectedFiles.map(optimizeImageFileIfNeeded));
+      const origTotal = selectedFiles.reduce((acc, f) => acc + f.size, 0);
+      setCompressionNote('Compressing files heavily to save storage limits...');
+      const preparedFiles = await Promise.all(selectedFiles.map(compressUploadedFileAggressively));
+      const newTotal = preparedFiles.reduce((acc, f) => acc + f.size, 0);
+      if (newTotal < origTotal * 0.96) {
+        const pct = Math.round((1 - newTotal / Math.max(1, origTotal)) * 100);
+        setCompressionNote(`Shrunk ${formatSize(origTotal)} → ${formatSize(newTotal)} (-${pct}%) • Uploading...`);
+      } else {
+        setCompressionNote(`Uploading ${formatSize(newTotal)}...`);
+      }
       const oversized = preparedFiles.find((f) => f.size > 4.2 * 1024 * 1024);
       if (oversized) {
         setErrorMsg(`"${oversized.name}" is ${formatSize(oversized.size)} — maximum 4.2 MB per file is supported.`);
@@ -239,6 +253,7 @@ export default function ShinigamiUploadModal({
         formData.append('description', description.trim());
         formData.append('keywords', keywords.trim());
         formData.append('badge', badge.trim());
+        if (dueDate.trim()) formData.append('dueDate', dueDate.trim());
         formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
         if (userEmail) formData.append('uploaderEmail', userEmail);
 
@@ -284,6 +299,8 @@ export default function ShinigamiUploadModal({
         setTitle('');
         setDescription('');
         setKeywords('');
+        setDueDate('');
+        setCompressionNote('');
         setSelectedFolder('auto');
         if (fileInputRef.current) fileInputRef.current.value = '';
         onClose();
@@ -361,54 +378,32 @@ export default function ShinigamiUploadModal({
               2. Target Section (Kaunse Section ke liye hai?):
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => setTargetSection('both')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                  targetSection === 'both'
-                    ? 'bg-amber-600 text-white border-amber-400 shadow-md'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span>🌟</span>
-                <span>All CSE (Common)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetSection('CSE-2')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                  targetSection === 'CSE-2'
-                    ? 'bg-blue-600 text-white border-blue-400 shadow-md'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span>🔵</span>
-                <span>CSE-2 Only</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetSection('CSE-8')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                  targetSection === 'CSE-8'
-                    ? 'bg-purple-600 text-white border-purple-400 shadow-md'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span>🟣</span>
-                <span>CSE-8 Only</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetSection('CSE-12')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                  targetSection === 'CSE-12'
-                    ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span>🟢</span>
-                <span>CSE-12 Only</span>
-              </button>
+              {(
+                [
+                  { id: 'both', label: 'All CSE / B.Tech', icon: '🌟', cls: 'bg-amber-600 text-white border-amber-400' },
+                  { id: 'CSE-2', label: 'CSE-2', icon: '🔵', cls: 'bg-blue-600 text-white border-blue-400' },
+                  { id: 'CSE-8', label: 'CSE-8', icon: '🟣', cls: 'bg-purple-600 text-white border-purple-400' },
+                  { id: 'CSE-12', label: 'CSE-12', icon: '🟢', cls: 'bg-emerald-600 text-white border-emerald-400' },
+                  { id: 'CSE-4', label: 'CSE-4', icon: '💠', cls: 'bg-cyan-600 text-white border-cyan-400' },
+                  { id: 'CSE-7', label: 'CSE-7', icon: '🔷', cls: 'bg-indigo-600 text-white border-indigo-400' },
+                  { id: 'CSE-11', label: 'CSE-11', icon: '🟠', cls: 'bg-orange-600 text-white border-orange-400' },
+                  { id: 'AIML-3', label: 'AIML-3', icon: '🤖', cls: 'bg-pink-600 text-white border-pink-400' },
+                ] as const
+              ).map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setTargetSection(sec.id)}
+                  className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                    targetSection === sec.id
+                      ? `${sec.cls} shadow-md`
+                      : 'bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>{sec.icon}</span>
+                  <span>{sec.label}</span>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -647,6 +642,39 @@ export default function ShinigamiUploadModal({
               className="w-full bg-black/60 border border-white/15 focus:border-red-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none"
             />
           </div>
+
+          {/* 7. Optional Submission Due Date (for Assignments / Lab Sheets) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                7. Submission Due Date (Optional — Assignments Reminder):
+              </label>
+              {dueDate && (
+                <button
+                  type="button"
+                  onClick={() => setDueDate('')}
+                  className="text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer underline"
+                >
+                  Clear Date
+                </button>
+              )}
+            </div>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full bg-black/60 border border-white/15 focus:border-amber-400 rounded-xl px-3.5 py-2 text-xs text-white outline-none [color-scheme:dark]"
+            />
+            <p className="text-[10px] text-slate-400">
+              Date blank chhodoge toh portal file text se auto-detect karega, ya baad mein card pe &ldquo;Set Date&rdquo; se dal dena.
+            </p>
+          </div>
+
+          {compressionNote && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-950/50 border border-emerald-400/35 text-[11px] font-mono text-emerald-200">
+              🗜️ {compressionNote}
+            </div>
+          )}
 
           {/* Error Message */}
           {errorMsg && (

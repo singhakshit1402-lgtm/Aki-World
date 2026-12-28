@@ -121,7 +121,7 @@ export const COMMERCIAL_VOICE_CUES: CommercialVoiceCue[] = [
   },
 ];
 
-// Natural conversational Hinglish cues matched directly to /public/ad_voice_hinglish.wav
+// Natural warm Hindi-accent conversational Hinglish cues matched directly to /public/ad_voice_hinglish.wav
 export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
   {
     id: 'hv1',
@@ -129,8 +129,8 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 1.84,
     voiceOffsetSec: 0.0,
     voiceDurSec: 1.72,
-    text: "Ye hai ikA's World — campus super AI.",
-    words: ['Ye', 'hai', "ikA's", 'World', '—', 'campus', 'super', 'AI.'],
+    text: "Arre suno! Ye hai ABES Campus Oracle — aapka smart campus AI.",
+    words: ['Arre', 'suno!', 'Ye', 'hai', 'ABES', 'Campus', 'Oracle', '—', 'aapka', 'smart', 'campus', 'AI.'],
     chipLabel: 'Overview →',
     targetView: 'home',
   },
@@ -140,8 +140,8 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 4.79,
     voiceOffsetSec: 1.78,
     voiceDurSec: 1.665,
-    text: 'End-sem papers aur safe bunk — ek tap pe.',
-    words: ['End-sem', 'papers', 'aur', 'safe', 'bunk', '—', 'ek', 'tap', 'pe.'],
+    text: 'Exam papers aur safe bunk — bas ek tap pe.',
+    words: ['Exam', 'papers', 'aur', 'safe', 'bunk', '—', 'bas', 'ek', 'tap', 'pe.'],
     chipLabel: 'Ask ikA AI →',
     targetView: 'chat',
   },
@@ -151,9 +151,9 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 9.08,
     voiceOffsetSec: 3.505,
     voiceDurSec: 2.86,
-    text: 'Ek baar poocho, solved PDF offline.',
-    words: ['Ek', 'baar', 'poocho,', 'solved', 'PDF', 'offline.'],
-    chipLabel: '10 PYQ PDFs →',
+    text: 'Bas ek baar poocho, solved PDF seedha offline ready.',
+    words: ['Bas', 'ek', 'baar', 'poocho,', 'solved', 'PDF', 'seedha', 'offline', 'ready.'],
+    chipLabel: 'End-Term PYQs →',
     targetView: 'papers',
   },
   {
@@ -162,8 +162,8 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 12.25,
     voiceOffsetSec: 6.425,
     voiceDurSec: 3.0,
-    text: 'Notes, chat, aur cabin maps — ek jagah.',
-    words: ['Notes,', 'chat,', 'aur', 'cabin', 'maps', '—', 'ek', 'jagah.'],
+    text: 'Notes, folders, chat aur cabin map — sab ek hi jagah.',
+    words: ['Notes,', 'folders,', 'chat', 'aur', 'cabin', 'map', '—', 'sab', 'ek', 'hi', 'jagah.'],
     chipLabel: '5-Block Map →',
     targetView: 'cabin',
   },
@@ -173,9 +173,9 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 15.62,
     voiceOffsetSec: 9.485,
     voiceDurSec: 2.565,
-    text: 'Ab campus ki saari tension khatam.',
-    words: ['Ab', 'campus', 'ki', 'saari', 'tension', 'khatam.'],
-    chipLabel: '75% Bunk & Hub →',
+    text: 'Ab exams aur attendance ki saari tension khatam!',
+    words: ['Ab', 'exams', 'aur', 'attendance', 'ki', 'saari', 'tension', 'khatam!'],
+    chipLabel: 'Bunk Master →',
     targetView: 'bunk_sgpa',
   },
   {
@@ -184,15 +184,15 @@ export const COMMERCIAL_HINGLISH_VOICE_CUES: CommercialVoiceCue[] = [
     adEndSec: 18.2,
     voiceOffsetSec: 12.11,
     voiceDurSec: 1.845,
-    text: "ikA's World — abhi try karo.",
-    words: ["ikA's", 'World', '—', 'abhi', 'try', 'karo.'],
+    text: 'ABES Campus Oracle — abhi kholo aur try karo!',
+    words: ['ABES', 'Campus', 'Oracle', '—', 'abhi', 'kholo', 'aur', 'try', 'karo!'],
     chipLabel: 'Launch Portal →',
     targetView: 'home',
   },
 ];
 
-export function getVoiceCuesForLang(voiceLang: CommercialVoiceLang = 'studio'): CommercialVoiceCue[] {
-  return voiceLang === 'hinglish' ? COMMERCIAL_HINGLISH_VOICE_CUES : COMMERCIAL_VOICE_CUES;
+export function getVoiceCuesForLang(voiceLang: CommercialVoiceLang = 'hinglish'): CommercialVoiceCue[] {
+  return voiceLang === 'studio' ? COMMERCIAL_VOICE_CUES : COMMERCIAL_HINGLISH_VOICE_CUES;
 }
 
 export interface CommercialLiveData {
@@ -631,7 +631,7 @@ export function getCurrentCommercialAct(tSec: number): CommercialActSpec {
 
 export function getActiveVoiceCue(
   tSec: number,
-  voiceLang: CommercialVoiceLang = 'studio'
+  voiceLang: CommercialVoiceLang = 'hinglish'
 ): { cue: CommercialVoiceCue; progress: number } | null {
   const cues = getVoiceCuesForLang(voiceLang);
   const cue = cues.find((c) => tSec >= c.adStartSec && tSec <= c.adEndSec);
@@ -653,7 +653,7 @@ export function renderCommercialFrame(
   images: CommercialImageMap,
   audioBars: number[] | null = null,
   showCanvasCaptions = true,
-  voiceLang: CommercialVoiceLang = 'studio'
+  voiceLang: CommercialVoiceLang = 'hinglish'
 ): void {
   const safeT = ((tSec % COMMERCIAL_TOTAL_SEC) + COMMERCIAL_TOTAL_SEC) % COMMERCIAL_TOTAL_SEC;
   const act = getCurrentCommercialAct(safeT);
@@ -1317,7 +1317,7 @@ export class CommercialSoundtrackEngine {
   private isRunning = false;
   private isMuted = false;
   private voiceEnabled = true;
-  private voiceLang: CommercialVoiceLang = 'studio';
+  private voiceLang: CommercialVoiceLang = 'hinglish';
   private getTimeSec: () => number;
   private lastClockSec = 0;
   private firedVoiceCues = new Set<string>();
@@ -1404,7 +1404,7 @@ export class CommercialSoundtrackEngine {
         studio: studioVoice,
         hinglish: hinglishVoice,
       };
-      this.voiceBuffer = this.voiceBuffers[this.voiceLang] || studioVoice || hinglishVoice;
+      this.voiceBuffer = this.voiceBuffers[this.voiceLang] || hinglishVoice || studioVoice;
       if (this.isRunning) {
         this.restartBgAt(this.getTimeSec());
       }
@@ -1459,7 +1459,7 @@ export class CommercialSoundtrackEngine {
   public setVoiceLang(lang: CommercialVoiceLang) {
     if (this.voiceLang === lang) return;
     this.voiceLang = lang;
-    this.voiceBuffer = this.voiceBuffers[lang] || this.voiceBuffers.studio || this.voiceBuffers.hinglish || null;
+    this.voiceBuffer = this.voiceBuffers[lang] || this.voiceBuffers.hinglish || this.voiceBuffers.studio || null;
     this.firedVoiceCues.clear();
     if (this.activeVoiceSource) {
       try {

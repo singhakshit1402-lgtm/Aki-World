@@ -2,7 +2,15 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { sendSmtpMail } from '@/lib/smtpMailer';
 import { readCloudMeta, writeCloudMeta } from '@/lib/cloudJsonStore';
-import { CSE2_ROSTER, CSE8_ROSTER, CSE12_ROSTER, type RosterEntry, type StudentUser } from '@/lib/studentRosters';
+import {
+  CSE2_ROSTER,
+  CSE8_ROSTER,
+  CSE12_ROSTER,
+  EXTRA_SECTION_ROSTER,
+  type RosterEntry,
+  type StudentSection,
+  type StudentUser,
+} from '@/lib/studentRosters';
 import {
   AUTH_SESSION_EPOCH,
   TRUST_COOKIE_NAME,
@@ -193,7 +201,7 @@ async function recordAndDispatchOtpAudit(params: {
 export interface ResolvedRosterStudent {
   admissionNo: string;
   entry: RosterEntry;
-  section: 'CSE-2' | 'CSE-8' | 'CSE-12';
+  section: StudentSection;
   isBoss: boolean;
   overrideNoOtp?: boolean;
   silentSession?: boolean;
@@ -236,7 +244,7 @@ function maskEmailAddress(email: string): string {
 function matchRosterByInput(rawInput: string): {
   admissionNo: string;
   entry: RosterEntry;
-  section: 'CSE-2' | 'CSE-8' | 'CSE-12';
+  section: StudentSection;
 } | null {
   const raw = rawInput.trim().toLowerCase();
   if (!raw) return null;
@@ -251,16 +259,19 @@ function matchRosterByInput(rawInput: string): {
 
   let foundAdmNo = '';
   let foundEntry: RosterEntry | null = null;
-  let detectedSection: 'CSE-2' | 'CSE-8' | 'CSE-12' = 'CSE-2';
+  let detectedSection: StudentSection = 'CSE-2';
 
-  const scanRoster = (roster: Record<string, RosterEntry>, section: 'CSE-2' | 'CSE-8' | 'CSE-12') => {
+  const scanRoster = (
+    roster: Record<string, RosterEntry & { section?: StudentSection }>,
+    defaultSection: StudentSection
+  ) => {
     for (const [admNo, entry] of Object.entries(roster)) {
       const fullLower = admNo.toLowerCase();
       const shortLower = fullLower.replace(/^20(?=\d{2}[a-z])/i, '');
       if (cleanAdm === fullLower || cleanAdm === shortLower) {
         foundAdmNo = admNo;
         foundEntry = entry;
-        detectedSection = section;
+        detectedSection = entry.section || defaultSection;
         return true;
       }
     }
@@ -269,7 +280,7 @@ function matchRosterByInput(rawInput: string): {
       if (fullLower.endsWith(cleanAdm) || (digits.length >= 4 && fullLower.endsWith(digits))) {
         foundAdmNo = admNo;
         foundEntry = entry;
-        detectedSection = section;
+        detectedSection = entry.section || defaultSection;
         return true;
       }
     }
@@ -278,7 +289,9 @@ function matchRosterByInput(rawInput: string): {
 
   if (!scanRoster(CSE2_ROSTER, 'CSE-2')) {
     if (!scanRoster(CSE8_ROSTER, 'CSE-8')) {
-      scanRoster(CSE12_ROSTER, 'CSE-12');
+      if (!scanRoster(CSE12_ROSTER, 'CSE-12')) {
+        scanRoster(EXTRA_SECTION_ROSTER, 'CSE-4');
+      }
     }
   }
 
@@ -297,7 +310,7 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
   const buildBossResolved = (): ResolvedRosterStudent => {
     const admNo = '2026B01010274';
     const entry = CSE2_ROSTER[admNo] || {
-      rollNo: 56,
+      rollNo: 53,
       name: 'AKSHIT SINGH',
       group: 'G2',
       gender: 'M',

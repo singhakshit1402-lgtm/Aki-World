@@ -253,6 +253,7 @@ interface ShinigamiMatrixStore {
   blockAllAtOnce: boolean;
   realmFreeze: boolean;
   agrimaHeartEnabled?: boolean;
+  campusHolidays?: string[];
   activeUsers: Record<string, ActiveStudentState>;
   directChats: DirectChatMessage[];
   kickedUsers: string[];
@@ -299,6 +300,7 @@ if (!g.__SHINIGAMI_MATRIX__) {
     blockAllAtOnce: false,
     realmFreeze: false,
     agrimaHeartEnabled: true,
+    campusHolidays: [],
     activeUsers: {},
     directChats: [],
     kickedUsers: [],
@@ -348,6 +350,9 @@ function applyLoadedMatrixData(loaded: Partial<ShinigamiMatrixStore> | null | un
   if (typeof loaded.blockAllAtOnce === 'boolean') MATRIX.blockAllAtOnce = loaded.blockAllAtOnce;
   if (typeof loaded.realmFreeze === 'boolean') MATRIX.realmFreeze = loaded.realmFreeze;
   if (typeof loaded.agrimaHeartEnabled === 'boolean') MATRIX.agrimaHeartEnabled = loaded.agrimaHeartEnabled;
+  if (Array.isArray(loaded.campusHolidays)) {
+    MATRIX.campusHolidays = loaded.campusHolidays.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 80);
+  }
   if (typeof loaded.stealthCloak === 'boolean') MATRIX.stealthCloak = loaded.stealthCloak;
   if (loaded.heartAttackTimers && typeof loaded.heartAttackTimers === 'object') MATRIX.heartAttackTimers = loaded.heartAttackTimers;
   if (loaded.gaslightTargets && typeof loaded.gaslightTargets === 'object') MATRIX.gaslightTargets = loaded.gaslightTargets;
@@ -443,6 +448,7 @@ function buildMatrixSnapshot(): Partial<ShinigamiMatrixStore> {
     blockAllAtOnce: MATRIX.blockAllAtOnce,
     realmFreeze: MATRIX.realmFreeze,
     agrimaHeartEnabled: MATRIX.agrimaHeartEnabled !== false,
+    campusHolidays: Array.isArray(MATRIX.campusHolidays) ? MATRIX.campusHolidays : [],
     stealthCloak: MATRIX.stealthCloak,
     heartAttackTimers: MATRIX.heartAttackTimers,
     gaslightTargets: MATRIX.gaslightTargets,
@@ -739,6 +745,7 @@ const FORCE_RELOAD_ACTIONS = new Set([
   'SET_REALM_FREEZE',
   'SET_BLOCK_ALL_AT_ONCE',
   'SET_AGRIMA_HEART',
+  'SET_CAMPUS_HOLIDAYS',
   'SET_STEALTH_CLOAK',
   'ADD_BAN',
   'REMOVE_BAN',
@@ -1142,6 +1149,7 @@ export async function POST(req: NextRequest) {
         blockAllAtOnce: MATRIX.blockAllAtOnce,
         realmFreeze: MATRIX.realmFreeze,
         agrimaHeartEnabled: MATRIX.agrimaHeartEnabled !== false,
+        campusHolidays: Array.isArray(MATRIX.campusHolidays) ? MATRIX.campusHolidays : [],
         stealthCloak: MATRIX.stealthCloak,
         activeUsers: onlineRoster,
         directMessages,
@@ -1181,6 +1189,7 @@ export async function POST(req: NextRequest) {
       'SET_STEALTH_CLOAK',
       'SET_REQUEST_BOX_CODE',
       'SET_AGRIMA_HEART',
+      'SET_CAMPUS_HOLIDAYS',
       'RESOLVE_IKA_REQUEST',
       'SET_BLOCK_ALL_AT_ONCE',
       'TRIGGER_HEART_ATTACK_TIMER',
@@ -1456,6 +1465,20 @@ export async function POST(req: NextRequest) {
       MATRIX.agrimaHeartEnabled = body.enabled !== false;
       await persistMatrixEverywhere();
       return NextResponse.json({ success: true, agrimaHeartEnabled: MATRIX.agrimaHeartEnabled });
+    }
+
+    if (body.action === 'SET_CAMPUS_HOLIDAYS' && Array.isArray(body.holidays)) {
+      MATRIX.campusHolidays = Array.from(
+        new Set<string>(
+          body.holidays
+            .map((d: unknown) => String(d || '').trim())
+            .filter((d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+        )
+      )
+        .sort()
+        .slice(0, 80);
+      await persistMatrixEverywhere();
+      return NextResponse.json({ success: true, campusHolidays: MATRIX.campusHolidays });
     }
 
     if (body.action === 'TRIGGER_HEART_ATTACK_TIMER' && body.targetAdmissionNo) {
@@ -1820,6 +1843,72 @@ export async function POST(req: NextRequest) {
       }
       return `${content}\n\n[SUGGESTIONS|${s1}|${s2}]`;
     };
+
+    // Auto-route natural chat feature/missing-content requests directly into Boss ikA's Request Box (0 Gemini cost!)
+    const mentionsPortalContext = /\b(portal|website|site|app|isme|is\s*me|iss\s*me|yahan|yaha|ika|oracle|feature|request\s*to\s*ika)\b/i.test(rawQuery);
+    const hasFeatureAddVerb =
+      /\b(daalo|dalo|daal\s*do|dal\s*do|add\s*kar(?:o|do|de)?|please\s+add|feature\s*request|chaiye|chahiye|introduce\s*karo|naya\s*feature|missing\s*hai|nahi\s*hai|nhi\s*hai)\b/i.test(
+        rawQuery
+      );
+    const isCodeOrMathPrompt =
+      /\b(c\+\+|cpp|python|java|program|algorithm|derive|derivation|equation|matrix|loop|array|function|rlc|kirchhoff)\b/i.test(
+        rawQuery
+      ) && !/\b(portal|website|site|feature|app)\b/i.test(rawQuery);
+
+    if (
+      !rawAttachment &&
+      rawQuery.trim().length >= 12 &&
+      rawQuery.trim().length <= 420 &&
+      mentionsPortalContext &&
+      hasFeatureAddVerb &&
+      !isCodeOrMathPrompt
+    ) {
+      const cleanReqText = rawQuery.trim().slice(0, 320);
+      const duplicateRecent = MATRIX.ikaRequests.some(
+        (r) => r.text.toLowerCase() === cleanReqText.toLowerCase() && r.studentAdmissionNo === (currentAdm || 'ANON')
+      );
+      if (!duplicateRecent) {
+        const reqItem: IkaRequestItem = {
+          id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          studentAdmissionNo: currentAdm || 'UNKNOWN',
+          studentName: user?.name || 'Campus Student',
+          rollNo: typeof user?.rollNo === 'number' ? user.rollNo : undefined,
+          text: cleanReqText,
+          category: /\b(file|pdf|notes|paper|assignment|upload)\b/i.test(cleanReqText) ? 'File Request' : 'Feature Wish',
+          usedSecretCode: false,
+          timestamp: new Date().toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          createdAtMs: Date.now(),
+          status: 'pending',
+        };
+        MATRIX.ikaRequests = [reqItem, ...MATRIX.ikaRequests].slice(0, 150);
+        if (isAuthorizedPresence && presenceStateKey) {
+          pushServerRadarEvent(
+            presenceStateKey,
+            'chat',
+            'Chat Feature Request',
+            `Requested via chat: "${cleanReqText.slice(0, 60)}"`
+          );
+        }
+        await persistMatrixEverywhere();
+      }
+      return NextResponse.json({
+        reply: formatRoleReply(
+          `✅ **Request Boss tak pahunch gayi hai, ${first}!** 📩✨\n\n> *"${cleanReqText}"*\n\nYe abhi portal par available nahi tha, toh maine tumhari request seedha **Boss ikA ke Request Box** mein bhej di hai. Jald hi review karke update kar diya jayega! 🚀`,
+          'Open Folders 📂',
+          'End-Term Papers Hub 🎓'
+        ),
+        requestSubmitted: true,
+        ikaRequests: isBoss ? MATRIX.ikaRequests : undefined,
+        geminiActive: false,
+        geminiConfigured: isGeminiConfigured(),
+      });
+    }
 
     
     // Check C++ Solved Assignments (25CS101 Unit 2 & Unit 3) — direct PDF download shortcut

@@ -35,6 +35,15 @@ import {
 import PaperDownloadCard from '@/components/PaperDownloadCard';
 import TileAttachments from '@/components/TileAttachments';
 import FoldersExplorer from '@/components/FoldersExplorer';
+import BunkMasterStudio from '@/components/BunkMasterStudio';
+import {
+  extractAssignmentDueDate,
+  getDueStatusInfo,
+  loadCompletedAssignments,
+  markAssignmentNotifiedToday,
+  saveCompletedAssignments,
+  shouldNotifyAssignmentToday,
+} from '@/lib/assignmentMeta';
 import { matchUploadedFilesDetailed } from '@/lib/fileIntentEngine';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
 import NuisanceCertificate, {
@@ -159,12 +168,14 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+import type { StudentSection } from '@/lib/studentRosters';
+
 export interface StudentUser {
   name: string;
   email: string;
   admissionNo: string;
   rollNo?: number;
-  section?: 'CSE-2' | 'CSE-8' | 'CSE-12';
+  section?: StudentSection;
   group?: string;
   gender?: 'M' | 'F';
   residency?: 'Hosteller' | 'Day Scholar';
@@ -4097,7 +4108,7 @@ const LIVE_TILE_LABELS: Record<string, { icon: string; label: string }> = {
   papers: { icon: '📄', label: 'Papers Hub' },
   playlists: { icon: '🎧', label: 'Music Studio' },
   timetable: { icon: '⏰', label: 'Time Table' },
-  bunk_sgpa: { icon: '🛡️', label: 'Bunk & SGPA' },
+  bunk_sgpa: { icon: '🛡️', label: 'Bunk Master' },
   faculty: { icon: '👩‍🏫', label: 'Faculty Dossiers' },
   canteen: { icon: '🍔', label: 'Canteen Menus' },
   placement: { icon: '🎯', label: 'Placements' },
@@ -4406,6 +4417,8 @@ export default function CampusAIChat() {
   } | null>(null);
   const activeEngineRef = useRef<'html5' | 'youtube'>('html5');
   const songQueueRef = useRef<QueueSong[]>([]);
+  const queueLockedRef = useRef<boolean>(false);
+  const queueLabelRef = useRef<string>('');
   const [playingQueue, setPlayingQueue] = useState<QueueSong[]>([]);
   const [upNextQueue, setUpNextQueue] = useState<QueueSong[]>([]);
   const upNextQueueRef = useRef<QueueSong[]>([]);
@@ -4428,6 +4441,9 @@ export default function CampusAIChat() {
   const [likedSongs, setLikedSongs] = useState<QueueSong[]>([]);
   const [tasteProfile, setTasteProfile] = useState<MusicTasteProfile>(EMPTY_TASTE_PROFILE);
   const [inAppViewerDoc, setInAppViewerDoc] = useState<InAppDocumentPayload | null>(null);
+  const [assignmentDonePrompt, setAssignmentDonePrompt] = useState<{ id: string; title: string; dueDate?: string } | null>(null);
+  const [dueSoonReminder, setDueSoonReminder] = useState<{ id: string; title: string; chipText: string; isDueToday: boolean } | null>(null);
+  const [campusHolidays, setCampusHolidays] = useState<string[]>([]);
   const [offlineCachedSongIds, setOfflineCachedSongIds] = useState<Set<string>>(() => getOfflineCachedSongIds());
   const [offlineSyncStatus, setOfflineSyncStatus] = useState<string>('');
   const [revisedPapersMap, setRevisedPapersMap] = useState<Record<string, boolean>>({});
@@ -4839,7 +4855,7 @@ export default function CampusAIChat() {
   const [highlightedUploadId, setHighlightedUploadId] = useState<string | null>(null);
   const highlightUploadTimerRef = useRef<number | null>(null);
   const highlightScrollTimersRef = useRef<number[]>([]);
-  const pendingDeepLinkRef = useRef<{ open?: string; fileId?: string; term?: string } | null>(null);
+  const pendingDeepLinkRef = useRef<{ open?: string; fileId?: string; term?: string; openPaper?: string; paperTitle?: string } | null>(null);
   const homeInputRef = useRef<HTMLInputElement | null>(null);
   const footerInputRef = useRef<HTMLInputElement | null>(null);
   const [geminiStatus, setGeminiStatus] = useState<{
@@ -5746,6 +5762,9 @@ export default function CampusAIChat() {
         if (typeof data.agrimaHeartEnabled === 'boolean' && Date.now() >= agrimaHeartLockUntilRef.current) {
           setAgrimaHeartEnabled(data.agrimaHeartEnabled);
           try { localStorage.setItem('ika_agrima_heart_v1', String(data.agrimaHeartEnabled)); } catch {}
+        }
+        if (Array.isArray(data.campusHolidays)) {
+          setCampusHolidays(data.campusHolidays.filter((d: unknown): d is string => typeof d === 'string'));
         }
         if (typeof data.stealthCloak === 'boolean') setStealthCloak(data.stealthCloak);
         if (typeof data.geminiConfigured === 'boolean') {
@@ -7404,9 +7423,16 @@ export default function CampusAIChat() {
     async (
       song: QueueSong,
       queue?: QueueSong[],
-      opts?: { allowExplicitUserRequest?: boolean; countExplicitTaste?: boolean }
+      opts?: { allowExplicitUserRequest?: boolean; countExplicitTaste?: boolean; lockQueue?: boolean; queueLabel?: string }
     ) => {
       const allowExplicit = Boolean(opts?.allowExplicitUserRequest);
+      if (typeof opts?.lockQueue === 'boolean') {
+        queueLockedRef.current = opts.lockQueue;
+        queueLabelRef.current = opts.queueLabel || '';
+      } else if (allowExplicit) {
+        queueLockedRef.current = false;
+        queueLabelRef.current = '';
+      }
       if (opts?.countExplicitTaste && song && isCleanSong(song)) {
         listenedTasteRecordedRef.current.add(song.id);
         setTasteProfile((prev) => {
@@ -7477,29 +7503,38 @@ export default function CampusAIChat() {
                 sourceProvider: 'jiosaavn',
               };
             } else {
-              // Offline fallback: skip gracefully to another offline-cached song across playlists (never dead-end on uncached track)
+              // Offline fallback: stay inside locked playlist/Liked Songs; only mix across playlists if unlocked
               const queueCachedAlt = songQueueRef.current.find(
                 (qItem) =>
                   qItem.id !== song.id &&
                   (Boolean(getMemoryOfflineAudioUrl(qItem.id)) || offlineCachedSongIds.has(qItem.id))
               );
-              const interPool = buildOfflineInterPlaylistQueue(
-                offlineCachedSongIds,
-                userPlaylists,
-                likedSongs,
-                tasteProfile,
-                new Set([song.id]),
-                32
-              );
+              const interPool = queueLockedRef.current
+                ? []
+                : buildOfflineInterPlaylistQueue(
+                    offlineCachedSongIds,
+                    userPlaylists,
+                    likedSongs,
+                    tasteProfile,
+                    new Set([song.id]),
+                    32
+                  );
               const nextCached = queueCachedAlt || interPool[0];
               if (nextCached && nextCached.id !== song.id) {
                 const nextUrl = getMemoryOfflineAudioUrl(nextCached.id) || (await resolveOfflineSongBlobUrl(nextCached));
                 if (nextUrl || offlineCachedSongIds.has(nextCached.id)) {
-                  const nextQueue = interPool.length > 0 ? interPool : songQueueRef.current;
+                  const nextQueue = queueLockedRef.current
+                    ? songQueueRef.current
+                    : interPool.length > 0
+                    ? interPool
+                    : songQueueRef.current;
                   songQueueRef.current = nextQueue;
                   setPlayingQueue(nextQueue);
-                  showMusicActionToast(`📴 Skipped uncached track • Playing "${nextCached.title}" (${nextCached.moodName || 'Offline Mix'})`);
-                  void playSongOnSite(nextCached, nextQueue);
+                  showMusicActionToast(`📴 Skipped uncached track • Playing "${nextCached.title}" (${queueLockedRef.current && queueLabelRef.current ? queueLabelRef.current : nextCached.moodName || 'Offline Mix'})`);
+                  void playSongOnSite(nextCached, nextQueue, {
+                    lockQueue: queueLockedRef.current,
+                    queueLabel: queueLabelRef.current,
+                  });
                   return;
                 }
               }
@@ -7848,14 +7883,15 @@ export default function CampusAIChat() {
       }
 
       const rawList = songQueueRef.current;
+      const isQueueLocked = queueLockedRef.current && rawList.length > 0;
       const list = isOffline
         ? rawList.filter((s) => offlineCachedSongIds.has(s.id) || Boolean(getMemoryOfflineAudioUrl(s.id)))
         : rawList;
 
-      if (isOffline) {
+      if (isOffline && !isQueueLocked) {
         const excludeSet = activeTrack ? new Set([activeTrack.song.id]) : new Set<string>();
         const distinctPlaylists = new Set(list.map((s) => s.moodId || s.moodName || 'misc'));
-        // In offline mode, play a fresh inter-playlist shuffle whenever queue has <=1 mood or reaches end
+        // In offline mix mode (unlocked), shuffle across playlists
         if (!activeTrack || list.length <= 1 || distinctPlaylists.size <= 1) {
           const interMix = buildOfflineInterPlaylistQueue(
             offlineCachedSongIds,
@@ -7866,13 +7902,18 @@ export default function CampusAIChat() {
             40
           );
           if (interMix.length > 0) {
-            void playSongOnSite(interMix[0], interMix);
+            void playSongOnSite(interMix[0], interMix, { lockQueue: false });
             return;
           }
         }
       }
 
       if (!list || list.length === 0) {
+        if (isQueueLocked) {
+          setIsTrackPlaying(false);
+          showMusicActionToast(`📴 ${queueLabelRef.current || 'Playlist'} me koi offline song cached nahi hai`);
+          return;
+        }
         if (fromAutoEnd && loopModeRef.current === 'off' && !isOffline) {
           setIsTrackPlaying(false);
           return;
@@ -7888,7 +7929,7 @@ export default function CampusAIChat() {
             )
           : buildTasteMixQueue(tasteProfile, likedSongs);
         if (fallbackList.length > 0) {
-          void playSongOnSite(fallbackList[0], fallbackList);
+          void playSongOnSite(fallbackList[0], fallbackList, { lockQueue: false });
         } else {
           setIsTrackPlaying(false);
         }
@@ -7896,20 +7937,20 @@ export default function CampusAIChat() {
       }
 
       if (!activeTrack) {
-        void playSongOnSite(list[0], list);
+        void playSongOnSite(list[0], list, { lockQueue: isQueueLocked, queueLabel: queueLabelRef.current });
         return;
       }
 
       if (isShuffleOnRef.current && list.length > 1) {
         const pool = list.filter((s) => s.id !== activeTrack.song.id);
         const picked = pool[Math.floor(Math.random() * pool.length)] || list[0];
-        void playSongOnSite(picked, list);
+        void playSongOnSite(picked, list, { lockQueue: isQueueLocked, queueLabel: queueLabelRef.current });
         return;
       }
 
       const idx = list.findIndex((s) => s.id === activeTrack.song.id);
       if (idx < 0 || idx + 1 >= list.length) {
-        if (isOffline) {
+        if (isOffline && !isQueueLocked) {
           const freshMix = buildOfflineInterPlaylistQueue(
             offlineCachedSongIds,
             userPlaylists,
@@ -7919,23 +7960,27 @@ export default function CampusAIChat() {
             40
           );
           if (freshMix.length > 0) {
-            void playSongOnSite(freshMix[0], freshMix);
+            void playSongOnSite(freshMix[0], freshMix, { lockQueue: false });
             return;
           }
         }
         if (fromAutoEnd && loopModeRef.current === 'off') {
           setIsTrackPlaying(false);
-          showMusicActionToast('Playback finished (Repeat is Off)');
+          showMusicActionToast(
+            isQueueLocked && queueLabelRef.current
+              ? `${queueLabelRef.current} finished (Repeat is Off)`
+              : 'Playback finished (Repeat is Off)'
+          );
           return;
         }
         if (list.length <= 1 && loopModeRef.current === 'off') {
           setIsTrackPlaying(false);
           return;
         }
-        void playSongOnSite(list[0], list);
+        void playSongOnSite(list[0], list, { lockQueue: isQueueLocked, queueLabel: queueLabelRef.current });
         return;
       }
-      void playSongOnSite(list[idx + 1], list);
+      void playSongOnSite(list[idx + 1], list, { lockQueue: isQueueLocked, queueLabel: queueLabelRef.current });
     },
     [playSongOnSite, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs, userPlaylists, offlineCachedSongIds, schedulePrefsCloudSync]
   );
@@ -8311,11 +8356,33 @@ export default function CampusAIChat() {
       }
     };
 
+    const maybePromptAssignmentDone = (closedDoc: InAppDocumentPayload | null) => {
+      if (!closedDoc || !closedDoc.isAssignment || !closedDoc.uploadId) return;
+      const doneMap = loadCompletedAssignments();
+      if (doneMap[closedDoc.uploadId]) return;
+      window.setTimeout(() => {
+        setAssignmentDonePrompt({
+          id: closedDoc.uploadId!,
+          title: closedDoc.title || closedDoc.fileName,
+          dueDate: closedDoc.dueDate,
+        });
+      }, 160);
+    };
+
+    const onUploadsUpdatedEvent = (e: Event) => {
+      const nextUploads = (e as CustomEvent<TileUploadItem[]>).detail;
+      if (Array.isArray(nextUploads)) {
+        setTileUploads(nextUploads);
+      }
+    };
+
     const onPopState = () => {
       const snap = navStateRefs.current;
       suppressPushRef.current = true;
       if (snap.inAppViewerDoc) {
+        const closing = snap.inAppViewerDoc;
         setInAppViewerDoc(null);
+        maybePromptAssignmentDone(closing);
       } else if (snap.isUploadModalOpen) {
         setIsUploadModalOpen(false);
       } else if (snap.isRequestBoxModalOpen) {
@@ -8335,9 +8402,11 @@ export default function CampusAIChat() {
     };
 
     window.addEventListener('ika:open-document', onOpenDoc as EventListener);
+    window.addEventListener('ika:uploads-updated', onUploadsUpdatedEvent as EventListener);
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('ika:open-document', onOpenDoc as EventListener);
+      window.removeEventListener('ika:uploads-updated', onUploadsUpdatedEvent as EventListener);
       window.removeEventListener('popstate', onPopState);
     };
   }, []);
@@ -8358,12 +8427,68 @@ export default function CampusAIChat() {
   }, [activeNavDepthKey]);
 
   const handleCloseInAppViewer = useCallback(() => {
+    const closingDoc = navStateRefs.current.inAppViewerDoc;
     if (typeof window !== 'undefined' && window.history.state?.ikaLayer?.startsWith('pdf:')) {
       window.history.back();
     } else {
       setInAppViewerDoc(null);
+      if (closingDoc?.isAssignment && closingDoc.uploadId && !loadCompletedAssignments()[closingDoc.uploadId]) {
+        window.setTimeout(() => {
+          setAssignmentDonePrompt({
+            id: closingDoc.uploadId!,
+            title: closingDoc.title || closingDoc.fileName,
+            dueDate: closingDoc.dueDate,
+          });
+        }, 160);
+      }
     }
   }, []);
+
+  // Check once per session/day for pending assignments due within 48h (0 server requests!)
+  useEffect(() => {
+    if (!currentUser || tileUploads.length === 0) return;
+    const doneMap = loadCompletedAssignments();
+    for (const u of tileUploads) {
+      if (doneMap[u.id]) continue;
+      if (!u.dueDate && u.tile !== 'assignments' && !/\bassignment|assgn|homework|lab\s*sheet\b/i.test(`${u.title} ${u.badge || ''}`)) {
+        continue;
+      }
+      const iso = extractAssignmentDueDate(u);
+      const info = getDueStatusInfo(iso);
+      if (info && info.daysLeft >= 0 && info.daysLeft <= 2 && shouldNotifyAssignmentToday(u.id)) {
+        setDueSoonReminder({
+          id: u.id,
+          title: u.title,
+          chipText: info.chipText,
+          isDueToday: info.daysLeft === 0,
+        });
+        markAssignmentNotifiedToday(u.id);
+        break;
+      }
+    }
+  }, [currentUser, tileUploads]);
+
+  const handleToggleBossHoliday = useCallback(
+    async (ymd: string) => {
+      if (!isBoss || !currentUser) return;
+      const nextHolidays = campusHolidays.includes(ymd)
+        ? campusHolidays.filter((d) => d !== ymd)
+        : [...campusHolidays, ymd].sort();
+      setCampusHolidays(nextHolidays);
+      try {
+        await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'SET_CAMPUS_HOLIDAYS',
+            holidays: nextHolidays,
+            user: currentUser,
+          }),
+        });
+      } catch {}
+    },
+    [isBoss, currentUser, campusHolidays]
+  );
 
   const handleMobileEdgeBack = useCallback(() => {
     const snap = navStateRefs.current;
@@ -8371,7 +8496,17 @@ export default function CampusAIChat() {
       if (typeof window !== 'undefined' && window.history.state?.ikaLayer) {
         window.history.back();
       } else if (snap.inAppViewerDoc) {
+        const closing = snap.inAppViewerDoc;
         setInAppViewerDoc(null);
+        if (closing.isAssignment && closing.uploadId && !loadCompletedAssignments()[closing.uploadId]) {
+          window.setTimeout(() => {
+            setAssignmentDonePrompt({
+              id: closing.uploadId!,
+              title: closing.title || closing.fileName,
+              dueDate: closing.dueDate,
+            });
+          }, 160);
+        }
       } else if (snap.currentWindow !== 'home') {
         setCurrentWindow('home');
       } else {
@@ -8807,10 +8942,12 @@ export default function CampusAIChat() {
       const sp = new URLSearchParams(window.location.search);
       qAuthMagic = (sp.get('authMagic') || '').trim();
       const qOpen = (sp.get('open') || sp.get('view') || '').trim();
-      const qFileId = (sp.get('fileId') || '').trim();
+      const qFileId = (sp.get('fileId') || sp.get('openFile') || '').trim();
+      const qOpenPaper = (sp.get('openPaper') || '').trim();
+      const qPaperTitle = (sp.get('paperTitle') || '').trim();
       const qTerm = (sp.get('term') || sp.get('tab') || '').trim().toLowerCase();
-      if (qOpen || qFileId || qTerm) {
-        const dl = { open: qOpen, fileId: qFileId, term: qTerm };
+      if (qOpen || qFileId || qTerm || qOpenPaper) {
+        const dl = { open: qOpen, fileId: qFileId, term: qTerm, openPaper: qOpenPaper, paperTitle: qPaperTitle };
         pendingDeepLinkRef.current = dl;
         sessionStorage.setItem('ika_pending_deep_link_v1', JSON.stringify(dl));
       } else {
@@ -9033,7 +9170,7 @@ export default function CampusAIChat() {
   useEffect(() => {
     if (!isAuthChecked || !currentUser || currentWindow === 'boss_intro') return;
     const dl = pendingDeepLinkRef.current;
-    if (!dl || (!dl.open && !dl.fileId)) return;
+    if (!dl || (!dl.open && !dl.fileId && !dl.openPaper)) return;
     pendingDeepLinkRef.current = null;
     try {
       sessionStorage.removeItem('ika_pending_deep_link_v1');
@@ -9048,6 +9185,7 @@ export default function CampusAIChat() {
       'papers',
       'bunk_sgpa',
       'assignments',
+      'folders',
       'marketplace',
       'whatsapp',
       'canteen',
@@ -9055,7 +9193,19 @@ export default function CampusAIChat() {
       'cabin',
       'card_studio',
     ]);
-    if (dl.fileId || dl.open === 'shared') {
+    if (dl.openPaper && dl.openPaper.startsWith('/')) {
+      setCurrentWindow('papers');
+      const isPdf = /\.pdf(\?|$)/i.test(dl.openPaper);
+      window.setTimeout(() => {
+        setInAppViewerDoc({
+          url: dl.openPaper!,
+          downloadUrl: dl.openPaper!,
+          title: dl.paperTitle || 'Shared Exam Paper',
+          fileName: dl.openPaper!.split('/').pop() || 'exam-paper.pdf',
+          mimeType: isPdf ? 'application/pdf' : 'image/jpeg',
+        });
+      }, 220);
+    } else if (dl.fileId || dl.open === 'shared') {
       scrollToUploadInSharedFiles(dl.fileId || '', true);
     } else if (dl.open && allowedDirectViews.has(dl.open)) {
       if (dl.open === 'papers' && (dl.term === 'all' || dl.term === 'mt1' || dl.term === 'mt2' || dl.term === 'endterm')) {
@@ -9104,6 +9254,9 @@ export default function CampusAIChat() {
     let hasPendingDeepLink = Boolean(
       pendingDeepLinkRef.current?.fileId || pendingDeepLinkRef.current?.open || pendingDeepLinkRef.current?.term
     );
+    if (!hasPendingDeepLink) {
+      hasPendingDeepLink = Boolean(pendingDeepLinkRef.current?.openPaper);
+    }
     if (!hasPendingDeepLink) {
       try {
         hasPendingDeepLink = Boolean(sessionStorage.getItem('ika_pending_deep_link_v1'));
@@ -12836,7 +12989,7 @@ export default function CampusAIChat() {
                   <button onClick={() => {setCurrentWindow('folders'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'folders' ? activeNavClass : inactiveNavClass}`}><span>📁</span> Folders &amp; Uploads</button>
                   <button onClick={() => {setCurrentWindow('timetable'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'timetable' ? activeNavClass : inactiveNavClass}`}><span>⏰</span> Timetable &amp; Calendar</button>
                   <button onClick={() => {setCurrentWindow('papers'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'papers' ? activeNavClass : inactiveNavClass}`}><span>📄</span> Solved Sample Papers</button>
-                  <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? activeNavClass : inactiveNavClass}`}><span>🛡️</span> Safe Bunk &amp; SGPA</button>
+                  <button onClick={() => {setCurrentWindow('bunk_sgpa'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'bunk_sgpa' ? activeNavClass : inactiveNavClass}`}><span>🛡️</span> Bunk Master Pro</button>
                   <button onClick={() => {setCurrentWindow('faculty'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'faculty' ? activeNavClass : inactiveNavClass}`}><span>👩‍🏫</span> Faculty Dossiers</button>
                   <button onClick={() => {setCurrentWindow('assignments'); setIsSidebarOpen(false);}} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 cursor-pointer ${currentWindow === 'assignments' ? activeNavClass : inactiveNavClass}`}><span>📝</span> Assignments &amp; Notes</button>
                 </div>
@@ -13117,7 +13270,7 @@ export default function CampusAIChat() {
                 {currentWindow !== 'home' && (
                   <span className="text-[14px] sm:text-xs font-semibold sm:font-normal text-white sm:text-slate-400 truncate capitalize">
                     <span className="hidden sm:inline">/ </span>
-                    {currentWindow === 'playlists' ? 'Music Studio' : currentWindow.replace('_', ' ')}
+                    {currentWindow === 'playlists' ? 'Music Studio' : currentWindow === 'bunk_sgpa' ? 'Bunk Master' : currentWindow.replace('_', ' ')}
                   </span>
                 )}
               </div>
@@ -13705,10 +13858,10 @@ export default function CampusAIChat() {
                         </div>
                         <div className="space-y-0.5 min-w-0 w-full">
                           <div className="text-[14px] font-semibold text-white tracking-[-0.01em] truncate">
-                            Attendance
+                            Bunk Master
                           </div>
                           <div className="text-[11.5px] text-slate-300/80 truncate">
-                            Bunk &amp; SGPA
+                            Live Target Calc
                           </div>
                         </div>
                       </button>
@@ -13902,8 +14055,8 @@ export default function CampusAIChat() {
                           <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-100">75% RULE</span>
                         </div>
                         <div className="mt-2">
-                          <h3 className="text-xs sm:text-sm font-bold text-white">Safe Bunk &amp; SGPA</h3>
-                          <p className="text-[10px] text-slate-300 truncate">Bunk buffer &amp; SGPA calc</p>
+                          <h3 className="text-xs sm:text-sm font-bold text-white">Bunk Master Pro</h3>
+                          <p className="text-[10px] text-slate-300 truncate">What-If &amp; target calc</p>
                         </div>
                       </button>
 
@@ -15430,80 +15583,24 @@ export default function CampusAIChat() {
           )}
 
           {/* =================================================================
-              VIEW: COMBINED SAFE BUNK & AUTONOMOUS SGPA SUITE (ONE WINDOW!)
+              VIEW: BUNK MASTER PRO (FLAGSHIP ATTENDANCE CALCULATOR — SGPA REMOVED)
              ================================================================= */}
           {currentWindow === 'bunk_sgpa' && (
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex justify-center w-full">
-              <div className="w-full max-w-4xl laptop-campus-content-back space-y-5 animate-in fade-in duration-200 pb-12">
-                <ViewHeader
-                  title="Safe Bunk & SGPA Predictor"
-                  subtitle="ABES autonomous 75% attendance buffer & 100-mark SGPA calculator"
-                  onBack={() => setCurrentWindow('home')}
-                />
-                {/* SECTION 1: SAFE BUNK CALCULATOR */}
-                <TileAttachments
-                  tileId="bunk_sgpa"
-                  tileName="Safe Bunk & SGPA Files"
-                  uploads={tileUploads}
-                  isBoss={isBoss}
-                  userSection={currentUser?.section}
-                  onDelete={handleDeleteUpload}
-                  onOpenUploadModal={handleOpenUploadModal}
-                />
-                <div className={`p-6 rounded-2xl ${themeClasses} border space-y-5`}>
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center text-xl">🛡️</div>
-                    <div>
-                      <h3 className="text-base font-bold text-white">1. Safe Bunk &amp; 75% Attendance Buffer</h3>
-                      <p className="text-xs text-slate-300">Strictly calibrated to the ABES autonomous 75% attendance rule</p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-200">Total Classes Conducted</label>
-                      <input type="number" min="1" value={totalClasses} onChange={(e) => setTotalClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-3 text-sm text-white outline-none focus:border-white/35" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-200">Classes Attended</label>
-                      <input type="number" min="0" value={attendedClasses} onChange={(e) => setAttendedClasses(parseInt(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-3 text-sm text-white outline-none focus:border-white/35" />
-                    </div>
-                  </div>
-                  <div className={`p-5 rounded-2xl border ${attendanceStats.isSafe ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-100' : 'bg-red-950/35 border-red-500/40 text-red-100'} space-y-1.5`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider">Current Attendance</span>
-                      <span className="text-2xl font-mono font-bold">{attendanceStats.pct}%</span>
-                    </div>
-                    <p className="text-sm">{attendanceStats.message}</p>
-                  </div>
-                </div>
-
-                {/* SECTION 2: AUTONOMOUS SGPA & INTERNAL MARKS PREDICTOR */}
-                <div className={`p-6 rounded-2xl ${themeClasses} border space-y-5`}>
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-xl">🧮</div>
-                    <div>
-                      <h3 className="text-base font-bold text-white">2. Autonomous SGPA &amp; Internal Marks</h3>
-                      <p className="text-xs text-slate-300">ABES 100-Mark Formula: MT-1 (15) + MT-2 (15) + TA (30) + End-Sem (40)</p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="space-y-1"><label className="text-[11px] font-semibold text-sky-300">MT-1 (Max 15)</label><input type="number" min="0" max="15" value={mt1Score} onChange={(e) => setMt1Score(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
-                    <div className="space-y-1"><label className="text-[11px] font-semibold text-purple-300">MT-2 (Max 15)</label><input type="number" min="0" max="15" value={mt2Score} onChange={(e) => setMt2Score(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
-                    <div className="space-y-1"><label className="text-[11px] font-semibold text-emerald-300">TA / Quiz (Max 30)</label><input type="number" min="0" max="30" value={taScore} onChange={(e) => setTaScore(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
-                    <div className="space-y-1"><label className="text-[11px] font-semibold text-amber-300">End-Sem (Max 40)</label><input type="number" min="0" max="40" value={endSemScore} onChange={(e) => setEndSemScore(parseFloat(e.target.value) || 0)} className="w-full bg-black/50 border border-white/15 rounded-xl p-2.5 text-sm text-white outline-none" /></div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="p-4 rounded-xl bg-black/45 border border-white/10 text-center"><div className="text-[10px] uppercase text-slate-400 font-semibold">Internal Score</div><div className="text-xl font-mono font-bold text-cyan-300 mt-1">{sgpaStats.internalOutOf60} / 60</div></div>
-                    <div className="p-4 rounded-xl bg-black/45 border border-white/10 text-center"><div className="text-[10px] uppercase text-slate-400 font-semibold">Total Marks</div><div className="text-xl font-mono font-bold text-white mt-1">{sgpaStats.totalOutOf100} / 100</div></div>
-                    <div className="p-4 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-center"><div className="text-[10px] uppercase text-emerald-300 font-semibold">Predicted Grade</div><div className="text-lg font-mono font-bold text-emerald-300 mt-1">{sgpaStats.gp}.0 SGPA ({sgpaStats.grade.split(' ')[0]})</div></div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1 text-xs text-slate-200">
-                    <div>🎯 <strong>Target 9.0 SGPA (A+ / 80M):</strong> Need <strong>{sgpaStats.neededFor9SGPA > 40 ? '40+ (Increase Internals)' : `${sgpaStats.neededFor9SGPA} / 40`}</strong> in End-Sem.</div>
-                    <div>🏆 <strong>Target 10.0 SGPA (O / 90M):</strong> Need <strong>{sgpaStats.neededFor10SGPA > 40 ? '40+ (Increase Internals)' : `${sgpaStats.neededFor10SGPA} / 40`}</strong> in End-Sem.</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <BunkMasterStudio
+              totalClasses={totalClasses}
+              attendedClasses={attendedClasses}
+              onChangeTotal={setTotalClasses}
+              onChangeAttended={setAttendedClasses}
+              campusHolidays={campusHolidays}
+              isBoss={isBoss}
+              bossEmail={isBoss ? currentUser?.email : undefined}
+              onToggleBossHoliday={isBoss ? handleToggleBossHoliday : undefined}
+              tileUploads={tileUploads}
+              userSection={currentUser?.section}
+              onDeleteUpload={handleDeleteUpload}
+              onOpenUploadModal={handleOpenUploadModal}
+              onBack={() => setCurrentWindow('home')}
+            />
           )}
 
           {/* =================================================================
@@ -16980,6 +17077,7 @@ export default function CampusAIChat() {
         <FoldersExplorer
           uploads={tileUploads}
           isBoss={isBoss}
+          bossEmail={isBoss ? currentUser?.email : undefined}
           userSection={currentUser?.section}
           onDelete={isBoss ? handleDeleteUpload : undefined}
           onOpenUploadModal={isBoss ? handleOpenUploadModal : undefined}
@@ -17582,6 +17680,109 @@ export default function CampusAIChat() {
 
       {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER WITH OFFLINE CACHING & BACK PROTECTION */}
       <InAppDocumentModal doc={inAppViewerDoc} onClose={handleCloseInAppViewer} />
+
+      {/* ASSIGNMENT COMPLETION PROMPT ("Aapka pura hogya ???") */}
+      {assignmentDonePrompt && (
+        <div className="fixed inset-0 z-[9996] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-zinc-950/95 border border-emerald-400/40 p-5 space-y-4 shadow-[0_24px_70px_rgba(0,0,0,0.85)] micro-modal-pop text-center">
+            <div className="text-3xl">📝</div>
+            <div className="space-y-1">
+              <h3 className="text-lg font-extrabold text-white">Aapka pura hogya ???</h3>
+              <p className="text-xs text-slate-300 line-clamp-2">{assignmentDonePrompt.title}</p>
+              {assignmentDonePrompt.dueDate && (
+                <p className="text-[11px] font-mono text-amber-300">
+                  Submission Date: {assignmentDonePrompt.dueDate}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const map = loadCompletedAssignments();
+                  map[assignmentDonePrompt.id] = true;
+                  saveCompletedAssignments(map);
+                  setAssignmentDonePrompt(null);
+                  setDueSoonReminder((prev) => (prev?.id === assignmentDonePrompt.id ? null : prev));
+                }}
+                className="w-full py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold cursor-pointer active:scale-95 transition"
+              >
+                Haan, Done! ✅
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const map = loadCompletedAssignments();
+                  delete map[assignmentDonePrompt.id];
+                  saveCompletedAssignments(map);
+                  setAssignmentDonePrompt(null);
+                }}
+                className="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-100 text-xs font-bold cursor-pointer transition"
+              >
+                Thoda baki hai ⏳
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssignmentDonePrompt(null)}
+                className="w-full py-2 rounded-2xl text-[11px] text-slate-400 hover:text-white cursor-pointer"
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* GENTLE ONCE-A-DAY ASSIGNMENT DUE REMINDER */}
+      {dueSoonReminder && currentUser && !inAppViewerDoc && !assignmentDonePrompt && (
+        <div className="fixed bottom-24 sm:bottom-6 right-3 sm:right-5 z-[9940] max-w-xs w-[calc(100vw-24px)] rounded-2xl bg-zinc-950/92 backdrop-blur-xl border border-amber-400/45 p-3.5 shadow-2xl micro-modal-pop flex items-start justify-between gap-2.5">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/25 text-amber-100">
+                ⏰ {dueSoonReminder.chipText}
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-white truncate">{dueSoonReminder.title}</p>
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDueSoonReminder(null);
+                  setCurrentWindow('assignments');
+                }}
+                className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer"
+              >
+                Open Assignments
+              </button>
+              {typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void Notification.requestPermission().then((perm) => {
+                      if (perm === 'granted') {
+                        new Notification('Assignment Reminder', {
+                          body: `${dueSoonReminder.title} — ${dueSoonReminder.chipText}`,
+                        });
+                      }
+                    });
+                  }}
+                  className="text-[10px] text-sky-300 hover:text-sky-200 cursor-pointer"
+                >
+                  Enable Alerts
+                </button>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDueSoonReminder(null)}
+            className="text-slate-400 hover:text-white text-xs font-bold cursor-pointer px-1"
+            aria-label="Dismiss reminder"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* CONDITIONAL BLACK-SHADOW MUSIC BUTTONS TUTORIAL (ONLY ON "PLAY <SONG>" COMMAND) */}
       <MusicSpotlightTutorial

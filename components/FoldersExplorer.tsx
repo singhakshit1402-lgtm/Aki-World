@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   getUploadFolderMeta,
@@ -9,6 +9,14 @@ import {
   resolveUploadFolder,
   type UploadFolderId,
 } from '@/lib/academicLive';
+import {
+  buildFileShareUrl,
+  extractAssignmentDueDate,
+  getDueStatusInfo,
+  loadCompletedAssignments,
+  saveCompletedAssignments,
+  shareDirectLink,
+} from '@/lib/assignmentMeta';
 import {
   formatResourceRefLabel,
   isItemVisibleToUser,
@@ -30,6 +38,7 @@ interface FoldersExplorerProps {
   uploads: TileUploadItem[];
   isBoss: boolean;
   userSection?: string;
+  bossEmail?: string;
   onDelete?: (id: string) => void;
   onOpenUploadModal?: (tileId: string) => void;
   onAskAi?: (prompt: string) => void;
@@ -87,6 +96,8 @@ function openUploadSafely(item: TileUploadItem) {
   if (typeof window === 'undefined') return;
   const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
   const downloadUrl = item.dataUrl || `${fallbackUrl}&download=1`;
+  const isAssgn = isAssignmentUpload(item);
+  const dueIso = extractAssignmentDueDate(item) || undefined;
 
   if (item.dataUrl) {
     try {
@@ -102,6 +113,9 @@ function openUploadSafely(item: TileUploadItem) {
         title: item.title,
         fileName: item.fileName,
         mimeType: mime,
+        uploadId: item.id,
+        isAssignment: isAssgn,
+        dueDate: dueIso,
       });
       return;
     } catch {}
@@ -118,6 +132,9 @@ function openUploadSafely(item: TileUploadItem) {
       title: item.title,
       fileName: item.fileName,
       mimeType: item.mimeType,
+      uploadId: item.id,
+      isAssignment: isAssgn,
+      dueDate: dueIso,
     });
     return;
   }
@@ -128,6 +145,9 @@ function openUploadSafely(item: TileUploadItem) {
     title: item.title,
     fileName: item.fileName,
     mimeType: item.mimeType,
+    uploadId: item.id,
+    isAssignment: isAssgn,
+    dueDate: dueIso,
   });
 }
 
@@ -150,6 +170,7 @@ export default function FoldersExplorer({
   uploads,
   isBoss,
   userSection,
+  bossEmail,
   onDelete,
   onOpenUploadModal,
   onAskAi,
@@ -159,7 +180,50 @@ export default function FoldersExplorer({
   const [activeBucket, setActiveBucket] = useState<SmartBucketId | null>(null);
   const [activeSubject, setActiveSubject] = useState<UploadFolderId | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [bossSection, setBossSection] = useState<'all' | 'CSE-2' | 'CSE-8' | 'CSE-12'>('all');
+  const [bossSection, setBossSection] = useState<
+    'all' | 'CSE-2' | 'CSE-8' | 'CSE-12' | 'CSE-4' | 'CSE-7' | 'CSE-11' | 'AIML-3'
+  >('all');
+  const [sharedId, setSharedId] = useState<string | null>(null);
+  const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
+  const [editingDateId, setEditingDateId] = useState<string | null>(null);
+  const [draftDueDate, setDraftDueDate] = useState<string>('');
+
+  useEffect(() => {
+    setCompletedMap(loadCompletedAssignments());
+    const syncDone = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, boolean>>).detail;
+      setCompletedMap(detail || loadCompletedAssignments());
+    };
+    window.addEventListener('ika:assignments-updated', syncDone);
+    return () => window.removeEventListener('ika:assignments-updated', syncDone);
+  }, []);
+
+  const handleToggleDone = (id: string) => {
+    const next = { ...completedMap };
+    if (next[id]) delete next[id];
+    else next[id] = true;
+    setCompletedMap(next);
+    saveCompletedAssignments(next);
+  };
+
+  const handleSaveBossDate = async (id: string) => {
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(bossEmail ? { 'x-ika-boss-email': bossEmail } : {}),
+        },
+        body: JSON.stringify({ id, action: 'SET_DUE_DATE', dueDate: draftDueDate || '', bossEmail }),
+      });
+      const data = (await res.json()) as { success?: boolean; uploads?: TileUploadItem[] };
+      if (data.success && Array.isArray(data.uploads)) {
+        window.dispatchEvent(new CustomEvent('ika:uploads-updated', { detail: data.uploads }));
+      }
+    } finally {
+      setEditingDateId(null);
+    }
+  };
 
   const visibleUploads = useMemo(() => {
     return uploads.filter((u) => {
@@ -364,7 +428,7 @@ export default function FoldersExplorer({
         {/* Boss Section Filter Pills */}
         {isBoss && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {(['all', 'CSE-2', 'CSE-8', 'CSE-12'] as const).map((sec) => (
+            {(['all', 'CSE-2', 'CSE-8', 'CSE-12', 'CSE-4', 'CSE-7', 'CSE-11', 'AIML-3'] as const).map((sec) => (
               <button
                 key={sec}
                 type="button"
@@ -495,10 +559,14 @@ export default function FoldersExplorer({
               shownFiles.map((item) => {
                 const chip = getFileTypeChip(item.fileType);
                 const folderMeta = getUploadFolderMeta(resolveUploadFolder(item));
+                const isAssgn = isAssignmentUpload(item);
+                const dueIso = extractAssignmentDueDate(item);
+                const dueInfo = getDueStatusInfo(dueIso);
+                const isDone = Boolean(completedMap[item.id]);
                 return (
                   <div
                     key={item.id}
-                    className="modern-glass rounded-2xl p-3.5 sm:p-4 space-y-3 transition hover:border-white/20"
+                    className="modern-glass rounded-2xl p-3.5 sm:p-4 space-y-3 transition hover:border-white/20 micro-card-lift"
                   >
                     <div className="flex items-start gap-3">
                       <span
@@ -507,15 +575,27 @@ export default function FoldersExplorer({
                         {chip.label}
                       </span>
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2 flex-wrap">
                           <h3 className="text-[14px] font-semibold text-white leading-snug">
                             {item.title}
                           </h3>
-                          {item.targetSection && item.targetSection !== 'both' && item.targetSection !== 'all' && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-slate-300 flex-shrink-0">
-                              {item.targetSection}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {isDone && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
+                                Done ✓
+                              </span>
+                            )}
+                            {dueInfo && !isDone && (
+                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${dueInfo.badgeClass}`}>
+                                ⏰ {dueInfo.chipText}
+                              </span>
+                            )}
+                            {item.targetSection && item.targetSection !== 'both' && item.targetSection !== 'all' && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-slate-300 flex-shrink-0">
+                                {item.targetSection}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <p className="text-[11.5px] text-slate-400 truncate">
                           {folderMeta.shortLabel} · {item.fileName}
@@ -528,6 +608,32 @@ export default function FoldersExplorer({
                         )}
                       </div>
                     </div>
+
+                    {isBoss && editingDateId === item.id && (
+                      <div className="flex items-center gap-2 flex-wrap pt-1 px-2.5 py-2 rounded-xl bg-black/50 border border-amber-400/35">
+                        <span className="text-[11px] font-semibold text-amber-200">Submission Date:</span>
+                        <input
+                          type="date"
+                          value={draftDueDate}
+                          onChange={(e) => setDraftDueDate(e.target.value)}
+                          className="bg-zinc-900 border border-white/20 rounded-lg px-2 py-1 text-[11px] text-white outline-none [color-scheme:dark]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveBossDate(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 text-black text-[11px] font-bold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingDateId(null)}
+                          className="px-2 py-1 rounded-lg bg-white/10 text-slate-300 text-[11px] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
 
                     <div className="flex items-center gap-2 flex-wrap pt-0.5">
                       <button
@@ -544,6 +650,48 @@ export default function FoldersExplorer({
                       >
                         Download
                       </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await shareDirectLink({
+                            url: buildFileShareUrl(item.id),
+                            title: item.title,
+                            text: `Open "${item.title}" on ABES Campus Oracle`,
+                          });
+                          if (res !== 'failed') {
+                            setSharedId(item.id);
+                            window.setTimeout(() => setSharedId((p) => (p === item.id ? null : p)), 2000);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-[12px] font-medium text-emerald-200 cursor-pointer active:scale-95 transition"
+                      >
+                        {sharedId === item.id ? '✓ Link Copied' : '🔗 Share'}
+                      </button>
+                      {isAssgn && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDone(item.id)}
+                          className={`px-3 py-1.5 rounded-full text-[11.5px] font-medium border cursor-pointer active:scale-95 transition ${
+                            isDone
+                              ? 'bg-emerald-500/25 border-emerald-400/40 text-emerald-100'
+                              : 'bg-white/[0.06] border-white/12 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {isDone ? '✓ Done' : 'Mark Done'}
+                        </button>
+                      )}
+                      {isBoss && isAssgn && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingDateId(item.id);
+                            setDraftDueDate(item.dueDate || dueIso || '');
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-[11.5px] font-medium text-amber-200 cursor-pointer transition"
+                        >
+                          {dueIso ? 'Edit Date' : 'Set Date'}
+                        </button>
+                      )}
                       {onAskAi && (
                         <button
                           type="button"

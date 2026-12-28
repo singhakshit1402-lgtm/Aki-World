@@ -10,10 +10,17 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "ikA's World | ABES Section CSE-2 Sovereign Portal",
+  metadataBase: new URL('https://ki-world.vercel.app'),
+  title: {
+    default: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
+    template: '%s | ABES Campus Oracle',
+  },
   description:
-    'Official Section CSE-2 Hub at ABES Engineering College. All 10 Solved MT-2 Papers, 10 HCLTech Data Analytics Python Projects, Live Canteen Menus (Tea Men Cafe & Boys Hostel KJ Cafe), Safe Bunk & SGPA Suite, Faculty Dossiers, and P2P Marketplace.',
+    'ABES Campus Oracle (ikA\'s World) — Smart student portal for ABES Engineering College Ghaziabad. End-Term & MT-1/MT-2 Papers Hub, Advanced Bunk Master Attendance Calculator, Shared Notes Folders, Assignment Reminders, Live Timetable, Cabin Navigator, Canteen Menus & Zero-Ad Music Studio.',
   manifest: '/manifest.json',
+  alternates: {
+    canonical: '/',
+  },
   icons: {
     icon: '/icon-192.png',
     apple: '/icon-192.png',
@@ -21,25 +28,75 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'ikA Hub',
+    title: 'ABES Oracle',
   },
   keywords: [
+    'ABES Campus Oracle',
     'ABES Engineering College',
+    'ABES Campus Portal',
+    'ABES Student Portal',
     'ABES CSE-2',
-    'ikA Portal',
+    'ABES End Term Papers PYQ',
     'ABES MT-2 Solved Papers',
-    'HCLTech Career Shaper Data Analytics Python Projects',
+    'ABES Bunk Calculator',
+    'ABES Attendance Tracker',
+    'ABES Timetable',
+    'ikA World ABES',
     'Tea Mens Cafe ABES',
     'KJ Cafe Boys Hostel ABES',
-    'Safe Bunk Calculator ABES',
   ],
   openGraph: {
-    title: "👑 ikA's World — ABES Section CSE-2 Portal 💀🍎",
+    title: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
     description:
-      '10/10 Solved MT-2 Papers, 10 HCLTech Data Analytics Python Projects, Faculty Survival Dossiers, Live Hostel & Campus Canteen Menus, Safe Bunk & SGPA Calculator.',
+      'End-Term & MT-1/MT-2 Papers Vault, Advanced Bunk Master, Shared Folders, Assignment Tracker, Live Timetable, Cabin Navigator & Hinglish Campus AI.',
+    url: 'https://ki-world.vercel.app',
+    siteName: 'ABES Campus Oracle',
     type: 'website',
+    locale: 'en_IN',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
+    description:
+      'Papers Hub, Bunk Master, Assignments, Live Timetable & Hinglish AI for ABES Engineering College.',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+    },
   },
 };
+
+const STRUCTURED_DATA_JSON = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      name: 'ABES Campus Oracle',
+      alternateName: ["ikA's World", 'ABES Student Hub'],
+      url: 'https://ki-world.vercel.app',
+      description:
+        'ABES Campus Oracle: smart campus portal for ABES Engineering College with exam papers, Bunk Master attendance calculator, folders, timetable, and AI study assistant.',
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'ABES Campus Oracle',
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web, Android, iOS',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'INR',
+      },
+      url: 'https://ki-world.vercel.app',
+    },
+  ],
+});
 
 export default function RootLayout({
   children,
@@ -48,6 +105,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
+      <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }}
+        />
+      </head>
       <body className="bg-[#090b10] text-gray-100 antialiased selection:bg-red-600 selection:text-white">
         {children}
         <Analytics />

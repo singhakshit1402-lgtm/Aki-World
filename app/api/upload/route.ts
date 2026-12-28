@@ -218,8 +218,18 @@ export async function POST(req: NextRequest) {
     const badge = (formData.get('badge') as string) || 'Notice';
     const uploader = (formData.get('uploader') as string) || 'Boss ikA (Shinigami)';
     const rawTarget = (formData.get('targetSection') as string) || 'both';
-    const targetSection: 'CSE-2' | 'CSE-8' | 'CSE-12' | 'both' =
-      rawTarget === 'CSE-2' || rawTarget === 'CSE-8' || rawTarget === 'CSE-12' ? rawTarget : 'both';
+    const rawDueDate = ((formData.get('dueDate') as string) || '').trim();
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) ? rawDueDate : undefined;
+    const targetSection: TileUploadItem['targetSection'] =
+      rawTarget === 'CSE-2' ||
+      rawTarget === 'CSE-8' ||
+      rawTarget === 'CSE-12' ||
+      rawTarget === 'CSE-4' ||
+      rawTarget === 'CSE-7' ||
+      rawTarget === 'CSE-11' ||
+      rawTarget === 'AIML-3'
+        ? rawTarget
+        : 'both';
 
     if (allFiles.length === 0) {
       return NextResponse.json({ success: false, error: 'Koi file select nahi ki gayi!' }, { status: 400 });
@@ -336,6 +346,7 @@ export async function POST(req: NextRequest) {
         uploadedAtMs: Date.now() + i,
         uploadedBy: uploader,
         targetSection,
+        ...(dueDate ? { dueDate } : {}),
       };
 
       if (Array.isArray(analyzed.learnedFacts) && analyzed.learnedFacts.length > 0) {
@@ -371,6 +382,61 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Upload failed';
+    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+  }
+}
+
+// PATCH /api/upload -> God/Boss-only metadata edit (e.g. set/clear assignment submission dueDate without touching Blob binaries)
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      id?: string;
+      action?: string;
+      dueDate?: string | null;
+      bossEmail?: string;
+    };
+    if (!isBossUploadAuthorized(req, body.bossEmail || null)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Submission date edit sirf God / Supreme Boss ikA ke liye allowed hai!' },
+        { status: 403 }
+      );
+    }
+    const id = String(body.id || '').trim();
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Missing file ID' }, { status: 400 });
+    }
+    const rawDue = typeof body.dueDate === 'string' ? body.dueDate.trim() : '';
+    const cleanDue = rawDue === '' ? undefined : /^\d{4}-\d{2}-\d{2}$/.test(rawDue) ? rawDue : '__INVALID__';
+    if (cleanDue === '__INVALID__') {
+      return NextResponse.json({ success: false, error: 'Invalid date format (use YYYY-MM-DD)' }, { status: 400 });
+    }
+
+    const { uploads: currentList } = await getStoredUploadsAsync(true);
+    let updatedItem: TileUploadItem | null = null;
+    const updatedList = currentList.map((item) => {
+      if (item.id !== id) return item;
+      const next: TileUploadItem = { ...item };
+      if (cleanDue) next.dueDate = cleanDue;
+      else delete next.dueDate;
+      updatedItem = next;
+      return next;
+    });
+
+    if (!updatedItem) {
+      return NextResponse.json({ success: false, error: 'File not found' }, { status: 404 });
+    }
+
+    const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList);
+    return NextResponse.json({
+      success: true,
+      revision,
+      persistentStorage,
+      storageProvider: provider,
+      item: updatedItem,
+      uploads: updatedList,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Update failed';
     return NextResponse.json({ success: false, error: msg }, { status: 500 });
   }
 }

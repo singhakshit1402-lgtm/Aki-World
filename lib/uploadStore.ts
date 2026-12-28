@@ -34,7 +34,8 @@ export interface TileUploadItem {
   uploadedAt: string;
   uploadedAtMs: number;
   uploadedBy: string;
-  targetSection?: 'CSE-2' | 'CSE-8' | 'CSE-12' | 'both' | 'all';
+  targetSection?: 'CSE-2' | 'CSE-8' | 'CSE-12' | 'CSE-4' | 'CSE-7' | 'CSE-11' | 'AIML-3' | 'both' | 'all';
+  dueDate?: string;
 }
 
 interface RemoteUploadSnapshot {

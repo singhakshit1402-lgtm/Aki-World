@@ -389,22 +389,22 @@ export const INITIAL_ACADEMIC_PULSE: LiveAcademicPulse = {
   istYmd: '',
   istDateStr: 'Live',
   dayName: 'Academic Hub',
-  headline: 'Make-up / PUE Active • Exam Form Dec 26–31',
-  subline: 'Exam Form (Dec 26–31) • End-Term Practicals (Jan 7–13) • Theory (Jan 13–31)',
+  headline: 'Exam Form Dec 26–31 • Make-Up Jan 4–11 • End-Term Jan 16–29',
+  subline: 'COE Ref 051/052: Make-Up (Jan 4–11, 3:00–4:15 PM) • End-Term (Jan 16–29, 2:30–4:30 PM)',
   milestones: [
     { id: 'start', label: 'Sem Classes Started', dateLabel: 'Sep 10', state: 'completed', daysLeft: 0 },
     { id: 'mt1', label: 'MT-1 Exams', dateLabel: 'Oct 12–16', state: 'completed', daysLeft: 0 },
     { id: 'mt2', label: 'MT-2 Exams', dateLabel: 'Nov 30–Dec 7', state: 'completed', daysLeft: 0 },
     { id: 'pa2', label: 'Practical Assessment-II', dateLabel: 'Dec 14–18', state: 'completed', daysLeft: 0 },
-    { id: 'pue', label: 'Make-up / PUE', dateLabel: 'Dec 21–28', state: 'active', daysLeft: 0 },
-    { id: 'examform', label: 'Exam Form', dateLabel: 'Dec 26–31', state: 'upcoming', daysLeft: 5 },
-    { id: 'endprac', label: 'End Practicals & ERP', dateLabel: 'Jan 7–13', state: 'upcoming', daysLeft: 17 },
-    { id: 'endsem', label: 'End-Term Theory', dateLabel: 'Jan 13–31', state: 'upcoming', daysLeft: 23 },
+    { id: 'examform', label: 'Exam Form', dateLabel: 'Dec 26–31', state: 'active', daysLeft: 0 },
+    { id: 'pue', label: 'Make-Up Test (Ref 051)', dateLabel: 'Jan 4–11', state: 'upcoming', daysLeft: 6 },
+    { id: 'endprac', label: 'End Practicals & ERP', dateLabel: 'Jan 7–13', state: 'upcoming', daysLeft: 9 },
+    { id: 'endsem', label: 'End-Term Exams (Ref 052)', dateLabel: 'Jan 16–29', state: 'upcoming', daysLeft: 18 },
   ],
-  countdowns: { pa2: 0, pue: 0, examForm: 5, endPractical: 17, endTheory: 23, endSem: 17 },
-  nextExamLabel: 'Exam Form Dec 26–31 • End-Term Jan 7–31',
-  nextExamDays: 5,
-  upcomingHoliday: 'Christmas Day 🎄 (25/12)',
+  countdowns: { pa2: 0, pue: 6, examForm: 0, endPractical: 9, endTheory: 18, endSem: 18 },
+  nextExamLabel: 'Make-Up Jan 4–11 • End-Term Jan 16–29',
+  nextExamDays: 6,
+  upcomingHoliday: 'New Year Day 🎉 (01/01)',
 };
 
 /**
@@ -429,10 +429,10 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
     { id: 'mt1', label: 'MT-1 Exams', dateLabel: 'Oct 12–16', start: '2026-10-12', end: '2026-10-16' },
     { id: 'mt2', label: 'MT-2 Exams', dateLabel: 'Nov 30–Dec 7', start: '2026-11-30', end: '2026-12-07' },
     { id: 'pa2', label: 'Practical Assessment-II', dateLabel: 'Dec 14–18', start: '2026-12-14', end: '2026-12-18' },
-    { id: 'pue', label: 'Make-up / PUE', dateLabel: 'Dec 21–28', start: '2026-12-21', end: '2026-12-28' },
     { id: 'examform', label: 'Exam Form', dateLabel: 'Dec 26–31', start: '2026-12-26', end: '2026-12-31' },
+    { id: 'pue', label: 'Make-Up Test (Ref 051)', dateLabel: 'Jan 4–11', start: '2027-01-04', end: '2027-01-11' },
     { id: 'endprac', label: 'End Practicals & ERP', dateLabel: 'Jan 7–13', start: '2027-01-07', end: '2027-01-13' },
-    { id: 'endsem', label: 'End-Term Theory', dateLabel: 'Jan 13–31', start: '2027-01-13', end: '2027-01-31' },
+    { id: 'endsem', label: 'End-Term Exams (Ref 052)', dateLabel: 'Jan 16–29', start: '2027-01-16', end: '2027-01-29' },
   ];
 
   const milestones: AcademicMilestoneStatus[] = rawMilestones.map((item) => {
@@ -448,18 +448,18 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
   });
 
   const pa2Days = daysUntil('2026-12-14');
-  const pueDays = daysUntil('2026-12-21');
+  const pueDays = daysUntil('2027-01-04');
   const examFormDays = daysUntil('2026-12-26');
   const endPracticalDays = daysUntil('2027-01-07');
-  const endTheoryDays = daysUntil('2027-01-13');
-  const endSemDays = endPracticalDays;
+  const endTheoryDays = daysUntil('2027-01-16');
+  const endSemDays = endTheoryDays;
 
   const activeAll = milestones.filter((ms) => ms.state === 'active');
   const activeNow = activeAll[0];
   const nextUp = milestones.find((ms) => ms.state === 'upcoming');
 
   let headline = 'Regular Classes & End-Term Prep Active';
-  let subline = `Exam Form in ${examFormDays}d (Dec 26–31) • End-Term Practicals in ${endPracticalDays}d (Jan 7–13) • Theory in ${endTheoryDays}d (Jan 13–31)`;
+  let subline = `Make-Up in ${pueDays}d (Jan 4–11, 3:00–4:15 PM) • End-Term Theory in ${endTheoryDays}d (Jan 16–29, 2:30–4:30 PM)`;
 
   if (activeAll.length > 0) {
     headline =
@@ -467,14 +467,14 @@ export function getLiveAcademicPulse(now = new Date()): LiveAcademicPulse {
         ? `🔴 LIVE NOW: ${activeAll.map((a) => `${a.label} (${a.dateLabel})`).join(' + ')}`
         : `🔴 LIVE NOW: ${activeNow.label} (${activeNow.dateLabel})`;
     subline = nextUp
-      ? `Next: ${nextUp.label} in ${nextUp.daysLeft}d (${nextUp.dateLabel}) • End-Term Theory Jan 13–31`
-      : 'End-Term Evaluation Window Active (Jan 7–31)';
+      ? `Next: ${nextUp.label} in ${nextUp.daysLeft}d (${nextUp.dateLabel}) • End-Term Theory Jan 16–29 (2:30–4:30 PM)`
+      : 'End-Term Evaluation Window Active (Jan 16–29)';
   } else if (nextUp) {
     headline =
       nextUp.id === 'pa2'
         ? `🔬 Next Up: Practical Assessment-II in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
         : nextUp.id === 'pue'
-        ? `📝 Next Up: Make-up / PUE in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
+        ? `📝 Next Up: Make-Up Test (3:00–4:15 PM) in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
         : nextUp.id === 'examform'
         ? `🧾 Next Up: Exam Form Filing (COE) in ${nextUp.daysLeft}d (${nextUp.dateLabel})`
         : nextUp.id === 'endprac'
@@ -982,11 +982,11 @@ export function buildAcademicRollerSlides(params: {
 
   const endTermSlide: AcademicRollerSlide = {
     id: 'coe-endterm-notice-jan2027',
-    tag: 'END-TERM PYQ',
+    tag: 'DATESHEET',
     icon: '🎓',
-    title: `End-Term Papers & COE Schedule (Jan 7–31): Exam Form Dec 26–31 (${pulse.countdowns.examForm === 0 ? 'Open/Live' : `in ${pulse.countdowns.examForm}d`})`,
-    subtitle: 'All 10 Sem-1 End-Term PYQ PDFs + Solved Keys Ready • Practicals Jan 7–13 • Theory Exams Jan 13–31',
-    ctaLabel: 'End-Term Papers ↗',
+    title: `End-Term Datesheet Out (Jan 16–29, 2:30–4:30 PM) • Make-Up Jan 4–11`,
+    subtitle: 'COE Ref 051/052 (28 Dec 2026) • Subject-wise PYQs, MT-1/2 & Dates Ready inside Papers Hub',
+    ctaLabel: 'Open Papers ↗',
     actionType: 'view',
     target: 'papers',
     termTab: 'endterm',
@@ -1354,6 +1354,9 @@ export interface InAppDocumentPayload {
   title: string;
   fileName: string;
   mimeType?: string;
+  uploadId?: string;
+  isAssignment?: boolean;
+  dueDate?: string;
 }
 
 /**

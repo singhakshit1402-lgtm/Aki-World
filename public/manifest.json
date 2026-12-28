@@ -1,7 +1,7 @@
 {
-  "name": "ikA Campus Hub — ABES CSE Portal",
-  "short_name": "ikA Hub",
-  "description": "ABES Section CSE-2 & CSE-8 Portal: Solved Papers, Live Timetable, Safe Bunk & SGPA, AI Solver, Shared Notes & Zero-Ad Music Studio.",
+  "name": "ABES Campus Oracle — Smart Student Portal",
+  "short_name": "ABES Oracle",
+  "description": "ABES Campus Oracle: End-Term & MT Papers Hub, Advanced Bunk Master, Shared Folders, Assignment Reminders, Live Timetable, AI Solver & Zero-Ad Music Studio.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -12,12 +12,20 @@ import {
   type UploadFolderId,
   type UploadFolderMeta,
 } from '@/lib/academicLive';
+import {
+  buildFileShareUrl,
+  extractAssignmentDueDate,
+  getDueStatusInfo,
+  loadCompletedAssignments,
+  shareDirectLink,
+} from '@/lib/assignmentMeta';
 
 interface TileAttachmentsProps {
   tileId: string;
   tileName?: string;
   uploads: TileUploadItem[];
   isBoss: boolean;
+  bossEmail?: string;
   userSection?: string;
   includeAllPortalTiles?: boolean;
   highlightedUploadId?: string | null;
@@ -30,6 +38,7 @@ export default function TileAttachments({
   tileName,
   uploads,
   isBoss,
+  bossEmail,
   userSection,
   includeAllPortalTiles = false,
   highlightedUploadId = null,
@@ -42,6 +51,39 @@ export default function TileAttachments({
   const [viewMode, setViewMode] = useState<'folders' | 'flat'>('folders');
   const [selectedFolder, setSelectedFolder] = useState<UploadFolderId | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
+  const [editingDateId, setEditingDateId] = useState<string | null>(null);
+  const [draftDate, setDraftDate] = useState<string>('');
+
+  useEffect(() => {
+    setCompletedMap(loadCompletedAssignments());
+    const sync = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, boolean>>).detail;
+      setCompletedMap(detail || loadCompletedAssignments());
+    };
+    window.addEventListener('ika:assignments-updated', sync);
+    return () => window.removeEventListener('ika:assignments-updated', sync);
+  }, []);
+
+  const saveBossDueDate = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(bossEmail ? { 'x-ika-boss-email': bossEmail } : {}),
+        },
+        body: JSON.stringify({ id, action: 'SET_DUE_DATE', dueDate: draftDate || '', bossEmail }),
+      });
+      const data = (await res.json()) as { success?: boolean; uploads?: TileUploadItem[] };
+      if (data.success && Array.isArray(data.uploads)) {
+        window.dispatchEvent(new CustomEvent('ika:uploads-updated', { detail: data.uploads }));
+      }
+    } finally {
+      setEditingDateId(null);
+    }
+  };
 
   const tileItems = uploads.filter((u) => {
     const matchesTile = includeAllPortalTiles
@@ -120,6 +162,9 @@ export default function TileAttachments({
           title: item.title,
           fileName: item.fileName,
           mimeType: mime,
+          uploadId: item.id,
+          isAssignment: isAssignmentUpload(item),
+          dueDate: extractAssignmentDueDate(item) || undefined,
         });
         return;
       } catch {
@@ -139,6 +184,9 @@ export default function TileAttachments({
         title: item.title,
         fileName: item.fileName,
         mimeType: item.mimeType,
+        uploadId: item.id,
+        isAssignment: isAssignmentUpload(item),
+        dueDate: extractAssignmentDueDate(item) || undefined,
       });
       return;
     }
@@ -150,6 +198,9 @@ export default function TileAttachments({
       title: item.title,
       fileName: item.fileName,
       mimeType: item.mimeType,
+      uploadId: item.id,
+      isAssignment: isAssignmentUpload(item),
+      dueDate: extractAssignmentDueDate(item) || undefined,
     });
   };
 
@@ -529,6 +580,10 @@ export default function TileAttachments({
           {displayedItems.map((item) => {
             const isHighlighted = Boolean(highlightedUploadId && highlightedUploadId === item.id);
             const itemFolderMeta = getUploadFolderMeta(resolveUploadFolder(item));
+            const isAssgn = isAssignmentUpload(item);
+            const dueIso = extractAssignmentDueDate(item);
+            const dueInfo = getDueStatusInfo(dueIso);
+            const isDone = Boolean(completedMap[item.id]);
             return (
             <div
               key={item.id}
@@ -620,6 +675,16 @@ export default function TileAttachments({
                       >
                         {itemFolderMeta.icon} {itemFolderMeta.shortLabel}
                       </button>
+                      {isDone && (
+                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40">
+                          ✓ Done
+                        </span>
+                      )}
+                      {dueInfo && !isDone && (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${dueInfo.badgeClass}`}>
+                          ⏰ {dueInfo.chipText}
+                        </span>
+                      )}
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider font-mono ${
                         item.targetSection === 'CSE-2'
@@ -629,11 +694,9 @@ export default function TileAttachments({
                           : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                       }`}
                     >
-                      {item.targetSection === 'CSE-2'
-                        ? '🔵 CSE-2'
-                        : item.targetSection === 'CSE-8'
-                        ? '🟣 CSE-8'
-                        : '🌟 All Sections'}
+                      {item.targetSection && item.targetSection !== 'both' && item.targetSection !== 'all'
+                        ? item.targetSection
+                        : '🌟 All'}
                     </span>
                   </div>
                   <span className="shrink-0">{formatFileSize(item.fileSize)}</span>
@@ -656,6 +719,36 @@ export default function TileAttachments({
                 <div className="text-[10px] text-slate-300 mt-2 truncate font-mono">
                   <span>{item.fileName}</span> • <span>{item.uploadedAt}</span>
                 </div>
+                {isBoss && editingDateId === item.id && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center gap-1.5 flex-wrap mt-2 p-2 rounded-xl bg-black/60 border border-amber-400/35"
+                  >
+                    <input
+                      type="date"
+                      value={draftDate}
+                      onChange={(e) => setDraftDate(e.target.value)}
+                      className="bg-zinc-900 border border-white/20 rounded-lg px-2 py-1 text-[10px] text-white outline-none [color-scheme:dark]"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => void saveBossDueDate(item.id, e)}
+                      className="px-2 py-1 rounded-lg bg-amber-500 text-black text-[10px] font-bold cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingDateId(null);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-white/10 text-slate-300 text-[10px] cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Action Buttons */}
@@ -680,22 +773,38 @@ export default function TileAttachments({
 
                 <button
                   type="button"
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation();
-                    const origin =
-                      typeof window !== 'undefined' ? window.location.origin : 'https://ki-world.vercel.app';
-                    const shareUrl = `${origin}/?open=shared&fileId=${encodeURIComponent(item.id)}`;
-                    try {
-                      void navigator.clipboard?.writeText(shareUrl);
-                    } catch {}
-                    setCopiedId(item.id);
-                    window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
+                    const res = await shareDirectLink({
+                      url: buildFileShareUrl(item.id),
+                      title: item.title,
+                      text: `Open "${item.title}" on ABES Campus Oracle`,
+                    });
+                    if (res !== 'failed') {
+                      setCopiedId(item.id);
+                      window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2000);
+                    }
                   }}
-                  title="Copy direct link to this file"
+                  title="Share direct link to this file"
                   className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500/30 border border-white/10 hover:border-emerald-400/50 text-white text-xs font-semibold flex items-center justify-center cursor-pointer transition"
                 >
                   <span>{copiedId === item.id ? '✓' : '🔗'}</span>
                 </button>
+
+                {isBoss && isAssgn && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingDateId(item.id);
+                      setDraftDate(item.dueDate || dueIso || '');
+                    }}
+                    title="Set or update submission date"
+                    className="px-2 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-semibold cursor-pointer transition"
+                  >
+                    📅
+                  </button>
+                )}
 
                 {isBoss && onDelete && (
                   <button

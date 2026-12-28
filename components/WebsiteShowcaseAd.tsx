@@ -69,7 +69,7 @@ export default function WebsiteShowcaseAd({
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
-  const [voiceLang, setVoiceLang] = useState<CommercialVoiceLang>('studio');
+  const [voiceLang, setVoiceLang] = useState<CommercialVoiceLang>('hinglish');
   const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(true);
   const [displayTimeSec, setDisplayTimeSec] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);

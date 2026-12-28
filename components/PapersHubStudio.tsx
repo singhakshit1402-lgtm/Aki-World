@@ -10,6 +10,7 @@ import {
   getOfflineCachedDocKeys,
   normalizeDocCacheKey,
 } from '@/lib/offlineMedia';
+import { buildPaperShareUrl, shareDirectLink } from '@/lib/assignmentMeta';
 
 export type PaperTermTab = 'all' | 'mt1' | 'mt2' | 'endterm';
 
@@ -77,6 +78,20 @@ const SUBJECT_ACCENT_HEX: Record<string, string> = {
   ai: '#818cf8',
 };
 
+// Official ABES COE Tentative Datesheets (Ref 051 Make-Up: 3:00–4:15 PM | Ref 052 End-Term: 2:30–4:30 PM)
+const SUBJECT_EXAM_DATES: Record<string, { makeup: string; endTerm: string; track: string }> = {
+  maths: { makeup: 'Mon 04 Jan • 3:00 PM', endTerm: 'Sat 16 Jan • 2:30 PM', track: 'All 1st Yr' },
+  ds: { makeup: 'Tue 05 Jan • 3:00 PM', endTerm: 'Wed 27 Jan • 2:30 PM', track: 'All 1st Yr' },
+  ai: { makeup: 'Wed 06 Jan • 3:00 PM', endTerm: 'Thu 21 Jan • 2:30 PM', track: 'CSE(1-7)/AIML' },
+  physics: { makeup: 'Thu 07 Jan • 3:00 PM', endTerm: 'Sat 23 Jan • 2:30 PM', track: 'CSE(1-7)/AIML' },
+  evs: { makeup: 'Fri 08 Jan • 3:00 PM', endTerm: 'Mon 25 Jan • 2:30 PM', track: 'CSE(1-7)/AIML' },
+  bee: { makeup: 'Sat 09 Jan • 3:00 PM', endTerm: 'Tue 19 Jan • 2:30 PM', track: 'CSE(1-7)/AIML' },
+  dt: { makeup: 'Wed 06 Jan • 3:00 PM', endTerm: 'Thu 21 Jan • 2:30 PM', track: 'CSE(8-15)/ECE/ME' },
+  mech: { makeup: 'Thu 07 Jan • 3:00 PM', endTerm: 'Sat 23 Jan • 2:30 PM', track: 'CSE(8-15)/ECE/ME' },
+  softskills: { makeup: 'Fri 08 Jan • 3:00 PM', endTerm: 'Mon 25 Jan • 2:30 PM', track: 'CSE(8-15)/ECE/ME' },
+  electronics: { makeup: 'Sat 09 Jan • 3:00 PM', endTerm: 'Tue 19 Jan • 2:30 PM', track: 'CSE(8-15)/ECE/ME' },
+};
+
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return `rgba(56, 189, 248, ${alpha})`;
@@ -108,6 +123,19 @@ export default function PapersHubStudio({
   const [activeSubjectId, setActiveSubjectId] = useState<string>(() => papers[0]?.id || 'maths');
   const [layoutMode, setLayoutMode] = useState<'desk' | 'index'>('desk');
   const [directLinkCopied, setDirectLinkCopied] = useState(false);
+  const [sharedPaperKey, setSharedPaperKey] = useState<string | null>(null);
+
+  const handleSharePaper = useCallback(async (url: string, label: string, key: string) => {
+    const res = await shareDirectLink({
+      url: buildPaperShareUrl(url, label),
+      title: label,
+      text: `Open "${label}" on ABES Campus Oracle`,
+    });
+    if (res !== 'failed') {
+      setSharedPaperKey(key);
+      window.setTimeout(() => setSharedPaperKey((prev) => (prev === key ? null : prev)), 2000);
+    }
+  }, []);
 
   const directLinkUrl = useMemo(() => {
     const base =
@@ -312,14 +340,14 @@ export default function PapersHubStudio({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-amber-100 bg-clip-text text-transparent">
-                      ABES Sem-1 Exam Command Desk
+                      ABES Exam Papers Hub
                     </h2>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/15 text-amber-100 border border-amber-300/35">
-                      {endTermSubjectCount}/10 End-Term Subjects • {totalEndTermPdfs} PDFs + MT-1/2
+                      Make-Up Jan 4–11 • End-Term Jan 16–29
                     </span>
                   </div>
                   <p className="text-[11px] sm:text-xs text-slate-300/90 mt-0.5">
-                    Select any subject row for its focused paper blueprint, verified page/size telemetry, offline lock &amp; AI solver.
+                    Tap any subject square below to view End-Term PYQs, MT-1/MT-2 sheets, official exam dates, share links &amp; AI solver.
                   </p>
                 </div>
               </div>
@@ -335,7 +363,7 @@ export default function PapersHubStudio({
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    🧭 Split Desk
+                    🧭 Square Tabs
                   </button>
                   <button
                     type="button"
@@ -431,17 +459,6 @@ export default function PapersHubStudio({
           </div>
         </header>
 
-        {/* SHARED CLASSROOM UPLOADS (SLIDE-OUT FOLDERS) */}
-        <TileAttachments
-          tileId="papers"
-          tileName="Sample Papers & End-Term PYQs"
-          uploads={tileUploads}
-          isBoss={isBoss}
-          userSection={userSection}
-          onDelete={onDeleteUpload}
-          onOpenUploadModal={onOpenUploadModal}
-        />
-
         {/* FILTER STRIP */}
         <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
           <div className="relative flex-1">
@@ -499,107 +516,100 @@ export default function PapersHubStudio({
               <p className="text-xs text-slate-300">Clear the search box or switch back to All subjects.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              {/* MOBILE HORIZONTAL QUICK-SUBJECT BAR */}
-              <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <div className="space-y-4">
+              {/* SUBJECT-WISE SQUARE TABS GRID (CLEAN PROFESSIONAL PAPERS PORTAL) */}
+              <section
+                aria-label="Subject Tabs"
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3"
+              >
                 {visiblePapers.map((p) => {
                   const selected = p.id === activePaper.id;
                   const accent = p.accentHex || SUBJECT_ACCENT_HEX[p.id] || '#38bdf8';
                   const endCount = p.endTerm?.length || 0;
-                  return (
-                    <button
-                      key={`mob-${p.id}`}
-                      type="button"
-                      onClick={() => setActiveSubjectId(p.id)}
-                      style={selected ? { borderColor: hexToRgba(accent, 0.7), backgroundColor: hexToRgba(accent, 0.22) } : undefined}
-                      className={`flex-shrink-0 px-3 py-2 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                        selected
-                          ? 'text-white shadow-lg'
-                          : 'bg-slate-950/40 border-white/[0.12] text-slate-300'
-                      }`}
-                    >
-                      <span>{p.icon}</span>
-                      <span className="text-xs font-bold whitespace-nowrap">{p.short}</span>
-                      {endCount > 0 && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200">
-                          {endCount}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* DESKTOP LEFT RAIL: COMPACT TRANSLUCENT SUBJECT INDEX */}
-              <aside className="hidden lg:flex lg:col-span-4 flex-col gap-1.5 rounded-3xl border border-white/[0.13] bg-slate-950/36 backdrop-blur-2xl p-2.5">
-                <div className="px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  <span>Sem-1 Subjects ({visiblePapers.length})</span>
-                  <span>End-Term / MT</span>
-                </div>
-                {visiblePapers.map((p) => {
-                  const selected = p.id === activePaper.id;
-                  const accent = p.accentHex || SUBJECT_ACCENT_HEX[p.id] || '#38bdf8';
-                  const endCount = p.endTerm?.length || 0;
+                  const totalFiles = endCount + 2;
                   const isRev = Boolean(revisedPapersMap[p.id]);
+                  const examDate = SUBJECT_EXAM_DATES[p.id];
                   const isCached = [...(p.endTerm?.map((e) => e.url) || []), p.mt2, p.mt1].some((u) =>
                     offlineKeys.has(normalizeDocCacheKey(u))
                   );
 
                   return (
                     <button
-                      key={p.id}
+                      key={`sq-${p.id}`}
                       type="button"
                       data-testid={`paper-index-${p.id}`}
                       onClick={() => setActiveSubjectId(p.id)}
                       style={
                         selected
                           ? {
-                              backgroundColor: hexToRgba(accent, 0.16),
-                              borderColor: hexToRgba(accent, 0.55),
+                              backgroundColor: hexToRgba(accent, 0.2),
+                              borderColor: hexToRgba(accent, 0.7),
+                              boxShadow: `0 12px 28px -12px ${hexToRgba(accent, 0.55)}`,
                             }
                           : undefined
                       }
-                      className={`group relative w-full text-left px-3 py-2.5 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 ${
+                      className={`group relative aspect-square rounded-2xl border p-3 sm:p-3.5 text-left flex flex-col justify-between transition-all duration-200 cursor-pointer active:scale-[0.97] micro-card-lift backdrop-blur-xl ${
                         selected
-                          ? 'text-white shadow-md'
-                          : 'border-transparent bg-white/[0.03] hover:bg-white/[0.07] text-slate-200'
+                          ? 'text-white ring-1 ring-white/25'
+                          : 'bg-slate-950/42 border-white/[0.12] hover:bg-white/[0.08] hover:border-white/[0.24] text-slate-200'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-lg leading-none flex-shrink-0">{p.icon}</span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">{p.short}</div>
-                          <div className="text-[10px] font-mono text-slate-400 truncate">
-                            {p.code} {isCached ? '• 📴' : ''}
-                          </div>
+                      <div className="flex items-start justify-between gap-1.5 w-full">
+                        <span
+                          className="w-10 h-10 rounded-xl border flex items-center justify-center text-xl transition-transform duration-200 group-hover:scale-105"
+                          style={{
+                            backgroundColor: hexToRgba(accent, selected ? 0.26 : 0.14),
+                            borderColor: hexToRgba(accent, selected ? 0.5 : 0.28),
+                          }}
+                        >
+                          {p.icon}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {isCached && (
+                            <span title="Cached offline" className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                          )}
+                          {isRev && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 font-bold">
+                              ✓
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
-                        {isRev && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 font-bold">
-                            ✓
+
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-xs sm:text-[13px] font-bold text-white leading-tight line-clamp-2">
+                          {p.short}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-300/90 truncate">
+                          {p.code}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          <span
+                            className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md border ${
+                              endCount > 0
+                                ? 'bg-amber-400/15 text-amber-100 border-amber-300/35'
+                                : 'bg-white/[0.06] text-slate-300 border-white/10'
+                            }`}
+                          >
+                            {totalFiles} Files
                           </span>
-                        )}
-                        <span
-                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                            endCount > 0
-                              ? 'bg-amber-400/15 text-amber-200 border-amber-300/35'
-                              : 'bg-white/[0.06] text-slate-300 border-white/10'
-                          }`}
-                        >
-                          {endCount > 0 ? `${endCount} PYQ` : 'MT 1/2'}
-                        </span>
+                          {examDate && (
+                            <span className="text-[9px] font-mono text-slate-300/80 truncate">
+                              {examDate.endTerm.split('•')[0].trim()}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
                 })}
-              </aside>
+              </section>
 
-              {/* RIGHT / PRIMARY STAGE: FOCUSED SUBJECT INSPECTOR DESK */}
+              {/* FOCUSED SUBJECT PAPERS STAGE */}
               <section
                 onMouseMove={handleInspectorPointerMove}
                 style={{ '--desk-glow': hexToRgba(activeAccent, 0.2) } as React.CSSProperties}
-                className="lg:col-span-8 desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/42 p-4 sm:p-6 space-y-5 shadow-[0_22px_60px_-20px_rgba(0,0,0,0.75)]"
+                className="desk-glass rounded-3xl border border-white/[0.15] bg-slate-950/42 p-4 sm:p-6 space-y-5 shadow-[0_22px_60px_-20px_rgba(0,0,0,0.75)]"
               >
                 <div aria-hidden="true" className="desk-spotlight" />
                 <div
@@ -628,6 +638,16 @@ export default function PapersHubStudio({
                         <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">
                           ✓ Solved MT-2 Key Ready
                         </span>
+                        {SUBJECT_EXAM_DATES[activePaper.id] && (
+                          <>
+                            <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-100 border border-amber-300/35">
+                              🎓 End-Term: {SUBJECT_EXAM_DATES[activePaper.id].endTerm}
+                            </span>
+                            <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-100 border border-sky-300/30">
+                              📝 Make-Up: {SUBJECT_EXAM_DATES[activePaper.id].makeup}
+                            </span>
+                          </>
+                        )}
                       </div>
                       <h3 className="text-base sm:text-xl font-extrabold text-white mt-1.5 leading-snug">
                         {activePaper.name}
@@ -718,6 +738,14 @@ export default function PapersHubStudio({
                                 >
                                   {busy ? '⏳' : cached ? '📴' : '💾'}
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSharePaper(ef.url, `${activePaper.short} — ${ef.label}`, ef.url)}
+                                  className="px-2.5 py-2 rounded-xl bg-emerald-500/18 hover:bg-emerald-500/32 border border-emerald-400/35 text-xs font-semibold text-emerald-100 transition cursor-pointer"
+                                  title={`Share direct link to ${ef.label}`}
+                                >
+                                  {sharedPaperKey === ef.url ? '✓' : '🔗'}
+                                </button>
                                 <a
                                   href={ef.url}
                                   download
@@ -758,6 +786,14 @@ export default function PapersHubStudio({
                               >
                                 👁️ View
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSharePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`, `${activePaper.id}-mt1`)}
+                                className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
+                                title="Share direct link to MT-1"
+                              >
+                                {sharedPaperKey === `${activePaper.id}-mt1` ? '✓' : '🔗'}
+                              </button>
                               <a
                                 href={activePaper.mt1}
                                 download
@@ -794,6 +830,14 @@ export default function PapersHubStudio({
                                 className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/35 text-[11px] font-bold text-white cursor-pointer"
                               >
                                 👁️ View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSharePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`, `${activePaper.id}-mt2`)}
+                                className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
+                                title="Share direct link to MT-2"
+                              >
+                                {sharedPaperKey === `${activePaper.id}-mt2` ? '✓' : '🔗'}
                               </button>
                               <a
                                 href={activePaper.mt2}
@@ -892,6 +936,14 @@ export default function PapersHubStudio({
                                   >
                                     📄 {ef.label} ({ef.pages ? `${ef.pages}p • ` : ''}{ef.sizeLabel})
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSharePaper(ef.url, `${p.short} — ${ef.label}`, `tbl-${ef.url}`)}
+                                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-[11px] text-emerald-100 cursor-pointer"
+                                    title={`Share ${ef.label}`}
+                                  >
+                                    {sharedPaperKey === `tbl-${ef.url}` ? '✓' : '🔗'}
+                                  </button>
                                   <a
                                     href={ef.url}
                                     download
@@ -954,6 +1006,17 @@ export default function PapersHubStudio({
             </div>
           </div>
         )}
+
+        {/* SHARED CLASSROOM UPLOADS (SLIDE-OUT FOLDERS) */}
+        <TileAttachments
+          tileId="papers"
+          tileName="Shared Papers & Uploaded Notes"
+          uploads={tileUploads}
+          isBoss={isBoss}
+          userSection={userSection}
+          onDelete={onDeleteUpload}
+          onOpenUploadModal={onOpenUploadModal}
+        />
       </div>
     </div>
   );

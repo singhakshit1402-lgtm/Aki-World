@@ -676,6 +676,30 @@ body {
   animation: dockPopIn 280ms var(--ease-spring) both;
 }
 
+/* Subtle GPU-composited micro-animations highlighting key controls */
+@keyframes microFloatIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.micro-card-lift {
+  transition: transform 200ms var(--ease-spring), border-color 200ms ease, box-shadow 220ms ease;
+}
+
+.micro-card-lift:hover {
+  transform: translateY(-2px);
+}
+
+.micro-modal-pop {
+  animation: microFloatIn 240ms var(--ease-spring) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .live-stagger-1,
   .live-stagger-2,
@@ -688,7 +712,11 @@ body {
   .ambient-orb-drift,
   .modern-composer,
   .modern-composer-beam,
-  .dock-active-pill {
+  .dock-active-pill,
+  .micro-modal-pop {
     animation: none !important;
+  }
+  .micro-card-lift:hover {
+    transform: none !important;
   }
 }

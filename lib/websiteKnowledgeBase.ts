@@ -76,22 +76,50 @@ Period Timings: P-I 08:50-09:40 | P-II 09:40-10:30 | P-III 10:40-11:30 | P-IV 11
   },
   {
     id: 'calendar-exams-syllabus',
-    title: 'Academic Calendar 2026-27, Official COE Notice (Jan 7–31) & 105-Page Syllabus',
-    tags: ['calendar', 'datesheet', 'exam', 'exam form', 'coe', 'notice', 'erp', 'holiday', 'christmas', 'new year', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'end term', 'pue', 'practical', 'theory'],
+    title: 'Academic Calendar 2026-27, Official COE Datesheets (Ref 051 & 052) & Syllabus',
+    tags: ['calendar', 'datesheet', 'exam', 'exam form', 'coe', 'notice', 'erp', 'holiday', 'christmas', 'new year', 'syllabus', 'marks', 'cia', 'sgpa', 'credits', 'pattern', 'end sem', 'end term', 'pue', 'practical', 'theory', 'make up', 'makeup', '051', '052'],
     content: `Official PDFs: Academic Calendar (/academic_calendar.pdf) & 105-Page Syllabus (/btech_syllabus.pdf).
-Official COE Notice (Ref. ABES/COE/2026-27/, dated 07 Dec 2026 — End Term Theory & Practical Examinations, First and Second Year, January 2027):
+Official COE Notices (dated 28 December 2026 — Prof. Dr. Rajesh Kumar Tewari, Controller of Examinations):
 - Completed: Induction (10/09/2026), MT-1 Theory (12–16/10/2026), Practical Assessment-I (22–28/10/2026), Diwali Break (6–13/11/2026), MT-2 Theory (30/11–07/12/2026), Practical Assessment-II (14–18/12/2026).
-- Current / Next Up:
-  * Make-up / PUE Theory Exam: 21–28 Dec 2026 (Eval: 04/01/2027)
-  * Filing of Examination Form: 26–31 Dec 2026
-  * End-Term Practical Examination: 07–13 Jan 2027
-  * Uploading of Sessional & Practical Marks on ERP Portal: 07–13 Jan 2027
-  * End-Term Theory Examination (1st & 2nd Year): 13–31 Jan 2027 (Overall Tentative End-Term Window: 07–31 Jan 2027; HoDs complete formalities before 07 Jan 2027)
-Upcoming Holidays: Christmas Day (25 Dec 2026), New Year Day (1 Jan 2027), Republic Day (26 Jan 2027). (Earlier Aug–Nov holidays already completed.)
+- Exam Form Filing: 26–31 Dec 2026 | End-Term Practicals & ERP Marks: 07–13 Jan 2027.
+
+1. Make-Up Test Tentative Datesheet (Ref. ABES/COE/2026-27/051, 4–11 Jan 2027, Timing 3:00 PM – 4:15 PM):
+   * CSE(1-7), AIML, ELCE (1st Yr):
+     - Mon 4 Jan 2027: 25AS102 Fundamentals of Linear Algebra & Statistics (Maths FLAS)
+     - Tue 5 Jan 2027: 25CS101 Programming in C++
+     - Wed 6 Jan 2027: 25AI101 Essentials of AI
+     - Thu 7 Jan 2027: 25AS101 Applied Physics
+     - Fri 8 Jan 2027: 25AS103 Environment & Sustainability (EVS)
+     - Sat 9 Jan 2027: 25EL101 Basics of Electrical Engineering (BEE)
+   * CSE(8-15), DS, ECE, ME (1st Yr):
+     - Mon 4 Jan 2027: 25AS102 Maths FLAS
+     - Tue 5 Jan 2027: 25CS101 Programming in C++
+     - Wed 6 Jan 2027: 25HU102 Design Thinking Innovation & Entrepreneurship
+     - Thu 7 Jan 2027: 25ME101 Basics of Mechanical & Automation Engineering
+     - Fri 8 Jan 2027: 25HU101 Soft Skills
+     - Sat 9 Jan 2027: 25EC101 Basics of Electronics Engineering (BEC)
+
+2. End-Term Examinations Tentative Datesheet (Ref. ABES/COE/2026-27/052, 16–29 Jan 2027, Timing 2:30 PM – 4:30 PM):
+   * CSE(1-7), AIML, ELCE (1st Yr):
+     - Sat 16 Jan 2027: 25AS102 Maths FLAS
+     - Tue 19 Jan 2027: 25EL101 Basics of Electrical Engineering (BEE)
+     - Thu 21 Jan 2027: 25AI101 Essentials of AI
+     - Sat 23 Jan 2027: 25AS101 Applied Physics
+     - Mon 25 Jan 2027: 25AS103 Environment & Sustainability (EVS)
+     - Wed 27 Jan 2027: 25CS101 Programming in C++
+   * CSE(8-15), DS, ECE, ME (1st Yr):
+     - Sat 16 Jan 2027: 25AS102 Maths FLAS
+     - Tue 19 Jan 2027: 25EC101 Basics of Electronics Engineering (BEC)
+     - Thu 21 Jan 2027: 25HU102 Design Thinking Innovation & Entrepreneurship
+     - Sat 23 Jan 2027: 25ME101 Basics of Mechanical & Automation Engineering
+     - Mon 25 Jan 2027: 25HU101 Soft Skills
+     - Wed 27 Jan 2027: 25CS101 Programming in C++
+
+Upcoming Holidays: New Year Day (1 Jan 2027), Republic Day (26 Jan 2027).
 Autonomous Evaluation Scheme (23 Credits/sem, 1200 Marks total):
 - Theory (100 Marks): CIA = 30M (5 CO Quizzes x 4M = 20M + Attendance = 10M) + MT-1 = 15M (CO1:10 + CO2:5) + MT-2 = 15M (CO2:5 + CO3:10) + End Term = 40M (CO1-3: 4M each, CO4-5: 14M each).
 - Lab (100 Marks): PA1 = 20M + PA2 = 20M + Attendance = 10M + External Lab & Viva = 50M (25+25).
-Safe Bunk Rule: 75% minimum attendance required (Safe Bunks = floor((Attended / 0.75) - Total)).`,
+Safe Bunk Rule: Customizable target % (default 75% ABES rule; Safe Bunks = floor((Attended / target) - Total)).`,
   },
   {
     id: 'faculty-cse2',
