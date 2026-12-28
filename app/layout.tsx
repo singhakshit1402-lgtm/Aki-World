@@ -70,6 +70,9 @@ export const metadata: Metadata = {
       'max-image-preview': 'large',
     },
   },
+  verification: {
+    google: 'mg4DCKQKoq5EqbihFk0ZyGX_qcnuOGXeqo1XcGYgYjs',
+  },
 };
 
 const STRUCTURED_DATA_JSON = JSON.stringify({
