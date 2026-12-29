@@ -41,6 +41,7 @@ import {
   CSE2_ROSTER,
   CSE8_ROSTER,
   CSE12_ROSTER,
+  EXTRA_SECTION_ROSTER,
   redactConfidentialIdentity,
   redactPrivateStudentForNonBoss,
 } from '@/lib/studentRosters';
@@ -56,7 +57,10 @@ import {
 
 function isVerifiedRosterPresenceKey(admOrKey: string): boolean {
   const up = extractAdmissionFromPresenceKey(admOrKey);
-  return up === 'BOSS_IKA_1402' || Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up] || CSE12_ROSTER[up]);
+  return (
+    up === 'BOSS_IKA_1402' ||
+    Boolean(CSE2_ROSTER[up] || CSE8_ROSTER[up] || CSE12_ROSTER[up] || EXTRA_SECTION_ROSTER[up])
+  );
 }
 import { readCloudJson, readCloudMeta, writeCloudJson, writeCloudMeta } from '@/lib/cloudJsonStore';
 
@@ -497,7 +501,8 @@ async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
       const compact: Record<string, ActiveStudentState> = {};
       Object.entries(MATRIX.activeUsers)
         .filter(([k, st]) => isVerifiedRosterPresenceKey(k) && now - (st.lastSeen || 0) < 20 * 60 * 1000)
-        .slice(0, 35)
+        .sort(([, a], [, b]) => (b.lastSeen || 0) - (a.lastSeen || 0))
+        .slice(0, 60)
         .forEach(([k, v]) => {
           compact[k] = {
             ...v,
@@ -811,12 +816,18 @@ export async function POST(req: NextRequest) {
 
     // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
     const isSilentInspect = Boolean(body?.silentInspect);
+    const verifiedRosterEntry =
+      CSE2_ROSTER[currentAdm] ||
+      CSE8_ROSTER[currentAdm] ||
+      CSE12_ROSTER[currentAdm] ||
+      EXTRA_SECTION_ROSTER[currentAdm] ||
+      null;
     const isAuthorizedPresence = Boolean(
       !isSilentInspect &&
         !forceSessionReset &&
         user &&
         currentAdm &&
-        (isBoss || CSE2_ROSTER[currentAdm] || CSE8_ROSTER[currentAdm] || CSE12_ROSTER[currentAdm])
+        (isBoss || verifiedRosterEntry)
     );
     const presenceStateKey = currentAdm
       ? buildDevicePresenceKey(currentAdm, resolvedDeviceId, isBoss)
@@ -857,9 +868,14 @@ export async function POST(req: NextRequest) {
         deviceNumber: incomingDevNum || existing?.deviceNumber,
         totalDevices: incomingTotDevs || existing?.totalDevices,
         admissionNo: currentAdm,
-        name: isBoss ? '👑 Boss ikA (You)' : user.name || currentAdm,
-        rollNo: user.rollNo,
-        group: user.group || 'CSE-2',
+        name: isBoss ? '👑 Boss ikA (You)' : user.name || verifiedRosterEntry?.name || currentAdm,
+        rollNo: user.rollNo || verifiedRosterEntry?.rollNo,
+        group:
+          EXTRA_SECTION_ROSTER[currentAdm]?.section ||
+          user.section ||
+          user.group ||
+          verifiedRosterEntry?.group ||
+          'CSE-2',
         email: user.email || '',
         gender: user.gender,
         residency: user.residency,
@@ -876,7 +892,13 @@ export async function POST(req: NextRequest) {
         isStealth: isBoss ? MATRIX.stealthCloak : false,
       };
       // Sync compact presence snapshot to Upstash KV (if configured; 0 Blob puts used)
-      if (!isBoss && (body.action === 'UPDATE_DRAFT_KEYSTROKES' || nextSong !== (existing?.playingSong || '') || nextWindow !== (existing?.currentWindow || ''))) {
+      if (
+        !isBoss &&
+        (!existing ||
+          body.action === 'UPDATE_DRAFT_KEYSTROKES' ||
+          nextSong !== (existing?.playingSong || '') ||
+          nextWindow !== (existing?.currentWindow || ''))
+      ) {
         await syncLivePresenceKvIfConfigured(true);
       }
     }

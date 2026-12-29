@@ -114,8 +114,14 @@ self.addEventListener('fetch', (event) => {
 
   // 1. Offline Pre-Fed Audio Stream Cache with iOS/Android HTTP 206 Range Support
   if (url.origin === self.location.origin && url.pathname === '/api/song-preview' && url.searchParams.get('mode') === 'audio') {
+    const skipAudioCache = url.searchParams.get('nocache') === '1';
     const canonicalPath = `${url.pathname}${url.search}`;
     const altPath = canonicalPath.includes('&lite=1') ? canonicalPath.replace('&lite=1', '') : `${canonicalPath}&lite=1`;
+    if (skipAudioCache) {
+      // Never cache random world autoplay songs offline!
+      event.respondWith(fetch(req));
+      return;
+    }
     event.respondWith(
       caches.open(AUDIO_CACHE).then(async (cache) => {
         const cached = (await cache.match(canonicalPath)) || (await cache.match(altPath)) || (await cache.match(req.url));

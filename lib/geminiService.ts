@@ -46,31 +46,31 @@ export interface EphemeralChatAttachment {
   extractedText?: string;
 }
 
-// Active Gemini models ordered by live verified 200 OK availability & speed
+// Active Gemini models ordered by live availability, speed & reliability
 const CHAT_GEMINI_MODELS = [
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
   'gemini-flash-lite-latest',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3-flash-preview',
   'gemini-flash-latest',
+  'gemini-3.1-flash-lite-preview',
 ];
 
-// Full non-lite models first for question sheets, multi-question PDFs, vision OCR, and complex derivations
+// Full non-lite models first for Maths/Physics/Electrical derivations, question sheets, vision OCR & PDFs
 const DEEP_SOLVE_GEMINI_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3-flash-preview',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
   'gemini-flash-latest',
-  'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash-lite',
+  'gemini-3-flash-preview',
   'gemini-flash-lite-latest',
 ];
 
 const FAST_EXTRACT_MODELS = [
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
   'gemini-flash-lite-latest',
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
 ];
 
 export function getGeminiApiKey(): string {
@@ -132,17 +132,32 @@ async function callGeminiGenerateContent(
     ? DEEP_SOLVE_GEMINI_MODELS
     : CHAT_GEMINI_MODELS;
   const timeoutMs = opts?.timeoutMs ?? 9500;
+  const totalBudgetMs = opts?.deepSolve ? 38000 : opts?.fast ? 16000 : 28000;
+  const deadlineAt = Date.now() + totalBudgetMs;
   const attemptErrors: string[] = [];
   let retriedPrimary = false;
 
   for (let idx = 0; idx < models.length; idx++) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs < 3500) {
+      attemptErrors.push('budget_exhausted');
+      break;
+    }
     const model = models[idx];
     const isPrimary = idx === 0;
     const isSecondary = idx === 1;
     const controller = new AbortController();
-    // Allow comfortable headroom for primary/secondary healthy models, fail fast across secondary fallbacks
-    const perCallTimeout =
-      isPrimary || isSecondary ? Math.max(timeoutMs, opts?.deepSolve ? 28000 : 18000) : Math.max(Math.min(timeoutMs, 14000), 10000);
+    // Strict per-call timeout inside overall wall-clock budget so Vercel 60s & client timeout never trip!
+    const desiredTimeout = isPrimary
+      ? opts?.deepSolve
+        ? 18000
+        : 12000
+      : isSecondary
+      ? opts?.deepSolve
+        ? 14000
+        : 10000
+      : Math.min(timeoutMs, 9500);
+    const perCallTimeout = Math.max(3000, Math.min(desiredTimeout, remainingMs - 500));
     const timer = setTimeout(() => controller.abort(), perCallTimeout);
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -711,7 +726,7 @@ ${systemTail}`;
   const isHeavySolveOrDoc =
     Boolean(att) ||
     params.matchedFiles.length > 0 ||
-    /\b(solve|full|complete|all\s+questions|all|sheet|paper|assignment|derive|derivation|numerical|code|program|end[\s\-]*term|mt[\s\-]?[12]|pdf|file|uploaded|continue|remaining|baki|q\.?\s*\d)\b/i.test(
+    /\b(solve|full|complete|all\s+questions|all|sheet|paper|assignment|derive|derivation|numerical|numericals|eigen|matrix|determinant|integral|integration|differentiation|derivative|ode|differential|laplace|fourier|vector|gradient|curl|divergence|newton|optics|interference|diffraction|quantum|schrodinger|laser|fiber|maxwell|kirchhoff|kcl|kvl|thevenin|norton|superposition|rlc|resonance|transformer|impedance|phasor|ac\s+circuit|dc\s+circuit|circuit|voltage|current|resistance|code|program|end[\s\-]*term|mt[\s\-]?[12]|pdf|file|uploaded|continue|remaining|baki|q\.?\s*\d)\b/i.test(
       params.userQuery
     );
   const needsDeepThinking =

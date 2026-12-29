@@ -195,7 +195,13 @@ export default function StudentMoodPlaylists({
   onPlaySongOnSite?: (
     song: QueueSong,
     queue?: QueueSong[],
-    opts?: { allowExplicitUserRequest?: boolean; lockQueue?: boolean; queueLabel?: string }
+    opts?: {
+      allowExplicitUserRequest?: boolean;
+      lockQueue?: boolean;
+      queueLabel?: string;
+      skipOfflineCache?: boolean;
+      sourceOrigin?: 'search' | 'collection';
+    }
   ) => void;
   onToggleTrackPlayPause?: () => void;
   onNextTrack?: () => void;
@@ -671,6 +677,7 @@ export default function StudentMoodPlaylists({
         ...(allowExplicitUserRequest ? { allowExplicitUserRequest: true } : {}),
         ...(lockQueue ? { lockQueue: true } : {}),
         ...(queueLabel ? { queueLabel } : {}),
+        sourceOrigin: allowExplicitUserRequest || stage.kind === 'search' ? 'search' : 'collection',
       }
     );
   };

@@ -22,8 +22,15 @@ export const metadata: Metadata = {
     canonical: '/',
   },
   icons: {
-    icon: '/icon-192.png',
-    apple: '/icon-192.png',
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48 32x32 16x16', type: 'image/x-icon' },
+      { url: '/icon-48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/icon-96.png', sizes: '96x96', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   appleWebApp: {
     capable: true,
@@ -53,12 +60,21 @@ export const metadata: Metadata = {
     siteName: 'ABES Campus Oracle',
     type: 'website',
     locale: 'en_IN',
+    images: [
+      {
+        url: 'https://ki-world.vercel.app/icon-512.png',
+        width: 512,
+        height: 512,
+        alt: 'ABES Campus Oracle Logo',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
     description:
       'Papers Hub, Bunk Master, Assignments, Live Timetable & Hinglish AI for ABES Engineering College.',
+    images: ['https://ki-world.vercel.app/icon-512.png'],
   },
   robots: {
     index: true,
@@ -78,6 +94,18 @@ export const metadata: Metadata = {
 const STRUCTURED_DATA_JSON = JSON.stringify({
   '@context': 'https://schema.org',
   '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'ABES Campus Oracle',
+      alternateName: ["ikA's World", 'ABES Student Hub'],
+      url: 'https://ki-world.vercel.app',
+      logo: {
+        '@type': 'ImageObject',
+        url: 'https://ki-world.vercel.app/icon-512.png',
+        width: 512,
+        height: 512,
+      },
+    },
     {
       '@type': 'WebSite',
       name: 'ABES Campus Oracle',

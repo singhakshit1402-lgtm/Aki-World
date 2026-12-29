@@ -77,6 +77,54 @@ const DAILY_HINGLISH_PROMOS: PromoItem[] = [
     cta: 'Chat Kholo',
     target: 'chat',
   },
+  {
+    id: 'p9',
+    badge: 'RANGE SEARCH',
+    title: 'Ab combined PDF ke andar ka exp bhi milta hai!',
+    body: 'Seedha "html experiment 8 dena" likho — portal khud 6–10 wali PDF dhoondh kar de dega.',
+    cta: 'Try Karo',
+    target: 'chat',
+  },
+  {
+    id: 'p10',
+    badge: 'WORLD RADIO',
+    title: 'Ek gaana khatam? Next vibe apne aap bajegi!',
+    body: 'Search se koi bhi gaana chalao — khatam hote hi duniya bhar ka fresh random track auto-play hota hai.',
+    cta: 'Music Kholo',
+    target: 'playlists',
+  },
+  {
+    id: 'p11',
+    badge: 'QUICK TIPS',
+    title: 'Maths, Physics ya BEE numerical atak raha hai?',
+    body: 'Seedha sawaal ya saaf photo bhejo — Given, Formula aur step-by-step Hinglish answer ready!',
+    cta: 'Solve Karo',
+    target: 'chat',
+  },
+  {
+    id: 'p12',
+    badge: 'EXAM READY',
+    title: 'End-Term papers revise mark karna shuru kiya?',
+    body: 'Har subject square ke andar tick lagao — progress meter dikhata hai kitna syllabus ready hai.',
+    cta: 'Papers Dekho',
+    target: 'papers',
+  },
+  {
+    id: 'p13',
+    badge: 'NO SCROLL',
+    title: 'WhatsApp groups me notes dhoondhna band karo!',
+    body: 'Experiments, Assignments aur Notes sab alag clean Folders me auto-sorted milte hain.',
+    cta: 'Folders Kholo',
+    target: 'folders',
+  },
+  {
+    id: 'p14',
+    badge: 'ATTENDANCE',
+    title: '75% ke aas-paas ho? Exact margin jaan lo!',
+    body: 'Bas ek baar total & attended classes daalo — Bunk Master roz khud calendar ke hisaab se update rakhta hai.',
+    cta: 'Open Bunk Master',
+    target: 'bunk_sgpa',
+  },
 ];
 
 const PROMO_STORAGE_KEY = 'ika_daily_hinglish_promo_v1';
@@ -158,7 +206,32 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
 
         if ('Notification' in window && Notification.permission === 'granted') {
           try {
-            new Notification(`✨ ${chosen.title}`, { body: chosen.body });
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker
+                .getRegistration('/sw.js')
+                .then((reg) => {
+                  if (reg?.showNotification) {
+                    return reg.showNotification(`✨ ${chosen.title}`, {
+                      body: chosen.body,
+                      icon: '/icon-192.png',
+                      badge: '/icon-192.png',
+                      tag: `ika-daily-${ymd}`,
+                    });
+                  }
+                  new Notification(`✨ ${chosen.title}`, {
+                    body: chosen.body,
+                    icon: '/icon-192.png',
+                    tag: `ika-daily-${ymd}`,
+                  });
+                })
+                .catch(() => {});
+            } else {
+              new Notification(`✨ ${chosen.title}`, {
+                body: chosen.body,
+                icon: '/icon-192.png',
+                tag: `ika-daily-${ymd}`,
+              });
+            }
           } catch {}
         }
       } catch {}

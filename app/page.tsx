@@ -37,6 +37,7 @@ import TileAttachments from '@/components/TileAttachments';
 import FoldersExplorer from '@/components/FoldersExplorer';
 import BunkMasterStudio from '@/components/BunkMasterStudio';
 import DailyHinglishPromo from '@/components/DailyHinglishPromo';
+import SmartNotificationPrompt, { SubtleNotificationBell } from '@/components/SmartNotificationPrompt';
 import {
   closeNavLayer,
   detachNavLayer,
@@ -7455,11 +7456,22 @@ export default function CampusAIChat() {
     [trackVolume]
   );
 
+  const isSearchAutoRadioRef = useRef<boolean>(false);
+  const recentWorldSongIdsRef = useRef<string[]>([]);
+  const worldRadioBusyRef = useRef<boolean>(false);
+
   const playSongOnSite = useCallback(
     async (
       song: QueueSong,
       queue?: QueueSong[],
-      opts?: { allowExplicitUserRequest?: boolean; countExplicitTaste?: boolean; lockQueue?: boolean; queueLabel?: string }
+      opts?: {
+        allowExplicitUserRequest?: boolean;
+        countExplicitTaste?: boolean;
+        lockQueue?: boolean;
+        queueLabel?: string;
+        skipOfflineCache?: boolean;
+        sourceOrigin?: 'search' | 'collection';
+      }
     ) => {
       const allowExplicit = Boolean(opts?.allowExplicitUserRequest);
       const isCuratedMoodSong = Boolean(
@@ -7468,9 +7480,24 @@ export default function CampusAIChat() {
       const isLikedOrCustomPlaylistSong =
         likedSongs.some((s) => s.id === song.id) ||
         userPlaylists.some((p) => p.songs.some((x) => x.id === song.id));
-      // Only cache songs the user actually chose: clicked search plays, Liked Songs, own playlists, and curated Mood playlists (never random/auto-mix!)
+      // Track if playback originated from live Search or World Radio so track-end spins a fresh global song!
+      if (opts?.sourceOrigin === 'search' || allowExplicit) {
+        isSearchAutoRadioRef.current = true;
+      } else if (opts?.sourceOrigin === 'collection' || opts?.lockQueue === true) {
+        isSearchAutoRadioRef.current = false;
+      }
+      // Track recent songs to avoid repeats in World Radio
+      if (song?.id) {
+        recentWorldSongIdsRef.current = [
+          song.id,
+          ...recentWorldSongIdsRef.current.filter((id) => id !== song.id),
+        ].slice(0, 30);
+      }
+      // Never cache random/auto-radio songs offline; only cache explicitly clicked search plays, Liked, custom & curated moods!
       const shouldCacheThisSong =
-        allowExplicit || isCuratedMoodSong || isLikedOrCustomPlaylistSong;
+        !opts?.skipOfflineCache &&
+        !song.id.startsWith('world-auto-') &&
+        (allowExplicit || isCuratedMoodSong || isLikedOrCustomPlaylistSong);
       if (typeof opts?.lockQueue === 'boolean') {
         queueLockedRef.current = opts.lockQueue;
         queueLabelRef.current = opts.queueLabel || '';
@@ -7631,7 +7658,11 @@ export default function CampusAIChat() {
                 if (!res.ok || !data.ok || (!data.previewUrl && !data.youtubeVideoId)) {
                   throw new Error('Audio stream not found for this song');
                 }
-                const liteUrl = toLiteCdnAudioUrl(data.previewUrl);
+                const liteUrlRaw = toLiteCdnAudioUrl(data.previewUrl);
+                const liteUrl =
+                  !shouldCacheThisSong && liteUrlRaw && liteUrlRaw.includes('/api/song-preview') && !liteUrlRaw.includes('nocache=1')
+                    ? `${liteUrlRaw}${liteUrlRaw.includes('?') ? '&' : '?'}nocache=1`
+                    : liteUrlRaw;
                 info = {
                   song,
                   previewUrl: liteUrl,
@@ -7646,9 +7677,11 @@ export default function CampusAIChat() {
                   sourceProvider: data.sourceProvider || 'jiosaavn',
                 };
                 songFetchCacheRef.current[song.id] = info;
-                persistSongMeta(song.id, info);
-                if (info.previewUrl && shouldCacheThisSong) {
-                  void cacheSongAudioOffline(song, info.previewUrl, false);
+                if (shouldCacheThisSong) {
+                  persistSongMeta(song.id, info);
+                  if (info.previewUrl) {
+                    void cacheSongAudioOffline(song, info.previewUrl, false);
+                  }
                 }
               } catch (fetchErr) {
               const fallbackBlob = await resolveOfflineSongBlobUrl(song);
@@ -7895,6 +7928,95 @@ export default function CampusAIChat() {
     el.play().then(() => setIsTrackPlaying(true)).catch(() => {});
   }, []);
 
+  const playRandomWorldSong = useCallback(
+    async (excludeIds: string[] = []): Promise<boolean> => {
+      if (worldRadioBusyRef.current) return false;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+      worldRadioBusyRef.current = true;
+      try {
+        const WORLD_SEEDS = [
+          'Arijit Singh best songs',
+          'Shreya Ghoshal hits',
+          'The Weeknd top hits',
+          'Taylor Swift popular songs',
+          'Diljit Dosanjh hits',
+          'Karan Aujla top songs',
+          'Coke Studio Pakistan hits',
+          'AR Rahman classics',
+          'Bruno Mars hits',
+          'Coldplay best songs',
+          'Atif Aslam hits',
+          'AP Dhillon songs',
+          'Anuv Jain indie hits',
+          'Prateek Kuhad songs',
+          'Dua Lipa pop hits',
+          'Ed Sheeran best songs',
+          'KK evergreen hits',
+          'Sonu Nigam classics',
+          'Pritam Bollywood hits',
+          'Billie Eilish songs',
+          'Punjabi romantic hits',
+          'Hindi lofi chill songs',
+          'Kishore Kumar classics',
+          'Post Malone hits',
+        ];
+        const skipSet = new Set([...recentWorldSongIdsRef.current, ...excludeIds]);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const seed = WORLD_SEEDS[Math.floor(Math.random() * WORLD_SEEDS.length)];
+          const res = await fetch(`/api/song-preview?q=${encodeURIComponent(seed)}&mode=search&limit=12`);
+          if (!res.ok) continue;
+          const data = (await res.json()) as {
+            ok?: boolean;
+            results?: Array<{
+              id?: string;
+              title?: string;
+              artist?: string;
+              query?: string;
+              artworkUrl?: string;
+              sourceInfo?: string;
+            }>;
+          };
+          const candidates = (Array.isArray(data.results) ? data.results : []).filter((r) => {
+            if (!r?.title) return false;
+            const tempId = r.id || `world-${r.title}-${r.artist || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return !skipSet.has(tempId) && (!r.id || !skipSet.has(r.id));
+          });
+          if (candidates.length === 0) continue;
+          const pick = candidates[Math.floor(Math.random() * candidates.length)];
+          const worldSong: QueueSong = {
+            id: `world-auto-${pick.id || Date.now()}`,
+            title: pick.title || 'World Radio Track',
+            artist: pick.artist || 'Global Artist',
+            query: pick.query || `${pick.title} ${pick.artist || ''}`.trim(),
+            industry: /weeknd|taylor|bruno|coldplay|dua|ed sheeran|billie|post malone/i.test(seed)
+              ? 'English Famous'
+              : 'Hindi Singles',
+            moodName: 'World Radio',
+            moodIcon: '🌍',
+            sourceInfo: pick.sourceInfo || '🌍 Random World Radio (Not Cached)',
+            artworkUrl: pick.artworkUrl,
+          };
+          if (!isCleanSong(worldSong)) continue;
+          showMusicActionToast(`🌍 World Radio: "${worldSong.title}" — ${worldSong.artist} (stream only, not cached)`);
+          await playSongOnSite(worldSong, [worldSong], {
+            allowExplicitUserRequest: false,
+            skipOfflineCache: true,
+            sourceOrigin: 'search',
+            lockQueue: false,
+            queueLabel: 'World Radio',
+          });
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      } finally {
+        worldRadioBusyRef.current = false;
+      }
+    },
+    [playSongOnSite, showMusicActionToast]
+  );
+
   const advanceOrLoopTrack = useCallback(
     (fromAutoEnd = false) => {
       const activeTrack = playingTrackRef.current;
@@ -7911,6 +8033,20 @@ export default function CampusAIChat() {
       if (fromAutoEnd && loopModeRef.current === 'one' && activeTrack) {
         restartCurrentTrack();
         return;
+      }
+
+      // If current song was started from Search or World Radio (and user didn't put Repeat-One),
+      // auto-spin a random fresh song from anywhere in the world — NEVER cached offline!
+      if (
+        !isOffline &&
+        !queueLockedRef.current &&
+        isSearchAutoRadioRef.current &&
+        (fromAutoEnd || upNextQueueRef.current.length === 0)
+      ) {
+        if (upNextQueueRef.current.length === 0) {
+          void playRandomWorldSong(activeTrack ? [activeTrack.song.id] : []);
+          return;
+        }
       }
 
       if (upNextQueueRef.current.length > 0) {
@@ -8027,7 +8163,7 @@ export default function CampusAIChat() {
       }
       void playSongOnSite(list[idx + 1], list, { lockQueue: isQueueLocked, queueLabel: queueLabelRef.current });
     },
-    [playSongOnSite, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs, userPlaylists, offlineCachedSongIds, schedulePrefsCloudSync]
+    [playSongOnSite, playRandomWorldSong, restartCurrentTrack, showMusicActionToast, trackCurrentTime, trackDuration, tasteProfile, likedSongs, userPlaylists, offlineCachedSongIds, schedulePrefsCloudSync]
   );
 
   const playNextTrack = useCallback(() => {
@@ -10750,26 +10886,35 @@ export default function CampusAIChat() {
             const img = new Image();
             img.onerror = () => reject(new Error('image decode error'));
             img.onload = () => {
-              const maxDim = 1920;
-              let w = img.width;
-              let h = img.height;
-              if (w > maxDim || h > maxDim) {
-                const ratio = Math.min(maxDim / w, maxDim / h);
-                w = Math.max(1, Math.round(w * ratio));
-                h = Math.max(1, Math.round(h * ratio));
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              if (!ctx) {
+              const tryEncode = (maxDim: number, quality: number) => {
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                  const ratio = Math.min(maxDim / w, maxDim / h);
+                  w = Math.max(1, Math.round(w * ratio));
+                  h = Math.max(1, Math.round(h * ratio));
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return null;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                const base64 = dataUrl.split(',')[1] || '';
+                return { dataUrl, base64, bytes: Math.round((base64.length * 3) / 4) };
+              };
+              // Adaptive compression so phone 12-50MP photos stay well under Vercel 4.5MB body cap
+              let encoded = tryEncode(1600, 0.8);
+              if (encoded && encoded.base64.length > 1_250_000) encoded = tryEncode(1280, 0.7);
+              if (encoded && encoded.base64.length > 1_250_000) encoded = tryEncode(1024, 0.6);
+              if (!encoded) {
                 reject(new Error('canvas unavailable'));
                 return;
               }
-              ctx.drawImage(img, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-              const base64 = dataUrl.split(',')[1] || '';
-              resolve({ dataUrl, base64, bytes: Math.round((base64.length * 3) / 4) });
+              resolve(encoded);
             };
             img.src = String(reader.result || '');
           };
@@ -11312,7 +11457,7 @@ export default function CampusAIChat() {
       };
 
       const controller = new AbortController();
-      const fetchTimeout = window.setTimeout(() => controller.abort(), 45000);
+      const fetchTimeout = window.setTimeout(() => controller.abort(), 50000);
       let res: Response;
       try {
         res = await fetch('/api/chat', {
@@ -11349,7 +11494,20 @@ export default function CampusAIChat() {
         window.clearTimeout(fetchTimeout);
       }
       if (reqSeq !== activeChatReqSeqRef.current) return;
-      const data = (await res.json()) as {
+      const rawBodyText = await res.text();
+      if (!res.ok) {
+        const friendlyErr =
+          res.status === 413
+            ? '⚠️ Yeh photo/PDF thodi badi ho gayi. Kripya file crop karke ya chhoti PDF (max ~1.2 MB) bhejo!'
+            : res.status === 504 || res.status === 502
+            ? '⏳ Is heavy sheet ko solve karne me zyada time lag gaya. Try karo: **"Solve Q1 to Q5"** ya alag photo bhejo!'
+            : `⚠️ Server ne error diya (${res.status}). Ek baar dobara try karo!`;
+        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: friendlyErr }] } : s)));
+        setIsLoading(false);
+        setActiveThinkingQuery('');
+        return;
+      }
+      let data: {
         reply?: string;
         error?: string;
         matchedUploads?: TileUploadItem[];
@@ -11362,6 +11520,14 @@ export default function CampusAIChat() {
         coreFallbackUsed?: boolean;
         useLocalFallback?: boolean;
       };
+      try {
+        data = JSON.parse(rawBodyText);
+      } catch {
+        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server response read nahi hua — ek baar dobara try karo!' }] } : s)));
+        setIsLoading(false);
+        setActiveThinkingQuery('');
+        return;
+      }
 
       setGeminiStatus((prev) => ({
         configured: typeof data.geminiConfigured === 'boolean' ? data.geminiConfigured : Boolean(data.geminiActive || prev.configured),
@@ -11410,12 +11576,16 @@ export default function CampusAIChat() {
       }
 
       simulateStreaming(cleanSessionReply(replyText), updatedMessages, targetSessionId);
-    } catch {
+    } catch (err) {
       const offlineLocal = getSmartLocalReply(queryText);
       if (offlineLocal) {
         simulateStreaming(cleanSessionReply(offlineLocal), updatedMessages, targetSessionId);
       } else {
-        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: '⚠️ Server connection error.' }] } : s)));
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        const errMsg = isAbort
+          ? '⏳ Solve karne me zyada time lag gaya (slow network ya heavy question sheet). Chhote hisse mein try karo — jaise **"Solve Q1 to Q5"**!'
+          : '⚠️ Server connection error — internet check karke ek baar dobara try karo!';
+        setSessions((prev) => prev.map((s) => (s.id === targetSessionId ? { ...s, messages: [...updatedMessages, { role: 'assistant', content: errMsg }] } : s)));
         setIsLoading(false);
         setActiveThinkingQuery('');
       }
@@ -13331,6 +13501,7 @@ export default function CampusAIChat() {
 
           {/* RIGHT UTILITY CONTROLS (WHISPER-CLEAN ON MOBILE, COMPLETE ON DESKTOP) */}
           <div className="flex items-center gap-2">
+            {currentUser && <SubtleNotificationBell user={currentUser} />}
             {isBoss && (
               <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1 rounded-full bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-100 text-[11px] font-semibold transition cursor-pointer flex items-center gap-1">
                 <span>👁️</span> <span className="hidden md:inline">{activeStudentsRoster.filter((s) => s.isOnline).length}</span>
@@ -17510,6 +17681,91 @@ export default function CampusAIChat() {
           </footer>
         )}
 
+        {/* FLOATING GLASS LAPTOP / DESKTOP BOTTOM DOCK (INSPIRED BY MOBILE DOCK) */}
+        {currentWindow !== 'chat' && (
+          <div className="hidden md:flex flex-shrink-0 justify-center px-6 pt-1 pb-3 z-30 pointer-events-none">
+            <nav
+              aria-label="Desktop Quick Navigation"
+              data-testid="desktop-bottom-nav"
+              className="pointer-events-auto modern-dock rounded-full px-2.5 py-1.5 flex items-center gap-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.55)]"
+            >
+              {(
+                [
+                  { id: 'home', label: 'Home', icon: <IconHome className="w-[17px] h-[17px]" /> },
+                  { id: 'papers', label: 'Papers', icon: <IconPapers className="w-[17px] h-[17px]" /> },
+                ] as const
+              ).map((item) => {
+                const active = currentWindow === item.id;
+                return (
+                  <button
+                    key={`desk-dock-${item.id}`}
+                    type="button"
+                    onClick={() => setCurrentWindow(item.id)}
+                    className={`relative flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer active:scale-95 ${
+                      active ? 'text-white' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {active && (
+                      <span aria-hidden="true" className="dock-active-pill absolute inset-0 rounded-full bg-white/[0.14] border border-white/15 -z-10" />
+                    )}
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentWindow('chat');
+                  window.setTimeout(() => footerInputRef.current?.focus(), 60);
+                }}
+                aria-label="Ask Campus AI"
+                className="flex items-center gap-1.5 px-5 py-2 mx-0.5 rounded-full bg-white hover:bg-slate-100 text-slate-950 text-xs font-semibold shadow-[0_6px_22px_rgba(255,255,255,0.24)] transition cursor-pointer active:scale-95"
+              >
+                <IconSparkles className="w-[17px] h-[17px]" strokeWidth={2} />
+                <span>Ask AI</span>
+              </button>
+
+              {(
+                [
+                  { id: 'folders', label: 'Folders', icon: <IconFolder className="w-[17px] h-[17px]" /> },
+                  { id: 'playlists', label: 'Music', icon: <IconMusic className="w-[17px] h-[17px]" /> },
+                ] as const
+              ).map((item) => {
+                const active = currentWindow === item.id;
+                return (
+                  <button
+                    key={`desk-dock-${item.id}`}
+                    type="button"
+                    onClick={() => setCurrentWindow(item.id)}
+                    className={`relative flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer active:scale-95 ${
+                      active ? 'text-white' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {active && (
+                      <span aria-hidden="true" className="dock-active-pill absolute inset-0 rounded-full bg-white/[0.14] border border-white/15 -z-10" />
+                    )}
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen((p) => !p)}
+                className={`relative flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium transition cursor-pointer active:scale-95 ${
+                  isSidebarOpen ? 'text-white bg-white/[0.14] border border-white/15' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                }`}
+              >
+                <IconGrid className="w-[17px] h-[17px]" />
+                <span>More</span>
+              </button>
+            </nav>
+          </div>
+        )}
+
         {/* FLOATING GLASS MOBILE BOTTOM DOCK (DETACHED CAPSULE, VECTOR ICONS, ANIMATED PILL) */}
         {currentWindow !== 'chat' && (
           <div className="md:hidden flex-shrink-0 px-3.5 pt-1 pb-[max(0.65rem,env(safe-area-inset-bottom))] z-30">
@@ -17739,6 +17995,24 @@ export default function CampusAIChat() {
             currentWindow !== 'boss_intro'
         )}
         onNavigate={(target) => setCurrentWindow(target)}
+      />
+
+      {/* CONTEXT-TIMED SMART NOTIFICATION PERMISSION PROMPT (NON-ANNOYING, REAL USER GESTURE) */}
+      <SmartNotificationPrompt
+        user={currentUser}
+        currentWindow={currentWindow}
+        isBlockedByOverlay={Boolean(
+          inAppViewerDoc ||
+            assignmentDonePrompt ||
+            isUploadModalOpen ||
+            isRequestBoxModalOpen ||
+            isSpotlightOpen ||
+            showWebsiteShowcaseAd ||
+            showAgrimaPixelReveal ||
+            isFlyingCertVisible ||
+            currentWindow === 'boss_intro' ||
+            currentWindow === 'chat'
+        )}
       />
 
       {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER WITH OFFLINE CACHING & BACK PROTECTION */}
