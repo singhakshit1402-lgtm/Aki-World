@@ -360,24 +360,30 @@ import {
   matchUploadedFilesPure,
   matchUploadedFilesDetailed,
   classifyFileQueryIntent,
+  describeUploadResourceCoverage,
   extractResourceRefs,
+  extractResourceRefSpans,
   formatResourceRefLabel,
   sortUploadsNaturally,
   isItemVisibleToUser,
   type FileMatchResult,
   type FileQueryIntent,
+  type FileRefMatchMeta,
   type ResourceRef,
 } from '@/lib/fileIntentEngine';
 
 export {
   matchUploadedFilesDetailed,
   classifyFileQueryIntent,
+  describeUploadResourceCoverage,
   extractResourceRefs,
+  extractResourceRefSpans,
   formatResourceRefLabel,
   sortUploadsNaturally,
   isItemVisibleToUser,
   type FileMatchResult,
   type FileQueryIntent,
+  type FileRefMatchMeta,
   type ResourceRef,
 };
 

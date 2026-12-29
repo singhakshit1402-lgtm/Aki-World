@@ -9,6 +9,7 @@ import {
 } from '@/lib/pushService';
 import {
   type TileUploadItem,
+  describeUploadResourceCoverage,
   detectActiveStorageProvider,
   formatResourceRefLabel,
   getStoredUploadsAsync,
@@ -1997,6 +1998,8 @@ export async function POST(req: NextRequest) {
     const {
       exactMatches: rawMatchedFiles,
       nearMatches: sameKindNearMatches,
+      otherSubjectContainingMatches,
+      matchMetaById,
       missingRefs,
       intent: fileIntent,
     } = matchResult;
@@ -2201,31 +2204,63 @@ export async function POST(req: NextRequest) {
     // 4B. STRICT DETERMINISTIC FILE-RETURN ROUTER (ZERO HALLUCINATION, 0ms!)
     // ========================================================================
     if (!ephemeralAttachment && (fileIntent.mode === 'fetch_exact_file' || fileIntent.mode === 'list_files')) {
-      // Exact upload(s) found -> return ONLY those verified file cards immediately!
+      // Exact upload(s) found (standalone OR inside a combined range pack!) -> return verified file cards immediately!
       if (matchedFiles.length > 0) {
+        const requestedRefLabel = fileIntent.requestedRefs.map((r) => formatResourceRefLabel(r)).join(', ');
+        const anyViaRange = matchedFiles.some((f) => Boolean(matchMetaById[f.id]?.matchedViaRange));
+        const allViaRange = matchedFiles.every((f) => Boolean(matchMetaById[f.id]?.matchedViaRange));
+
         const headingLabel =
           fileIntent.mode === 'list_files'
             ? `📂 **Portal Files Found (${matchedFiles.length}):**`
+            : allViaRange && requestedRefLabel
+            ? matchedFiles.length === 1
+              ? `✅ **${requestedRefLabel} is file ke andar milega:**`
+              : `✅ **${requestedRefLabel} in ${matchedFiles.length} combined files ke andar milenge:**`
+            : anyViaRange && requestedRefLabel
+            ? `✅ **Matching Uploaded Files for ${requestedRefLabel} (${matchedFiles.length}):**`
             : matchedFiles.length === 1
             ? `✅ **Exact Uploaded File Found:**`
             : `✅ **Exact Matching Uploaded Files (${matchedFiles.length}):**`;
+
         const summaryLines = matchedFiles
           .map((f, idx) => {
+            const meta = matchMetaById[f.id];
+            const rangeBadge =
+              meta?.matchedViaRange && requestedRefLabel
+                ? meta.matchedViaBody
+                  ? `Inside PDF text (**${requestedRefLabel}** mentioned) • `
+                  : meta.coveringLabel
+                  ? `Covers **${meta.coveringLabel}** (includes **${requestedRefLabel}**) • `
+                  : `Contains **${requestedRefLabel}** • `
+                : '';
             const about =
               f.aiSummary ||
               f.description ||
               (f.extractedText ? f.extractedText.slice(0, 140) : `${f.fileType.toUpperCase()} file`);
-            return `${idx + 1}. **${f.title}** *(\`${f.fileName}\`)*\n   ↳ ${about}`;
+            return `${idx + 1}. **${f.title}** *(\`${f.fileName}\`)*\n   ↳ ${rangeBadge}${about}`;
           })
           .join('\n\n');
+
+        const alsoContainingBlock =
+          otherSubjectContainingMatches.length > 0 && requestedRefLabel
+            ? `\n\n*(📂 **${requestedRefLabel}** in doosre subject ki file(s) ke andar bhi ho sakta hai: ${otherSubjectContainingMatches
+                .map((m) => `**${m.title}** (\`${m.fileName}\`)`)
+                .join(', ')}.)*`
+            : '';
+
         const firstTitle = matchedFiles[0].title.slice(0, 34);
+        const altSuggestion =
+          otherSubjectContainingMatches.length > 0
+            ? otherSubjectContainingMatches[0].title.slice(0, 34)
+            : 'Show all uploaded files 📂';
         return NextResponse.json({
           reply: redactConfidentialIdentity(
             redactPrivateStudentForNonBoss(
               formatRoleReply(
-                `${headingLabel}\n\n${summaryLines}${cppPdfBlock}${fileTagsBlock}\n\n*Neeche **Open** ya **Download** button par tap karo!* 👇`,
+                `${headingLabel}\n\n${summaryLines}${alsoContainingBlock}${cppPdfBlock}${fileTagsBlock}\n\n*Neeche **Open** ya **Download** button par tap karo!* 👇`,
                 `Explain ${firstTitle}`,
-                'Show all uploaded files 📂'
+                altSuggestion
               ),
               isBoss
             ),
@@ -2239,13 +2274,48 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Specific numbered resource (e.g., "give me experiment 8") is MISSING -> refuse to fabricate or attach wrong files!
+      // Specific numbered resource (e.g., "python experiment 8" or "html experiment 12")
       if (missingRefs.length > 0 && staticDocCandidates.length === 0) {
         const refLabel = missingRefs.map((r) => formatResourceRefLabel(r)).join(', ');
+        const primaryKind = missingRefs[0].kind;
+        const subjectLabel = fileIntent.subjectTokens.join(' ').toUpperCase();
+
+        // If the EXACT requested number IS inside another subject's combined file, be honest & attach it clearly!
+        if (otherSubjectContainingMatches.length > 0) {
+          const crossTags = `\n\n${otherSubjectContainingMatches.map((f) => `[UPLOADED_FILE|${f.id}]`).join('\n')}`;
+          const crossLines = otherSubjectContainingMatches
+            .map((m, i) => {
+              const cov = matchMetaById[m.id]?.coveringLabel;
+              return `${i + 1}. **${m.title}** *(\`${m.fileName}\`)*${cov ? ` — *covers ${cov}*` : ''}`;
+            })
+            .join('\n');
+          return NextResponse.json({
+            reply: redactConfidentialIdentity(
+              redactPrivateStudentForNonBoss(
+                formatRoleReply(
+                  `⚠️ **${subjectLabel || 'Requested'} wali ${refLabel} file alag se nahi mili, par ${refLabel} in uploaded file(s) ke andar hoga:**\n\n${crossLines}${crossTags}\n\n*Neeche **Open** ya **Download** par tap karke check karo!* 👇`,
+                  `Explain ${subjectLabel ? `${subjectLabel} ` : ''}${refLabel}`,
+                  'Show all uploaded files 📂'
+                ),
+                isBoss
+              ),
+              rawQuery
+            ),
+            matchedUploads: otherSubjectContainingMatches,
+            geminiActive: false,
+            geminiConfigured: geminiActive,
+            learnedCount: visibleLearnedTotal,
+            missingFileRefs: missingRefs.map((r) => formatResourceRefLabel(r)),
+          });
+        }
+
         const availableNote =
           sameKindNearMatches.length > 0
             ? `\n\n### 📁 Available Related Uploads *(Note: ${refLabel} is NOT among these)*:\n${sameKindNearMatches
-                .map((m, i) => `${i + 1}. **${m.title}** *(\`${m.fileName}\`)*`)
+                .map((m, i) => {
+                  const cov = describeUploadResourceCoverage(m, primaryKind);
+                  return `${i + 1}. **${m.title}** *(\`${m.fileName}\`)*${cov ? ` — *covers ${cov}*` : ''}`;
+                })
                 .join('\n')}`
             : `\n\n*(Abhi is category ki koi uploaded file portal par nahi mili — **Folders** tab me sab uploaded files sorted milengi.)*`;
         return NextResponse.json({

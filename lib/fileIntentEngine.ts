@@ -60,9 +60,22 @@ export interface FileQueryIntent {
   isRepeatRequest: boolean;
 }
 
+export interface FileRefMatchMeta {
+  /** True when the matched file is a combined/range/multi-item pack (e.g. "Experiments 6 to 10"). */
+  matchedViaRange: boolean;
+  /** Human label for the covering range/list, e.g. "Experiments 6–10" or "Assignments 2, 3". */
+  coveringLabel?: string;
+  /** True when matched inside PDF/doc extractedText rather than title/filename/keywords. */
+  matchedViaBody?: boolean;
+}
+
 export interface FileMatchResult<T extends SearchableUploadItem> {
   exactMatches: T[];
   nearMatches: T[];
+  /** Files containing the exact requested number(s) under a different subject (e.g., CSS 6–10 when user asked HTML Exp 8). */
+  otherSubjectContainingMatches: T[];
+  /** Per-file metadata (keyed by item.id) explaining whether the file is a combined range pack. */
+  matchMetaById: Record<string, FileRefMatchMeta>;
   missingRefs: ResourceRef[];
   intent: FileQueryIntent;
 }
@@ -106,7 +119,7 @@ const STOP_WORDS = new Set([
   'detail', 'details', 'full', 'complete', 'topic', 'concept', 'concepts', 'difference', 'between',
   'help', 'write', 'code', 'program', 'derive', 'derivation', 'numerical', 'numericals', 'formula',
   'formulas', 'study', 'exam', 'prep', 'preparation', 'important', 'latest', 'new', 'recent',
-  'no', 'number', 'num', 'part',
+  'no', 'number', 'num', 'part', 'tak', 'thru', 'through', 'upto', 'till',
   // Hinglish conversational stop words
   'mujhe', 'mujhko', 'mera', 'meri', 'mere', 'hume', 'humein', 'tum', 'aap', 'apna', 'apni',
   'dedo', 'dede', 'dena', 'dijiye', 'bhej', 'bhejo', 'bhejna', 'bhejde', 'bhejdo', 'dikha',
@@ -148,6 +161,9 @@ const TOKEN_SYNONYM_MAP: Record<string, string[]> = {
   mechanical: ['mech', '25me101', 'cad'],
   mech: ['mechanical', '25me101', 'cad'],
   webd: ['web', 'html', 'css', 'flexbox', '25wd'],
+  web: ['webd', 'html', 'css', 'flexbox', '25wd'],
+  javascript: ['js', 'web', 'webd'],
+  js: ['javascript'],
   softskills: ['soft', 'communication', '25hu101'],
   dt: ['design', 'thinking', '25hu102'],
   design: ['dt', '25hu102'],
@@ -170,13 +186,21 @@ const KIND_REGEX_VARIANTS: Record<ResourceKind, string[]> = {
   chapter: ['chapters?', 'ch'],
 };
 
-function parseNumToken(raw: string): number | null {
+const ROMAN_NUMERALS: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5,
+  vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+  xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15,
+};
+
+function parseNumToken(raw: string, allowRoman = false): number | null {
   const clean = raw.toLowerCase().trim().replace(/(st|nd|rd|th)$/i, '');
   if (/^\d{1,2}$/.test(clean)) {
     const n = parseInt(clean, 10);
     return n >= 1 && n <= 30 ? n : null;
   }
-  return NUMBER_WORDS[clean] ?? null;
+  if (clean in NUMBER_WORDS) return NUMBER_WORDS[clean];
+  if (allowRoman && clean in ROMAN_NUMERALS) return ROMAN_NUMERALS[clean];
+  return null;
 }
 
 const KIND_PATTERN_MAP: Array<{ kind: ResourceKind; keywordGroup: string }> = [
@@ -191,35 +215,158 @@ const KIND_PATTERN_MAP: Array<{ kind: ResourceKind; keywordGroup: string }> = [
   { kind: 'paper', keywordGroup: 'papers?|pyqs?' },
 ];
 
+const ROMAN_TOKEN_GROUP = 'xv|xiv|xiii|xii|xi|ix|viii|vii|vi|iv|iii|ii|x|v|i';
 const NUM_WORD_GROUP =
   '(?:\\d{1,2}(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)';
+const NUM_OR_ROMAN_GROUP = `(?:${NUM_WORD_GROUP}|${ROMAN_TOKEN_GROUP})`;
 
-export function extractResourceRefs(text: string): ResourceRef[] {
+const KIND_PLURAL_LABELS: Record<ResourceKind, string> = {
+  experiment: 'Experiments',
+  assignment: 'Assignments',
+  unit: 'Units',
+  lecture: 'Lectures',
+  tutorial: 'Tutorials',
+  sheet: 'Sheets',
+  set: 'Sets',
+  paper: 'Papers',
+  chapter: 'Chapters',
+};
+
+function formatNumberSpanLabel(kind: ResourceKind, nums: number[]): string {
+  const uniq = Array.from(new Set(nums)).sort((a, b) => a - b);
+  if (uniq.length === 0) return KIND_PLURAL_LABELS[kind];
+  if (uniq.length === 1) return `${formatResourceRefLabel({ kind, num: uniq[0], raw: String(uniq[0]) })}`;
+  // Detect contiguous range segments (e.g. [1,2,3,4,5] -> "1–5", [2,3] -> "2, 3")
+  const segments: string[] = [];
+  let start = uniq[0];
+  let end = uniq[0];
+  for (let i = 1; i < uniq.length; i++) {
+    if (uniq[i] === end + 1) {
+      end = uniq[i];
+    } else {
+      segments.push(end - start >= 2 ? `${start}–${end}` : start === end ? `${start}` : `${start}, ${end}`);
+      start = uniq[i];
+      end = uniq[i];
+    }
+  }
+  segments.push(end - start >= 2 ? `${start}–${end}` : start === end ? `${start}` : `${start}, ${end}`);
+  return `${KIND_PLURAL_LABELS[kind]} ${segments.join(', ')}`;
+}
+
+export interface ResourceRefSpan {
+  kind: ResourceKind;
+  nums: number[];
+  isCombined: boolean;
+  label: string;
+}
+
+/**
+ * Extracts BOTH standalone numbers ("Experiment 8", "Exp-08", "8th lab") AND
+ * numeric ranges/lists ("Experiments 6 to 10", "Exp 1-5", "Assignment 2 & 3",
+ * "Units 1, 2, 3", "Unit II to IV", "exp 6 se 10 tak").
+ */
+export function extractResourceRefSpans(text: string): ResourceRefSpan[] {
   if (!text) return [];
   const lower = text.toLowerCase();
-  const seen = new Set<string>();
-  const refs: ResourceRef[] = [];
+  const byKind = new Map<ResourceKind, { nums: Set<number>; sawCombined: boolean }>();
 
-  const pushRef = (kind: ResourceKind, num: number | null, raw: string) => {
-    if (!num) return;
-    const key = `${kind}:${num}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    refs.push({ kind, num, raw: raw.trim() });
+  const recordSpan = (kind: ResourceKind, nums: number[], isCombined: boolean) => {
+    const cleanNums = nums.filter((n) => n >= 1 && n <= 30);
+    if (cleanNums.length === 0) return;
+    let bucket = byKind.get(kind);
+    if (!bucket) {
+      bucket = { nums: new Set<number>(), sawCombined: false };
+      byKind.set(kind, bucket);
+    }
+    cleanNums.forEach((n) => bucket!.nums.add(n));
+    if (isCombined || cleanNums.length > 1) bucket.sawCombined = true;
   };
 
   for (const { kind, keywordGroup } of KIND_PATTERN_MAP) {
-    // Pattern A: "experiment 8", "exp-08", "exp no. 8", "assignment #3", "unit-2"
+    // Pattern A (with range & list continuation!):
+    // e.g. "Experiments 6 to 10", "Exp 1-5", "exp 6 se 10 tak", "Assignment 2 & 3",
+    //      "Units 1, 2, and 3", "Exp 6 to Exp 10", "Unit II–IV"
     const reAfter = new RegExp(
-      `\\b(?:${keywordGroup})\\s*(?:no\\.?|number|num|#|:|-|_)?\\s*(${NUM_WORD_GROUP})\\b`,
+      `\\b(?:${keywordGroup})\\s*(?:no\\.?|number|num|#|:|-|_)?\\s*(${NUM_OR_ROMAN_GROUP})\\b`,
       'gi'
     );
     for (const m of lower.matchAll(reAfter)) {
-      // Guard against matching "mt 2" or "file 1" erroneously; here m[1] is directly after the resource keyword.
-      // Avoid matching "exp 101" (course code) because NUM_WORD_GROUP checks 1-2 digits; add trailing digit guard.
-      const endIdx = (m.index || 0) + m[0].length;
+      const matchStart = m.index || 0;
+      const endIdx = matchStart + m[0].length;
+      // Ignore course/room numbers like "exp 101" or trailing digits
       if (/\d/.test(lower[endIdx] || '')) continue;
-      pushRef(kind, parseNumToken(m[1]), m[0]);
+      // Guard: lone "i" is only treated as Roman I if not followed by typical English verbs ("unit I have...")
+      const rawFirst = m[1].toLowerCase();
+      const firstIsSingleI = rawFirst === 'i';
+      if (firstIsSingleI && /^\s+(?:have|need|want|am|was|will|can|think|got|like|did|do|know|give)\b/i.test(lower.slice(endIdx))) {
+        continue;
+      }
+      const firstNum = parseNumToken(rawFirst, true);
+      if (!firstNum) continue;
+
+      const collected: number[] = [firstNum];
+      let sawRangeOrList = false;
+      let cursor = endIdx;
+      let lastNum = firstNum;
+
+      // Greedily consume chained range or list items right after the first number:
+      // Range: "to", "se", "till", "thru", "through", "upto", "up to", "-", "–", "—", "..", "..."
+      // List:  ",", "&", "and", "aur", "/"
+      for (let step = 0; step < 12; step++) {
+        const tail = lower.slice(cursor);
+        const rangeMatch = tail.match(
+          new RegExp(
+            `^\\s*(?:\\b(?:to|se|till|thru|through|upto|up\\s+to)\\b|[-–—]|\\.{2,3})\\s*(?:(?:${keywordGroup})\\s*(?:no\\.?|#|:|-|_)?)?\\s*(${NUM_OR_ROMAN_GROUP})\\b`,
+            'i'
+          )
+        );
+        if (rangeMatch) {
+          const nextEnd = cursor + rangeMatch[0].length;
+          // Guard against dates like "1-5-2026" or trailing digits like "1-101" or years like "1-2026"
+          if (/\d/.test(lower[nextEnd] || '')) break;
+          // Guard against parenthetical duplicate counter like "1-5 (1).pdf" (not a connector)
+          const rawSecond = rangeMatch[1].toLowerCase();
+          if (rawSecond === 'i') break;
+          const secondNum = parseNumToken(rawSecond, /^[ivx]+$/i.test(rawFirst) || /^[ivx]{2,}$/i.test(rawSecond));
+          if (!secondNum) break;
+          const lo = Math.min(lastNum, secondNum);
+          const hi = Math.max(lastNum, secondNum);
+          if (hi - lo <= 20) {
+            sawRangeOrList = true;
+            for (let n = lo; n <= hi; n++) collected.push(n);
+            lastNum = secondNum;
+            cursor = nextEnd;
+            // Allow trailing "tak" (Hinglish: "6 se 10 tak")
+            const takMatch = lower.slice(cursor).match(/^\s+tak\b/i);
+            if (takMatch) cursor += takMatch[0].length;
+            continue;
+          }
+          break;
+        }
+
+        const listMatch = tail.match(
+          new RegExp(
+            `^\\s*(?:,\\s*(?:and|aur)?|&|\\band\\b|\\baur\\b|\\/)\\s*(?:(?:${keywordGroup})\\s*(?:no\\.?|#|:|-|_)?)?\\s*(${NUM_OR_ROMAN_GROUP})\\b`,
+            'i'
+          )
+        );
+        if (listMatch) {
+          const nextEnd = cursor + listMatch[0].length;
+          if (/\d/.test(lower[nextEnd] || '')) break;
+          const rawItem = listMatch[1].toLowerCase();
+          if (rawItem === 'i') break;
+          const itemNum = parseNumToken(rawItem, /^[ivx]+$/i.test(rawFirst) || /^[ivx]{2,}$/i.test(rawItem));
+          if (!itemNum) break;
+          sawRangeOrList = true;
+          collected.push(itemNum);
+          lastNum = itemNum;
+          cursor = nextEnd;
+          continue;
+        }
+        break;
+      }
+
+      recordSpan(kind, collected, sawRangeOrList);
     }
 
     // Pattern B: "8th experiment", "3rd assignment", "2nd unit"
@@ -230,20 +377,60 @@ export function extractResourceRefs(text: string): ResourceRef[] {
     for (const m of lower.matchAll(reBefore)) {
       const startIdx = m.index || 0;
       if (startIdx > 0 && /\d/.test(lower[startIdx - 1] || '')) continue;
-      // Avoid "1st year" / false hits because resource keyword must follow immediately
       if (kind === 'paper' && !/(?:st|nd|rd|th)$/.test(m[1])) continue;
-      pushRef(kind, parseNumToken(m[1]), m[0]);
+      const n = parseNumToken(m[1], false);
+      if (n) recordSpan(kind, [n], false);
     }
 
-    // Pattern C: compact filename token like "exp8", "exp08", "lab8", "assign3", "unit2"
-    if (kind === 'experiment' || kind === 'assignment' || kind === 'unit' || kind === 'lecture' || kind === 'tutorial') {
+    // Pattern C: compact filename token like "exp8", "exp08", "exp6-10", "lab1to5", "assign3", "unit2"
+    if (kind === 'experiment' || kind === 'assignment' || kind === 'unit' || kind === 'lecture' || kind === 'tutorial' || kind === 'chapter') {
+      const reCompactRange = new RegExp(
+        `(?:^|[^a-z0-9])(?:${keywordGroup})0?(\\d{1,2})\\s*(?:[-–—]|to|\\.\\.)\\s*(?:${keywordGroup})?0?(\\d{1,2})(?=[^a-z0-9]|$)`,
+        'gi'
+      );
+      for (const m of lower.matchAll(reCompactRange)) {
+        const a = parseNumToken(m[1], false);
+        const b = parseNumToken(m[2], false);
+        if (a && b && Math.abs(b - a) <= 20) {
+          const lo = Math.min(a, b);
+          const hi = Math.max(a, b);
+          const rangeNums: number[] = [];
+          for (let n = lo; n <= hi; n++) rangeNums.push(n);
+          recordSpan(kind, rangeNums, true);
+        }
+      }
+
       const reCompact = new RegExp(`(?:^|[^a-z0-9])(?:${keywordGroup})0?(\\d{1,2})(?=[^a-z0-9]|$)`, 'gi');
       for (const m of lower.matchAll(reCompact)) {
-        pushRef(kind, parseNumToken(m[1]), m[0].trim());
+        const n = parseNumToken(m[1], false);
+        if (n) recordSpan(kind, [n], false);
       }
     }
   }
 
+  return Array.from(byKind.entries()).map(([kind, bucket]) => {
+    const nums = Array.from(bucket.nums).sort((a, b) => a - b);
+    return {
+      kind,
+      nums,
+      isCombined: bucket.sawCombined || nums.length > 1,
+      label: formatNumberSpanLabel(kind, nums),
+    };
+  });
+}
+
+export function extractResourceRefs(text: string): ResourceRef[] {
+  const spans = extractResourceRefSpans(text);
+  const refs: ResourceRef[] = [];
+  const seen = new Set<string>();
+  for (const span of spans) {
+    for (const num of span.nums) {
+      const key = `${span.kind}:${num}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ kind: span.kind, num, raw: `${span.kind} ${num}` });
+    }
+  }
   return refs;
 }
 
@@ -262,8 +449,11 @@ export function formatResourceRefLabel(ref: ResourceRef): string {
   return `${names[ref.kind]} ${ref.num}`;
 }
 
-function itemHasResourceRef(item: SearchableUploadItem, ref: ResourceRef): boolean {
-  // Check high-signal metadata first (never let random body text numbers like "table 8" hijack "experiment 8")
+function getItemRefMatchDetails(
+  item: SearchableUploadItem,
+  ref: ResourceRef
+): { matched: boolean; matchedViaRange: boolean; coveringLabel?: string; matchedViaBody: boolean } {
+  // Check high-signal metadata first (title, fileName, badge, keywords, description, aiSummary)
   const highFields = [
     item.title || '',
     item.fileName || '',
@@ -274,20 +464,43 @@ function itemHasResourceRef(item: SearchableUploadItem, ref: ResourceRef): boole
     .join(' \n ')
     .toLowerCase();
 
-  const bodyField = (item.aiSummary || '').toLowerCase();
+  const summaryField = (item.aiSummary || '').toLowerCase();
+  const metaSpans = extractResourceRefSpans(`${highFields}\n${summaryField}`);
+  const matchingSpan = metaSpans.find((sp) => sp.kind === ref.kind && sp.nums.includes(ref.num));
+  if (matchingSpan) {
+    return {
+      matched: true,
+      matchedViaRange: matchingSpan.isCombined && matchingSpan.nums.length > 1,
+      coveringLabel: matchingSpan.label,
+      matchedViaBody: false,
+    };
+  }
 
-  const directRefs = extractResourceRefs(`${highFields}\n${bodyField}`);
-  if (directRefs.some((r) => r.kind === ref.kind && r.num === ref.num)) return true;
-
-  // Allow tight regex match directly inside highFields for edge punctuation like "Exp.8" or "LAB_08.pdf"
+  // Tight regex fallback for punctuation variants like "Exp.8" or "LAB_08.pdf"
   const variants = KIND_REGEX_VARIANTS[ref.kind].join('|');
   const tightRe = new RegExp(
     `(?:^|[^a-z0-9])(?:${variants})(?:[\\s._\\-#:]*(?:no\\.?)?[\\s._\\-#:]*)0?${ref.num}(?=[^0-9]|$)`,
     'i'
   );
-  if (tightRe.test(highFields)) return true;
+  if (tightRe.test(highFields)) {
+    return { matched: true, matchedViaRange: false, coveringLabel: formatResourceRefLabel(ref), matchedViaBody: false };
+  }
 
-  return false;
+  // Fallback: check extracted PDF/doc body ONLY for explicit "<kind> <num>" heading references
+  // (helps untitled lab manuals like "WebD_Lab_Manual.pdf" containing "Experiment 8: ...")
+  const bodyText = (item.extractedText || '').toLowerCase();
+  if (bodyText && tightRe.test(bodyText)) {
+    return { matched: true, matchedViaRange: true, coveringLabel: formatResourceRefLabel(ref), matchedViaBody: true };
+  }
+
+  return { matched: false, matchedViaRange: false, matchedViaBody: false };
+}
+
+/** Convenience helper summarizing the resource range covered by a file (used for honest fallback replies). */
+export function describeUploadResourceCoverage(item: SearchableUploadItem, kind: ResourceKind): string | null {
+  const meta = `${item.title || ''} \n ${item.fileName || ''} \n ${item.badge || ''} \n ${(item.keywords || []).join(' ')} \n ${item.description || ''}`;
+  const span = extractResourceRefSpans(meta).find((sp) => sp.kind === kind);
+  return span ? span.label : null;
 }
 
 function itemBelongsToKind(item: SearchableUploadItem, kind: ResourceKind): boolean {
@@ -491,27 +704,76 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
     return {
       exactMatches: [],
       nearMatches: [],
+      otherSubjectContainingMatches: [],
+      matchMetaById: {},
       missingRefs: intent.requestedRefs,
       intent,
     };
   }
 
-  // Case 1: Query names specific numbered resource(s), e.g., "experiment 8", "cpp assignment 3", "unit 2 bee"
+  // Case 1: Query names specific numbered resource(s), e.g., "experiment 8", "html exp 8", "cpp assignment 3", "unit 2 bee"
   if (intent.requestedRefs.length > 0) {
-    const exactPool = visible.filter((item) =>
-      intent.requestedRefs.every((ref) => itemHasResourceRef(item, ref))
-    );
+    const matchMetaById: Record<string, FileRefMatchMeta> = {};
+    const exactPool: T[] = [];
+
+    for (const item of visible) {
+      let allMatched = true;
+      let anyRange = false;
+      let anyBody = false;
+      const labels: string[] = [];
+
+      for (const ref of intent.requestedRefs) {
+        const info = getItemRefMatchDetails(item, ref);
+        if (!info.matched) {
+          allMatched = false;
+          break;
+        }
+        if (info.matchedViaRange) anyRange = true;
+        if (info.matchedViaBody) anyBody = true;
+        if (info.coveringLabel && !labels.includes(info.coveringLabel)) {
+          labels.push(info.coveringLabel);
+        }
+      }
+
+      if (allMatched) {
+        exactPool.push(item);
+        matchMetaById[item.id] = {
+          matchedViaRange: anyRange,
+          coveringLabel: labels.length > 0 ? labels.join(' • ') : undefined,
+          matchedViaBody: anyBody,
+        };
+      }
+    }
+
+    const rankExact = (a: T, b: T, scoreA = 0, scoreB = 0, matchedA = 0, matchedB = 0) => {
+      if (matchedB !== matchedA) return matchedB - matchedA;
+      const ma = matchMetaById[a.id];
+      const mb = matchMetaById[b.id];
+      // Title/filename matches beat body-only matches
+      if (Boolean(ma?.matchedViaBody) !== Boolean(mb?.matchedViaBody)) {
+        return ma?.matchedViaBody ? 1 : -1;
+      }
+      // Standalone single-item files beat combined range bundles when both match the requested subject equally
+      if (Boolean(ma?.matchedViaRange) !== Boolean(mb?.matchedViaRange)) {
+        return ma?.matchedViaRange ? 1 : -1;
+      }
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0);
+    };
 
     if (exactPool.length > 0) {
-      // If user also gave subject/type tokens (e.g. "cpp assignment 3" or "bee unit 2 solutions"), enforce strict filtering
+      // If user also gave subject/type tokens (e.g. "html experiment 8", "cpp assignment 3", "bee unit 2 solutions"), enforce strict filtering
       if (intent.subjectTokens.length > 0 || intent.wantsSolutionDoc || intent.wantsNotesDoc || intent.wantsQuestionBank) {
         const scored = exactPool
           .map((item) => ({ item, ...scoreSubjectMatch(item, intent) }))
-          .sort((a, b) => b.score - a.score);
+          .sort((a, b) => rankExact(a.item, b.item, a.score, b.score, a.matchedTokens, b.matchedTokens));
 
-        // When user asked a specific subject token (e.g. "cpp", "bee", "physics"), require matching at least 1 token!
         const withSubjectHit =
           intent.subjectTokens.length > 0 ? scored.filter((x) => x.matchedTokens > 0) : scored;
+        const otherSubjectPool =
+          intent.subjectTokens.length > 0
+            ? scored.filter((x) => x.matchedTokens === 0).map((x) => x.item)
+            : [];
 
         if (withSubjectHit.length > 0) {
           const topScore = withSubjectHit[0].score;
@@ -520,23 +782,40 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
             .filter((x) => x.score >= topScore * 0.78 && x.matchedTokens >= topMatched)
             .slice(0, 4)
             .map((x) => x.item);
-          return { exactMatches: strict, nearMatches: [], missingRefs: [], intent };
+          return {
+            exactMatches: strict,
+            nearMatches: [],
+            otherSubjectContainingMatches: otherSubjectPool.slice(0, 4),
+            matchMetaById,
+            missingRefs: [],
+            intent,
+          };
         }
 
-        // Exact number existed (e.g. Assignment 3 exists for C++), but subject didn't match (user asked "physics assignment 3")
+        // Exact number existed inside other subject file(s) (e.g., user asked "python experiment 8" while HTML/CSS 6–10 contain 8)
         return {
           exactMatches: [],
-          nearMatches: [],
+          nearMatches: otherSubjectPool.slice(0, 4),
+          otherSubjectContainingMatches: otherSubjectPool.slice(0, 4),
+          matchMetaById,
           missingRefs: intent.requestedRefs,
           intent,
         };
       }
 
-      // Pure numbered request like "give me experiment 8" -> return ONLY Experiment 8 files (never 7 or 18 or random!)
-      return { exactMatches: exactPool.slice(0, 4), nearMatches: [], missingRefs: [], intent };
+      // Pure numbered request like "give me experiment 8" -> return standalone first, then combined packs covering 8
+      const sortedExact = [...exactPool].sort((a, b) => rankExact(a, b));
+      return {
+        exactMatches: sortedExact.slice(0, 6),
+        nearMatches: [],
+        otherSubjectContainingMatches: [],
+        matchMetaById,
+        missingRefs: [],
+        intent,
+      };
     }
 
-    // Requested numbered file does NOT exist on portal!
+    // Requested numbered file does NOT exist anywhere (not even inside a combined range pack)!
     // Collect ONLY same-kind files (sorted nearest/naturally) strictly as transparent "nearMatches" — NEVER disguised as exact!
     const primaryKind = intent.requestedRefs[0].kind;
     const sameKindCandidates = sortUploadsNaturally(
@@ -549,6 +828,8 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
     return {
       exactMatches: [],
       nearMatches: sameKindCandidates.slice(0, 4),
+      otherSubjectContainingMatches: [],
+      matchMetaById: {},
       missingRefs: intent.requestedRefs,
       intent,
     };
@@ -564,6 +845,8 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
     return {
       exactMatches: sortUploadsNaturally(pool).slice(0, 12),
       nearMatches: [],
+      otherSubjectContainingMatches: [],
+      matchMetaById: {},
       missingRefs: [],
       intent,
     };
@@ -575,6 +858,8 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
       return {
         exactMatches: sortUploadsNaturally(visible.filter((u) => itemBelongsToKind(u, 'experiment'))).slice(0, 8),
         nearMatches: [],
+        otherSubjectContainingMatches: [],
+        matchMetaById: {},
         missingRefs: [],
         intent,
       };
@@ -583,6 +868,8 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
       return {
         exactMatches: sortUploadsNaturally(visible.filter((u) => itemBelongsToKind(u, 'assignment'))).slice(0, 8),
         nearMatches: [],
+        otherSubjectContainingMatches: [],
+        matchMetaById: {},
         missingRefs: [],
         intent,
       };
@@ -591,11 +878,13 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
       return {
         exactMatches: visible.filter((u) => /\bnotes?\b/i.test(`${u.title} ${u.badge || ''} ${u.fileName}`)).slice(0, 6),
         nearMatches: [],
+        otherSubjectContainingMatches: [],
+        matchMetaById: {},
         missingRefs: [],
         intent,
       };
     }
-    return { exactMatches: [], nearMatches: [], missingRefs: [], intent };
+    return { exactMatches: [], nearMatches: [], otherSubjectContainingMatches: [], matchMetaById: {}, missingRefs: [], intent };
   }
 
   // Case 4: General keyword/subject match (strict scoring so unrelated files never leak!)
@@ -633,7 +922,7 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
     .sort((a, b) => b.score - a.score);
 
   if (scored.length === 0) {
-    return { exactMatches: [], nearMatches: [], missingRefs: [], intent };
+    return { exactMatches: [], nearMatches: [], otherSubjectContainingMatches: [], matchMetaById: {}, missingRefs: [], intent };
   }
 
   const topScore = scored[0].score;
@@ -646,6 +935,8 @@ export function matchUploadedFilesDetailed<T extends SearchableUploadItem>(
   return {
     exactMatches: strict,
     nearMatches: [],
+    otherSubjectContainingMatches: [],
+    matchMetaById: {},
     missingRefs: [],
     intent,
   };
