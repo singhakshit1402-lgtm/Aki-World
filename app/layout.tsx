@@ -62,10 +62,10 @@ export const metadata: Metadata = {
     locale: 'en_IN',
     images: [
       {
-        url: 'https://ki-world.vercel.app/icon-512.png',
-        width: 512,
-        height: 512,
-        alt: 'ABES Campus Oracle Logo',
+        url: 'https://ki-world.vercel.app/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
       },
     ],
   },
@@ -74,7 +74,7 @@ export const metadata: Metadata = {
     title: 'ABES Campus Oracle — Smart Student Portal & AI Hub',
     description:
       'Papers Hub, Bunk Master, Assignments, Live Timetable & Hinglish AI for ABES Engineering College.',
-    images: ['https://ki-world.vercel.app/icon-512.png'],
+    images: ['https://ki-world.vercel.app/og-image.png'],
   },
   robots: {
     index: true,

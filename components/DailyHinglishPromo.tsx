@@ -125,13 +125,25 @@ const DAILY_HINGLISH_PROMOS: PromoItem[] = [
     cta: 'Open Bunk Master',
     target: 'bunk_sgpa',
   },
+  {
+    id: 'p15',
+    badge: 'GOLDEN OLDIES',
+    title: 'Kishore Kumar, Rafi & Lata ji ka naya playlist live!',
+    body: 'Music Studio kholo aur Golden Oldies & Retro Legends playlist me timeless classics bina ads suno.',
+    cta: 'Retro Bajao',
+    target: 'playlists',
+  },
 ];
 
-const PROMO_STORAGE_KEY = 'ika_daily_hinglish_promo_v1';
+const PROMO_STORAGE_KEY = 'ika_daily_hinglish_promo_v2';
+const MAX_DAILY_NOTIFS = 3;
+const MIN_COOLDOWN_MS = 210 * 60 * 1000; // 3.5 hours minimum gap so it never feels spammy
 
 interface StoredPromoState {
-  lastShownDay: string; // YYYY-MM-DD (IST)
-  scheduledMin: number; // minutes since midnight IST
+  day: string; // YYYY-MM-DD (IST)
+  firedSlots: string[]; // e.g. ['morning', 'afternoon', 'evening']
+  lastShownTs: number; // epoch ms
+  mutedDay?: string; // user clicked "Aaj band karo"
   usedIds: string[];
 }
 
@@ -143,16 +155,17 @@ function getIstNowParts() {
   return { ymd, mins, isWeekend };
 }
 
-function pickRandomFreeMinute(isWeekend: boolean): number {
+function getActiveCalmSlot(mins: number, isWeekend: boolean): string | null {
   if (isWeekend) {
-    // 10:00 AM to 8:30 PM IST
-    return 600 + Math.floor(Math.random() * 630);
+    if (mins >= 600 && mins <= 750) return 'morning'; // 10:00 AM - 12:30 PM
+    if (mins >= 810 && mins <= 990) return 'afternoon'; // 1:30 PM - 4:30 PM
+    if (mins >= 1050 && mins <= 1305) return 'evening'; // 5:30 PM - 9:45 PM
+    return null;
   }
-  // 35% lunch break (12:30–13:05), 65% evening free time (16:40–21:30)
-  if (Math.random() < 0.35) {
-    return 750 + Math.floor(Math.random() * 35);
-  }
-  return 1000 + Math.floor(Math.random() * 290);
+  if (mins >= 480 && mins <= 675) return 'morning'; // 8:00 AM - 11:15 AM
+  if (mins >= 745 && mins <= 885) return 'afternoon'; // 12:25 PM - 2:45 PM
+  if (mins >= 1010 && mins <= 1335) return 'evening'; // 4:50 PM - 10:15 PM
+  return null;
 }
 
 interface DailyHinglishPromoProps {
@@ -164,6 +177,21 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
   const [visiblePromo, setVisiblePromo] = useState<PromoItem | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
 
+  const muteForToday = () => {
+    try {
+      const { ymd } = getIstNowParts();
+      const raw = window.localStorage.getItem(PROMO_STORAGE_KEY);
+      const prev: StoredPromoState = raw
+        ? (JSON.parse(raw) as StoredPromoState)
+        : { day: ymd, firedSlots: [], lastShownTs: 0, usedIds: [] };
+      window.localStorage.setItem(
+        PROMO_STORAGE_KEY,
+        JSON.stringify({ ...prev, day: ymd, mutedDay: ymd })
+      );
+    } catch {}
+    setVisiblePromo(null);
+  };
+
   useEffect(() => {
     if (!active || typeof window === 'undefined') return;
 
@@ -171,24 +199,28 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
       try {
         const { ymd, mins, isWeekend } = getIstNowParts();
         const raw = window.localStorage.getItem(PROMO_STORAGE_KEY);
-        let state: StoredPromoState = raw
-          ? (JSON.parse(raw) as StoredPromoState)
-          : { lastShownDay: '', scheduledMin: pickRandomFreeMinute(isWeekend), usedIds: [] };
+        const parsed = raw ? (JSON.parse(raw) as StoredPromoState) : null;
+        const state: StoredPromoState =
+          parsed && parsed.day === ymd
+            ? parsed
+            : {
+                day: ymd,
+                firedSlots: [],
+                lastShownTs: parsed?.lastShownTs || 0,
+                mutedDay: parsed?.mutedDay,
+                usedIds: Array.isArray(parsed?.usedIds) ? parsed.usedIds : [],
+              };
 
-        if (state.lastShownDay === ymd) return;
+        if (state.mutedDay === ymd) return;
 
-        // Pick a fresh random free-time slot if not yet set for today (only wait if still earlier than slot)
-        if (!state.scheduledMin || state.scheduledMin < 600 || state.scheduledMin > 1320) {
-          state = { ...state, scheduledMin: pickRandomFreeMinute(isWeekend) };
-          window.localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(state));
-        }
+        const firedSlots = Array.isArray(state.firedSlots) ? state.firedSlots : [];
+        if (firedSlots.length >= MAX_DAILY_NOTIFS) return;
 
-        const inFreeWindow = isWeekend
-          ? mins >= 600 && mins <= 1320
-          : (mins >= 750 && mins <= 790) || (mins >= 1000 && mins <= 1350);
+        const slot = getActiveCalmSlot(mins, isWeekend);
+        if (!slot || firedSlots.includes(slot)) return;
 
-        // Trigger once user reaches today's random free time (or evening free window if opened later)
-        if (!inFreeWindow || mins < state.scheduledMin) return;
+        // Enforce minimum 3.5h cooldown so notifications feel natural & never annoying
+        if (state.lastShownTs && Date.now() - state.lastShownTs < MIN_COOLDOWN_MS) return;
 
         const used = Array.isArray(state.usedIds) ? state.usedIds : [];
         let pool = DAILY_HINGLISH_PROMOS.filter((p) => !used.includes(p.id));
@@ -197,8 +229,10 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
         }
         const chosen = pool[Math.floor(Math.random() * pool.length)];
         const nextState: StoredPromoState = {
-          lastShownDay: ymd,
-          scheduledMin: state.scheduledMin,
+          day: ymd,
+          firedSlots: [...firedSlots, slot],
+          lastShownTs: Date.now(),
+          mutedDay: state.mutedDay,
           usedIds: pool.length === DAILY_HINGLISH_PROMOS.length ? [chosen.id] : [...used, chosen.id],
         };
         window.localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(nextState));
@@ -215,13 +249,13 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
                       body: chosen.body,
                       icon: '/icon-192.png',
                       badge: '/icon-192.png',
-                      tag: `ika-daily-${ymd}`,
+                      tag: `ika-daily-${ymd}-${slot}`,
                     });
                   }
                   new Notification(`✨ ${chosen.title}`, {
                     body: chosen.body,
                     icon: '/icon-192.png',
-                    tag: `ika-daily-${ymd}`,
+                    tag: `ika-daily-${ymd}-${slot}`,
                   });
                 })
                 .catch(() => {});
@@ -229,7 +263,7 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
               new Notification(`✨ ${chosen.title}`, {
                 body: chosen.body,
                 icon: '/icon-192.png',
-                tag: `ika-daily-${ymd}`,
+                tag: `ika-daily-${ymd}-${slot}`,
               });
             }
           } catch {}
@@ -238,8 +272,8 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
     };
 
     const initTimer = window.setTimeout(checkAndMaybeShow, 2500);
-    // Low-frequency local check every 15 mins (0 server calls!)
-    const poll = window.setInterval(checkAndMaybeShow, 15 * 60 * 1000);
+    // Low-frequency local check every 12 mins (0 server calls!)
+    const poll = window.setInterval(checkAndMaybeShow, 12 * 60 * 1000);
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(poll);
@@ -292,6 +326,13 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
             className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
           >
             Baad mein
+          </button>
+          <button
+            type="button"
+            onClick={muteForToday}
+            className="text-[10px] text-slate-500 hover:text-slate-300 cursor-pointer"
+          >
+            Aaj band karo
           </button>
         </div>
       </div>

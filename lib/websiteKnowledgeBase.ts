@@ -259,12 +259,29 @@ ${pulse.upcomingHoliday ? `- Next Holiday: ${pulse.upcomingHoliday}\n` : ''}- ${
 const LOCAL_SEARCH_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'about', 'from', 'into', 'that', 'this', 'what', 'which',
   'when', 'where', 'why', 'how', 'who', 'explain', 'define', 'definition', 'meaning',
-  'formula', 'calculate', 'find', 'solve', 'question', 'topic', 'value', 'factor',
-  'quality', 'parallel', 'series', 'frequency', 'resonant', 'resonance', 'circuit',
-  'unit', 'kya', 'hai', 'hota', 'kaise', 'batao', 'samjhao', 'dikhao', 'bare', 'mein',
+  'formula', 'calculate', 'find', 'solve', 'solving', 'solution', 'solutions', 'question',
+  'topic', 'value', 'factor', 'quality', 'parallel', 'series', 'frequency', 'resonant',
+  'resonance', 'circuit', 'circuits', 'unit', 'kya', 'hai', 'hota', 'kaise', 'batao',
+  'samjhao', 'dikhao', 'bare', 'mein', 'assignment', 'assign', 'asignment', 'assignments',
+  'electrical', 'bee', 'physics', 'maths', 'math', 'cpp', 'electronics', 'mechanical',
+  'chemistry', 'evs', 'sheet', 'sheets', 'homework', 'numerical', 'numericals', 'derive',
+  'derivation', 'lab', 'experiment', 'expt', 'exp', 'paper', 'papers', 'code', 'program',
+  'karo', 'kardo', 'krdo', 'karna', 'karne', 'dedo', 'dena', 'bhejo', 'please', 'plz',
+  'pls', 'bhai', 'bro', 'help', 'mujhe', 'maine', 'mera', 'meri', 'mere', 'wala', 'waala',
+  'all', 'full', 'complete', 'pdf', 'file', 'files', 'kaha', 'kahan', 'ko', 'ka',
+  'ki', 'ke', 'se', 'me', 'pe', 'par', 'and', 'or', 'to', 'in', 'on', 'of', 'is', 'it',
+  'be', 'by', 'at', 'as', 'ee', 'ai',
 ]);
 
-/** Fast offline keyword retriever strictly scoped to campus sections (never hijacks general science/engineering queries). */
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholeWord(haystack: string, token: string): boolean {
+  return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(token)}(?:$|[^a-z0-9])`, 'i').test(haystack);
+}
+
+/** Fast offline keyword retriever strictly scoped to campus sections (never hijacks general science/assignment solve queries). */
 export function searchWebsiteKnowledgeLocal(
   query: string,
   limit = 3,
@@ -276,7 +293,7 @@ export function searchWebsiteKnowledgeLocal(
       qLower
         .replace(/[^a-z0-9\s.+_-]/g, ' ')
         .split(/\s+/)
-        .filter((t) => t.length >= 2 && !LOCAL_SEARCH_STOPWORDS.has(t))
+        .filter((t) => t.length >= 3 && !LOCAL_SEARCH_STOPWORDS.has(t))
     )
   );
   if (!tokens.length) return [];
@@ -299,23 +316,23 @@ export function searchWebsiteKnowledgeLocal(
       const contentL = cleanContent.toLowerCase();
       let score = 0;
       let directHeaderHits = 0;
-      let contentHits = 0;
+      let distinctContentTokens = 0;
       for (const tok of tokens) {
-        if (titleL.includes(tok)) {
+        if (hasWholeWord(titleL, tok)) {
           score += 10;
           directHeaderHits++;
         }
-        if (tagsL.includes(tok)) {
+        if (hasWholeWord(tagsL, tok)) {
           score += 8;
           directHeaderHits++;
         }
-        if (contentL.includes(tok)) {
+        if (hasWholeWord(contentL, tok)) {
           score += 4;
-          contentHits++;
+          distinctContentTokens++;
         }
       }
       const isStrongPortalMatch =
-        (directHeaderHits >= 1 && score >= 12) || contentHits >= 3;
+        (directHeaderHits >= 1 && score >= 14) || distinctContentTokens >= 3;
       return { sec: { ...sec, content: cleanContent }, score, isStrongPortalMatch };
     })
     .filter((item) => item.isStrongPortalMatch)

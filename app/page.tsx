@@ -3638,7 +3638,17 @@ function toUnicodeScript(raw: string, map: Record<string, string>, fallbackPrefi
 }
 
 function humanizeMathExpression(input: string): string {
-  let out = input
+  // Temporarily shield inline code spans, URLs, markdown links/images, and file paths containing underscores (e.g. /btech_syllabus.pdf)
+  const shielded: string[] = [];
+  let out = input.replace(
+    /(`[^`]+`|!?\[[^\]]*\]\([^)]*\)|https?:\/\/[^\s)]+|\/[a-zA-Z0-9._\-/]+\.(?:pdf|png|jpe?g|webp|svg|gif|txt|csv|json|cpp|py|js|tsx?|html|css|docx?)|[a-zA-Z0-9._\-]+_[a-zA-Z0-9._\-]+\.(?:pdf|png|jpe?g|webp|svg|txt|csv|json|cpp|py|js|tsx?|html|css|docx?))/gi,
+    (m) => {
+      const idx = shielded.push(m) - 1;
+      return `\u0000SHIELD_${idx}\u0000`;
+    }
+  );
+
+  out = out
     .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
     .replace(/\\\[([\s\S]*?)\\\]/g, '$1')
     .replace(/\\\(([\s\S]*?)\\\)/g, '$1')
@@ -3720,6 +3730,9 @@ function humanizeMathExpression(input: string): string {
     .replace(/_\{([^{}]+)\}/g, (_, g: string) => toUnicodeScript(g.trim(), SUB_MAP, '_'))
     .replace(/_([0-9a-z])/g, (_, g: string) => SUB_MAP[g] ?? `_${g}`);
 
+  // Restore shielded URLs, markdown image/link paths, inline code, and filenames intact
+  out = out.replace(/\u0000SHIELD_(\d+)\u0000/g, (_, idxStr: string) => shielded[Number(idxStr)] ?? '');
+
   return out;
 }
 
@@ -3784,8 +3797,8 @@ const FormattedMessage = React.memo(function FormattedMessage({
       const imgMatch = part.match(/^!\[(.*?)\]\((.*?)\)$/);
       if (imgMatch && isSafeHrefOrSrc(imgMatch[2])) {
         return (
-          <span key={idx} className="inline-block my-2 max-w-[220px] rounded-2xl overflow-hidden border border-white/20 shadow-xl bg-black/40 align-middle">
-            <img src={imgMatch[2]} alt={imgMatch[1]} loading="lazy" className="w-full h-auto object-cover" />
+          <span key={idx} className="inline-block my-2 mr-2 max-w-[180px] sm:max-w-[210px] rounded-2xl overflow-hidden border border-white/20 shadow-xl bg-black/40 align-middle">
+            <img src={imgMatch[2]} alt={imgMatch[1]} loading="lazy" className="w-full h-auto max-h-[230px] object-cover object-top" />
           </span>
         );
       }
@@ -17566,124 +17579,13 @@ export default function CampusAIChat() {
           }}
         />
 
-        {/* LOCKED BOTTOM CHAT BAR: ALWAYS ON DESKTOP INNER PAGES, FOCUSABLE CHAT MODE ON MOBILE */}
-        {currentWindow !== 'home' && (
-          <footer
-            className={`flex-shrink-0 ${
-              currentWindow === 'chat' ? 'flex' : 'hidden md:flex'
-            } ${globalBgColor} border-t border-white/[0.1] p-2.5 sm:p-3.5 z-20 min-h-[60px] items-center w-full relative pb-[max(0.625rem,env(safe-area-inset-bottom))]`}
-          >
-            {input.trimStart().startsWith('/') && (
-              <div className="absolute bottom-16 left-0 right-0 px-3 pointer-events-none z-40">
-                <div className="pointer-events-auto">
-                  <SlashCommandPopover
-                    query={input}
-                    onPrefill={(q) => {
-                      handleInputChange(q);
-                      footerInputRef.current?.focus();
-                    }}
-                    onRun={(q) => void sendQuery(q, true)}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="relative w-full max-w-4xl mx-auto">
-              {chatAttachment && (
-                <div className="mb-2 px-3 py-1.5 rounded-xl bg-black/85 border border-emerald-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] shadow-xl">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {chatAttachment.previewUrl ? (
-                      <img src={chatAttachment.previewUrl} alt="" className="w-7 h-7 rounded-lg object-cover border border-white/25 flex-shrink-0" />
-                    ) : (
-                      <span>📄</span>
-                    )}
-                    <span className="font-semibold text-white truncate">{chatAttachment.name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 font-mono text-[10px] flex-shrink-0">
-                      {chatAttachment.sizeLabel} • Direct AI
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setChatAttachment(null)}
-                    className="text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer flex-shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-              {currentWindow === 'chat' && (
-                <div className="hidden md:block">
-                  <RyukChatboxPerch
-                    themeVariant={activePortalTheme}
-                    placement="chatbar"
-                    hasMusicBar={Boolean(playingTrack || isTrackLoading)}
-                  />
-                </div>
-              )}
-              <form onSubmit={handleSubmit} className="modern-composer relative z-10 w-full flex items-center gap-1 rounded-[26px] px-3.5 sm:px-4 py-1.5 overflow-hidden">
-              <div aria-hidden="true" className="modern-composer-beam" />
-              <input
-                ref={footerInputRef}
-                type="text"
-                aria-label="Ask Campus AI anything"
-                value={input}
-                onChange={(e) => handleInputChange(e.target.value)}
-                placeholder={
-                  currentUser
-                    ? isBoss
-                      ? 'Ask Gemini anything, snap photo, or type /...'
-                      : `Ask anything, ${currentUser.name.split(' ')[0]}...`
-                    : 'Ask anything...'
-                }
-                className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-base sm:text-sm text-white placeholder-slate-400 outline-none"
-              />
-              {currentWindow === 'chat' && isAgrimaUser && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => launchSphereConstellation(false)}
-                  title="Replay Agrima Constellation"
-                  className="h-8 px-2.5 mr-0.5 rounded-full bg-pink-500/15 hover:bg-pink-500/25 border border-pink-400/35 text-[11px] font-medium text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
-                >
-                  <IconSparkles className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Agrima</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => chatFileInputRef.current?.click()}
-                disabled={isLoading || isPreparingAttachment}
-                title="Attach Photo, PDF or Notes to explain in Hinglish (Zero Cloud Storage)"
-                aria-label="Attach photo or file to explain in chat"
-                className="w-8 h-8 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
-              >
-                <IconPaperclip className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => chatCameraInputRef.current?.click()}
-                disabled={isLoading || isPreparingAttachment}
-                title="Click Camera Photo to explain or solve"
-                aria-label="Click camera photo to explain in chat"
-                className="w-8 h-8 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
-              >
-                <IconCamera className="w-4 h-4" />
-              </button>
-              <button
-                type="submit"
-                aria-label="Send message"
-                disabled={(!input.trim() && !chatAttachment) || isLoading || isPreparingAttachment}
-                className="bg-white text-slate-950 hover:bg-slate-100 disabled:bg-white/10 disabled:text-slate-500 w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
-              >
-                <IconArrowUp className="w-4 h-4" />
-              </button>
-            </form>
-            </div>
-          </footer>
-        )}
-
-        {/* FLOATING GLASS LAPTOP / DESKTOP BOTTOM DOCK (INSPIRED BY MOBILE DOCK) */}
+        {/* FLOATING GLASS LAPTOP / DESKTOP BOTTOM DOCK — ON HOME: BOTTOM; ON INNER TILES: ABOVE CHAT BAR (RECIPROCAL) */}
         {currentWindow !== 'chat' && (
-          <div className="hidden md:flex flex-shrink-0 justify-center px-6 pt-1 pb-3 z-30 pointer-events-none">
+          <div
+            className={`hidden md:flex flex-shrink-0 justify-center px-6 pt-1 ${
+              currentWindow === 'home' ? 'pb-3' : 'pb-1.5'
+            } z-30 pointer-events-none`}
+          >
             <nav
               aria-label="Desktop Quick Navigation"
               data-testid="desktop-bottom-nav"
@@ -17840,6 +17742,122 @@ export default function CampusAIChat() {
               </button>
             </nav>
           </div>
+        )}
+
+        {/* LOCKED BOTTOM CHAT BAR: ALWAYS BELOW DOCK ON DESKTOP INNER PAGES, FOCUSABLE CHAT MODE ON MOBILE */}
+        {currentWindow !== 'home' && (
+          <footer
+            data-testid="bottom-chat-footer"
+            className={`flex-shrink-0 ${
+              currentWindow === 'chat' ? 'flex' : 'hidden md:flex'
+            } ${globalBgColor} border-t border-white/[0.1] px-2.5 sm:px-3.5 py-2.5 z-20 min-h-[58px] items-center w-full relative pb-[max(0.625rem,env(safe-area-inset-bottom))]`}
+          >
+            {input.trimStart().startsWith('/') && (
+              <div className="absolute bottom-16 left-0 right-0 px-3 pointer-events-none z-40">
+                <div className="pointer-events-auto">
+                  <SlashCommandPopover
+                    query={input}
+                    onPrefill={(q) => {
+                      handleInputChange(q);
+                      footerInputRef.current?.focus();
+                    }}
+                    onRun={(q) => void sendQuery(q, true)}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="relative w-full max-w-4xl mx-auto">
+              {chatAttachment && (
+                <div className="mb-2 px-3 py-1.5 rounded-xl bg-black/85 border border-emerald-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] shadow-xl">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {chatAttachment.previewUrl ? (
+                      <img src={chatAttachment.previewUrl} alt="" className="w-7 h-7 rounded-lg object-cover border border-white/25 flex-shrink-0" />
+                    ) : (
+                      <span>📄</span>
+                    )}
+                    <span className="font-semibold text-white truncate">{chatAttachment.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 font-mono text-[10px] flex-shrink-0">
+                      {chatAttachment.sizeLabel} • Direct AI
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChatAttachment(null)}
+                    className="text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer flex-shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+              {currentWindow === 'chat' && (
+                <div className="hidden md:block">
+                  <RyukChatboxPerch
+                    themeVariant={activePortalTheme}
+                    placement="chatbar"
+                    hasMusicBar={Boolean(playingTrack || isTrackLoading)}
+                  />
+                </div>
+              )}
+              <form onSubmit={handleSubmit} className="modern-composer relative z-10 w-full flex items-center gap-1 rounded-[26px] px-3.5 sm:px-4 py-1.5 overflow-hidden">
+              <div aria-hidden="true" className="modern-composer-beam" />
+              <input
+                ref={footerInputRef}
+                type="text"
+                aria-label="Ask Campus AI anything"
+                value={input}
+                onChange={(e) => handleInputChange(e.target.value)}
+                placeholder={
+                  currentUser
+                    ? isBoss
+                      ? 'Ask Gemini anything, snap photo, or type /...'
+                      : `Ask anything, ${currentUser.name.split(' ')[0]}...`
+                    : 'Ask anything...'
+                }
+                className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-base sm:text-sm text-white placeholder-slate-400 outline-none"
+              />
+              {currentWindow === 'chat' && isAgrimaUser && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => launchSphereConstellation(false)}
+                  title="Replay Agrima Constellation"
+                  className="h-8 px-2.5 mr-0.5 rounded-full bg-pink-500/15 hover:bg-pink-500/25 border border-pink-400/35 text-[11px] font-medium text-pink-100 transition cursor-pointer active:scale-95 flex items-center gap-1 flex-shrink-0"
+                >
+                  <IconSparkles className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Agrima</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => chatFileInputRef.current?.click()}
+                disabled={isLoading || isPreparingAttachment}
+                title="Attach Photo, PDF or Notes to explain in Hinglish (Zero Cloud Storage)"
+                aria-label="Attach photo or file to explain in chat"
+                className="w-8 h-8 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
+              >
+                <IconPaperclip className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => chatCameraInputRef.current?.click()}
+                disabled={isLoading || isPreparingAttachment}
+                title="Click Camera Photo to explain or solve"
+                aria-label="Click camera photo to explain in chat"
+                className="w-8 h-8 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
+              >
+                <IconCamera className="w-4 h-4" />
+              </button>
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={(!input.trim() && !chatAttachment) || isLoading || isPreparingAttachment}
+                className="bg-white text-slate-950 hover:bg-slate-100 disabled:bg-white/10 disabled:text-slate-500 w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer flex-shrink-0 active:scale-90"
+              >
+                <IconArrowUp className="w-4 h-4" />
+              </button>
+            </form>
+            </div>
+          </footer>
         )}
       </div>
         </>

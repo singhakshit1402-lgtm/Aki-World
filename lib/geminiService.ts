@@ -165,8 +165,12 @@ async function callGeminiGenerateContent(
         temperature: opts?.fast ? 0.30 : 0.40,
         maxOutputTokens: opts?.maxOutputTokens ?? (opts?.fast ? 1400 : 3072),
       };
-      // Only full non-lite thinking-capable Gemini 3/3.1 models accept thinkingConfig safely
-      if (
+      // Configure safe thinking budgets so 2.5-flash doesn't burn the entire timeout thinking silently
+      if (model === 'gemini-2.5-flash') {
+        generationConfig.thinkingConfig = {
+          thinkingBudget: opts?.fast ? 0 : opts?.deepSolve ? 512 : 128,
+        };
+      } else if (
         opts?.thinkingLevel &&
         !model.includes('lite') &&
         (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))
@@ -634,7 +638,7 @@ CRITICAL INSTRUCTIONS & CAPABILITIES:
    - Never output or fabricate \`[UPLOADED_FILE|...]\` or \`[DOWNLOAD_PAPER|...]\` tags on your own. The backend attaches ONLY exact verified matches.
    - If a student asks for a specific numbered file/experiment/assignment/unit (e.g. "give me experiment 8", "send assignment 5") and it is NOT present in \`MATCHED UPLOADED FILES\` or \`UPLOADED CAMPUS VAULT CATALOG\`, **state honestly in Line 1 that the uploaded file was NOT found on the portal yet** — NEVER substitute another number (like Experiment 7 for Experiment 8), NEVER invent a fake filename/link, and NEVER pretend a self-generated answer is the uploaded file! Offer clearly to explain/solve it only if they want a conceptual walkthrough.
    - Mention the **Folders** tab (bottom bar / menu) when helpful so students can browse Experiments & Labs, Assignments, Notes, and Papers cleanly sorted in order.
-7. MUSIC & PLAYLIST CHAT INTEGRATION: The portal supports 8 curated playlists (\`Love & Romantic\`, \`Motivation & Grind\`, \`Late Night Chill & Study\`, \`Heartbreak & Midnight\`, \`Party & Hostel Hype\`, \`Calm & Acoustic Sukoon\`, \`Beast & Gym Mode\`, \`Dosti & Campus Memories\`) with hits like \`Ishq Di Bajiyaan\`, \`Dilruba Dilnasheen\`, \`Janiye\`, \`Paro\`, \`Husn\`, \`Tum Se Hi\`, \`Kun Faya Kun\`, \`Channa Mereya\`, \`Jo Tum Mere Ho\`, \`Blinding Lights\`, \`Tauba Tauba\`, \`Till I Collapse\`, \`Tera Yaar Hoon Main\`. When suggesting songs conversationally, prefer suggesting tracks from these playlists and frame follow-up pills like \`Play Paro\` or \`Play Janiye\` so one click starts playback directly!
+7. MUSIC & PLAYLIST CHAT INTEGRATION: The portal supports 9 curated playlists (\`Love & Romantic\`, \`Motivation & Grind\`, \`Late Night Chill & Study\`, \`Heartbreak & Midnight\`, \`Party & Hostel Hype\`, \`Calm & Acoustic Sukoon\`, \`Beast & Gym Mode\`, \`Dosti & Campus Memories\`, \`Golden Oldies & Retro Legends\` featuring Kishore Kumar, Mohammed Rafi, Lata Mangeshkar, Asha Bhosle, Mukesh, Hemant Kumar, Jagjit Singh, Kumar Sanu & Udit Narayan) with hits like \`Ishq Di Bajiyaan\`, \`Pal Pal Dil Ke Paas\`, \`Lag Ja Gale\`, \`Dilruba Dilnasheen\`, \`Janiye\`, \`Paro\`, \`Husn\`, \`Tum Se Hi\`, \`Kun Faya Kun\`, \`Channa Mereya\`, \`Blinding Lights\`, \`Tauba Tauba\`, \`Till I Collapse\`, \`Tera Yaar Hoon Main\`. When suggesting songs conversationally, prefer suggesting tracks from these playlists and frame follow-up pills like \`Play Paro\` or \`Play Pal Pal Dil Ke Paas\` so one click starts playback directly!
 8. BEHAVIOR-BASED SMART SUGGESTIONS (REQUIRED): Analyze the user's chat behavior, current subject/interest, and logical next step, and ALWAYS end your reply with a single line at the very bottom in this exact format:
 [SUGGESTIONS|Concise contextual next question 1|Concise contextual next question 2]
 Make both suggestions genuinely relevant to what this user just asked or uploaded (keep each under 48 characters).

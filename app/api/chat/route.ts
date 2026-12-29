@@ -32,6 +32,7 @@ import {
   matchLearnedKnowledge,
   saveLearnedFactsAsync,
 } from '@/lib/learnedKnowledgeStore';
+import { attachFacultyPhotosIfRelevant } from '@/lib/facultyPhotos';
 import {
   getFullWebsiteKnowledgeDigest,
   searchWebsiteKnowledgeLocal,
@@ -2422,12 +2423,15 @@ export async function POST(req: NextRequest) {
 
       if (geminiResult.reply) {
         const assistantReply = geminiResult.reply;
-        const safeReply = redactConfidentialIdentity(
-          redactPrivateStudentForNonBoss(
-            `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
-            isBoss
-          ),
-          rawQuery
+        const safeReply = attachFacultyPhotosIfRelevant(
+          rawQuery,
+          redactConfidentialIdentity(
+            redactPrivateStudentForNonBoss(
+              `${assistantReply}${cppPdfBlock}${fileTagsBlock}`,
+              isBoss
+            ),
+            rawQuery
+          )
         );
 
         // Auto-learning from regular user chat inputs is disabled to save Gemini quota & Upstash bandwidth.
@@ -2530,23 +2534,65 @@ export async function POST(req: NextRequest) {
     }
 
     // Smart Non-Gemini Fallback against extracted Learned Knowledge or Full Website Knowledge Base
-    const siteHits = searchWebsiteKnowledgeLocal(rawQuery, 2, isBoss);
-    if (siteHits.length > 0 || staticDocCandidates.length > 0) {
+    // NEVER hijack assignment/numerical/solving queries with unrelated Academic Calendar or Faculty Profiles!
+    const isSolveOrAssignmentQuery =
+      Boolean(ephemeralAttachment) ||
+      fileIntent.mode === 'solve_or_explain' ||
+      /\b(solve|solving|derive|derivation|numerical|numericals|calculate|prove|program|code|write\s+a\s+program|assignment|assign|asignment|question\s*\d|q\.?\s*\d)\b/i.test(
+        rawQuery
+      );
+
+    // If Gemini was unavailable on an EE / C++ assignment solve request with no attachment, offer the real assignment PDFs cleanly.
+    if (isSolveOrAssignmentQuery && !ephemeralAttachment) {
+      const emergencyDocs: Array<{ label: string; url: string }> = [];
+      if (/\b(ee|bee|electrical|25el101)\b/i.test(rawQuery) && /\b(assignment|assign|asignment|unit[\s\-]*2|sheet)\b/i.test(rawQuery)) {
+        emergencyDocs.push(
+          { label: '⚡ EE Unit-2 Solved Assignment (PDF)', url: '/ee_assignment_2_solutions.pdf' },
+          { label: '⚡ EE Unit-2 Official Assignment (PDF)', url: '/Assignment_Unit-2_EE.pdf' }
+        );
+      } else if (/\b(cpp|c\+\+|25cs101)\b/i.test(rawQuery) && /\b(assignment|assign|asignment|sheet)\b/i.test(rawQuery)) {
+        emergencyDocs.push(
+          { label: '📘 C++ Solved Assignment No. 2 (PDF)', url: '/cpp_assignment_2.pdf' },
+          { label: '📙 C++ Solved Assignment No. 3 (PDF)', url: '/cpp_assignment_3.pdf' }
+        );
+      }
+      if (emergencyDocs.length > 0) {
+        const docTags = emergencyDocs.map((d) => `\n[DOWNLOAD_PAPER|${d.label}|${d.url}]`).join('');
+        return NextResponse.json({
+          reply: formatRoleReply(
+            `⚡ **Direct Solved Assignment PDFs Ready** *(Live AI abhi busy/temporarily unavailable tha${geminiError ? ` — \`${geminiError.slice(0, 90)}\`` : ''}):*\n\nMaine tumhare liye unrelated Academic Calendar ya Faculty Profile skip karke seedhe official Assignment & Solved PDF attach kar diye hain!${docTags}\n\n💡 *Agar koi specific question (ya nayi assignment photo/PDF) step-by-step solve karwana ho toh seedha **photo attach** karke ya question paste karke bhejo.*`,
+            'Solve Q-Factor of parallel RLC',
+            'Show all uploaded files 📂'
+          ),
+          geminiActive: false,
+          geminiConfigured: geminiActive,
+          geminiError,
+          learnedCount: visibleLearnedTotal,
+          useLocalFallback: false,
+        });
+      }
+    }
+
+    const siteHits = isSolveOrAssignmentQuery ? [] : searchWebsiteKnowledgeLocal(rawQuery, 2, isBoss);
+    if (siteHits.length > 0 || (!isSolveOrAssignmentQuery && staticDocCandidates.length > 0)) {
       const combinedSite = siteHits.map((s) => `### ${s.title}\n${s.content.slice(0, 750)}`).join('\n\n---\n\n');
       const baseText = combinedSite
         ? `🏛️✨ **Portal Knowledge Match Found:**\n\n${combinedSite}${cppPdfBlock}`
         : `📄✨ **Official Campus Document / Resource Ready:**${cppPdfBlock}\n\n*Neeche button par tap karke direct **View** ya **Download** kar lo!* 👇`;
       return NextResponse.json({
-        reply: redactConfidentialIdentity(
-          redactPrivateStudentForNonBoss(
-            formatRoleReply(
-              baseText,
-              'Show all faculty',
-              "Tea Men's Cafe ka menu dikhao ☕"
+        reply: attachFacultyPhotosIfRelevant(
+          rawQuery,
+          redactConfidentialIdentity(
+            redactPrivateStudentForNonBoss(
+              formatRoleReply(
+                baseText,
+                'Show all faculty',
+                "Tea Men's Cafe ka menu dikhao ☕"
+              ),
+              isBoss
             ),
-            isBoss
-          ),
-          rawQuery
+            rawQuery
+          )
         ),
         geminiActive: false,
         geminiConfigured: geminiActive,
@@ -2561,17 +2607,21 @@ export async function POST(req: NextRequest) {
       reply: formatRoleReply(
         `${
           geminiActive
-            ? `⚠️ **Gemini API temporarily failed** (${geminiError || 'rate limit/network'}) — running offline Portal Knowledge Brain.`
+            ? `⚠️ **Live AI Solver abhi busy / temporarily unavailable hai** (\`${(geminiError || 'rate limit / timeout').slice(0, 140)}\`).\n\n${
+                isSolveOrAssignmentQuery
+                  ? `Maine jaan-bujhkar unrelated **Academic Calendar / Faculty Info** return nahi kiya! Thodi der baad dobara try karo, ya sawaal ka **clear photo / exact text** bhej do (e.g. *"Solve Q1: Find current I in 20V circuit..."*).`
+                  : `Running offline Portal Knowledge Brain.`
+              }`
             : `⚡ **Offline Portal Brain Active** (\`GEMINI_API_KEY\` abhi server env me set nahi hai).\n\nTopic ***"${rawQuery.trim()}"*** hamare offline campus dataset me nahi mila. Agar \`GEMINI_API_KEY\` set ho jaye toh Gemini har world/study topic + poori website data + uploaded files se answer aur continuous learning karega!`
         }\n\n• 📂 **Uploaded Files Search:** *"Show all uploaded files"* ya uploaded notes ka naam likho!\n• 🍔 **Canteen Menus, Live Timetables, Academic Calendar & Past Solved Papers:** Seedhe poochho!`,
         'Show all uploaded files 📂',
-        'Boys hostel waali canteen ka menu dikhao 🍔'
+        'EE Unit-2 Solved Assignment PDF dikhao ⚡'
       ),
       geminiActive: false,
       geminiConfigured: geminiActive,
       geminiError,
       learnedCount: visibleLearnedTotal,
-      useLocalFallback: true,
+      useLocalFallback: !isSolveOrAssignmentQuery,
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

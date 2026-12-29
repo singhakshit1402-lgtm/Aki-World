@@ -218,6 +218,39 @@ export const STUDENT_MOOD_PLAYLISTS: MoodPlaylist[] = [
       { id: 'nos-10', moodId: 'nostalgia', title: 'A Sky Full of Stars', artist: 'Coldplay', sourceInfo: 'Ghost Stories', industry: 'English Famous', query: 'A Sky Full of Stars Coldplay' },
     ],
   },
+  {
+    id: 'retro',
+    name: 'Golden Oldies & Retro Legends',
+    icon: '📻',
+    tagline: 'Kishore Kumar, Rafi, Lata, Mukesh, Jagjit Singh & 90s timeless melodies',
+    studentScene: 'Chai Break • Late Evening • Timeless Retro Vibes',
+    accentGradient: 'from-amber-950/80 via-yellow-950/45 to-stone-950/85',
+    borderAccent: 'border-amber-400/50 hover:border-amber-300/80',
+    badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
+    mixQuery: 'Kishore Kumar Mere Sapnon Ki Rani Pal Pal Dil Ke Paas Mohammed Rafi Lata Mangeshkar Lag Ja Gale Mukesh Jagjit Singh',
+    songs: [
+      { id: 'ret-1', moodId: 'retro', title: 'Mere Sapnon Ki Rani', artist: 'Kishore Kumar', sourceInfo: 'Aradhana (1969) • S.D. Burman', industry: 'Bollywood', tag: 'Legend', featured: true, query: 'Mere Sapnon Ki Rani Kishore Kumar Aradhana' },
+      { id: 'ret-2', moodId: 'retro', title: 'Pal Pal Dil Ke Paas', artist: 'Kishore Kumar', sourceInfo: 'Blackmail (1973) • Evergreen Love', industry: 'Bollywood', tag: 'GOAT', featured: true, query: 'Pal Pal Dil Ke Paas Kishore Kumar Blackmail' },
+      { id: 'ret-3', moodId: 'retro', title: 'O Mere Dil Ke Chain', artist: 'Kishore Kumar', sourceInfo: 'Mere Jeevan Saathi • R.D. Burman', industry: 'Bollywood', tag: 'Classic', query: 'O Mere Dil Ke Chain Kishore Kumar' },
+      { id: 'ret-4', moodId: 'retro', title: 'Yeh Shaam Mastani', artist: 'Kishore Kumar', sourceInfo: 'Kati Patang (1971) • R.D. Burman', industry: 'Bollywood', query: 'Yeh Shaam Mastani Kishore Kumar Kati Patang' },
+      { id: 'ret-5', moodId: 'retro', title: 'Chookar Mere Mann Ko', artist: 'Kishore Kumar', sourceInfo: 'Yaarana (1981)', industry: 'Bollywood', query: 'Chookar Mere Mann Ko Kishore Kumar Yaarana' },
+      { id: 'ret-6', moodId: 'retro', title: 'Kya Hua Tera Wada', artist: 'Mohammed Rafi & Sushma Shreshtha', sourceInfo: 'Hum Kisise Kum Naheen (1977)', industry: 'Bollywood', tag: 'Iconic', query: 'Kya Hua Tera Wada Mohammed Rafi' },
+      { id: 'ret-7', moodId: 'retro', title: 'Chaudhvin Ka Chand Ho', artist: 'Mohammed Rafi', sourceInfo: 'Chaudhvin Ka Chand (1960)', industry: 'Bollywood', query: 'Chaudhvin Ka Chand Ho Mohammed Rafi' },
+      { id: 'ret-8', moodId: 'retro', title: 'Aaj Mausam Bada Beimaan Hai', artist: 'Mohammed Rafi', sourceInfo: 'Loafer (1973)', industry: 'Bollywood', query: 'Aaj Mausam Bada Beimaan Hai Mohammed Rafi' },
+      { id: 'ret-9', moodId: 'retro', title: 'Abhi Na Jao Chhod Kar', artist: 'Mohammed Rafi & Asha Bhosle', sourceInfo: 'Hum Dono (1961) • Pure Gold', industry: 'Bollywood', tag: 'Duet', query: 'Abhi Na Jao Chhod Kar Mohammed Rafi Asha Bhosle' },
+      { id: 'ret-10', moodId: 'retro', title: 'Lag Ja Gale', artist: 'Lata Mangeshkar', sourceInfo: 'Woh Kaun Thi (1964) • Timeless', industry: 'Bollywood', tag: 'Masterpiece', featured: true, query: 'Lag Ja Gale Lata Mangeshkar Woh Kaun Thi' },
+      { id: 'ret-11', moodId: 'retro', title: 'Ajeeb Dastan Hai Yeh', artist: 'Lata Mangeshkar', sourceInfo: 'Dil Apna Aur Preet Parai (1960)', industry: 'Bollywood', query: 'Ajeeb Dastan Hai Yeh Lata Mangeshkar' },
+      { id: 'ret-12', moodId: 'retro', title: 'Tere Bina Zindagi Se', artist: 'Lata Mangeshkar & Kishore Kumar', sourceInfo: 'Aandhi (1975) • Gulzar & R.D. Burman', industry: 'Bollywood', query: 'Tere Bina Zindagi Se Lata Mangeshkar Kishore Kumar' },
+      { id: 'ret-13', moodId: 'retro', title: 'Kahin Door Jab Din Dhal Jaye', artist: 'Mukesh', sourceInfo: 'Anand (1971) • Soulful Classic', industry: 'Bollywood', tag: 'Soulful', query: 'Kahin Door Jab Din Dhal Jaye Mukesh Anand' },
+      { id: 'ret-14', moodId: 'retro', title: 'Jeena Yahan Marna Yahan', artist: 'Mukesh', sourceInfo: 'Mera Naam Joker (1970)', industry: 'Bollywood', query: 'Jeena Yahan Marna Yahan Mukesh' },
+      { id: 'ret-15', moodId: 'retro', title: 'Jaane Woh Kaise Log The', artist: 'Hemant Kumar', sourceInfo: 'Pyaasa (1957) • Golden Melody', industry: 'Bollywood', query: 'Jaane Woh Kaise Log The Hemant Kumar Pyaasa' },
+      { id: 'ret-16', moodId: 'retro', title: 'Tum Ko Dekha To Yeh Khayal Aaya', artist: 'Jagjit Singh & Chitra Singh', sourceInfo: 'Saath Saath (1982) • Ghazal Gold', industry: 'Hindi Singles', tag: 'Ghazal', query: 'Tum Ko Dekha To Yeh Khayal Aaya Jagjit Singh' },
+      { id: 'ret-17', moodId: 'retro', title: 'Hothon Se Chhu Lo Tum', artist: 'Jagjit Singh', sourceInfo: 'Prem Geet (1981) • Evergreen Ghazal', industry: 'Hindi Singles', query: 'Hothon Se Chhu Lo Tum Jagjit Singh' },
+      { id: 'ret-18', moodId: 'retro', title: 'Pehla Nasha', artist: 'Udit Narayan & Sadhana Sargam', sourceInfo: 'Jo Jeeta Wohi Sikandar (1992)', industry: 'Bollywood', tag: '90s Gold', query: 'Pehla Nasha Udit Narayan Sadhana Sargam' },
+      { id: 'ret-19', moodId: 'retro', title: 'Tujhe Dekha To', artist: 'Kumar Sanu & Lata Mangeshkar', sourceInfo: 'DDLJ (1995) • Classic Romance', industry: 'Bollywood', query: 'Tujhe Dekha To Kumar Sanu Lata Mangeshkar DDLJ' },
+      { id: 'ret-20', moodId: 'retro', title: 'Chura Liya Hai Tumne Jo Dil Ko', artist: 'Asha Bhosle & Mohammed Rafi', sourceInfo: 'Yaadon Ki Baaraat (1973)', industry: 'Bollywood', query: 'Chura Liya Hai Tumne Jo Dil Ko Asha Bhosle' },
+    ],
+  },
 ];
 
 export function shuffleTracks<T>(items: T[]): T[] {
@@ -375,6 +408,7 @@ const MOOD_KEYWORDS: Array<{ moodId: MoodId; rx: RegExp }> = [
   { moodId: 'focus', rx: /\b(focus|study|coding|lofi|lo-fi|instrumental|concentration|deep\s*work)\b/i },
   { moodId: 'calm', rx: /\b(calm|peace|sukoon|chill|relax|soothing|acoustic|soft|morning|breeze)\b/i },
   { moodId: 'nostalgia', rx: /\b(dosti|friend|friends|yaar|yaari|college|campus|hostel|memories|nostalgia|farewell|yaad)\b/i },
+  { moodId: 'retro', rx: /\b(old|oldies|retro|classic|classics|vintage|purane|purana|kishore|rafi|lata|asha|mukesh|jagjit|hemant|burman|rd\s*burman|kumar\s*sanu|udit|90s|80s|70s|golden|evergreen|ghazal)\b/i },
 ];
 
 export function resolveChatSongCommand(

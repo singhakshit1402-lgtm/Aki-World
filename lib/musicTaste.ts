@@ -8,7 +8,8 @@ export type MoodId =
   | 'party'
   | 'calm'
   | 'beast'
-  | 'nostalgia';
+  | 'nostalgia'
+  | 'retro';
 
 export type LoopMode = 'off' | 'all' | 'one';
 
@@ -103,6 +104,7 @@ const MOOD_HINT_RULES: Array<{ moodId: MoodId; rx: RegExp }> = [
   { moodId: 'calm', rx: /\b(calm|peace|sukoon|chill|relax|iktara|khaabon|sham|papon|lucky\s*ali|coldplay|yellow|fix\s*you)\b/i },
   { moodId: 'beast', rx: /\b(gym|workout|beast|brothers|sultan|malhari|shubh|kanye|imagine\s*dragons|bones|till\s*i\s*collapse)\b/i },
   { moodId: 'nostalgia', rx: /\b(dosti|yaar|yaaron|pal|kk|sunshine|3\s*idiots|counting\s*stars|see\s*you\s*again|onerepublic)\b/i },
+  { moodId: 'retro', rx: /\b(kishore|rafi|lata|asha\s*bhosle|mukesh|jagjit|hemant|burman|retro|vintage|old\s*classic|purane|evergreen|melody|90s|80s|70s|kumar\s*sanu|udit\s*narayan|lag\s*ja\s*gale|sapnon\s*ki\s*rani|pal\s*pal\s*dil)\b/i },
 ];
 
 export function inferSongMoodAndIndustry(song: {
@@ -214,6 +216,7 @@ const MOOD_FRIENDLY_NAME: Record<MoodId, string> = {
   calm: 'Calm & Acoustic',
   beast: 'Beast / Gym',
   nostalgia: 'Campus / Nostalgia',
+  retro: 'Golden Oldies',
 };
 
 export function summarizeTasteProfile(profile: MusicTasteProfile): TasteSummaryInfo {
@@ -347,6 +350,10 @@ const WORLD_MOOD_QUERIES: Record<MoodId, { hindi: string[]; english: string[] }>
   nostalgia: {
     hindi: ['classic hindi evergreen nostalgia songs', 'hindi 2000s melodious hits'],
     english: ['classic english evergreen pop hits', 'english 2000s feel good pop'],
+  },
+  retro: {
+    hindi: ['kishore kumar evergreen hits', 'mohammed rafi lata mangeshkar golden classics'],
+    english: ['classic 70s 80s golden oldies hits', 'timeless retro english love songs'],
   },
 };
 
