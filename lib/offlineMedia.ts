@@ -177,6 +177,7 @@ function notifyOfflineRegistryUpdated(): void {
 export function normalizeDocCacheKey(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return '';
+  if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) return trimmed;
   if (typeof window === 'undefined') return trimmed;
   try {
     const parsed = new URL(trimmed, window.location.origin);
@@ -346,7 +347,7 @@ export async function readDocumentBytesOfflineOrNetwork(
   if (!rawUrl || typeof window === 'undefined') {
     return { bytes: null, displayUrl: rawUrl, isOfflineCached: false, isBlobUrl: false };
   }
-  if (rawUrl.startsWith('data:')) {
+  if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) {
     try {
       const resp = await fetch(rawUrl);
       const buf = new Uint8Array(await resp.arrayBuffer());
