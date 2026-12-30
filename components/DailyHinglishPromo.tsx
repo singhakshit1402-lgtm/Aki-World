@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { shareDirectLink } from '@/lib/assignmentMeta';
+import { showOsNotificationNow } from '@/lib/clientPush';
 
 interface PromoItem {
   id: string;
@@ -307,36 +308,12 @@ export default function DailyHinglishPromo({
         window.localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(nextState));
         setVisiblePromo(chosen);
 
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            if ('serviceWorker' in navigator) {
-              navigator.serviceWorker
-                .getRegistration('/')
-                .then((reg) => {
-                  if (reg?.showNotification) {
-                    return reg.showNotification(`✨ ${chosen.title}`, {
-                      body: chosen.body,
-                      icon: '/icon-192.png',
-                      badge: '/icon-192.png',
-                      tag: `ika-daily-${ymd}-${slot}`,
-                    });
-                  }
-                  new Notification(`✨ ${chosen.title}`, {
-                    body: chosen.body,
-                    icon: '/icon-192.png',
-                    tag: `ika-daily-${ymd}-${slot}`,
-                  });
-                })
-                .catch(() => {});
-            } else {
-              new Notification(`✨ ${chosen.title}`, {
-                body: chosen.body,
-                icon: '/icon-192.png',
-                tag: `ika-daily-${ymd}-${slot}`,
-              });
-            }
-          } catch {}
-        }
+        void showOsNotificationNow({
+          title: `✨ ${chosen.title}`,
+          body: chosen.body,
+          tag: `ika-daily-${ymd}-${slot}`,
+          url: chosen.target === 'share' ? '/' : `/?open=${chosen.target}`,
+        });
       } catch {}
     };
 

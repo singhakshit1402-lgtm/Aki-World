@@ -171,6 +171,70 @@ export async function unsubscribeDeviceFromAnnouncements(): Promise<void> {
 const shownNotificationTags = new Set<string>();
 
 /**
+ * Resolves an active ServiceWorkerRegistration reliably across Android Chrome, Desktop, and iOS PWA.
+ * Android Chrome blocks `new Notification()` and requires `reg.showNotification()`.
+ */
+export async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+      reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    }
+    if (reg.active) return reg;
+    const ready = await Promise.race<ServiceWorkerRegistration | null>([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3500)),
+    ]);
+    return ready || reg;
+  } catch {
+    return null;
+  }
+}
+
+export async function showOsNotificationNow(params: {
+  title: string;
+  body: string;
+  tag: string;
+  url?: string;
+  requireInteraction?: boolean;
+  vibrate?: number[];
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+    body: params.body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: params.tag,
+    renotify: true,
+    requireInteraction: Boolean(params.requireInteraction),
+    vibrate: params.vibrate || [200, 100, 200],
+    data: { url: params.url || '/' },
+  };
+
+  try {
+    const reg = await getActiveSwRegistration();
+    if (reg?.showNotification) {
+      await reg.showNotification(params.title, options);
+      return true;
+    }
+  } catch {}
+
+  try {
+    const notif = new Notification(params.title, options);
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Displays a native OS/device notification immediately when an announcement arrives.
  * Deduplicated via `tag` so Service Worker Push + Sync Polling never duplicate alerts.
  */
@@ -192,38 +256,14 @@ export async function showDeviceAnnouncementNotification(
     if (firstKey) shownNotificationTags.delete(firstKey);
   }
 
-  const title = "ABES Campus Oracle 🔔";
-  const options: NotificationOptions = {
+  return showOsNotificationNow({
+    title: 'ABES Campus Oracle 🔔',
     body: cleanBody,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
     tag,
+    url: '/',
     requireInteraction: true,
-    data: { url: '/' },
-  };
-
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      if (reg) {
-        await reg.showNotification(title, options);
-        return true;
-      }
-    }
-  } catch {
-    // Fall back to direct Notification constructor
-  }
-
-  try {
-    const notif = new Notification(title, options);
-    notif.onclick = () => {
-      window.focus();
-      notif.close();
-    };
-    return true;
-  } catch {
-    return false;
-  }
+    vibrate: [220, 110, 220, 110, 320],
+  });
 }
 
 const shownClassBellTags = new Set<string>();
@@ -249,36 +289,11 @@ export async function showClassScheduleNotification(params: {
     if (first) shownClassBellTags.delete(first);
   }
 
-  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+  return showOsNotificationNow({
+    title: params.title,
     body: params.body,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
     tag: cleanTag,
-    renotify: true,
+    url: '/',
     vibrate: params.vibrate || [220, 110, 220, 110, 320],
-    data: { url: '/' },
-  };
-
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      if (reg) {
-        await reg.showNotification(params.title, options);
-        return true;
-      }
-    }
-  } catch {
-    // Fall back to direct Notification API
-  }
-
-  try {
-    const notif = new Notification(params.title, options);
-    notif.onclick = () => {
-      window.focus();
-      notif.close();
-    };
-    return true;
-  } catch {
-    return false;
-  }
+  });
 }

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   getBrowserNotificationStatus,
+  showOsNotificationNow,
   subscribeDeviceForAnnouncements,
   syncExistingPushSubscription,
   type NotificationStatus,
@@ -46,17 +47,12 @@ export function SubtleNotificationBell({
       setStatus(res.permission);
       onStatusChange?.(res.permission);
       if (res.permission === 'granted') {
-        try {
-          const reg = await navigator.serviceWorker?.getRegistration?.('/sw.js');
-          if (reg?.showNotification) {
-            await reg.showNotification('ABES Campus Oracle Ready 🔔', {
-              body: 'Naye notes, exam updates aur assignment reminders ab seedha phone par milenge!',
-              icon: '/icon-192.png',
-              badge: '/icon-192.png',
-              tag: 'ika-welcome-notif',
-            });
-          }
-        } catch {}
+        void showOsNotificationNow({
+          title: 'ABES Campus Oracle Ready 🔔',
+          body: 'Naye notes, exam updates aur assignment reminders ab seedha phone par milenge!',
+          tag: 'ika-welcome-notif',
+          url: '/',
+        });
       }
     } finally {
       setBusy(false);
@@ -175,17 +171,12 @@ export default function SmartNotificationPrompt({
             );
           } catch {}
         }
-        try {
-          const reg = await navigator.serviceWorker?.getRegistration?.('/sw.js');
-          if (reg?.showNotification) {
-            await reg.showNotification('Alerts ON ho gaye! 🔔', {
-              body: 'ABES Campus Oracle ke naye notes, deadlines aur campus updates ab time par milenge.',
-              icon: '/icon-192.png',
-              badge: '/icon-192.png',
-              tag: 'ika-welcome-notif',
-            });
-          }
-        } catch {}
+        void showOsNotificationNow({
+          title: 'Alerts ON ho gaye! 🔔',
+          body: 'ABES Campus Oracle ke naye notes, deadlines aur campus updates ab time par milenge.',
+          tag: 'ika-welcome-notif',
+          url: '/',
+        });
       }
       setVisible(false);
     } finally {
