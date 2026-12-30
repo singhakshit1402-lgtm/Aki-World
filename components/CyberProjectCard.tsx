@@ -211,9 +211,9 @@ const SingleCyberProjectView = React.memo(function SingleCyberProjectView({
           <pre
             tabIndex={0}
             aria-label={`Python code for ${project.filename}`}
-            className="p-4 text-xs font-mono text-emerald-300 overflow-x-auto max-h-96 leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+            className="p-4 text-xs font-mono text-emerald-300 overflow-x-auto max-h-96 leading-relaxed select-text cursor-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
-            <code>{project.code}</code>
+            <code className="select-text cursor-text">{project.code}</code>
           </pre>
         </div>
       )}

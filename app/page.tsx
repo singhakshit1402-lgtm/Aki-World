@@ -3894,7 +3894,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
                   {copiedCodeIdx === i ? '✓ Copied' : 'Copy'}
                 </button>
               </div>
-              <pre className="p-3.5 text-xs sm:text-[13px] font-mono text-emerald-100 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
+              <pre className="p-3.5 text-xs sm:text-[13px] font-mono text-emerald-100 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto select-text cursor-text">
                 {seg.content}
               </pre>
             </div>
@@ -8771,7 +8771,7 @@ export default function CampusAIChat() {
     el.addEventListener('pause', onPause);
     el.addEventListener('play', onPlay);
 
-    // Pre-warm #1 featured track silently so tapping Play Ishq Di Bajiyaan starts in 0ms
+    // Pre-warm #1 featured track silently so tapping the top playlist starts in 0ms
     const featuredSong = STUDENT_MOOD_PLAYLISTS[0]?.songs[0];
     const hasActiveUserSession =
       typeof window !== 'undefined' &&

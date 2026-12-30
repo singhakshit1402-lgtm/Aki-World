@@ -210,8 +210,8 @@ const SingleProjectView = React.memo(function SingleProjectView({
 
       {expanded && (
         <div id={codeRegionId} className="bg-zinc-950 p-4 max-h-96 overflow-auto">
-          <pre className="text-xs sm:text-[13px] leading-relaxed font-mono text-emerald-300 whitespace-pre">
-            <code>{project.code}</code>
+          <pre className="text-xs sm:text-[13px] leading-relaxed font-mono text-emerald-300 whitespace-pre select-text cursor-text">
+            <code className="select-text cursor-text">{project.code}</code>
           </pre>
         </div>
       )}

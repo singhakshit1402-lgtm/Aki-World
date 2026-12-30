@@ -280,7 +280,7 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
     };
   }, [active]);
 
-  if (!visiblePromo) return null;
+  if (!active || !visiblePromo) return null;
 
   return (
     <div

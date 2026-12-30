@@ -199,7 +199,7 @@ HCLTech Data Analytics 10 Python Projects supported: Budget Tracker, IPL Analysi
 - CGPA Rule: <6.0 blocked from 90% drives; 7.5-8.0+ sweet spot + 300+ LeetCode + OS/DBMS/CN + deployed full-stack projects.
 
 Student Mood Playlists:
-- 8 Moods (Love & Romantic, Motivation, Focus, Heartbreak, Party, Calm, Beast, Nostalgia).
+- 9 Moods (#1 Golden Oldies & Retro Legends, Love & Romantic, Motivation, Focus, Heartbreak, Party, Calm, Beast, Nostalgia).
 - Play Anthem starts with 10 curated smooth/hooky hits (#1 Love genre: "Ishq Di Bajiyaan" by Diljit Dosanjh, followed by Tum Se Hi, Apna Bana Le, Kesariya, Tera Ban Jaunga, Raataan Lambiyan, Ishq, Husn, Heeriye), then auto-shuffles full tracks across all playlists.
 
 Seeded P2P Marketplace Listings:
