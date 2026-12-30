@@ -37,6 +37,7 @@ import TileAttachments from '@/components/TileAttachments';
 import FoldersExplorer from '@/components/FoldersExplorer';
 import BunkMasterStudio from '@/components/BunkMasterStudio';
 import DailyHinglishPromo from '@/components/DailyHinglishPromo';
+import LaptopAuroraBackground from '@/components/LaptopAuroraBackground';
 import SmartNotificationPrompt, { SubtleNotificationBell } from '@/components/SmartNotificationPrompt';
 import {
   closeNavLayer,
@@ -4687,6 +4688,24 @@ export default function CampusAIChat() {
   // DEVICE PUSH NOTIFICATION STATES (Permission requested automatically on Login click!)
   const [pushSubscriberCount, setPushSubscriberCount] = useState<number>(0);
   const [pushConfigured, setPushConfigured] = useState<boolean | null>(null);
+  const [laptopBgMode, setLaptopBgMode] = useState<'sky' | 'aurora'>('sky');
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('ika_laptop_bg_mode_v1');
+      if (saved === 'aurora' || saved === 'sky') setLaptopBgMode(saved);
+    } catch {}
+  }, []);
+
+  const toggleLaptopBgMode = useCallback(() => {
+    setLaptopBgMode((prev) => {
+      const next = prev === 'sky' ? 'aurora' : 'sky';
+      try {
+        window.localStorage.setItem('ika_laptop_bg_mode_v1', next);
+      } catch {}
+      return next;
+    });
+  }, []);
   const [broadcastDeliveryNote, setBroadcastDeliveryNote] = useState<string>('');
 
   // REAL-TIME 3D SKY & SUN/MOON ATMOSPHERE CONTROLS (LAPTOP/PC DESKTOP ONLY)
@@ -11989,13 +12008,24 @@ export default function CampusAIChat() {
           : undefined
       }
     >
-      {/* PERSISTENT FORWARD-TRAVELLING DEATH NOTE 3D WORLD */}
-      <CinematicSkyBackground
-        overrideHour={skyHourOverride}
-        isBoss={isBoss}
-        cinemaMode={isDesktopSky && isPureCinemaMode}
+      {/* PERSISTENT DUAL LAPTOP BACKGROUNDS: BG 1 (Original Live 3D Sky) ↔ BG 2 (Aurora Studio) */}
+      <div className={laptopBgMode === 'aurora' ? 'md:opacity-0 md:pointer-events-none transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
+        <CinematicSkyBackground
+          overrideHour={skyHourOverride}
+          isBoss={isBoss}
+          cinemaMode={isDesktopSky && isPureCinemaMode}
+          themeVariant={activePortalTheme}
+          paused={
+            showAgrimaPixelReveal ||
+            showWebsiteShowcaseAd ||
+            currentWindow === 'boss_intro' ||
+            (isDesktopSky && laptopBgMode === 'aurora')
+          }
+        />
+      </div>
+      <LaptopAuroraBackground
+        active={laptopBgMode === 'aurora'}
         themeVariant={activePortalTheme}
-        paused={showAgrimaPixelReveal || showWebsiteShowcaseAd || currentWindow === 'boss_intro'}
       />
       {!currentUser && <RegisterModal onSuccess={handleLoginSuccess} initialError={initialAuthError} />}
       {currentUser && showWebsiteShowcaseAd && (
@@ -13617,6 +13647,17 @@ export default function CampusAIChat() {
 
           {/* RIGHT UTILITY CONTROLS (WHISPER-CLEAN ON MOBILE, COMPLETE ON DESKTOP) */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="laptop-bg-toggle-btn"
+              onClick={toggleLaptopBgMode}
+              title={laptopBgMode === 'sky' ? 'Switch laptop background to Aurora Studio (BG 2)' : 'Switch laptop background back to Live Sky (BG 1)'}
+              aria-label="Switch laptop background"
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full modern-glass text-[11px] font-semibold text-slate-200 hover:text-white border border-white/15 hover:border-white/35 transition cursor-pointer flex-shrink-0"
+            >
+              <span aria-hidden="true">{laptopBgMode === 'sky' ? '🌌' : '✨'}</span>
+              <span>{laptopBgMode === 'sky' ? 'BG 1' : 'BG 2'}</span>
+            </button>
             {currentUser && <SubtleNotificationBell user={currentUser} />}
             {isBoss && (
               <button onClick={() => setCurrentWindow('shinigami')} className="px-2.5 py-1 rounded-full bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-100 text-[11px] font-semibold transition cursor-pointer flex items-center gap-1">
@@ -18137,7 +18178,7 @@ export default function CampusAIChat() {
         </div>
       )}
 
-      {/* DAILY RANDOM-FREE-TIME HINGLISH MARKETING MESSAGE (MAX 1/DAY, 0 API COST) */}
+      {/* DAILY PERSONALIZED HINGLISH MESSAGES (4-5 SLOTS/DAY, 0 API COST) */}
       <DailyHinglishPromo
         active={Boolean(
           currentUser &&
@@ -18148,6 +18189,13 @@ export default function CampusAIChat() {
             currentWindow !== 'timetable' &&
             currentWindow !== 'boss_intro'
         )}
+        userName={currentUser?.name || ''}
+        userSection={currentUser?.section || 'CSE-2'}
+        isBoss={isBoss}
+        likedCount={likedSongs.length}
+        offlineSongsCount={offlineCachedSongIds.size}
+        sharedFilesCount={tileUploads.length}
+        liveClassText={currentClassInfo.text}
         onNavigate={(target) => setCurrentWindow(target)}
       />
 

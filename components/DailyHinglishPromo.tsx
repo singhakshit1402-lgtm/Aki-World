@@ -12,138 +12,27 @@ interface PromoItem {
   target: 'papers' | 'bunk_sgpa' | 'playlists' | 'folders' | 'chat' | 'share';
 }
 
-const DAILY_HINGLISH_PROMOS: PromoItem[] = [
-  {
-    id: 'p1',
-    badge: 'EXAM HACK',
-    title: 'End-Term PYQs ek click pe ready hain!',
-    body: 'Maths, C++, Physics, BEE — sab subject-wise squares me compress karke rakhe hain, data bhi bachta hai.',
-    cta: 'Papers Kholo',
-    target: 'papers',
-  },
-  {
-    id: 'p2',
-    badge: 'SAFE BUNK',
-    title: 'Kal class chhodne ka mann hai? Pehle check kar lo!',
-    body: 'Bunk Master Pro roz apne aap +8 class jodta hai aur batata hai kitni chhod sakte ho bina 75% toote.',
-    cta: 'Check Bunk',
-    target: 'bunk_sgpa',
-  },
-  {
-    id: 'p3',
-    badge: 'ZERO ADS',
-    title: 'Spotify ke ads se pak gaye ho?',
-    body: 'Music Studio kholo — original singer search, unlimited playlists, aur mood-to-mood shuffle bilkul free!',
-    cta: 'Gaana Bajao',
-    target: 'playlists',
-  },
-  {
-    id: 'p4',
-    badge: 'SMART AI',
-    title: 'Koi question atak raha hai?',
-    body: 'Seedha photo kheench ke AI me daalo — step-by-step Hinglish me full solution turant mil jayega.',
-    cta: 'AI se Poocho',
-    target: 'chat',
-  },
-  {
-    id: 'p5',
-    badge: 'SQUAD SHARE',
-    title: 'Dost ko abhi tak portal ka nahi pata?',
-    body: 'Ek click me ABES Campus Oracle ka link group pe bhej do — notes, papers aur timetable sab ek jagah!',
-    cta: 'Link Share Karo',
-    target: 'share',
-  },
-  {
-    id: 'p6',
-    badge: 'FAST FOLDERS',
-    title: 'Exp, Notes ya Assignment dhoondhna easy hai!',
-    body: 'Naye Folders section me sab subject ke hisaab se seedha sorted milta hai — WhatsApp scroll karna band!',
-    cta: 'Folders Kholo',
-    target: 'folders',
-  },
-  {
-    id: 'p7',
-    badge: 'OFFLINE READY',
-    title: 'Campus me net slow ho tab bhi tension nahi!',
-    body: 'Apne Liked Songs, playlists aur papers ek baar khol lo — bina internet bhi mast chalenge.',
-    cta: 'Papers Dekho',
-    target: 'papers',
-  },
-  {
-    id: 'p8',
-    badge: 'NEW FEATURE',
-    title: 'Portal pe koi naya feature chahiye?',
-    body: 'Bas chat me likh do "bhai ye add karo" — seedha Boss ke paas request pahunch jaati hai!',
-    cta: 'Chat Kholo',
-    target: 'chat',
-  },
-  {
-    id: 'p9',
-    badge: 'RANGE SEARCH',
-    title: 'Ab combined PDF ke andar ka exp bhi milta hai!',
-    body: 'Seedha "html experiment 8 dena" likho — portal khud 6–10 wali PDF dhoondh kar de dega.',
-    cta: 'Try Karo',
-    target: 'chat',
-  },
-  {
-    id: 'p10',
-    badge: 'WORLD RADIO',
-    title: 'Ek gaana khatam? Next vibe apne aap bajegi!',
-    body: 'Search se koi bhi gaana chalao — khatam hote hi duniya bhar ka fresh random track auto-play hota hai.',
-    cta: 'Music Kholo',
-    target: 'playlists',
-  },
-  {
-    id: 'p11',
-    badge: 'QUICK TIPS',
-    title: 'Maths, Physics ya BEE numerical atak raha hai?',
-    body: 'Seedha sawaal ya saaf photo bhejo — Given, Formula aur step-by-step Hinglish answer ready!',
-    cta: 'Solve Karo',
-    target: 'chat',
-  },
-  {
-    id: 'p12',
-    badge: 'EXAM READY',
-    title: 'End-Term papers revise mark karna shuru kiya?',
-    body: 'Har subject square ke andar tick lagao — progress meter dikhata hai kitna syllabus ready hai.',
-    cta: 'Papers Dekho',
-    target: 'papers',
-  },
-  {
-    id: 'p13',
-    badge: 'NO SCROLL',
-    title: 'WhatsApp groups me notes dhoondhna band karo!',
-    body: 'Experiments, Assignments aur Notes sab alag clean Folders me auto-sorted milte hain.',
-    cta: 'Folders Kholo',
-    target: 'folders',
-  },
-  {
-    id: 'p14',
-    badge: 'ATTENDANCE',
-    title: '75% ke aas-paas ho? Exact margin jaan lo!',
-    body: 'Bas ek baar total & attended classes daalo — Bunk Master roz khud calendar ke hisaab se update rakhta hai.',
-    cta: 'Open Bunk Master',
-    target: 'bunk_sgpa',
-  },
-  {
-    id: 'p15',
-    badge: 'GOLDEN OLDIES',
-    title: 'Kishore Kumar, Rafi & Lata ji ka naya playlist live!',
-    body: 'Music Studio kholo aur Golden Oldies & Retro Legends playlist me timeless classics bina ads suno.',
-    cta: 'Retro Bajao',
-    target: 'playlists',
-  },
-];
+interface DailyPromoUserContext {
+  firstName: string;
+  section: string;
+  isBoss: boolean;
+  likedCount: number;
+  offlineSongsCount: number;
+  sharedFilesCount: number;
+  liveClassText?: string;
+}
 
-const PROMO_STORAGE_KEY = 'ika_daily_hinglish_promo_v2';
-const MAX_DAILY_NOTIFS = 3;
-const MIN_COOLDOWN_MS = 210 * 60 * 1000; // 3.5 hours minimum gap so it never feels spammy
+type DailySlotId = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night';
+
+const PROMO_STORAGE_KEY = 'ika_daily_hinglish_promo_v3';
+const MAX_DAILY_NOTIFS = 5;
+const MIN_COOLDOWN_MS = 110 * 60 * 1000; // ~1h 50m gap so 4-5 personalized alerts feel natural across the day
 
 interface StoredPromoState {
   day: string; // YYYY-MM-DD (IST)
-  firedSlots: string[]; // e.g. ['morning', 'afternoon', 'evening']
-  lastShownTs: number; // epoch ms
-  mutedDay?: string; // user clicked "Aaj band karo"
+  firedSlots: DailySlotId[];
+  lastShownTs: number;
+  mutedDay?: string;
   usedIds: string[];
 }
 
@@ -151,31 +40,201 @@ function getIstNowParts() {
   const ist = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   const ymd = `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, '0')}-${String(ist.getDate()).padStart(2, '0')}`;
   const mins = ist.getHours() * 60 + ist.getMinutes();
-  const isWeekend = ist.getDay() === 0 || ist.getDay() === 6;
-  return { ymd, mins, isWeekend };
+  return { ymd, mins };
 }
 
-function getActiveCalmSlot(mins: number, isWeekend: boolean): string | null {
-  if (isWeekend) {
-    if (mins >= 600 && mins <= 750) return 'morning'; // 10:00 AM - 12:30 PM
-    if (mins >= 810 && mins <= 990) return 'afternoon'; // 1:30 PM - 4:30 PM
-    if (mins >= 1050 && mins <= 1425) return 'evening'; // 5:30 PM - 11:45 PM
-    return null;
-  }
-  if (mins >= 480 && mins <= 675) return 'morning'; // 8:00 AM - 11:15 AM
-  if (mins >= 745 && mins <= 885) return 'afternoon'; // 12:25 PM - 2:45 PM
-  if (mins >= 1010 && mins <= 1425) return 'evening'; // 4:50 PM - 11:45 PM
+function getActiveCalmSlot(mins: number): DailySlotId | null {
+  if (mins >= 450 && mins <= 675) return 'morning'; // 7:30 AM - 11:15 AM
+  if (mins >= 690 && mins <= 870) return 'midday'; // 11:30 AM - 2:30 PM
+  if (mins >= 885 && mins <= 1050) return 'afternoon'; // 2:45 PM - 5:30 PM
+  if (mins >= 1065 && mins <= 1290) return 'evening'; // 5:45 PM - 9:30 PM
+  if (mins >= 1305 || mins <= 120) return 'night'; // 9:45 PM - 2:00 AM
   return null;
+}
+
+function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContext): PromoItem[] {
+  const name = ctx.isBoss ? 'Boss ikA' : ctx.firstName || 'Dost';
+  const sec = ctx.section || 'CSE-2';
+  const hasLiked = ctx.likedCount > 0;
+  const hasFiles = ctx.sharedFilesCount > 0;
+  const classLine =
+    ctx.liveClassText && !/no class|free|holiday|off/i.test(ctx.liveClassText)
+      ? `Abhi ${ctx.liveClassText} chal raha hai.`
+      : `${sec} ka aaj ka schedule ek tap pe ready hai.`;
+
+  const bySlot: Record<DailySlotId, PromoItem[]> = {
+    morning: [
+      {
+        id: 'm1',
+        badge: 'GOOD MORNING',
+        title: `Morning ${name}! Aaj ki attendance check kar li?`,
+        body: `Bunk Master Pro me ${sec} ka exact safe margin dekh lo — ${classLine}`,
+        cta: 'Check Bunk',
+        target: 'bunk_sgpa',
+      },
+      {
+        id: 'm2',
+        badge: 'EXAM READY',
+        title: `${name}, subah-subah 1 PYQ revize ho jaye?`,
+        body: `End-Term Papers Hub me Maths, Physics, C++ aur BEE sab subject-wise squares me ready hain.`,
+        cta: 'Papers Kholo',
+        target: 'papers',
+      },
+      {
+        id: 'm3',
+        badge: 'FAST FOLDERS',
+        title: `${name}, ${sec} ke notes sab sorted hain!`,
+        body: hasFiles
+          ? `${ctx.sharedFilesCount} shared files seedha Folders tab me ready — WhatsApp scroll karna band.`
+          : 'Experiments, Assignments aur Notes sab clean Folders tab me sorted milte hain.',
+        cta: 'Folders Kholo',
+        target: 'folders',
+      },
+    ],
+    midday: [
+      {
+        id: 'md1',
+        badge: 'BREAK VIBE',
+        title: `Break time ${name}! 10 min sukoon music?`,
+        body: hasLiked
+          ? `Tumhare ${ctx.likedCount} Liked Songs ya Golden Oldies playlist bina ads turant play karo.`
+          : 'Kishore Kumar, Rafi ji & Lata ji ka Golden Oldies playlist #1 pe ready hai — zero ads!',
+        cta: 'Gaana Bajao',
+        target: 'playlists',
+      },
+      {
+        id: 'md2',
+        badge: 'SAFE BUNK',
+        title: `${name}, lunch ke baad class skip karne ka plan?`,
+        body: `Pehle 75% margin check kar lo — Bunk Master roz khud +8 class jodta hai.`,
+        cta: 'Check Margin',
+        target: 'bunk_sgpa',
+      },
+      {
+        id: 'md3',
+        badge: 'SMART AI',
+        title: `${name}, lab file ya code me atak rahe ho?`,
+        body: 'Seedha "html experiment 8 dena" likho ya photo bhejo — AI saare questions Q1 se end tak solve karta hai.',
+        cta: 'AI se Poocho',
+        target: 'chat',
+      },
+    ],
+    afternoon: [
+      {
+        id: 'af1',
+        badge: 'COMPLETE SOLVER',
+        title: `${name}, assignment Q1 se last tak solve karwao!`,
+        body: 'Ab AI Q1–Q2 skip nahi karta — poori sheet photo/PDF bhejo aur step-by-step Hinglish answer lo.',
+        cta: 'Solve Karo',
+        target: 'chat',
+      },
+      {
+        id: 'af2',
+        badge: 'OFFLINE READY',
+        title: `${name}, ${sec} notes ek baar khol ke offline save karo!`,
+        body: ctx.offlineSongsCount > 0
+          ? `${ctx.offlineSongsCount} songs pehle se offline saved hain — papers bhi ek click pe fast khulenge.`
+          : 'Campus network slow ho tab bhi papers, syllabus aur Liked Songs bina net chalenge.',
+        cta: 'Papers Dekho',
+        target: 'papers',
+      },
+      {
+        id: 'af3',
+        badge: 'SQUAD SHARE',
+        title: `${name}, ${sec} ke dosto ko portal bheja?`,
+        body: 'Ek click me ABES Campus Oracle share karo — sabko papers, notes aur zero-ad music ek jagah mil jayega.',
+        cta: 'Share Link',
+        target: 'share',
+      },
+    ],
+    evening: [
+      {
+        id: 'ev1',
+        badge: 'EVENING CHILL',
+        title: `Shaam ka mood set karein, ${name}?`,
+        body: hasLiked
+          ? `Apne ${ctx.likedCount} Liked Songs ya World Radio autoplay chala lo — ads bilkul zero.`
+          : 'Music Studio me original singer search, mood shuffle aur Golden Oldies live hain!',
+        cta: 'Music Kholo',
+        target: 'playlists',
+      },
+      {
+        id: 'ev2',
+        badge: 'EXAM SPRINT',
+        title: `${name}, aaj 1 End-Term paper done mark karein?`,
+        body: 'Papers Hub me revision tick lagate hi progress meter update hota rehta hai.',
+        cta: 'Papers Kholo',
+        target: 'papers',
+      },
+      {
+        id: 'ev3',
+        badge: 'NEW FEATURE IDEA',
+        title: `${name}, portal me kuch naya chahiye?`,
+        body: 'Chat me seedha likho "bhai ye feature add karo" — message seedha Boss tak pahunch jaata hai!',
+        cta: 'Chat Kholo',
+        target: 'chat',
+      },
+    ],
+    night: [
+      {
+        id: 'n1',
+        badge: 'LATE-NIGHT STUDY',
+        title: `Abhi jaag rahe ho ${name}? Full Q1–QN AI ready hai!`,
+        body: `${sec} ke Maths, Physics ya BEE numericals ka photo ya PDF bhejo — ab Q1, Q2 bina skip kiye poora solve milega.`,
+        cta: 'AI Solve Karo',
+        target: 'chat',
+      },
+      {
+        id: 'n2',
+        badge: 'NIGHT VIBES',
+        title: `${name}, padhai ke saath calm background music?`,
+        body: hasLiked
+          ? `Tumhare ${ctx.likedCount} Liked Songs + Late Night Chill & Golden Oldies ek tap pe ready hain.`
+          : 'Late Night Chill & Study ya Kishore Kumar classics lagao — bilkul ad-free aur smooth!',
+        cta: 'Play Vibe',
+        target: 'playlists',
+      },
+      {
+        id: 'n3',
+        badge: 'TOMORROW PREP',
+        title: `${name}, kal se pehle ${sec} ke PYQs dekh lo!`,
+        body: 'Papers Hub me End-Term aur MT-1/MT-2 papers ready hain — 2 min me quick revision ho jayega.',
+        cta: 'Papers Dekho',
+        target: 'papers',
+      },
+    ],
+  };
+
+  return bySlot[slot];
 }
 
 interface DailyHinglishPromoProps {
   active: boolean; // logged in & NOT actively reading PDF/papers/assignments/timetable
+  userName?: string;
+  userSection?: string;
+  isBoss?: boolean;
+  likedCount?: number;
+  offlineSongsCount?: number;
+  sharedFilesCount?: number;
+  liveClassText?: string;
   onNavigate: (target: Exclude<PromoItem['target'], 'share'>) => void;
 }
 
-export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglishPromoProps) {
+export default function DailyHinglishPromo({
+  active,
+  userName = '',
+  userSection = 'CSE-2',
+  isBoss = false,
+  likedCount = 0,
+  offlineSongsCount = 0,
+  sharedFilesCount = 0,
+  liveClassText,
+  onNavigate,
+}: DailyHinglishPromoProps) {
   const [visiblePromo, setVisiblePromo] = useState<PromoItem | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
+
+  const firstName = userName.trim().split(/\s+/)[0] || 'Dost';
 
   const muteForToday = () => {
     try {
@@ -197,7 +256,7 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
 
     const checkAndMaybeShow = () => {
       try {
-        const { ymd, mins, isWeekend } = getIstNowParts();
+        const { ymd, mins } = getIstNowParts();
         const raw = window.localStorage.getItem(PROMO_STORAGE_KEY);
         const parsed = raw ? (JSON.parse(raw) as StoredPromoState) : null;
         const state: StoredPromoState =
@@ -216,24 +275,34 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
         const firedSlots = Array.isArray(state.firedSlots) ? state.firedSlots : [];
         if (firedSlots.length >= MAX_DAILY_NOTIFS) return;
 
-        const slot = getActiveCalmSlot(mins, isWeekend);
+        const slot = getActiveCalmSlot(mins);
         if (!slot || firedSlots.includes(slot)) return;
 
-        // Enforce minimum 3.5h cooldown so notifications feel natural & never annoying
-        if (state.lastShownTs && Date.now() - state.lastShownTs < MIN_COOLDOWN_MS) return;
-
-        const used = Array.isArray(state.usedIds) ? state.usedIds : [];
-        let pool = DAILY_HINGLISH_PROMOS.filter((p) => !used.includes(p.id));
-        if (pool.length === 0) {
-          pool = [...DAILY_HINGLISH_PROMOS];
+        // Enforce ~1h 50m cooldown between consecutive slots (4-5 natural personalized alerts/day)
+        if (firedSlots.length > 0 && state.lastShownTs && Date.now() - state.lastShownTs < MIN_COOLDOWN_MS) {
+          return;
         }
-        const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+        const slotPool = buildPersonalizedPromoPool(slot, {
+          firstName,
+          section: userSection,
+          isBoss,
+          likedCount,
+          offlineSongsCount,
+          sharedFilesCount,
+          liveClassText,
+        });
+        const used = Array.isArray(state.usedIds) ? state.usedIds : [];
+        let candidates = slotPool.filter((p) => !used.includes(p.id));
+        if (candidates.length === 0) candidates = slotPool;
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+
         const nextState: StoredPromoState = {
           day: ymd,
           firedSlots: [...firedSlots, slot],
           lastShownTs: Date.now(),
           mutedDay: state.mutedDay,
-          usedIds: pool.length === DAILY_HINGLISH_PROMOS.length ? [chosen.id] : [...used, chosen.id],
+          usedIds: [...used.filter((u) => u !== chosen.id), chosen.id].slice(-18),
         };
         window.localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify(nextState));
         setVisiblePromo(chosen);
@@ -242,7 +311,7 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
           try {
             if ('serviceWorker' in navigator) {
               navigator.serviceWorker
-                .getRegistration('/sw.js')
+                .getRegistration('/')
                 .then((reg) => {
                   if (reg?.showNotification) {
                     return reg.showNotification(`✨ ${chosen.title}`, {
@@ -271,14 +340,14 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
       } catch {}
     };
 
-    const initTimer = window.setTimeout(checkAndMaybeShow, 1500);
-    // Low-frequency local check every 12 mins (0 server calls!)
-    const poll = window.setInterval(checkAndMaybeShow, 12 * 60 * 1000);
+    const initTimer = window.setTimeout(checkAndMaybeShow, 1800);
+    // Low-frequency local check every 10 mins (0 server calls!)
+    const poll = window.setInterval(checkAndMaybeShow, 10 * 60 * 1000);
     return () => {
       window.clearTimeout(initTimer);
       window.clearInterval(poll);
     };
-  }, [active]);
+  }, [active, firstName, userSection, isBoss, likedCount, offlineSongsCount, sharedFilesCount, liveClassText]);
 
   if (!active || !visiblePromo) return null;
 
