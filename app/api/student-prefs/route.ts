@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { readCloudJson, writeCloudJson } from '@/lib/cloudJsonStore';
+import { getVerifiedSession } from '@/lib/serverAuth';
 import {
   createEmptyStudentPrefs,
   mergeStudentPrefs,
@@ -83,10 +84,17 @@ async function getPrefsStore(forceRefresh = false): Promise<StudentPrefsStore> {
 }
 
 export async function GET(req: NextRequest) {
+  const session = getVerifiedSession(req);
+  if (!session) {
+    return NextResponse.json({ ok: false, error: 'Authentication required' }, { status: 401 });
+  }
   const { searchParams } = new URL(req.url);
-  const adm = normalizeSyncAdmissionNo(searchParams.get('admissionNo'));
+  const adm = normalizeSyncAdmissionNo(searchParams.get('admissionNo') || session.adm);
   if (!adm) {
     return NextResponse.json({ ok: false, error: 'Invalid admissionNo' }, { status: 400 });
+  }
+  if (!session.isBoss && session.adm !== adm) {
+    return NextResponse.json({ ok: false, error: 'Forbidden' }, { status: 403 });
   }
 
   // Always check ETag-backed cloud store so Laptop & Mobile never read stale cross-lambda copies
@@ -102,6 +110,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = getVerifiedSession(req);
+    if (!session) {
+      return NextResponse.json({ ok: false, error: 'Authentication required' }, { status: 401 });
+    }
     let rawBody: unknown;
     try {
       rawBody = await req.json();
@@ -113,9 +125,12 @@ export async function POST(req: NextRequest) {
       admissionNo?: string;
       prefs?: unknown;
     };
-    const adm = normalizeSyncAdmissionNo(body?.admissionNo);
+    const adm = normalizeSyncAdmissionNo(body?.admissionNo || session.adm);
     if (!adm) {
       return NextResponse.json({ ok: false, error: 'Invalid admissionNo' }, { status: 400 });
+    }
+    if (!session.isBoss && session.adm !== adm) {
+      return NextResponse.json({ ok: false, error: 'Forbidden' }, { status: 403 });
     }
 
     const incoming = sanitizeStudentPrefs(body?.prefs);

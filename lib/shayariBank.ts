@@ -1548,14 +1548,14 @@ export const SHAYARI_BANK: ShayariItem[] = [
     id: 109,
     genre: 'shinigami_boss',
     genreLabel: 'Death Note & Shinigami 🍎',
-    title: 'Boss ikA 1402 Protocol',
+    title: 'Boss ikA Sovereign Protocol',
     lines: [
-      'Code 1402 execute hua aur screen pe aag lag gayi,',
+      'Code Red execute hua aur screen pe aag lag gayi,',
       'Syllabus ke parinde bhaage aur mehnat rang la gayi!',
       'Duniya jise darr kehti hai, hum use power banate hain,',
       'Kyunki hum Boss ikA ke realm me shaan se muskuraate hain!'
     ],
-    punchline: '1402 Sovereignty unlocked across the portal! 🔓🔥',
+    punchline: 'Sovereign protocol unlocked across the portal! 🔓🔥',
     emoji: '🔥🍎'
   },
   {

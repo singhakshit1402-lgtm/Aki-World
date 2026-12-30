@@ -147,7 +147,7 @@ export const FEMALE_ARCHETYPES: Record<string, NuisanceProfile> = {
     charges: [
       'Dhara 007: Canteen ke corner table se sabhi sections ki relationship timeline monitor karna.',
       'Dhara 420: "Bhai kisi ko mat batana, swear kar" bol ke 5 minute me 4 WhatsApp group me share karna.',
-      'Dhara 1402: Faculty ke cabin ke bahar aisi look dena jaise internals ke marks hack kar liye ho.',
+      'Dhara 777: Faculty ke cabin ke bahar aisi look dena jaise internals ke marks hack kar liye ho.',
     ],
     penalty: 'Agla pura semester library me chupchap baith kar padhai karni padegi!',
     auraScore: '+9,790 AURA',
@@ -235,7 +235,7 @@ export const FEMALE_ARCHETYPES: Record<string, NuisanceProfile> = {
     gender: 'F',
     quote: 'Main aage baithti hu par peeche wale row ki har bakchodi mere radar pe live track hoti hai!',
     charges: [
-      'Dhara 1402: Teacher ke galat formula likhte hi achanak pen stop karke eyebrow raise karna.',
+      'Dhara 404: Teacher ke galat formula likhte hi achanak pen stop karke eyebrow raise karna.',
       'Dhara 100: Peeche se paper ball aane par slow turn karke criminal look dena.',
       'Dhara 420: Internals me 30 me se 29 marks aane par 1 mark ke liye re-evaluation maangna.',
     ],
@@ -498,7 +498,7 @@ export const BOSS_ARCHETYPE: NuisanceProfile = {
   gender: 'ALL',
   quote: 'Main jiska naam Death Note me likh du, uska attendance register se pehle dimaag evaporate ho jata hai!',
   charges: [
-    'Dhara 1402: ABES ke server matrix aur batch ke dimaag pe 100% sovereign adhikaar.',
+    'Dhara 999: ABES ke server matrix aur batch ke dimaag pe 100% sovereign adhikaar.',
     'Dhara 302: Kisi bhi student ko 1-click me heart attack timer ya gaslight 500 error lagana.',
     'Dhara 777: Har portal window me "Swagat hai Boss ikA" ka lal rang ka shinigami decree failana.',
   ],
@@ -1094,14 +1094,14 @@ export default function NuisanceCertificate({
       ctx.font = 'bold 10px monospace';
       ctx.fillText('SHINIGAMI REALM', sealX, sealY - 14);
       ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('👑 1402', sealX, sealY + 8);
+      ctx.fillText('👑 ikA', sealX, sealY + 8);
       ctx.font = 'bold 9px monospace';
       ctx.fillText('VERIFIED DEGREE', sealX, sealY + 24);
 
       // Verified mark under seal
       ctx.fillStyle = '#9ca3af';
       ctx.font = '10px monospace';
-      ctx.fillText('SECURED HASH: #ikA-1402-ABES', sealX, 650);
+      ctx.fillText('SECURED HASH: #ikA-VIP-ABES', sealX, 650);
 
       // Vertical Divider separating Left & Right columns
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
@@ -1575,7 +1575,7 @@ export default function NuisanceCertificate({
                 <div className="w-16 h-16 rounded-full bg-gradient-to-br from-red-700 to-amber-700 border-2 border-amber-400 flex flex-col items-center justify-center text-white shadow-lg shadow-red-950/60">
                   <span className="text-[7px] font-mono font-black">BOSS ikA</span>
                   <span className="text-sm">👑</span>
-                  <span className="text-[7px] font-mono font-black">1402 SEAL</span>
+                  <span className="text-[7px] font-mono font-black">ikA SEAL</span>
                 </div>
                 <span className="text-[9px] font-mono text-gray-400 mt-1">
                   Verified by Shinigami Matrix

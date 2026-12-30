@@ -5144,7 +5144,7 @@ export default function CampusAIChat() {
       });
       await deleteUploadFromDb(id);
       const res = await fetch(
-        `/api/upload?id=${encodeURIComponent(id)}&bossEmail=${encodeURIComponent(currentUser?.email || '')}`,
+        `/api/upload?id=${encodeURIComponent(id)}`,
         { method: 'DELETE' }
       );
       const data = (await res.json()) as {
@@ -5180,7 +5180,7 @@ export default function CampusAIChat() {
         return remaining;
       });
       const res = await fetch(
-        `/api/upload?tile=home&bossEmail=${encodeURIComponent(currentUser?.email || '')}`,
+        `/api/upload?tile=home`,
         { method: 'DELETE' }
       );
       const data = (await res.json()) as {
@@ -6255,7 +6255,7 @@ export default function CampusAIChat() {
   // ==========================================================================
   // "TO ikA" REQUEST BOX: NO LOCK TIMER — OPENS INTERACTIVE FLOATING INVITATION 2 MIN AFTER ARRIVAL
   const [ikaRequests, setIkaRequests] = useState<IkaRequestItem[]>([]);
-  const [requestBoxSecretCode, setRequestBoxSecretCode] = useState<string>('IKA1402');
+  const [requestBoxSecretCode, setRequestBoxSecretCode] = useState<string>('');
   const [newSecretCodeInput, setNewSecretCodeInput] = useState<string>('');
   const [bossRequestReplyInputs, setBossRequestReplyInputs] = useState<Record<string, string>>({});
 
@@ -6426,8 +6426,8 @@ export default function CampusAIChat() {
   const verifyAndActivateSecretCode = useCallback(
     (codeAttempt: string): boolean => {
       const cleanAttempt = codeAttempt.trim().toUpperCase();
-      const targetCode = (requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
-      if (cleanAttempt === targetCode) {
+      const targetCode = requestBoxSecretCode.trim().toUpperCase();
+      if (targetCode && cleanAttempt === targetCode) {
         if (currentUser) {
           localStorage.setItem(`ika_req_vip_${currentUser.admissionNo}_${targetCode}`, 'true');
         }
@@ -6435,6 +6435,26 @@ export default function CampusAIChat() {
         setEarlyCodeInput('');
         unlockRequestBox(true);
         return true;
+      }
+      if (!targetCode && cleanAttempt.length >= 4) {
+        void fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'CHECK_REQUEST_BOX_CODE', code: cleanAttempt }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { valid?: boolean } | null) => {
+            if (d?.valid) {
+              setRequestBoxSecretCode(cleanAttempt);
+              if (currentUser) {
+                localStorage.setItem(`ika_req_vip_${currentUser.admissionNo}_${cleanAttempt}`, 'true');
+              }
+              setShowEarlyCodePrompt(false);
+              setEarlyCodeInput('');
+              unlockRequestBox(true);
+            }
+          })
+          .catch(() => {});
       }
       return false;
     },
@@ -9250,6 +9270,23 @@ export default function CampusAIChat() {
         setCurrentUser(u);
         loadUserSessions(u);
         setIsAuthChecked(true);
+        // Silent background sliding cookie refresh (180d renewal) — NEVER logs out on offline/5xx!
+        try {
+          if (navigator.onLine && !sessionStorage.getItem('ika_cookie_refreshed_v1')) {
+            sessionStorage.setItem('ika_cookie_refreshed_v1', '1');
+            fetch('/api/auth/device', { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d: { trusted?: boolean; revokedByNewLogin?: boolean } | null) => {
+                if (d?.revokedByNewLogin) {
+                  sessionStorage.removeItem('campus_tab_user');
+                  localStorage.removeItem('campus_user');
+                  setCurrentUser(null);
+                  setInitialAuthError('Account naye device par login hua hai. Is device par continue karne ke liye dubara login karein.');
+                }
+              })
+              .catch(() => {});
+          }
+        } catch {}
         return;
       } catch {
         localStorage.removeItem('campus_user');
@@ -10589,12 +10626,13 @@ export default function CampusAIChat() {
 
     // 0A. SECRET ACCESS CODE & CHAT REQUEST BOX INTERCEPTOR (11 REQUESTS IN CHAT!)
     const upperTrim = rawQuery.trim().toUpperCase();
-    const activeSecret = (requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
+    const activeSecret = requestBoxSecretCode.trim().toUpperCase();
 
     if (
-      upperTrim === activeSecret ||
-      upperTrim === `CODE ${activeSecret}` ||
-      upperTrim === `UNLOCK ${activeSecret}`
+      activeSecret &&
+      (upperTrim === activeSecret ||
+        upperTrim === `CODE ${activeSecret}` ||
+        upperTrim === `UNLOCK ${activeSecret}`)
     ) {
       verifyAndActivateSecretCode(activeSecret);
       return wrapRoleReply(
@@ -11106,10 +11144,11 @@ export default function CampusAIChat() {
     const isRequestBoxSubmission =
       !activeAttachment &&
       /^(?:request\s*to\s*ika|ika\s*request|petition\s*to\s*ika|request\s*box)\s*[:\-]?\s*(.+)$/i.test(effectiveQuery);
-    const activeSecret = (requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
+    const activeSecret = requestBoxSecretCode.trim().toUpperCase();
     const upperTrim = effectiveQuery.toUpperCase();
     const isSecretCodeUnlock =
       !activeAttachment &&
+      Boolean(activeSecret) &&
       (upperTrim === activeSecret ||
         upperTrim === `CODE ${activeSecret}` ||
         upperTrim === `UNLOCK ${activeSecret}`);
@@ -12479,7 +12518,7 @@ export default function CampusAIChat() {
 
             <div className="p-3.5 rounded-2xl bg-red-950/25 border border-red-500/30 text-[11px] text-red-300 space-y-1 font-mono">
               {panicProgress >= 10 && (
-                <div>&gt; [0x1402_ERR]: Severing connection to ABES_CSE2_MAINFRAME...</div>
+                <div>&gt; [0x0404_ERR]: Severing connection to ABES_CSE2_MAINFRAME...</div>
               )}
               {panicProgress >= 35 && (
                 <div>
@@ -12526,7 +12565,7 @@ export default function CampusAIChat() {
           </div>
           <div className="fixed bottom-20 left-4 z-[910] pointer-events-none hidden sm:block w-80 p-3 rounded-2xl bg-black/90 border border-red-500/70 shadow-[0_0_30px_rgba(220,38,38,0.6)] font-mono text-[10px] text-red-300 space-y-1">
             <div className="text-red-500 font-black uppercase flex items-center justify-between border-b border-red-500/30 pb-1">
-              <span>⚡ KERNEL_PANIC_0x1402</span>
+              <span>⚡ KERNEL_PANIC_0x0404</span>
               <span className="animate-ping">● LIVE</span>
             </div>
             <div>&gt; Tracking user in: [{currentWindow.toUpperCase()}]</div>

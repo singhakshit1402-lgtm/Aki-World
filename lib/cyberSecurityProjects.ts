@@ -447,7 +447,7 @@ import time
 
 COMMON_PASSWORDS = [
     "admin", "password", "123456", "12345678", "qwerty", "welcome",
-    "cyber", "secret", "boss1402", "shinobi", "superman", "abes2026"
+    "cyber", "secret", "boss_zero", "shinobi", "superman", "abes2026"
 ]
 
 def crack_hash(target_hash: str, algorithm: str = "sha256", wordlist: list[str] = None):
@@ -477,7 +477,7 @@ def crack_hash(target_hash: str, algorithm: str = "sha256", wordlist: list[str] 
     return None
 
 if __name__ == "__main__":
-    secret_text = "boss1402"
+    secret_text = "boss_zero"
     sha256_target = hashlib.sha256(secret_text.encode()).hexdigest()
 
     print("=== HASH CRACKER & VERIFIER ===")
@@ -536,7 +536,7 @@ def decode_secret_message(stego_text: str, delimiter: str = "###END###") -> str:
 
 if __name__ == "__main__":
     carrier_story = "ABES Engineering College Sovereign Realm CSE-8 Cyber Analysis Track Laboratory Session."
-    secret_note = "MEET_AT_1402"
+    secret_note = "MEET_AT_0930"
 
     print("=== STEGANOGRAPHIC MULTI-TOOL ===")
     print(f"Original Carrier : {carrier_story}")

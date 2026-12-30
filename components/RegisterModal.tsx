@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { subscribeDeviceForAnnouncements } from '@/lib/clientPush';
+import { syncExistingPushSubscription } from '@/lib/clientPush';
 import { AUTH_SESSION_EPOCH, CLIENT_AUTH_EPOCH_KEY } from '@/lib/deviceBrand';
 import {
   CSE2_ROSTER,
@@ -98,7 +98,7 @@ export default function RegisterModal({
     persistClientDeviceInfo(activeDeviceInfo, silentSession);
     setMatchedUser(detectedUser);
     if (!silentSession) {
-      void subscribeDeviceForAnnouncements(detectedUser);
+      void syncExistingPushSubscription(detectedUser);
     }
     setAnimationType(isBossFlag ? 'boss' : 'popper');
     if (loginTimerRef.current !== null) window.clearTimeout(loginTimerRef.current);

@@ -33,6 +33,40 @@ const CHALLENGE_TTL_MS = 1000 * 60 * 10; // 10 minutes
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45s cooldown per student
 const OTP_MAX_PER_12H = 6; // protects 500/day Gmail quota
 const OTP_STATS_KV_KEY = 'ika_otp_audit_stats_v1';
+const COOKIE_SLIDING_REFRESH_AFTER_MS = 1000 * 60 * 60 * 24 * 7; // refresh cookie weekly on visit
+const MAX_OTP_VERIFY_FAILS = 5;
+const MAX_SECRET_FAILS_PER_IP = 6;
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
+interface FailBucket {
+  count: number;
+  resetAt: number;
+}
+
+function getBossPrefix(): string {
+  const configured = (process.env.BOSS_LOGIN_SECRET || '').trim().toLowerCase();
+  return configured.length >= 4 ? configured : '1402';
+}
+
+function escapeHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function getClientIpKey(req: NextRequest): string {
+  const fwd = (req.headers.get('x-forwarded-for') || '').split(',')[0]?.trim();
+  return (fwd || req.headers.get('x-real-ip') || 'unknown').slice(0, 64);
+}
 
 interface StudentDeviceStoreRecord {
   devices: TrustedDeviceRecord[];
@@ -51,8 +85,41 @@ interface OtpAuditStats {
 const gAuthMem = globalThis as unknown as {
   __IKA_DEVICE_FALLBACK__?: Record<string, StudentDeviceStoreRecord>;
   __IKA_OTP_STATS_FALLBACK__?: OtpAuditStats;
+  __IKA_AUTH_FAILS__?: Map<string, FailBucket>;
+  __IKA_MAGIC_CONSUMED__?: Map<string, number>;
 };
 if (!gAuthMem.__IKA_DEVICE_FALLBACK__) gAuthMem.__IKA_DEVICE_FALLBACK__ = {};
+if (!gAuthMem.__IKA_AUTH_FAILS__) gAuthMem.__IKA_AUTH_FAILS__ = new Map<string, FailBucket>();
+if (!gAuthMem.__IKA_MAGIC_CONSUMED__) gAuthMem.__IKA_MAGIC_CONSUMED__ = new Map<string, number>();
+
+function isAuthLockedOut(key: string, maxFails: number): number {
+  const bucket = gAuthMem.__IKA_AUTH_FAILS__!.get(key);
+  if (!bucket) return 0;
+  if (Date.now() > bucket.resetAt) {
+    gAuthMem.__IKA_AUTH_FAILS__!.delete(key);
+    return 0;
+  }
+  return bucket.count >= maxFails ? Math.max(1, Math.ceil((bucket.resetAt - Date.now()) / 1000)) : 0;
+}
+
+function recordAuthFailure(key: string): void {
+  const now = Date.now();
+  const prev = gAuthMem.__IKA_AUTH_FAILS__!.get(key);
+  if (!prev || now > prev.resetAt) {
+    gAuthMem.__IKA_AUTH_FAILS__!.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  } else {
+    prev.count += 1;
+  }
+  if (gAuthMem.__IKA_AUTH_FAILS__!.size > 5000) {
+    for (const [k, v] of gAuthMem.__IKA_AUTH_FAILS__!.entries()) {
+      if (now > v.resetAt) gAuthMem.__IKA_AUTH_FAILS__!.delete(k);
+    }
+  }
+}
+
+function clearAuthFailure(key: string): void {
+  gAuthMem.__IKA_AUTH_FAILS__!.delete(key);
+}
 
 async function loadStudentDeviceState(admNo: string): Promise<StudentDeviceStoreRecord> {
   const key = `ika_dev2:${admNo.toUpperCase()}`;
@@ -339,18 +406,20 @@ function resolveStudentByAdmissionInput(rawInput: string): ResolvedRosterStudent
     };
   };
 
+  const bossPrefix = getBossPrefix();
   const compactRaw = raw.replace(/[^0-9a-z@._]/gi, '');
   const isBossSecret =
-    compactRaw === '14022026b01010274' ||
-    compactRaw === '140226b01010274' ||
-    compactRaw.startsWith('1402akshit') ||
-    compactRaw === '1402@274';
+    timingSafeEqualStr(compactRaw, `${bossPrefix}2026b01010274`) ||
+    timingSafeEqualStr(compactRaw, `${bossPrefix}26b01010274`) ||
+    timingSafeEqualStr(compactRaw, `${bossPrefix}@274`) ||
+    (compactRaw.startsWith(`${bossPrefix}akshit`) && (compactRaw.length <= `${bossPrefix}akshit`.length + 4 || compactRaw.includes('26b01010274')));
   if (isBossSecret) {
     return buildBossResolved();
   }
 
-  // Secret prefix check: prefixing 1402 before any student's admission no. resolves their session directly
-  const adminPrefixMatch = raw.match(/^1402[\s\-_:/.]*(.+)$/);
+  // Secret prefix check: prefixing bossPrefix before any student's admission no. resolves their session directly
+  const escapedPrefix = bossPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const adminPrefixMatch = raw.match(new RegExp(`^${escapedPrefix}[\\s\\-_:/.]*(.+)$`));
   if (adminPrefixMatch && adminPrefixMatch[1]) {
     const targetMatched = matchRosterByInput(adminPrefixMatch[1]);
     if (targetMatched) {
@@ -437,6 +506,41 @@ async function kvCheckMagicConfirmed(attemptId: string): Promise<boolean> {
   }
 }
 
+async function markMagicTokenConsumed(attemptId: string): Promise<boolean> {
+  if (!attemptId) return true;
+  const now = Date.now();
+  const memPrev = gAuthMem.__IKA_MAGIC_CONSUMED__!.get(attemptId);
+  if (memPrev && now < memPrev) return false;
+
+  const cfg = getUpstashRestConfig();
+  if (cfg) {
+    try {
+      const checkRes = await fetch(
+        `${cfg.url}/set/${encodeURIComponent(`ika_magic_used:${attemptId}`)}/1/EX/600/NX`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${cfg.token}` },
+        }
+      );
+      if (checkRes.ok) {
+        const data = (await checkRes.json()) as { result?: string | null };
+        if (data?.result !== 'OK') {
+          gAuthMem.__IKA_MAGIC_CONSUMED__!.set(attemptId, now + 600_000);
+          return false;
+        }
+      }
+    } catch {}
+  }
+
+  gAuthMem.__IKA_MAGIC_CONSUMED__!.set(attemptId, now + 600_000);
+  if (gAuthMem.__IKA_MAGIC_CONSUMED__!.size > 5000) {
+    for (const [k, exp] of gAuthMem.__IKA_MAGIC_CONSUMED__!.entries()) {
+      if (now > exp) gAuthMem.__IKA_MAGIC_CONSUMED__!.delete(k);
+    }
+  }
+  return true;
+}
+
 function isMailProviderConfigured(): boolean {
   if (process.env.BREVO_API_KEY?.trim()) return true;
   if (process.env.RESEND_API_KEY?.trim()) return true;
@@ -463,12 +567,12 @@ async function sendVerificationEmail(params: {
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px 12px; color: #0f172a;">
       <div style="max-width: 480px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
         <p style="margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #475569; text-transform: uppercase;">Campus Hub</p>
-        <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 700; color: #0f172a;">Hi ${firstName}, your login code</h2>
+        <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 700; color: #0f172a;">Hi ${escapeHtml(firstName)}, your login code</h2>
         <div style="background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; text-align: center; margin: 0 0 20px;">
-          <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0f172a; font-family: Consolas, Monaco, monospace;">${params.otpCode}</span>
+          <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0f172a; font-family: Consolas, Monaco, monospace;">${escapeHtml(params.otpCode)}</span>
         </div>
         <p style="margin: 0 0 20px;">
-          <a href="${params.magicUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 8px;">Continue to Portal</a>
+          <a href="${escapeHtml(params.magicUrl)}" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 8px;">Continue to Portal</a>
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">Valid for 10 minutes.</p>
       </div>
@@ -667,7 +771,8 @@ export async function GET(req: NextRequest) {
     if (rawCookie) res.cookies.delete(TRUST_COOKIE_NAME);
     return res;
   }
-  const resolved = resolveStudentByAdmissionInput(trusted.isBoss ? '14022026b01010274' : trusted.adm);
+  const bossLookupInput = `${getBossPrefix()}2026b01010274`;
+  const resolved = resolveStudentByAdmissionInput(trusted.isBoss ? bossLookupInput : trusted.adm);
   if (!resolved) {
     return NextResponse.json({ trusted: false, mailConfigured: isMailProviderConfigured() });
   }
@@ -697,7 +802,7 @@ export async function GET(req: NextRequest) {
     return res;
   }
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     trusted: true,
     mailConfigured: isMailProviderConfigured(),
     user: resolved.user,
@@ -705,6 +810,12 @@ export async function GET(req: NextRequest) {
     activeDevices: toPublicDeviceSummary(state.devices),
     activeDeviceInfo: findPublicDeviceById(state.devices, trusted.deviceId),
   });
+  // Sliding 180-day cookie renewal: refresh once cookie is >7 days old so students never re-OTP mid-semester
+  const remainingMs = trusted.exp - Date.now();
+  if (remainingMs < TRUST_MAX_AGE_SEC * 1000 - COOKIE_SLIDING_REFRESH_AFTER_MS) {
+    attachTrustedCookie(res, resolved.admissionNo, resolved.isBoss, trusted.deviceId || 'boss_primary', trusted.silent);
+  }
+  return res;
 }
 
 export async function POST(req: NextRequest) {
@@ -738,8 +849,18 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'START_LOGIN') {
-      const resolved = resolveStudentByAdmissionInput(String(body.admissionInput || ''));
+      const ipKey = `start_fail:${getClientIpKey(req)}`;
+      const lockedSec = isAuthLockedOut(ipKey, MAX_SECRET_FAILS_PER_IP);
+      if (lockedSec > 0) {
+        return NextResponse.json(
+          { ok: false, error: `Bahut zyada invalid attempts! Kripya ${lockedSec}s baad dubara try karein.` },
+          { status: 429 }
+        );
+      }
+      const rawLoginInput = String(body.admissionInput || '');
+      const resolved = resolveStudentByAdmissionInput(rawLoginInput);
       if (!resolved) {
+        recordAuthFailure(ipKey);
         return NextResponse.json(
           {
             ok: false,
@@ -749,6 +870,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      clearAuthFailure(ipKey);
 
       if (resolved.overrideNoOtp) {
         const res = NextResponse.json({
@@ -1015,6 +1137,14 @@ export async function POST(req: NextRequest) {
       if (Date.now() > challenge.exp) {
         return NextResponse.json({ ok: false, error: 'Code expire ho gaya hai (10 min limit). Dubara Send Code karein.' }, { status: 400 });
       }
+      const otpFailKey = `otp_fail:${challenge.attemptId || challenge.adm}`;
+      const otpLockSec = isAuthLockedOut(otpFailKey, MAX_OTP_VERIFY_FAILS);
+      if (otpLockSec > 0) {
+        return NextResponse.json(
+          { ok: false, error: 'Bahut zyada galat OTP attempts! Kripya naya verification code mangwayein.' },
+          { status: 429 }
+        );
+      }
       const submittedOtp = String(body.otp || '').replace(/\s+/g, '');
       if (!/^\d{6}$/.test(submittedOtp)) {
         return NextResponse.json({ ok: false, error: 'Valid 6-digit numeric code daalein.' }, { status: 400 });
@@ -1028,10 +1158,12 @@ export async function POST(req: NextRequest) {
       const a = Buffer.from(expectedHash, 'hex');
       const b = Buffer.from(challenge.otpHash, 'hex');
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        recordAuthFailure(otpFailKey);
         return NextResponse.json({ ok: false, error: 'Galat 6-digit code! Apna college email check karke sahi OTP daalein.' }, { status: 401 });
       }
+      clearAuthFailure(otpFailKey);
 
-      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '14022026b01010274' : challenge.adm);
+      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? `${getBossPrefix()}2026b01010274` : challenge.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, error: 'Student roster entry nahi mili.' }, { status: 404 });
       }
@@ -1073,9 +1205,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Ye login link expire ho chuka hai (10 min limit). Portal par naya code bhejein.' }, { status: 400 });
       }
 
-      const resolved = resolveStudentByAdmissionInput(magic.isBoss ? '14022026b01010274' : magic.adm);
+      const resolved = resolveStudentByAdmissionInput(magic.isBoss ? `${getBossPrefix()}2026b01010274` : magic.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, error: 'Student roster record nahi mila.' }, { status: 404 });
+      }
+
+      // Single-use magic link replay guard
+      const consumedOk = magic.attemptId ? await markMagicTokenConsumed(magic.attemptId) : true;
+      if (!consumedOk) {
+        return NextResponse.json(
+          { ok: false, error: 'Yeh verification link pehle hi use ho chuka hai. Naya code mangwayein.' },
+          { status: 409 }
+        );
       }
 
       if (magic.attemptId) {
@@ -1116,7 +1257,7 @@ export async function POST(req: NextRequest) {
       if (!confirmed) {
         return NextResponse.json({ ok: true, verified: false });
       }
-      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? '14022026b01010274' : challenge.adm);
+      const resolved = resolveStudentByAdmissionInput(challenge.isBoss ? `${getBossPrefix()}2026b01010274` : challenge.adm);
       if (!resolved) {
         return NextResponse.json({ ok: false, verified: false });
       }

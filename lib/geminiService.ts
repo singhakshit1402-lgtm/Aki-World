@@ -47,30 +47,25 @@ export interface EphemeralChatAttachment {
 }
 
 // Active Gemini models ordered by live availability, speed & reliability
+// Verified live: gemini-3-flash-preview (~1.1s), gemini-3.1-flash-lite-preview (~2.2s), gemini-flash-latest (~5.6s).
+// Dead 404 models (gemini-2.5-flash, gemini-2.0-flash, gemini-2.5-flash-lite) removed so zero latency is wasted.
 const CHAT_GEMINI_MODELS = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-latest',
+];
+
+// Full preview model first for Maths/Physics/Electrical derivations, question sheets, vision OCR & PDFs
+const DEEP_SOLVE_GEMINI_MODELS = [
+  'gemini-3-flash-preview',
   'gemini-flash-latest',
   'gemini-3.1-flash-lite-preview',
 ];
 
-// Full non-lite models first for Maths/Physics/Electrical derivations, question sheets, vision OCR & PDFs
-const DEEP_SOLVE_GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-flash-latest',
-  'gemini-2.5-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-flash-lite-latest',
-];
-
 const FAST_EXTRACT_MODELS = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-flash-lite-latest',
-  'gemini-2.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-latest',
 ];
 
 export function getGeminiApiKey(): string {
@@ -165,12 +160,8 @@ async function callGeminiGenerateContent(
         temperature: opts?.fast ? 0.30 : 0.40,
         maxOutputTokens: opts?.maxOutputTokens ?? (opts?.fast ? 1400 : 3072),
       };
-      // Configure safe thinking budgets so 2.5-flash doesn't burn the entire timeout thinking silently
-      if (model === 'gemini-2.5-flash') {
-        generationConfig.thinkingConfig = {
-          thinkingBudget: opts?.fast ? 0 : opts?.deepSolve ? 512 : 128,
-        };
-      } else if (
+      // Configure safe thinking level so Gemini 3 models solve fast without blowing Vercel timeout
+      if (
         opts?.thinkingLevel &&
         !model.includes('lite') &&
         (model.startsWith('gemini-3-flash') || model.startsWith('gemini-3.1-'))

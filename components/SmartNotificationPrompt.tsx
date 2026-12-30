@@ -167,6 +167,14 @@ export default function SmartNotificationPrompt({
     try {
       const res = await subscribeDeviceForAnnouncements(user);
       if (res.permission === 'granted') {
+        if (res.pushSubscribed) {
+          try {
+            window.localStorage.setItem(
+              'ika_push_synced_at_v1',
+              JSON.stringify({ at: Date.now(), adm: (user?.admissionNo || '').toUpperCase().trim() })
+            );
+          } catch {}
+        }
         try {
           const reg = await navigator.serviceWorker?.getRegistration?.('/sw.js');
           if (reg?.showNotification) {

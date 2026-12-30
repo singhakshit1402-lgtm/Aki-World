@@ -267,7 +267,6 @@ export default function ShinigamiUploadModal({
         formData.append('badge', badge.trim());
         if (dueDate.trim()) formData.append('dueDate', dueDate.trim());
         formData.append('uploader', 'Supreme Boss ikA (Shinigami)');
-        if (userEmail) formData.append('uploaderEmail', userEmail);
 
         const res = await fetch('/api/upload', {
           method: 'POST',

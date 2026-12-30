@@ -1033,15 +1033,15 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      let upstream = await fetch(directPayload.previewUrl, { cache: 'no-store' });
+      let upstream = await fetch(directPayload.previewUrl, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
       let usedUrl = directPayload.previewUrl;
       if (!upstream.ok && usedUrl.includes('_48.mp4')) {
         usedUrl = usedUrl.replace('_48.mp4', '_96.mp4');
-        upstream = await fetch(usedUrl, { cache: 'no-store' });
+        upstream = await fetch(usedUrl, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
       }
       if (!upstream.ok && usedUrl.includes('_96.mp4')) {
         usedUrl = usedUrl.replace('_96.mp4', '_160.mp4');
-        upstream = await fetch(usedUrl, { cache: 'no-store' });
+        upstream = await fetch(usedUrl, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
       }
       if (!upstream.ok) {
         return NextResponse.json({ ok: false, error: 'Upstream audio fetch failed' }, { status: 502 });
@@ -1052,12 +1052,18 @@ export async function GET(req: NextRequest) {
       const rawArtist = (directPayload.artistName || artist || '').replace(/[^a-zA-Z0-9 _.-]/g, '').trim();
       const safeFilename = `${rawTitle}${rawArtist ? ` - ${rawArtist}` : ''}`.slice(0, 80);
       const ext = /\.mp3(\?|$)/i.test(usedUrl) ? 'mp3' : 'm4a';
-      const contentType = upstream.headers.get('content-type') || (ext === 'mp3' ? 'audio/mpeg' : 'audio/mp4');
+      const rawCt = (upstream.headers.get('content-type') || '').toLowerCase();
+      const contentType = /^(audio\/|video\/mp4|application\/octet-stream)/.test(rawCt)
+        ? rawCt.split(';')[0]
+        : ext === 'mp3'
+        ? 'audio/mpeg'
+        : 'audio/mp4';
       const headers: Record<string, string> = {
         'Content-Type': contentType,
         'Content-Length': String(audioBuffer.byteLength),
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=604800, s-maxage=604800',
+        'X-Content-Type-Options': 'nosniff',
         'X-Track-Title': encodeURIComponent(directPayload.trackName),
       };
       if (mode === 'download') {

@@ -211,11 +211,8 @@ export default function FoldersExplorer({
     try {
       const res = await fetch('/api/upload', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(bossEmail ? { 'x-ika-boss-email': bossEmail } : {}),
-        },
-        body: JSON.stringify({ id, action: 'SET_DUE_DATE', dueDate: draftDueDate || '', bossEmail }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'SET_DUE_DATE', dueDate: draftDueDate || '' }),
       });
       const data = (await res.json()) as { success?: boolean; uploads?: TileUploadItem[] };
       if (data.success && Array.isArray(data.uploads)) {

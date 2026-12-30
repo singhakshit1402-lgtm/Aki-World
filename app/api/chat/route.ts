@@ -4,9 +4,10 @@ import { NextRequest, NextResponse, after } from 'next/server';
 
 export const maxDuration = 60;
 import {
-  getPushSubscriberCount,
+  getPushSubscriberCountAsync,
   sendAnnouncementPushToAllDevices,
 } from '@/lib/pushService';
+import { getVerifiedSession } from '@/lib/serverAuth';
 import {
   type TileUploadItem,
   describeUploadResourceCoverage,
@@ -763,14 +764,15 @@ export async function POST(req: NextRequest) {
     await ensureMatrixCloudLoaded(FORCE_RELOAD_ACTIONS.has(String(body?.action || '')));
 
     const user = body.user || null;
+    // STRICT SERVER-SIDE AUTH: Derive Boss privilege & student identity solely from the signed HttpOnly cookie.
+    // Never trust spoofable `user.email` / `user.admissionNo` from the request body!
+    const verifiedSession = getVerifiedSession(req);
+    const isBoss = Boolean(verifiedSession?.isBoss);
     const rawEmail = (user?.email || '').toLowerCase().trim();
-    const isBoss = rawEmail.startsWith('1402akshit') || rawEmail.includes('1402akshit.26b01010274@abes.ac.in');
-    const isNormalAkshit = !isBoss && (user?.admissionNo === '2026B01010274' || rawEmail.startsWith('akshit.'));
+    const isNormalAkshit = !isBoss && verifiedSession?.adm === '2026B01010274';
 
     const currentAdm = (
-      user?.admissionNo ||
-      (rawEmail ? rawEmail.split('@')[0].replace(/^1402/, '').toUpperCase() : '') ||
-      (user?.name ? user.name.toUpperCase().replace(/\s+/g, '_') : '')
+      verifiedSession?.adm || ''
     ).toUpperCase().trim();
 
     // Resolve per-device identity (signed device cookie > clientDeviceId > User-Agent fingerprint)
@@ -791,13 +793,10 @@ export async function POST(req: NextRequest) {
       typeof body?.authEpoch === 'string' && body.authEpoch.trim() !== '' && body.authEpoch !== AUTH_SESSION_EPOCH;
     const forceSessionReset = hasPreEpochCookie || hasMismatchedBodyEpoch;
     const cookieDeviceId =
-      trustedCookiePayload &&
-      (!trustedCookiePayload.exp || trustedCookiePayload.exp >= Date.now()) &&
-      trustedCookiePayload.epoch === AUTH_SESSION_EPOCH &&
-      trustedCookiePayload.deviceId &&
-      trustedCookiePayload.deviceId !== 'session_inspect' &&
-      trustedCookiePayload.deviceId !== 'boss_primary'
-        ? sanitizeDeviceIdToken(trustedCookiePayload.deviceId)
+      verifiedSession?.deviceId &&
+      verifiedSession.deviceId !== 'session_inspect' &&
+      verifiedSession.deviceId !== 'boss_primary'
+        ? sanitizeDeviceIdToken(verifiedSession.deviceId)
         : '';
     const clientDeviceId = sanitizeDeviceIdToken(body?.clientDeviceId);
     const uaFallbackId = `ua_${parsedUaDevice.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20) || 'web'}`;
@@ -815,8 +814,8 @@ export async function POST(req: NextRequest) {
         ? Math.min(2, Math.floor(body.totalDevices))
         : undefined;
 
-    // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Roster-Verified Only)
-    const isSilentInspect = Boolean(body?.silentInspect);
+    // Update Live Student Presence, Keystroke Ghosting & Suggestion Click Tracking (Signed-Session & Roster-Verified Only)
+    const isSilentInspect = Boolean(body?.silentInspect) || Boolean(verifiedSession?.silent && !isBoss);
     const verifiedRosterEntry =
       CSE2_ROSTER[currentAdm] ||
       CSE8_ROSTER[currentAdm] ||
@@ -824,9 +823,9 @@ export async function POST(req: NextRequest) {
       EXTRA_SECTION_ROSTER[currentAdm] ||
       null;
     const isAuthorizedPresence = Boolean(
-      !isSilentInspect &&
+      verifiedSession &&
+        !isSilentInspect &&
         !forceSessionReset &&
-        user &&
         currentAdm &&
         (isBoss || verifiedRosterEntry)
     );
@@ -1126,7 +1125,7 @@ export async function POST(req: NextRequest) {
         MATRIX.realmFreeze ? 1 : 0,
         MATRIX.agrimaHeartEnabled !== false ? 1 : 0,
         MATRIX.stealthCloak ? 1 : 0,
-        MATRIX.requestBoxSecretCode,
+        isBoss ? MATRIX.requestBoxSecretCode : '',
         visibleLearnedCount,
         directMessages.length,
         Object.keys(MATRIX.studentCards || {}).length,
@@ -1161,19 +1160,21 @@ export async function POST(req: NextRequest) {
 
       const sendBossLearned =
         isBoss && (!body.hasLearnedEntries || Number(body.knownLearnedCount || 0) !== visibleLearnedCount);
+      const bossPushCount = isBoss ? await getPushSubscriberCountAsync() : 0;
 
       const syncRes = NextResponse.json({
         syncSig,
         marketplace: MATRIX.marketplace,
         broadcast: MATRIX.broadcast,
         broadcastId: MATRIX.broadcastId,
-        bans: MATRIX.bans,
+        bans: isBoss ? MATRIX.bans : MATRIX.bans.filter((b) => currentAdm && b.target.toUpperCase() === currentAdm),
         blockAllAtOnce: MATRIX.blockAllAtOnce,
         realmFreeze: MATRIX.realmFreeze,
         agrimaHeartEnabled: MATRIX.agrimaHeartEnabled !== false,
         campusHolidays: Array.isArray(MATRIX.campusHolidays) ? MATRIX.campusHolidays : [],
-        stealthCloak: MATRIX.stealthCloak,
-        activeUsers: onlineRoster,
+        stealthCloak: isBoss ? MATRIX.stealthCloak : false,
+        // STRICT PRIVACY: Only Supreme Boss ikA receives Live Radar (prevents spying on classmates & Agrima Gupta!)
+        activeUsers: isBoss ? onlineRoster : [],
         directMessages,
         isKicked,
         forceSessionReset,
@@ -1189,13 +1190,13 @@ export async function POST(req: NextRequest) {
         evaporateTargets: isBoss ? MATRIX.evaporateTargets : {},
         myCursedSpoof: mySpoof,
         pendingIntercepts: isBoss ? Object.values(MATRIX.pendingIntercepts).filter((p) => !p.resolved) : [],
-        puppetTargets: MATRIX.puppetTargets,
+        puppetTargets: isBoss ? MATRIX.puppetTargets : {},
         myPuppetActive: myPuppet,
-        ikaRequests: MATRIX.ikaRequests,
-        requestBoxSecretCode: MATRIX.requestBoxSecretCode,
-        pushSubscriberCount: isBoss ? getPushSubscriberCount() : 0,
+        ikaRequests: isBoss ? MATRIX.ikaRequests : [],
+        requestBoxSecretCode: isBoss ? MATRIX.requestBoxSecretCode : '',
+        pushSubscriberCount: bossPushCount,
         studentCards: isBoss ? MATRIX.studentCards : undefined,
-        myCard,
+        myCard: verifiedSession ? myCard : null,
         geminiConfigured: isGeminiConfigured(),
         learnedKnowledgeCount: visibleLearnedCount,
         learnedEntries: sendBossLearned ? learnedSnap.entries.slice(0, 60) : undefined,
@@ -1236,6 +1237,8 @@ export async function POST(req: NextRequest) {
       'TEACH_GEMINI_FACT',
       'DELETE_LEARNED_FACT',
       'TEST_GEMINI_CONNECTION',
+      'GET_ALL_STUDENT_CARDS',
+      'DELETE_STUDENT_CARD',
     ]);
 
     if (typeof body.action === 'string' && BOSS_ONLY_ACTIONS.has(body.action) && !isBoss) {
@@ -1390,20 +1393,38 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (body.action === 'CHECK_REQUEST_BOX_CODE') {
+      const attempt = String(body.code || '').trim().toUpperCase();
+      const target = (MATRIX.requestBoxSecretCode || 'IKA1402').trim().toUpperCase();
+      return NextResponse.json({
+        success: true,
+        valid: Boolean(attempt && attempt === target),
+      });
+    }
+
     if (body.action === 'SUBMIT_IKA_REQUEST' && body.requestItem) {
-      MATRIX.ikaRequests = [body.requestItem, ...MATRIX.ikaRequests].slice(0, 150);
+      if (!verifiedSession) {
+        return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+      }
+      const safeReqItem = {
+        ...body.requestItem,
+        studentAdmissionNo: isBoss
+          ? String(body.requestItem.studentAdmissionNo || currentAdm).slice(0, 32)
+          : currentAdm,
+      };
+      MATRIX.ikaRequests = [safeReqItem, ...MATRIX.ikaRequests].slice(0, 150);
       if (isAuthorizedPresence && presenceStateKey) {
         pushServerRadarEvent(
           presenceStateKey,
           body.currentWindow || 'home',
           'Request Box',
-          `Submitted ${body.requestItem.category || 'wish'}: "${String(body.requestItem.text || '').slice(0, 75)}"`
+          `Submitted ${safeReqItem.category || 'wish'}: "${String(safeReqItem.text || '').slice(0, 75)}"`
         );
       }
       await persistMatrixEverywhere();
       return NextResponse.json({
         success: true,
-        ikaRequests: MATRIX.ikaRequests,
+        ikaRequests: isBoss ? MATRIX.ikaRequests : [],
       });
     }
 
@@ -1429,8 +1450,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'SAVE_STUDENT_CARD' && body.cardData) {
+      if (!verifiedSession) {
+        return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+      }
       const card = body.cardData as StudentCardRecord;
-      const adm = (card.admissionNo || currentAdm).toUpperCase().trim();
+      const requestedAdm = (card.admissionNo || currentAdm).toUpperCase().trim();
+      const adm = isBoss ? requestedAdm : currentAdm;
       if (adm) {
         MATRIX.studentCards[adm] = {
           ...card,
@@ -1470,7 +1495,14 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'GET_STUDENT_CARD') {
-      const adm = (body.admissionNo || currentAdm).toUpperCase().trim();
+      if (!verifiedSession) {
+        return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+      }
+      const requestedAdm = String(body.admissionNo || currentAdm).toUpperCase().trim();
+      if (!isBoss && requestedAdm !== currentAdm) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+      const adm = isBoss ? requestedAdm : currentAdm;
       return NextResponse.json({
         success: true,
         card: MATRIX.studentCards[adm] || null,
@@ -1620,10 +1652,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'SEND_DIRECT_CHAT' && body.studentAdmissionNo && body.text) {
+      if (!verifiedSession) {
+        return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+      }
+      const targetAdm = isBoss
+        ? String(body.studentAdmissionNo).toUpperCase().trim().slice(0, 32)
+        : currentAdm;
       const msg: DirectChatMessage = {
         id: `dm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        studentAdmissionNo: String(body.studentAdmissionNo).toUpperCase().trim().slice(0, 32),
-        studentName: String(body.studentName || body.studentAdmissionNo).trim().slice(0, 80),
+        studentAdmissionNo: targetAdm,
+        studentName: String(body.studentName || targetAdm).trim().slice(0, 80),
         sender: isBoss && body.sender === 'ikA' ? 'ikA' : 'student',
         text: String(body.text).trim().slice(0, 1000),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -1631,7 +1669,12 @@ export async function POST(req: NextRequest) {
       MATRIX.directChats.push(msg);
       if (MATRIX.directChats.length > 200) MATRIX.directChats.shift();
       await persistMatrixEverywhere();
-      return NextResponse.json({ success: true, directMessages: MATRIX.directChats });
+      return NextResponse.json({
+        success: true,
+        directMessages: isBoss
+          ? MATRIX.directChats
+          : MATRIX.directChats.filter((m) => m.studentAdmissionNo === currentAdm),
+      });
     }
 
     if (body.action === 'CLEAR_DIRECT_CHAT' && body.studentAdmissionNo) {
@@ -1720,13 +1763,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'ADD_MARKETPLACE_ITEM' && body.item) {
-      MATRIX.marketplace = [body.item, ...MATRIX.marketplace.filter((i) => i.id !== body.item.id)];
+      if (!verifiedSession) {
+        return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+      }
+      const safeItem = {
+        ...body.item,
+        sellerId: currentAdm,
+      };
+      MATRIX.marketplace = [safeItem, ...MATRIX.marketplace.filter((i) => i.id !== safeItem.id)];
       if (isAuthorizedPresence && presenceStateKey) {
         pushServerRadarEvent(
           presenceStateKey,
           'marketplace',
           'P2P Marketplace',
-          `Listed: ${String(body.item.title || 'Item').slice(0, 50)} (${String(body.item.price || '')})`
+          `Listed: ${String(safeItem.title || 'Item').slice(0, 50)} (${String(safeItem.price || '')})`
         );
       }
       await persistMatrixEverywhere();
@@ -1734,9 +1784,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'DELETE_MARKETPLACE_ITEM' && body.id) {
+      if (!verifiedSession) {
+        return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+      }
       const targetItem = MATRIX.marketplace.find((i) => i.id === body.id);
       if (targetItem && !isBoss && targetItem.sellerId && targetItem.sellerId !== currentAdm) {
         return NextResponse.json({ error: 'Forbidden: Only the seller or Boss ikA can delete this listing.' }, { status: 403 });
+      }
+      if (targetItem && !isBoss && !targetItem.sellerId) {
+        return NextResponse.json({ error: 'Forbidden: Only Boss ikA can delete legacy listings.' }, { status: 403 });
       }
       MATRIX.marketplace = MATRIX.marketplace.filter((i) => i.id !== body.id);
       if (isAuthorizedPresence && presenceStateKey && targetItem) {
@@ -1758,13 +1814,13 @@ export async function POST(req: NextRequest) {
       await persistMatrixEverywhere();
       const pushStats = MATRIX.broadcast
         ? await sendAnnouncementPushToAllDevices(MATRIX.broadcast, MATRIX.broadcastId)
-        : { sent: 0, failed: 0, total: getPushSubscriberCount(), configured: true };
+        : { sent: 0, failed: 0, total: await getPushSubscriberCountAsync(), configured: true };
       return NextResponse.json({
         success: true,
         broadcast: MATRIX.broadcast,
         broadcastId: MATRIX.broadcastId,
         pushStats,
-        pushSubscriberCount: getPushSubscriberCount(),
+        pushSubscriberCount: await getPushSubscriberCountAsync(),
       });
     }
 
@@ -1814,7 +1870,7 @@ export async function POST(req: NextRequest) {
     // Check Selective Error 500 Gaslighting
     if (!isBoss && currentAdm && (MATRIX.gaslightTargets['ALL'] || MATRIX.gaslightTargets[currentAdm])) {
       return NextResponse.json({
-        reply: `⚠️ **FATAL SYSTEM ERROR 500: NEURAL MATRIX CORRUPTION**\n\n\`\`\`\nError_Code: SHINIGAMI_SECTOR_FAULT_0x1402\nTarget_Node: ${currentAdm} (${user?.name})\nStatus: Database connection severed by Sovereign Firewall.\n\`\`\`\n\n*Tumhare account ke packets drop ho rahe hain! Refresh karo ya Boss ikA se sampark karo!* 💀🔌`,
+        reply: `⚠️ **FATAL SYSTEM ERROR 500: NEURAL MATRIX CORRUPTION**\n\n\`\`\`\nError_Code: SHINIGAMI_SECTOR_FAULT_0x0404\nTarget_Node: ${currentAdm} (${user?.name})\nStatus: Database connection severed by Sovereign Firewall.\n\`\`\`\n\n*Tumhare account ke packets drop ho rahe hain! Refresh karo ya Boss ikA se sampark karo!* 💀🔌`,
       });
     }
 

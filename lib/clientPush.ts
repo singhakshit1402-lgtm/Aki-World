@@ -117,6 +117,9 @@ export async function subscribeDeviceForAnnouncements(user?: {
   };
 }
 
+const PUSH_SYNC_KEY = 'ika_push_synced_at_v1';
+const PUSH_SYNC_INTERVAL_MS = 12 * 60 * 60 * 1000; // Re-sync once per 12h (saves Vercel/KV calls)
+
 export async function syncExistingPushSubscription(user?: {
   admissionNo?: string;
   name?: string;
@@ -124,7 +127,25 @@ export async function syncExistingPushSubscription(user?: {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
     return false;
   }
+  try {
+    const raw = window.localStorage.getItem(PUSH_SYNC_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { at?: number; adm?: string };
+      const curAdm = (user?.admissionNo || '').toUpperCase().trim();
+      if (parsed?.at && Date.now() - parsed.at < PUSH_SYNC_INTERVAL_MS && (!curAdm || parsed.adm === curAdm)) {
+        return true;
+      }
+    }
+  } catch {}
   const result = await subscribeDeviceForAnnouncements(user);
+  if (result.ok && result.pushSubscribed) {
+    try {
+      window.localStorage.setItem(
+        PUSH_SYNC_KEY,
+        JSON.stringify({ at: Date.now(), adm: (user?.admissionNo || '').toUpperCase().trim() })
+      );
+    } catch {}
+  }
   return result.ok;
 }
 
@@ -171,11 +192,11 @@ export async function showDeviceAnnouncementNotification(
     if (firstKey) shownNotificationTags.delete(firstKey);
   }
 
-  const title = "👑 Boss ikA's Sovereign Announcement 🔔";
+  const title = "ABES Campus Oracle 🔔";
   const options: NotificationOptions = {
     body: cleanBody,
-    icon: '/favicon.ico',
-    badge: '/favicon.ico',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     tag,
     requireInteraction: true,
     data: { url: '/' },
@@ -230,8 +251,8 @@ export async function showClassScheduleNotification(params: {
 
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body: params.body,
-    icon: '/favicon.ico',
-    badge: '/favicon.ico',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     tag: cleanTag,
     renotify: true,
     vibrate: params.vibrate || [220, 110, 220, 110, 320],

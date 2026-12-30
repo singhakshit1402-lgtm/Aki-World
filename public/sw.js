@@ -1,5 +1,5 @@
 // Service Worker for ikA's World — Full Offline App Shell, PDFs, Pre-Fed Music (Range 206) & Web Push
-const SHELL_CACHE = 'ika-shell-v4';
+const SHELL_CACHE = 'ika-shell-v5';
 const DOCS_CACHE = 'ika-offline-docs-v1';
 const AUDIO_CACHE = 'ika-offline-audio-v1';
 
@@ -283,6 +283,11 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
+          if (targetUrl && targetUrl !== '/' && 'navigate' in client) {
+            try {
+              void client.navigate(targetUrl);
+            } catch {}
+          }
           return client.focus();
         }
       }

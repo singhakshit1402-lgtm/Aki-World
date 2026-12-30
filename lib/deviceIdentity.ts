@@ -16,7 +16,7 @@ export {
 };
 
 export const TRUST_COOKIE_NAME = 'ika_trusted_device_v1';
-export const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 90; // 90 days
+export const TRUST_MAX_AGE_SEC = 60 * 60 * 24 * 180; // 180 days (full semester persistent login)
 export const MAX_TRUSTED_DEVICES = 2;
 
 export interface TrustedDeviceRecord {

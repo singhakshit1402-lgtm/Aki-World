@@ -19,20 +19,37 @@ import {
   deleteLearnedFactsAsync,
   saveLearnedFactsAsync,
 } from '@/lib/learnedKnowledgeStore';
+import { getVerifiedSession, resolveConfinedPath } from '@/lib/serverAuth';
 
 export type { TileUploadItem };
 
-function isBossUploadAuthorized(req: NextRequest, formEmail?: string | null): boolean {
-  const { searchParams } = new URL(req.url);
-  const candidates = [
-    formEmail || '',
-    req.headers.get('x-ika-boss-email') || '',
-    searchParams.get('bossEmail') || '',
-  ];
-  return candidates.some((raw) => {
-    const email = raw.toLowerCase().trim();
-    return email.startsWith('1402akshit') || email.includes('1402akshit.26b01010274@abes.ac.in');
-  });
+const DANGEROUS_INLINE_EXT_RX = /\.(html?|xhtml|svg|xml|m?js|cjs|swf)$/i;
+const DANGEROUS_INLINE_MIME_RX = /(text\/html|application\/xhtml|image\/svg|application\/javascript|text\/javascript|application\/xml|text\/xml)/i;
+
+function buildSafeFileHeaders(
+  item: Pick<TileUploadItem, 'fileName' | 'mimeType'> & { tile?: string },
+  wantDownload: boolean,
+  includeCache = true
+): Record<string, string> {
+  const safeFileName = (item.fileName || 'file').replace(/[\r\n"]/g, '_');
+  const isDangerousInline =
+    DANGEROUS_INLINE_EXT_RX.test(safeFileName) ||
+    DANGEROUS_INLINE_MIME_RX.test(item.mimeType || '');
+  const forceDownload = wantDownload || isDangerousInline;
+  const headers: Record<string, string> = {
+    'Content-Type': isDangerousInline ? 'application/octet-stream' : item.mimeType || 'application/octet-stream',
+    'Content-Disposition': `${forceDownload ? 'attachment' : 'inline'}; filename="${encodeURIComponent(safeFileName)}"`,
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (isDangerousInline) {
+    headers['Content-Security-Policy'] = 'sandbox; default-src \'none\'';
+  }
+  if (includeCache) {
+    headers['Cache-Control'] = item.tile === 'personal_cards'
+      ? 'private, max-age=3600'
+      : 'public, max-age=86400, s-maxage=86400';
+  }
+  return headers;
 }
 
 function detectFileType(fileName: string, mime: string): TileUploadItem['fileType'] {
@@ -55,9 +72,11 @@ function detectFileType(fileName: string, mime: string): TileUploadItem['fileTyp
   return 'other';
 }
 
-// GET /api/upload -> returns all uploads, or ?meta=1 revision ping, or ?tile=..., or streams binary by ?fileId=...
+// GET /api/upload -> returns visible uploads, or ?meta=1 revision ping, or ?tile=..., or streams binary by ?fileId=...
 export async function GET(req: NextRequest) {
   try {
+    const session = getVerifiedSession(req);
+    const isBoss = Boolean(session?.isBoss);
     const { searchParams } = new URL(req.url);
     const fileId = searchParams.get('fileId');
     const isMetaOnly = searchParams.get('meta') === '1';
@@ -72,44 +91,46 @@ export async function GET(req: NextRequest) {
       if (!item) {
         return new NextResponse('File not found', { status: 404 });
       }
+      if (item.tile === 'personal_cards' && !session) {
+        return new NextResponse('Authentication required', { status: 401 });
+      }
 
       const wantDownload = searchParams.get('download') === '1';
-      const disp = `${wantDownload ? 'attachment' : 'inline'}; filename="${encodeURIComponent(item.fileName)}"`;
+      const safeHeaders = buildSafeFileHeaders(item, wantDownload);
 
       if (item.dataUrl) {
         const parts = item.dataUrl.split(',');
         if (parts[1]) {
           const buffer = Buffer.from(parts[1], 'base64');
-          return new NextResponse(buffer, {
-            headers: {
-              'Content-Type': item.mimeType || 'application/octet-stream',
-              'Content-Disposition': disp,
-              'Cache-Control': 'public, max-age=86400, s-maxage=86400',
-            },
-          });
+          return new NextResponse(buffer, { headers: safeHeaders });
         }
       }
 
       const remoteUrl =
         item.blobUrl || (item.fileUrl && item.fileUrl.startsWith('https://') ? item.fileUrl : '');
       if (remoteUrl) {
-        if (!wantDownload && !remoteUrl.includes('.private.blob.vercel-storage.com')) {
+        const isDangerousInline =
+          DANGEROUS_INLINE_EXT_RX.test(item.fileName || '') ||
+          DANGEROUS_INLINE_MIME_RX.test(item.mimeType || '');
+        if (!wantDownload && !isDangerousInline && !remoteUrl.includes('.private.blob.vercel-storage.com')) {
           return NextResponse.redirect(remoteUrl, {
             status: 307,
-            headers: { 'Cache-Control': 'public, max-age=3600' },
+            headers: {
+              'Cache-Control': item.tile === 'personal_cards' ? 'private, max-age=3600' : 'public, max-age=3600',
+              'X-Content-Type-Options': 'nosniff',
+            },
           });
         }
         const proxied = await fetchVercelBlobBinary(remoteUrl);
         if (proxied) {
           return new NextResponse(new Uint8Array(proxied.buffer), {
-            headers: {
-              'Content-Type': item.mimeType || proxied.contentType || 'application/octet-stream',
-              'Content-Disposition': disp,
-              'Cache-Control': 'public, max-age=86400, s-maxage=86400',
-            },
+            headers: buildSafeFileHeaders(
+              { fileName: item.fileName, mimeType: item.mimeType || proxied.contentType || 'application/octet-stream' },
+              wantDownload
+            ),
           });
         }
-        if (!remoteUrl.includes('.private.blob.vercel-storage.com')) {
+        if (!remoteUrl.includes('.private.blob.vercel-storage.com') && !isDangerousInline) {
           return NextResponse.redirect(remoteUrl);
         }
       }
@@ -117,15 +138,10 @@ export async function GET(req: NextRequest) {
       try {
         const candidates = [item.diskFileName, item.fileName].filter(Boolean) as string[];
         for (const name of candidates) {
-          const localPath = path.join(UPLOADS_DIR, name);
-          if (fs.existsSync(localPath)) {
+          const localPath = resolveConfinedPath(UPLOADS_DIR, name);
+          if (localPath && fs.existsSync(localPath)) {
             const buffer = fs.readFileSync(localPath);
-            return new NextResponse(buffer, {
-              headers: {
-                'Content-Type': item.mimeType || 'application/octet-stream',
-                'Content-Disposition': disp,
-              },
-            });
+            return new NextResponse(buffer, { headers: buildSafeFileHeaders(item, wantDownload, false) });
           }
         }
       } catch {}
@@ -161,9 +177,13 @@ export async function GET(req: NextRequest) {
       }
     }
     const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync(true);
+    const visibleAll = isBoss ? all : all.filter((item) => item.tile !== 'personal_cards');
 
     if (tileFilter && tileFilter !== 'all') {
-      const filtered = all.filter((item) => item.tile === tileFilter || item.tile === 'all');
+      if (tileFilter === 'personal_cards' && !isBoss) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+      const filtered = visibleAll.filter((item) => item.tile === tileFilter || item.tile === 'all');
       return NextResponse.json({
         success: true,
         revision,
@@ -178,7 +198,7 @@ export async function GET(req: NextRequest) {
       revision,
       persistentStorage,
       storageProvider: provider,
-      uploads: all,
+      uploads: visibleAll,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -186,13 +206,20 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/upload -> God/Boss-only upload: analyzes content/images for AI search & updates cloud storage
+// POST /api/upload -> Server-verified Boss-only upload (or authenticated student's own personal_cards photo <= 2.5 MB)
 export async function POST(req: NextRequest) {
   try {
+    const session = getVerifiedSession(req);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required: Kripya pehle login karein.' },
+        { status: 401 }
+      );
+    }
+
     ensureUploadDirectories();
     const formData = await req.formData();
 
-    const uploaderEmail = formData.get('uploaderEmail') as string | null;
     const rawTile = ((formData.get('tile') as string) || 'home').trim();
     const tile = rawTile === 'card_studio' ? 'personal_cards' : rawTile;
 
@@ -203,9 +230,16 @@ export async function POST(req: NextRequest) {
     const isPersonalCardPhotoUpload =
       tile === 'personal_cards' &&
       allFiles.length > 0 &&
-      allFiles.every((f) => f && f.type.startsWith('image/') && f.size <= 2_500_000);
+      allFiles.every(
+        (f) =>
+          f &&
+          f.type.startsWith('image/') &&
+          !DANGEROUS_INLINE_MIME_RX.test(f.type) &&
+          !DANGEROUS_INLINE_EXT_RX.test(f.name || '') &&
+          f.size <= 2_500_000
+      );
 
-    if (!isBossUploadAuthorized(req, uploaderEmail) && !isPersonalCardPhotoUpload) {
+    if (!session.isBoss && !isPersonalCardPhotoUpload) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: File upload sirf God / Supreme Boss ikA ke liye allowed hai!' },
         { status: 403 }
@@ -216,7 +250,9 @@ export async function POST(req: NextRequest) {
     const rawKeywords = (formData.get('keywords') as string) || '';
     const rawFolder = ((formData.get('folder') as string) || 'auto').trim();
     const badge = (formData.get('badge') as string) || 'Notice';
-    const uploader = (formData.get('uploader') as string) || 'Boss ikA (Shinigami)';
+    const uploader = session.isBoss
+      ? ((formData.get('uploader') as string) || 'Boss ikA (Shinigami)').slice(0, 80)
+      : session.adm;
     const rawTarget = (formData.get('targetSection') as string) || 'both';
     const rawDueDate = ((formData.get('dueDate') as string) || '').trim();
     const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) ? rawDueDate : undefined;
@@ -271,7 +307,8 @@ export async function POST(req: NextRequest) {
           : null;
 
       try {
-        fs.writeFileSync(path.join(UPLOADS_DIR, uniqueFileName), buffer);
+        const destPath = resolveConfinedPath(UPLOADS_DIR, uniqueFileName);
+        if (destPath) fs.writeFileSync(destPath, buffer);
       } catch {}
 
       const fileType = detectFileType(file.name, mime);
@@ -285,16 +322,23 @@ export async function POST(req: NextRequest) {
       }
 
       const extractedText = extractPlainTextSnippet(buffer, file.name, mime);
-      const analyzed = await analyzeUploadedFileWithGemini({
-        fileName: file.name,
-        mimeType: mime,
-        base64Data,
-        extractedText,
-        title: itemTitle,
-        description: description.trim(),
-        userKeywords,
-        tile,
-      });
+      const analyzed = session.isBoss
+        ? await analyzeUploadedFileWithGemini({
+            fileName: file.name,
+            mimeType: mime,
+            base64Data,
+            extractedText,
+            title: itemTitle,
+            description: description.trim(),
+            userKeywords,
+            tile,
+          })
+        : {
+            aiSummary: itemTitle,
+            keywords: userKeywords.slice(0, 6),
+            folder: 'general',
+            learnedFacts: [],
+          };
 
       const stableProxyUrl = `/api/upload?fileId=${encodeURIComponent(uploadId)}`;
       const isCompactInlineImage = fileType === 'image' && buffer.length <= 280 * 1024;
@@ -349,7 +393,7 @@ export async function POST(req: NextRequest) {
         ...(dueDate ? { dueDate } : {}),
       };
 
-      if (Array.isArray(analyzed.learnedFacts) && analyzed.learnedFacts.length > 0) {
+      if (session.isBoss && Array.isArray(analyzed.learnedFacts) && analyzed.learnedFacts.length > 0) {
         analyzed.learnedFacts.forEach((f) => {
           factsToLearn.push({
             sourceType: 'upload',
@@ -367,7 +411,9 @@ export async function POST(req: NextRequest) {
 
     const updatedList = [...newItems, ...currentList];
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList);
-    const { addedCount: learnedAddedCount } = await saveLearnedFactsAsync(factsToLearn);
+    const { addedCount: learnedAddedCount } = session.isBoss
+      ? await saveLearnedFactsAsync(factsToLearn)
+      : { addedCount: 0 };
 
     return NextResponse.json({
       success: true,
@@ -378,7 +424,7 @@ export async function POST(req: NextRequest) {
       message: `${newItems.length} file(s) successfully uploaded to tile "${tile}"!`,
       item: newItems[0],
       items: newItems,
-      uploads: updatedList,
+      uploads: session.isBoss ? updatedList : updatedList.filter((item) => item.tile !== 'personal_cards'),
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Upload failed';
@@ -386,21 +432,21 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// PATCH /api/upload -> God/Boss-only metadata edit (e.g. set/clear assignment submission dueDate without touching Blob binaries)
+// PATCH /api/upload -> Server-verified Boss-only metadata edit (e.g. set/clear assignment submission dueDate)
 export async function PATCH(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as {
-      id?: string;
-      action?: string;
-      dueDate?: string | null;
-      bossEmail?: string;
-    };
-    if (!isBossUploadAuthorized(req, body.bossEmail || null)) {
+    const session = getVerifiedSession(req);
+    if (!session?.isBoss) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Submission date edit sirf God / Supreme Boss ikA ke liye allowed hai!' },
         { status: 403 }
       );
     }
+    const body = (await req.json().catch(() => ({}))) as {
+      id?: string;
+      action?: string;
+      dueDate?: string | null;
+    };
     const id = String(body.id || '').trim();
     if (!id) {
       return NextResponse.json({ success: false, error: 'Missing file ID' }, { status: 400 });
@@ -441,10 +487,11 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-// DELETE /api/upload?id=... OR ?tile=home -> God/Boss-only delete
+// DELETE /api/upload?id=... OR ?tile=home -> Server-verified Boss-only delete
 export async function DELETE(req: NextRequest) {
   try {
-    if (!isBossUploadAuthorized(req)) {
+    const session = getVerifiedSession(req);
+    if (!session?.isBoss) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: File delete sirf God / Supreme Boss ikA ke liye allowed hai!' },
         { status: 403 }
@@ -460,6 +507,16 @@ export async function DELETE(req: NextRequest) {
 
     const { uploads: currentList } = await getStoredUploadsAsync(true);
 
+    const unlinkTargetSafely = (target: TileUploadItem) => {
+      try {
+        const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
+        for (const name of candidates) {
+          const filePath = resolveConfinedPath(UPLOADS_DIR, name);
+          if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        }
+      } catch {}
+    };
+
     if (clearTile) {
       const targetsToRemove =
         clearTile === 'home'
@@ -467,15 +524,7 @@ export async function DELETE(req: NextRequest) {
           : currentList.filter((i) => i.tile === clearTile);
       const removeIds = targetsToRemove.map((t) => t.id);
 
-      for (const target of targetsToRemove) {
-        try {
-          const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
-          for (const name of candidates) {
-            const filePath = path.join(UPLOADS_DIR, name);
-            if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-          }
-        } catch {}
-      }
+      for (const target of targetsToRemove) unlinkTargetSafely(target);
 
       const removeSet = new Set(removeIds);
       const updatedList = currentList.filter((i) => !removeSet.has(i.id));
@@ -495,16 +544,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     const target = currentList.find((i) => i.id === id);
-
-    if (target) {
-      try {
-        const candidates = [target.diskFileName, target.fileName].filter(Boolean) as string[];
-        for (const name of candidates) {
-          const filePath = path.join(UPLOADS_DIR, name);
-          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        }
-      } catch {}
-    }
+    if (target) unlinkTargetSafely(target);
 
     const updatedList = currentList.filter((i) => i.id !== id);
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList, id ? [id] : []);
