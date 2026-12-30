@@ -199,11 +199,33 @@ async function compressHeavyPdfIfHelpful(file: File): Promise<File> {
   try {
     const pdfjs = await import('pdfjs-dist');
     if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
-      pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
     }
     const rawBuf = await file.arrayBuffer();
-    const doc = await pdfjs.getDocument({ data: rawBuf }).promise;
-    if (doc.numPages < 1 || doc.numPages > 24) return file;
+    const loadingTask = pdfjs.getDocument({ data: rawBuf });
+    const doc = await loadingTask.promise;
+    if (doc.numPages < 1 || doc.numPages > 24) {
+      void loadingTask.destroy();
+      return file;
+    }
+
+    // Preserve native selectable text/code layers! NEVER rasterize text-based or code PDFs into JPEGs.
+    const probePages = Math.min(doc.numPages, 3);
+    let embeddedTextChars = 0;
+    let embeddedTextItems = 0;
+    for (let p = 1; p <= probePages; p++) {
+      const probePage = await doc.getPage(p);
+      const tc = await probePage.getTextContent();
+      const items = tc.items as Array<{ str?: string }>;
+      embeddedTextItems += items.length;
+      for (const it of items) {
+        if (it?.str) embeddedTextChars += it.str.trim().length;
+      }
+      if (embeddedTextChars >= 40 || embeddedTextItems >= 12) {
+        void loadingTask.destroy();
+        return file;
+      }
+    }
 
     const pages: Array<{ bytes: Uint8Array; widthPx: number; heightPx: number }> = [];
     const scale = doc.numPages > 12 ? 1.15 : 1.35;
