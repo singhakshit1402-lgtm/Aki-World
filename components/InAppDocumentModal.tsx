@@ -249,7 +249,7 @@ function PdfCanvasPage({
         )}
       </div>
       <span className="text-[10px] font-mono text-slate-500">
-        Page {pageNumber} of {pdfDoc.numPages} • {isScannedPdf ? 'Image PDF — use Extract Code above' : 'Select & copy enabled'}
+        Page {pageNumber} of {pdfDoc.numPages}{!isScannedPdf ? ' • Select & copy enabled' : ''}
       </span>
     </div>
   );
@@ -266,11 +266,6 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
   const [copiedAll, setCopiedAll] = useState<'idle' | 'copied' | 'error'>('idle');
   const [extractingPdfText, setExtractingPdfText] = useState<boolean>(false);
   const [isScannedPdf, setIsScannedPdf] = useState<boolean>(false);
-  const [ocrPageNum, setOcrPageNum] = useState<number>(1);
-  const [ocrLoading, setOcrLoading] = useState<boolean>(false);
-  const [ocrText, setOcrText] = useState<string>('');
-  const [ocrError, setOcrError] = useState<string>('');
-  const [ocrDrawerOpen, setOcrDrawerOpen] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(1);
   const [containerWidth, setContainerWidth] = useState<number>(380);
   const scrollBoxRef = useRef<HTMLDivElement | null>(null);
@@ -293,11 +288,6 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
     setCopiedAll('idle');
     setWrapLines(false);
     setIsScannedPdf(false);
-    setOcrPageNum(1);
-    setOcrLoading(false);
-    setOcrText('');
-    setOcrError('');
-    setOcrDrawerOpen(false);
     if (!doc) {
       setResolvedSrc('');
       setIsCachedOffline(false);
@@ -455,87 +445,6 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
     }
   }, [pdfDoc, extractingPdfText]);
 
-  const handleExtractScannedPageOcr = useCallback(
-    async (pageNum: number) => {
-      if (!pdfDoc || ocrLoading) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setOcrDrawerOpen(true);
-        setOcrError('Scanned PDF se code extract karne ke liye ek baar internet chahiye.');
-        return;
-      }
-      setOcrDrawerOpen(true);
-      setOcrLoading(true);
-      setOcrError('');
-      setOcrText('');
-      setOcrPageNum(pageNum);
-      try {
-        const page = await pdfDoc.getPage(pageNum);
-        const vp = page.getViewport({ scale: 1 });
-        const scale = Math.min(2.2, 1320 / Math.max(1, Math.max(vp.width, vp.height)));
-        const renderVp = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(renderVp.width));
-        canvas.height = Math.max(1, Math.round(renderVp.height));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas unavailable');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvas, canvasContext: ctx, viewport: renderVp }).promise;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-        const base64 = dataUrl.split('base64,')[1] || '';
-        if (!base64) throw new Error('Could not encode page image');
-
-        let parsedUser: Record<string, unknown> | undefined;
-        try {
-          const rawU =
-            localStorage.getItem('campus_user') || sessionStorage.getItem('campus_tab_user');
-          if (rawU) parsedUser = JSON.parse(rawU) as Record<string, unknown>;
-        } catch {}
-
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: [
-              {
-                role: 'user',
-                content:
-                  'Transcribe ALL visible source code and text from this attached PDF page EXACTLY verbatim line-by-line preserving indentation. Do NOT explain, do NOT summarize, do NOT skip lines, do NOT add extra commentary. Output only the extracted code/text cleanly inside a code block.',
-              },
-            ],
-            user: parsedUser,
-            attachment: {
-              name: `${doc?.fileName || 'page'}_p${pageNum}.jpg`,
-              mimeType: 'image/jpeg',
-              dataBase64: base64,
-            },
-          }),
-        });
-        const rawText = await res.text();
-        if (!res.ok) {
-          throw new Error(`OCR request failed (${res.status}). Thodi der baad retry karo.`);
-        }
-        const data = JSON.parse(rawText) as { reply?: string; geminiActive?: boolean };
-        let extracted = String(data.reply || '').replace(/\[SUGGESTIONS\|[^\]]*\]/g, '').trim();
-        if (!data.geminiActive && extracted.includes('Live AI Solver abhi busy')) {
-          throw new Error('Live AI OCR abhi busy hai — thodi der baad retry karo.');
-        }
-        // Unwrap outer fenced code block if the model returned a single fenced block
-        const fenceMatch = extracted.match(/^```[a-zA-Z0-9_+-]*\n([\s\S]*?)\n```$/);
-        if (fenceMatch) extracted = fenceMatch[1];
-        if (!extracted) {
-          throw new Error('Is page se clear code/text extract nahi ho paaya.');
-        }
-        setOcrText(extracted);
-      } catch (err) {
-        setOcrError(err instanceof Error ? err.message : 'Extraction failed.');
-      } finally {
-        setOcrLoading(false);
-      }
-    },
-    [pdfDoc, ocrLoading, doc?.fileName]
-  );
-
   useEffect(() => {
     if (!doc) return;
     const onKey = (e: KeyboardEvent) => {
@@ -675,18 +584,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
 
           {!isImageDoc && pdfStatus === 'canvas' && (
             <>
-              {isScannedPdf ? (
-                <button
-                  type="button"
-                  data-testid="in-app-extract-ocr-btn"
-                  onClick={() => void handleExtractScannedPageOcr(ocrPageNum)}
-                  disabled={ocrLoading}
-                  className="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer bg-amber-500/25 hover:bg-amber-500/40 border-amber-400/50 text-amber-100"
-                  title="Extract copyable code/text from this scanned/image PDF page"
-                >
-                  {ocrLoading ? 'Extracting...' : '🔍 Extract Code'}
-                </button>
-              ) : (
+              {!isScannedPdf && (
                 <button
                   type="button"
                   data-testid="in-app-copy-pdf-text-btn"
@@ -706,7 +604,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
                     : copiedAll === 'copied'
                     ? '✓ Copied'
                     : copiedAll === 'error'
-                    ? 'Scanned?'
+                    ? 'No Text'
                     : '📋 Copy Text'}
                 </button>
               )}
@@ -801,93 +699,6 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
           </div>
         ) : pdfStatus === 'canvas' && pdfDoc ? (
           <div className="w-full py-4 px-2 flex flex-col items-center gap-4">
-            {isScannedPdf && (
-              <div
-                data-testid="scanned-pdf-banner"
-                className="w-full max-w-4xl rounded-2xl bg-amber-950/50 border border-amber-400/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100 shadow-lg"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="font-bold">⚠️ Image / Scanned PDF Detected (No Embedded Text Layer)</div>
-                  <div className="text-[11px] text-amber-200/85">
-                    Is PDF ke andar real text nahi hai (sirf images hain), isliye direct cursor selection possible nahi. Page select karke <strong>Extract Code</strong> dabao (on-demand AI OCR — zero extra idle limit) ya original text PDF re-upload karo!
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <select
-                    aria-label="Select page to extract code"
-                    value={ocrPageNum}
-                    onChange={(e) => setOcrPageNum(Number(e.target.value))}
-                    className="rounded-lg bg-black/70 border border-amber-400/40 px-2 py-1.5 text-[11px] font-mono text-white outline-none [color-scheme:dark]"
-                  >
-                    {Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1).map((n) => (
-                      <option key={`ocr-p-${n}`} value={n}>
-                        Page {n}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    data-testid="scanned-banner-extract-btn"
-                    onClick={() => void handleExtractScannedPageOcr(ocrPageNum)}
-                    disabled={ocrLoading}
-                    className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-bold text-[11px] cursor-pointer"
-                  >
-                    {ocrLoading ? 'Extracting...' : `🔍 Extract Page ${ocrPageNum}`}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {ocrDrawerOpen && (
-              <div
-                data-testid="scanned-ocr-drawer"
-                className="w-full max-w-4xl rounded-2xl border border-cyan-400/40 bg-[#0b0e14] shadow-2xl overflow-hidden"
-              >
-                <div className="px-4 py-2 bg-cyan-950/40 border-b border-white/10 flex items-center justify-between gap-2 text-[11px] font-mono">
-                  <span className="text-cyan-200 font-bold">
-                    Page {ocrPageNum} Extracted Code / Text (Cursor Copy Ready)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {ocrText && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await copyTextSafely(ocrText);
-                          setCopiedAll(ok ? 'copied' : 'error');
-                          window.setTimeout(() => setCopiedAll('idle'), 2000);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/40 text-cyan-100 font-bold cursor-pointer"
-                      >
-                        {copiedAll === 'copied' ? '✓ Copied' : '📋 Copy All'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setOcrDrawerOpen(false)}
-                      className="px-2 py-1 rounded-lg bg-white/10 text-slate-300 hover:text-white cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-                {ocrLoading ? (
-                  <div className="p-5 flex items-center gap-2.5 text-xs text-slate-300">
-                    <div className="w-4 h-4 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
-                    <span>Reading Page {ocrPageNum} code verbatim...</span>
-                  </div>
-                ) : ocrError ? (
-                  <div className="p-4 text-xs text-amber-200">{ocrError}</div>
-                ) : (
-                  <pre
-                    className="p-4 text-xs font-mono text-emerald-100 whitespace-pre overflow-x-auto max-h-80 select-text cursor-text"
-                    style={{ userSelect: 'text', WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
-                  >
-                    <code className="select-text cursor-text">{ocrText}</code>
-                  </pre>
-                )}
-              </div>
-            )}
-
             {Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1).map((pageNum) => (
               <PdfCanvasPage
                 key={`pdf-page-${pageNum}`}
@@ -913,7 +724,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
       <div className="flex-shrink-0 px-3 py-2 bg-[#10121a] border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-300">
         <span className="truncate">
           {dueInfo ? `⏰ ${dueInfo.label} (${dueInfo.chipText}) • ` : ''}
-          {pdfStatus === 'code' || pdfStatus === 'canvas'
+          {pdfStatus === 'code' || (pdfStatus === 'canvas' && !isScannedPdf)
             ? 'Cursor drag / long-press se copy karo • ← Back app me wapas jaane ke liye.'
             : isCachedOffline
             ? 'Offline saved hai • ← Back ya right swipe karo app me rehne ke liye.'
