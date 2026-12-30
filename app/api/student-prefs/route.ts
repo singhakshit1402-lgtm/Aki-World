@@ -23,6 +23,9 @@ const PREFS_CLOUD_OPTS = {
   blobPath: 'ika_student_prefs_v1.json',
   githubPath: 'student_prefs_v1.json',
   commitMessage: 'chore: sync student prefs across devices',
+  preferNonBlob: true,
+  skipListFallback: true,
+  minBlobPutIntervalMs: 25_000,
 };
 
 const DATA_DIR = join(process.cwd(), 'data');
@@ -55,7 +58,7 @@ function writeDiskStore(store: StudentPrefsStore): void {
 async function getPrefsStore(forceRefresh = false): Promise<StudentPrefsStore> {
   const now = Date.now();
   const cacheAge = now - (gStore.__IKA_STUDENT_PREFS_LOADED_AT__ || 0);
-  if (!forceRefresh && gStore.__IKA_STUDENT_PREFS_STORE__ && cacheAge < 8000) {
+  if (!forceRefresh && gStore.__IKA_STUDENT_PREFS_STORE__ && cacheAge < 120_000) {
     return gStore.__IKA_STUDENT_PREFS_STORE__;
   }
 
@@ -97,9 +100,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Forbidden' }, { status: 403 });
   }
 
-  // Always check ETag-backed cloud store so Laptop & Mobile never read stale cross-lambda copies
-  // (readCloudJson uses If-None-Match 304 on Blob when nothing changed -> minimal bandwidth!)
-  const store = await getPrefsStore(true);
+  // Reuse 2-min warm cache to prevent hammering Vercel Blob quota on every tab open
+  const store = await getPrefsStore(false);
   const prefs = store.byStudent[adm] ? sanitizeStudentPrefs(store.byStudent[adm]) : createEmptyStudentPrefs();
 
   return NextResponse.json(

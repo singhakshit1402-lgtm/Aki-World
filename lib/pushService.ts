@@ -32,8 +32,11 @@ const PUSH_CLOUD_OPTS = {
   blobPath: 'ika_push_subs_v1.json',
   githubPath: 'push_subs_v1.json',
   commitMessage: 'chore: persist web push subscriptions',
+  preferNonBlob: true,
+  skipListFallback: true,
+  minBlobPutIntervalMs: 30_000,
 };
-const PUSH_CACHE_TTL_MS = 60_000;
+const PUSH_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min TTL to protect Vercel Blob free quota
 const MAX_PUSH_SUBSCRIPTIONS = 2500;
 const DATA_DIR = join(process.cwd(), 'data');
 const DATA_FILE = join(DATA_DIR, 'push_subs.json');

@@ -83,9 +83,20 @@ function getGitHubStorageConfig(): { token: string; owner: string; repo: string 
 const gCloud = globalThis as unknown as {
   __UPSTASH_KV_EXHAUSTED_UNTIL__?: number;
   __BLOB_READ_CACHE__?: Record<string, { url: string; etag?: string; data?: unknown }>;
+  __BLOB_LIST_CHECKED_AT__?: Record<string, number>;
+  __BLOB_MISSING_UNTIL__?: Record<string, number>;
+  __BLOB_LAST_PUT_AT__?: Record<string, number>;
   __BLOB_STORE_ACCESS__?: BlobAccessType;
 };
 if (!gCloud.__BLOB_READ_CACHE__) gCloud.__BLOB_READ_CACHE__ = {};
+if (!gCloud.__BLOB_LIST_CHECKED_AT__) gCloud.__BLOB_LIST_CHECKED_AT__ = {};
+if (!gCloud.__BLOB_MISSING_UNTIL__) gCloud.__BLOB_MISSING_UNTIL__ = {};
+if (!gCloud.__BLOB_LAST_PUT_AT__) gCloud.__BLOB_LAST_PUT_AT__ = {};
+
+// Guardrails to stay well under Vercel Blob's 2,000 Advanced Operations/month free limit:
+// blobList() and blobPut() each cost 1 Advanced Op; blobGet() is a Simple Op (10,000/month).
+const BLOB_LIST_COOLDOWN_MS = 6 * 60 * 60 * 1000; // Max 1 blobList() fallback per path per 6 hours per lambda
+const BLOB_MISSING_CACHE_MS = 30 * 60 * 1000; // Cache 404 misses for 30 min (zero repeated calls for absent files)
 
 function isBlobAccessMismatchError(err: unknown): BlobAccessType | null {
   const msg = err instanceof Error ? err.message : String(err || '');
@@ -339,15 +350,39 @@ async function readGitHubJsonFile<T>(manifestPath: string): Promise<{ data: T; s
   }
 }
 
-/** Reads a JSON snapshot cleanly with automatic failover across Vercel Blob (OIDC + static) -> Upstash KV -> GitHub branch. */
+/** Reads a JSON snapshot cleanly with zero redundant Vercel Blob Advanced Operations (list()). */
 export async function readCloudJson<T>(opts: {
   kvKey: string;
   blobPath: string;
   githubPath: string;
+  preferNonBlob?: boolean;
+  skipListFallback?: boolean;
 }): Promise<T | null> {
+  const kv = getKvConfig();
+  if (opts.preferNonBlob && kv && !isKvTemporarilyExhausted()) {
+    try {
+      const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => '');
+        markKvExhaustedIfLimitError(res.status, errTxt);
+      } else {
+        const body = (await res.json()) as { result?: string | T | null; error?: string };
+        if (!body?.error || !markKvExhaustedIfLimitError(429, body.error)) {
+          if (body?.result) {
+            return typeof body.result === 'string' ? (JSON.parse(body.result) as T) : body.result;
+          }
+        }
+      }
+    } catch {}
+  }
+
   const { provider } = detectActiveStorageProvider();
 
-  if (provider === 'vercel-blob' || hasVercelBlobConfig()) {
+  const missingUntil = gCloud.__BLOB_MISSING_UNTIL__?.[opts.blobPath] || 0;
+  if ((provider === 'vercel-blob' || hasVercelBlobConfig()) && Date.now() >= missingUntil) {
     try {
       const authOpts = getBlobAuthOptions();
       const blobCache = gCloud.__BLOB_READ_CACHE__!;
@@ -373,37 +408,47 @@ export async function readCloudJson<T>(opts: {
             etag: res.blob.etag,
             data: parsed,
           };
+          delete gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath];
           return parsed;
         }
       }
 
-      // Fallback list once if manifest was previously saved at a suffixed URL
+      // Strictly throttle blobList() fallback (1 Advanced Op each!) to at most 1x per 6h per lambda
       if (cachedEntry?.url) {
         delete blobCache[opts.blobPath];
       }
-      const listed = await blobList({ prefix: opts.blobPath, limit: 1, ...authOpts });
-      const found = listed?.blobs?.[0];
-      if (found?.url) {
-        const res2 = await runBlobWithAutoAccess((access) =>
-          blobGet(found.url, { access, useCache: false, ...authOpts })
-        );
-        if (res2 && res2.statusCode === 200 && res2.stream) {
-          const parsed = (await new Response(res2.stream).json()) as T;
-          blobCache[opts.blobPath] = {
-            url: res2.blob.url,
-            etag: res2.blob.etag,
-            data: parsed,
-          };
-          return parsed;
+      const lastListedAt = gCloud.__BLOB_LIST_CHECKED_AT__?.[opts.blobPath] || 0;
+      if (!opts.skipListFallback && Date.now() - lastListedAt >= BLOB_LIST_COOLDOWN_MS) {
+        gCloud.__BLOB_LIST_CHECKED_AT__![opts.blobPath] = Date.now();
+        const listed = await blobList({ prefix: opts.blobPath, limit: 1, ...authOpts });
+        const found = listed?.blobs?.[0];
+        if (found?.url) {
+          const res2 = await runBlobWithAutoAccess((access) =>
+            blobGet(found.url, { access, useCache: false, ...authOpts })
+          );
+          if (res2 && res2.statusCode === 200 && res2.stream) {
+            const parsed = (await new Response(res2.stream).json()) as T;
+            blobCache[opts.blobPath] = {
+              url: res2.blob.url,
+              etag: res2.blob.etag,
+              data: parsed,
+            };
+            delete gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath];
+            return parsed;
+          }
+        } else {
+          gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath] = Date.now() + BLOB_MISSING_CACHE_MS;
         }
+      } else if (!cachedEntry) {
+        gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath] = Date.now() + BLOB_MISSING_CACHE_MS;
       }
     } catch {
-      // Fall through cleanly to KV / GitHub if available
+      // Cache transient miss briefly so we don't hammer Blob on repeated requests
+      gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath] = Date.now() + 5 * 60 * 1000;
     }
   }
 
-  const kv = getKvConfig();
-  if (kv && !isKvTemporarilyExhausted()) {
+  if (!opts.preferNonBlob && kv && !isKvTemporarilyExhausted()) {
     try {
       const res = await fetch(`${kv.url}/get/${encodeURIComponent(opts.kvKey)}`, {
         headers: { Authorization: `Bearer ${kv.token}` },
@@ -431,19 +476,51 @@ export async function readCloudJson<T>(opts: {
   return null;
 }
 
-/** Persists a JSON snapshot cleanly across Vercel Blob (OIDC + static) -> Upstash KV -> GitHub branch. */
+/** Persists a JSON snapshot cleanly, prioritizing Upstash KV for high-churn state to preserve Vercel Blob Advanced Ops. */
 export async function writeCloudJson<T>(
   opts: {
     kvKey: string;
     blobPath: string;
     githubPath: string;
     commitMessage: string;
+    preferNonBlob?: boolean;
+    minBlobPutIntervalMs?: number;
   },
   value: T
 ): Promise<boolean> {
+  const kv = getKvConfig();
+  if (opts.preferNonBlob && kv && !isKvTemporarilyExhausted()) {
+    try {
+      const res = await fetch(`${kv.url}/set/${encodeURIComponent(opts.kvKey)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${kv.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(value),
+      });
+      if (res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!body?.error || !markKvExhaustedIfLimitError(429, body.error)) {
+          return true;
+        }
+      } else {
+        const errTxt = await res.text().catch(() => '');
+        markKvExhaustedIfLimitError(res.status, errTxt);
+      }
+    } catch {}
+  }
+
   const { provider } = detectActiveStorageProvider();
 
   if (provider === 'vercel-blob' || hasVercelBlobConfig()) {
+    const now = Date.now();
+    const minInterval = opts.minBlobPutIntervalMs || 0;
+    const lastPut = gCloud.__BLOB_LAST_PUT_AT__?.[opts.blobPath] || 0;
+    if (minInterval > 0 && now - lastPut < minInterval) {
+      // Coalesced locally in RAM (avoids burning Blob's 2,000 Advanced Ops/month quota on rapid bursts)
+      return true;
+    }
     try {
       const authOpts = getBlobAuthOptions();
       const putData = await runBlobWithAutoAccess((access) =>
@@ -462,6 +539,8 @@ export async function writeCloudJson<T>(
           etag: putData.etag,
           data: value,
         };
+        delete gCloud.__BLOB_MISSING_UNTIL__![opts.blobPath];
+        gCloud.__BLOB_LAST_PUT_AT__![opts.blobPath] = Date.now();
       }
       return Boolean(putData?.url);
     } catch {

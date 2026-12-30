@@ -6093,7 +6093,7 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     syncWithServer();
-    const pollMs = isBoss && currentWindow === 'shinigami' ? 5000 : isTrackPlaying ? 15000 : 12000;
+    const pollMs = isBoss && currentWindow === 'shinigami' ? 15000 : isTrackPlaying ? 45000 : 30000;
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -6982,7 +6982,7 @@ export default function CampusAIChat() {
       prefsSyncTimerRef.current = window.setTimeout(() => {
         prefsSyncTimerRef.current = null;
         flushPrefsCloudSyncNow(false);
-      }, 900);
+      }, 8000);
     },
     [currentUser?.admissionNo, flushPrefsCloudSyncNow]
   );
@@ -6995,7 +6995,7 @@ export default function CampusAIChat() {
       const syncAdm = normalizeSyncAdmissionNo(currentUser?.admissionNo);
       if (!syncAdm) return;
       const now = Date.now();
-      if (!force && now - lastCloudPrefsFetchAtRef.current < 10_000) return;
+      if (!force && now - lastCloudPrefsFetchAtRef.current < 60_000) return;
       lastCloudPrefsFetchAtRef.current = now;
       try {
         const res = await fetch(`/api/student-prefs?admissionNo=${encodeURIComponent(syncAdm)}`, { cache: 'no-store' });

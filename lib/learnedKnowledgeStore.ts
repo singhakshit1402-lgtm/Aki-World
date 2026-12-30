@@ -52,6 +52,9 @@ const CLOUD_OPTS = {
   kvKey: 'ika_shinigami_learned_knowledge_v1',
   blobPath: 'ika-cloud/learned-knowledge.json',
   githubPath: 'cloud-learned-knowledge.json',
+  preferNonBlob: true,
+  skipListFallback: true,
+  minBlobPutIntervalMs: 30_000,
 };
 
 function ensureDir() {

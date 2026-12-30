@@ -561,23 +561,35 @@ async function readFastDjKvIfConfigured(): Promise<void> {
 
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  // Uses Blob If-None-Match (304 = ~0 bytes) — 8s TTL cuts Remote DJ & broadcast delay by >60%
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 8000) {
+  // EMERGENCY BLOB LIMIT GUARD: 60s TTL protects Vercel Blob 2,000 Advanced Ops/month free limit.
+  // Remote DJ still propagates instantly via Upstash KV fast slot (ika_dj_fast_v1) + local BroadcastChannel!
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 60000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
   try {
-    const cloudSnap = await readCloudJson<Partial<ShinigamiMatrixStore>>(MATRIX_CLOUD_OPTS);
+    const cloudSnap = await readCloudJson<Partial<ShinigamiMatrixStore>>({
+      ...MATRIX_CLOUD_OPTS,
+      preferNonBlob: true,
+      skipListFallback: true,
+    });
     if (cloudSnap) applyLoadedMatrixData(cloudSnap);
   } catch {}
 }
 
-async function persistMatrixEverywhere(): Promise<void> {
+async function persistMatrixEverywhere(opts?: { urgent?: boolean }): Promise<void> {
   MATRIX.updatedAt = Date.now();
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = MATRIX.updatedAt;
   persistMatrixToDisk();
   try {
-    await writeCloudJson(MATRIX_CLOUD_OPTS, buildMatrixSnapshot());
+    await writeCloudJson(
+      {
+        ...MATRIX_CLOUD_OPTS,
+        preferNonBlob: true,
+        minBlobPutIntervalMs: opts?.urgent ? 0 : 15_000,
+      },
+      buildMatrixSnapshot()
+    );
   } catch {}
 }
 
@@ -1127,8 +1139,9 @@ export async function POST(req: NextRequest) {
           }
         }
       }
+      // Clean up expired queues in RAM only — NEVER burn Vercel Blob put() Advanced Ops on background GET_SYNC_DATA polls!
       if (pollConsumedMutation) {
-        await persistMatrixEverywhere();
+        persistMatrixToDisk();
       }
 
       const activeMyHaTimer =
@@ -1787,7 +1800,7 @@ export async function POST(req: NextRequest) {
       });
       await Promise.all([
         writeCloudMeta(DJ_FAST_KV_KEY, { mapKey, cmd: cmdObj }, 90),
-        persistMatrixEverywhere(),
+        persistMatrixEverywhere({ urgent: true }),
       ]);
       return NextResponse.json({
         success: true,
@@ -1846,7 +1859,7 @@ export async function POST(req: NextRequest) {
     if (body.action === 'SET_BROADCAST') {
       MATRIX.broadcast = String(body.broadcast || '').trim().slice(0, 500);
       MATRIX.broadcastId = MATRIX.broadcast ? Date.now() : 0;
-      await persistMatrixEverywhere();
+      await persistMatrixEverywhere({ urgent: true });
       const pushStats = MATRIX.broadcast
         ? await sendAnnouncementPushToAllDevices(MATRIX.broadcast, MATRIX.broadcastId)
         : { sent: 0, failed: 0, total: await getPushSubscriberCountAsync(), configured: true };
