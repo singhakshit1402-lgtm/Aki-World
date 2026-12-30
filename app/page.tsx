@@ -4686,6 +4686,7 @@ export default function CampusAIChat() {
 
   // DEVICE PUSH NOTIFICATION STATES (Permission requested automatically on Login click!)
   const [pushSubscriberCount, setPushSubscriberCount] = useState<number>(0);
+  const [pushConfigured, setPushConfigured] = useState<boolean | null>(null);
   const [broadcastDeliveryNote, setBroadcastDeliveryNote] = useState<string>('');
 
   // REAL-TIME 3D SKY & SUN/MOON ATMOSPHERE CONTROLS (LAPTOP/PC DESKTOP ONLY)
@@ -5426,6 +5427,15 @@ export default function CampusAIChat() {
         return;
       }
 
+      if (data.type === 'FORCE_PLAY_SONG' && data.command && !isBoss) {
+        const targetAdm = String(data.command.targetAdmissionNo || 'ALL').toUpperCase();
+        const myAdm = (currentUser?.admissionNo || '').toUpperCase();
+        if (targetAdm === 'ALL' || (myAdm && targetAdm === myAdm)) {
+          void remoteSongExecutorRef.current?.(data.command as RemoteSongCommandPayload);
+        }
+        return;
+      }
+
       if (data.type === 'DEATH_NOTE_BAN' && data.ban) {
         setBannedList((prev) => [data.ban, ...prev.filter((b) => b.target.toLowerCase() !== data.target.toLowerCase())]);
         return;
@@ -5792,6 +5802,9 @@ export default function CampusAIChat() {
         if (typeof data.pushSubscriberCount === 'number' && isBoss) {
           setPushSubscriberCount(data.pushSubscriberCount);
         }
+        if (typeof data.pushConfigured === 'boolean' && isBoss) {
+          setPushConfigured(data.pushConfigured);
+        }
 
         if (Array.isArray(data.bans)) {
           setBannedList(data.bans);
@@ -6061,7 +6074,7 @@ export default function CampusAIChat() {
 
   useEffect(() => {
     syncWithServer();
-    const pollMs = isBoss && currentWindow === 'shinigami' ? 8000 : isTrackPlaying ? 35000 : 25000;
+    const pollMs = isBoss && currentWindow === 'shinigami' ? 5000 : isTrackPlaying ? 15000 : 12000;
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         syncWithServer();
@@ -10275,37 +10288,67 @@ export default function CampusAIChat() {
           return;
         }
         try {
-          const params = new URLSearchParams({ q: rawQ, userRequested: '1', lite: '1' });
-          const pRes = await fetch(`/api/song-preview?${params.toString()}`);
-          if (pRes.ok) {
-            const d = (await pRes.json()) as {
+          const directParams = new URLSearchParams({ mode: 'audio', direct: 'json', lite: '1', userRequested: '1', q: rawQ });
+          const directRes = await fetch(`/api/song-preview?${directParams.toString()}`);
+          if (directRes.ok) {
+            const dj = (await directRes.json()) as {
               ok?: boolean;
-              previewUrl?: string;
-              youtubeVideoId?: string;
-              artworkUrl?: string;
+              cdnUrl?: string;
               trackName?: string;
               artistName?: string;
               collectionName?: string;
               durationSec?: number;
               peakStartSec?: number;
-              clipDurationSec?: number;
               sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
             };
-            if (d.ok && (d.previewUrl || d.youtubeVideoId)) {
+            if (dj.ok && dj.cdnUrl) {
               chosen = {
                 id: `dj-${Date.now()}`,
-                title: d.trackName || rawQ,
-                artist: d.artistName || 'Boss ikA DJ',
-                query: `${d.trackName || rawQ} ${d.artistName || ''}`.trim(),
-                previewUrl: d.previewUrl,
-                youtubeVideoId: d.youtubeVideoId,
-                artworkUrl: d.artworkUrl,
-                durationSec: d.durationSec,
-                peakStartSec: d.peakStartSec,
-                clipDurationSec: d.clipDurationSec,
-                sourceProvider: d.sourceProvider || 'jiosaavn',
-                sourceInfo: d.collectionName || 'Boss Remote DJ',
+                title: dj.trackName || rawQ,
+                artist: dj.artistName || 'Boss ikA DJ',
+                query: `${dj.trackName || rawQ} ${dj.artistName || ''}`.trim(),
+                previewUrl: dj.cdnUrl,
+                durationSec: dj.durationSec,
+                peakStartSec: dj.peakStartSec,
+                clipDurationSec: 131,
+                sourceProvider: dj.sourceProvider || 'jiosaavn',
+                sourceInfo: dj.collectionName || 'Boss ikA Remote DJ',
               };
+            }
+          }
+          if (!chosen) {
+            const params = new URLSearchParams({ q: rawQ, userRequested: '1', lite: '1' });
+            const pRes = await fetch(`/api/song-preview?${params.toString()}`);
+            if (pRes.ok) {
+              const d = (await pRes.json()) as {
+                ok?: boolean;
+                previewUrl?: string;
+                youtubeVideoId?: string;
+                artworkUrl?: string;
+                trackName?: string;
+                artistName?: string;
+                collectionName?: string;
+                durationSec?: number;
+                peakStartSec?: number;
+                clipDurationSec?: number;
+                sourceProvider?: 'jiosaavn' | 'youtube' | 'itunes';
+              };
+              if (d.ok && (d.previewUrl || d.youtubeVideoId)) {
+                chosen = {
+                  id: `dj-${Date.now()}`,
+                  title: d.trackName || rawQ,
+                  artist: d.artistName || 'Boss ikA DJ',
+                  query: `${d.trackName || rawQ} ${d.artistName || ''}`.trim(),
+                  previewUrl: d.previewUrl,
+                  youtubeVideoId: d.youtubeVideoId,
+                  artworkUrl: d.artworkUrl,
+                  durationSec: d.durationSec,
+                  peakStartSec: d.peakStartSec,
+                  clipDurationSec: d.clipDurationSec,
+                  sourceProvider: d.sourceProvider || 'jiosaavn',
+                  sourceInfo: d.collectionName || 'Boss ikA Remote DJ',
+                };
+              }
             }
           }
         } catch {}
@@ -10343,10 +10386,14 @@ export default function CampusAIChat() {
         }),
       });
       if (res.ok) {
+        const resJson = (await res.json().catch(() => null)) as { command?: RemoteSongCommandPayload } | null;
+        if (resJson?.command) {
+          broadcastLocalEffect({ type: 'FORCE_PLAY_SONG', command: resJson.command });
+        }
         setShinigamiActionStatus(
           opts.stopPlayback
             ? `⏹️ Remote music stopped on ${tLabel}!`
-            : `🎵 Now spinning "${chosen?.title}" on ${tLabel}!`
+            : `⚡ Sent "${chosen?.title}" directly to ${tLabel} (plays within seconds on active tab!)`
         );
       } else {
         setShinigamiActionStatus('⚠️ Remote DJ command dispatch failed.');
@@ -11014,21 +11061,38 @@ export default function CampusAIChat() {
           const maxPages = Math.min(pdfDoc.numPages || 1, 20);
           const pageTexts: string[] = [];
           let totalChars = 0;
-          for (let p = 1; p <= maxPages && totalChars < 24000; p++) {
+          for (let p = 1; p <= maxPages && totalChars < 36000; p++) {
             const page = await pdfDoc.getPage(p);
             const tc = await page.getTextContent();
-            const joined = (tc.items as Array<{ str?: string }>)
-              .map((it) => it.str || '')
-              .join(' ')
-              .replace(/\s+/g, ' ')
-              .trim();
+            const sortedItems = (tc.items as Array<{ str?: string; transform?: number[] }>)
+              .filter((it) => typeof it.str === 'string' && it.str.trim().length > 0)
+              .sort((a, b) => {
+                const ya = Math.round((a.transform?.[5] ?? 0) / 8);
+                const yb = Math.round((b.transform?.[5] ?? 0) / 8);
+                if (yb !== ya) return yb - ya; // top-to-bottom reading order
+                return (a.transform?.[4] ?? 0) - (b.transform?.[4] ?? 0); // left-to-right
+              });
+            const lines: string[] = [];
+            let curLine: string[] = [];
+            let prevY: number | null = null;
+            for (const it of sortedItems) {
+              const yBucket = Math.round((it.transform?.[5] ?? 0) / 8);
+              if (prevY !== null && yBucket !== prevY) {
+                lines.push(curLine.join(' ').replace(/\s+/g, ' ').trim());
+                curLine = [];
+              }
+              curLine.push(it.str || '');
+              prevY = yBucket;
+            }
+            if (curLine.length > 0) lines.push(curLine.join(' ').replace(/\s+/g, ' ').trim());
+            const joined = lines.filter(Boolean).join('\n').trim();
             if (joined) {
               pageTexts.push(`[Page ${p}]\n${joined}`);
               totalChars += joined.length;
             }
           }
           void loadingTask.destroy?.();
-          pdfExtractedText = pageTexts.join('\n\n').slice(0, 24000);
+          pdfExtractedText = pageTexts.join('\n\n').slice(0, 36000);
         } catch {}
       }
 
@@ -11482,7 +11546,7 @@ export default function CampusAIChat() {
               description: u.description,
               aiSummary: u.aiSummary,
               keywords: u.keywords,
-              extractedText: isMatched ? u.extractedText?.slice(0, 6500) : undefined,
+              extractedText: isMatched ? u.extractedText?.slice(0, 16000) : undefined,
               uploadedBy: u.uploadedBy,
               targetSection: u.targetSection,
               uploadedAt: u.uploadedAt,
@@ -11509,7 +11573,7 @@ export default function CampusAIChat() {
       };
 
       const controller = new AbortController();
-      const fetchTimeout = window.setTimeout(() => controller.abort(), 50000);
+      const fetchTimeout = window.setTimeout(() => controller.abort(), 55000);
       let res: Response;
       try {
         res = await fetch('/api/chat', {
@@ -15334,10 +15398,21 @@ export default function CampusAIChat() {
                       <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
                         <span>🔔📢</span> Sovereign Flying Announcement (Screens + Bell + Device Push Notification)
                       </h4>
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
-                        📱 {pushSubscriberCount} Device{pushSubscriberCount === 1 ? '' : 's'} Subscribed
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-mono ${
+                        pushConfigured === false
+                          ? 'bg-red-500/15 border-red-400/40 text-red-200'
+                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                      }`}>
+                        {pushConfigured === false
+                          ? '⚠️ Push OFF (VAPID missing on Vercel)'
+                          : `📱 ${pushSubscriberCount} Device${pushSubscriberCount === 1 ? '' : 's'} Subscribed`}
                       </span>
                     </div>
+                    {pushConfigured === false && (
+                      <div className="p-2.5 rounded-xl bg-red-950/50 border border-red-400/35 text-[11px] text-red-100 leading-relaxed">
+                        ⚠️ <strong>Background mobile push abhi Vercel par OFF hai!</strong> Apne local <code>.env.local</code> se <code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code> aur <code>VAPID_EMAIL</code> Vercel Dashboard → Settings → Environment Variables me daal kar Redeploy karein. Tab tak sirf open screens / test alert hi bajenge.
+                      </div>
+                    )}
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
@@ -15348,6 +15423,28 @@ export default function CampusAIChat() {
                       />
                       <button type="submit" className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer">
                         🔔 Broadcast &amp; Push Notify
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const testMsg = broadcastInput.trim() || 'ABES Campus Oracle Test Alert — notifications working!';
+                          const sub = await subscribeDeviceForAnnouncements(currentUser);
+                          if (sub.permission === 'granted') {
+                            const ok = await showDeviceAnnouncementNotification(testMsg, Date.now());
+                            triggerFlyingAnnouncement(testMsg, { notifyDevice: false });
+                            setBroadcastDeliveryNote(
+                              ok
+                                ? '✅ Test notification aapke is device par bhej diya gaya!'
+                                : '⚠️ In-app alert dikha diya (browser background push check karein).'
+                            );
+                          } else {
+                            setBroadcastDeliveryNote(`⚠️ ${sub.message}`);
+                          }
+                          window.setTimeout(() => setBroadcastDeliveryNote(''), 6000);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        🧪 Test on My Device
                       </button>
                     </div>
                     {broadcastDeliveryNote && (

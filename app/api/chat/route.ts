@@ -5,6 +5,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 export const maxDuration = 60;
 import {
   getPushSubscriberCountAsync,
+  isPushConfigured,
   sendAnnouncementPushToAllDevices,
 } from '@/lib/pushService';
 import { getVerifiedSession } from '@/lib/serverAuth';
@@ -530,9 +531,38 @@ async function syncLivePresenceKvIfConfigured(writeNow = false): Promise<void> {
   } catch {}
 }
 
+const DJ_FAST_KV_KEY = 'ika_dj_fast_v1';
+const gDjFast = globalThis as unknown as {
+  __IKA_DJ_FAST_READ_TS__?: number;
+  __IKA_DJ_FAST_CMD__?: { mapKey: string; cmd: RemoteSongCommand } | null;
+};
+
+async function readFastDjKvIfConfigured(): Promise<void> {
+  const now = Date.now();
+  if (now - (gDjFast.__IKA_DJ_FAST_READ_TS__ || 0) < 1500) return;
+  gDjFast.__IKA_DJ_FAST_READ_TS__ = now;
+  try {
+    const remote = await readCloudMeta<{ mapKey?: string; cmd?: RemoteSongCommand }>(DJ_FAST_KV_KEY);
+    if (remote?.cmd && remote.mapKey && now - (remote.cmd.triggeredAt || 0) < 60000) {
+      gDjFast.__IKA_DJ_FAST_CMD__ = { mapKey: remote.mapKey, cmd: remote.cmd };
+      if (remote.mapKey === 'ALL') {
+        if (!MATRIX.forcedSongAll || (remote.cmd.id || 0) > (MATRIX.forcedSongAll.id || 0)) {
+          MATRIX.forcedSongAll = remote.cmd;
+        }
+      } else {
+        const existing = MATRIX.forcedSongs[remote.mapKey];
+        if (!existing || (remote.cmd.id || 0) > (existing.id || 0)) {
+          MATRIX.forcedSongs[remote.mapKey] = remote.cmd;
+        }
+      }
+    }
+  } catch {}
+}
+
 async function ensureMatrixCloudLoaded(force = false): Promise<void> {
   const now = Date.now();
-  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 20000) {
+  // Uses Blob If-None-Match (304 = ~0 bytes) — 8s TTL cuts Remote DJ & broadcast delay by >60%
+  if (!force && g.__SHINIGAMI_MATRIX_CLOUD_TS__ && now - g.__SHINIGAMI_MATRIX_CLOUD_TS__ < 8000) {
     return;
   }
   g.__SHINIGAMI_MATRIX_CLOUD_TS__ = now;
@@ -1046,6 +1076,7 @@ export async function POST(req: NextRequest) {
 
       let forcedSongCommand: RemoteSongCommand | null = null;
       if (!isBoss && currentAdm) {
+        await readFastDjKvIfConfigured();
         const devSongKey = `${currentAdm}::${resolvedDeviceId}`;
         const directDeviceSong = MATRIX.forcedSongs[devSongKey];
         const directStudentSong = MATRIX.forcedSongs[currentAdm];
@@ -1195,6 +1226,7 @@ export async function POST(req: NextRequest) {
         ikaRequests: isBoss ? MATRIX.ikaRequests : [],
         requestBoxSecretCode: isBoss ? MATRIX.requestBoxSecretCode : '',
         pushSubscriberCount: bossPushCount,
+        pushConfigured: isBoss ? isPushConfigured() : undefined,
         studentCards: isBoss ? MATRIX.studentCards : undefined,
         myCard: verifiedSession ? myCard : null,
         geminiConfigured: isGeminiConfigured(),
@@ -1742,10 +1774,10 @@ export async function POST(req: NextRequest) {
         ...(stopPlayback ? { stopPlayback: true } : {}),
         fromBossLabel: 'Boss ikA Remote DJ',
       };
+      const mapKey = rawTarget === 'ALL' ? 'ALL' : targetDev ? `${rawTarget}::${targetDev}` : rawTarget;
       if (rawTarget === 'ALL') {
         MATRIX.forcedSongAll = cmdObj;
       } else {
-        const mapKey = targetDev ? `${rawTarget}::${targetDev}` : rawTarget;
         MATRIX.forcedSongs[mapKey] = cmdObj;
       }
       Object.keys(MATRIX.forcedSongs).forEach((k) => {
@@ -1753,7 +1785,10 @@ export async function POST(req: NextRequest) {
           delete MATRIX.forcedSongs[k];
         }
       });
-      await persistMatrixEverywhere();
+      await Promise.all([
+        writeCloudMeta(DJ_FAST_KV_KEY, { mapKey, cmd: cmdObj }, 90),
+        persistMatrixEverywhere(),
+      ]);
       return NextResponse.json({
         success: true,
         command: cmdObj,
@@ -2478,7 +2513,44 @@ export async function POST(req: NextRequest) {
       });
 
       if (geminiResult.reply) {
-        const assistantReply = geminiResult.reply;
+        let assistantReply = geminiResult.reply;
+
+        // Auto-gap filler: if user asked for an explicit range (e.g. "1-5", "Q1 to Q5") and Gemini skipped Q1/Q2,
+        // fetch ONLY the missing questions in one focused pass and prepend cleanly! (0 extra cost when nothing is skipped.)
+        const rangeMatch = rawQuery.match(/\bq?\.?\s*(\d{1,2})\s*(?:to|-|–|se)\s*q?\.?\s*(\d{1,2})\b/i);
+        if (rangeMatch && (ephemeralAttachment || contextMatchedFiles.length > 0 || /\bsolve|answer|karo\b/i.test(rawQuery))) {
+          const rStart = Math.max(1, Number(rangeMatch[1]));
+          const rEnd = Math.min(rStart + 9, Number(rangeMatch[2]));
+          if (rEnd > rStart && rEnd - rStart <= 9) {
+            const missingNums: number[] = [];
+            for (let qn = rStart; qn <= rEnd; qn++) {
+              const qHeadingRx = new RegExp(`(?:^|\\n)\\s*(?:#{1,4}\\s*)?(?:\\*\\*)?(?:q(?:uestion)?\\.?\\s*${qn}(?!\\d)|${qn}[.)]\\s*\\*\\*)`, 'i');
+              if (!qHeadingRx.test(assistantReply)) {
+                missingNums.push(qn);
+              }
+            }
+            if (missingNums.length > 0 && missingNums.length <= 4) {
+              const missingLabel = missingNums.map((n) => `Q${n}`).join(', ');
+              const patchRes = await generateGeminiChatReply({
+                userQuery: `You previously skipped these exact questions from the attached sheet/request: ${missingLabel}. Solve ONLY ${missingLabel} completely right now in exact ascending order (start immediately with ### Q${missingNums[0]}.), with Given Data → Formula → Step-by-Step → Bold Final Answer. Do NOT repeat any other questions!`,
+                history: [],
+                userName: first,
+                section: user?.section || 'CSE-2',
+                isBoss,
+                websiteKnowledgeDigest: 'Focused missing-question completion pass.',
+                learnedFacts: [],
+                allUploadsCatalog: [],
+                matchedFiles: contextMatchedFiles as UploadedFileContextItem[],
+                ephemeralAttachment,
+              });
+              if (patchRes.reply) {
+                const cleanPatch = patchRes.reply.replace(/\[SUGGESTIONS\|[^\]]*\]\s*$/g, '').trim();
+                assistantReply = `${cleanPatch}\n\n---\n\n${assistantReply}`;
+              }
+            }
+          }
+        }
+
         const safeReply = attachFacultyPhotosIfRelevant(
           rawQuery,
           redactConfidentialIdentity(

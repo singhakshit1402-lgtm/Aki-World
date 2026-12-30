@@ -159,12 +159,12 @@ function getActiveCalmSlot(mins: number, isWeekend: boolean): string | null {
   if (isWeekend) {
     if (mins >= 600 && mins <= 750) return 'morning'; // 10:00 AM - 12:30 PM
     if (mins >= 810 && mins <= 990) return 'afternoon'; // 1:30 PM - 4:30 PM
-    if (mins >= 1050 && mins <= 1305) return 'evening'; // 5:30 PM - 9:45 PM
+    if (mins >= 1050 && mins <= 1425) return 'evening'; // 5:30 PM - 11:45 PM
     return null;
   }
   if (mins >= 480 && mins <= 675) return 'morning'; // 8:00 AM - 11:15 AM
   if (mins >= 745 && mins <= 885) return 'afternoon'; // 12:25 PM - 2:45 PM
-  if (mins >= 1010 && mins <= 1335) return 'evening'; // 4:50 PM - 10:15 PM
+  if (mins >= 1010 && mins <= 1425) return 'evening'; // 4:50 PM - 11:45 PM
   return null;
 }
 
@@ -271,7 +271,7 @@ export default function DailyHinglishPromo({ active, onNavigate }: DailyHinglish
       } catch {}
     };
 
-    const initTimer = window.setTimeout(checkAndMaybeShow, 2500);
+    const initTimer = window.setTimeout(checkAndMaybeShow, 1500);
     // Low-frequency local check every 12 mins (0 server calls!)
     const poll = window.setInterval(checkAndMaybeShow, 12 * 60 * 1000);
     return () => {

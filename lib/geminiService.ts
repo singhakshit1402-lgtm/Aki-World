@@ -127,7 +127,7 @@ async function callGeminiGenerateContent(
     ? DEEP_SOLVE_GEMINI_MODELS
     : CHAT_GEMINI_MODELS;
   const timeoutMs = opts?.timeoutMs ?? 9500;
-  const totalBudgetMs = opts?.deepSolve ? 38000 : opts?.fast ? 16000 : 28000;
+  const totalBudgetMs = opts?.deepSolve ? 44000 : opts?.fast ? 16000 : 28000;
   const deadlineAt = Date.now() + totalBudgetMs;
   const attemptErrors: string[] = [];
   let retriedPrimary = false;
@@ -145,11 +145,11 @@ async function callGeminiGenerateContent(
     // Strict per-call timeout inside overall wall-clock budget so Vercel 60s & client timeout never trip!
     const desiredTimeout = isPrimary
       ? opts?.deepSolve
-        ? 14000
+        ? Math.min(22000, timeoutMs)
         : 10000
       : isSecondary
       ? opts?.deepSolve
-        ? 14000
+        ? 18000
         : 10000
       : Math.min(timeoutMs, 9500);
     const perCallTimeout = Math.max(3000, Math.min(desiredTimeout, remainingMs - 500));
@@ -551,7 +551,7 @@ export async function generateGeminiChatReply(params: {
           .map(
             (f, idx) =>
               `${idx + 1}. ID: ${f.id} | Title: "${f.title}" | Filename: "${f.fileName}" | Tile: ${f.tile} | Summary: "${f.aiSummary || f.description || 'N/A'}" | Keywords: ${(f.keywords || []).join(', ')}${
-                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 8000)}` : ''
+                f.extractedText ? `\nExtracted Text:\n${f.extractedText.slice(0, 16000)}` : ''
               }`
           )
           .join('\n\n')}`
@@ -639,7 +639,7 @@ ${systemTail}`;
 
   const qTrim = params.userQuery.trim();
   const isExplicitFollowUp =
-    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|remaining|rest|baki|baaki|poora|pura|full|detail|simpler|simple|hindi|hinglish|code|diagram|step\s*by\s*step|part\s*[a-z0-9]|q\.?\s*\d|question\s*\d|why\s+is\s+(?:it|that)|what\s+about|aur)\b/i.test(
+    /\b(it|this|that|above|more|explain\s+(?:again|more)|example|iska|iske|iski|same|next|previous|continue|remaining|rest|baki|baaki|poora|pura|full|detail|simpler|simple|hindi|hinglish|code|diagram|step\s*by\s*step|part\s*[a-z0-9]|q\.?\s*\d|question\s*\d|\d+\s*(?:to|-|–|se)\s*\d+|saare|sab|all)\b/i.test(
       qTrim
     ) || (qTrim.length <= 28 && qTrim.split(/\s+/).length <= 4);
 
@@ -682,11 +682,26 @@ ${systemTail}`;
   const att = params.ephemeralAttachment;
   const attachmentTextBlock = att
     ? `\n\n[ATTACHED USER PHOTO / FILE FOR COMPLETE SOLVING — NOT SAVED TO CLOUD]\nFilename: "${att.name}" | MIME: "${att.mimeType}"${
-        att.extractedText ? `\nAttached File Full Extracted Content:\n${att.extractedText.slice(0, 24000)}` : ''
+        att.extractedText ? `\nAttached File Full Extracted Content:\n${att.extractedText.slice(0, 36000)}` : ''
       }`
     : '';
 
-  const userParts: Array<Record<string, unknown>> = [{ text: `${params.userQuery}${attachmentTextBlock}` }];
+  const isMultiQuestionSolveReq =
+    Boolean(att) ||
+    params.matchedFiles.length > 0 ||
+    /\b(?:solve|answer|explain|karo|do)\b/i.test(qTrim) &&
+      (/\b(?:all|saare|sab|full|sheet|paper|assignment|every|entire|remaining|baki|baaki)\b/i.test(qTrim) ||
+        /\bq?\.?\s*\d+\s*(?:to|-|–|se)\s*q?\.?\s*\d+/i.test(qTrim));
+
+  const completenessAnchor = isMultiQuestionSolveReq
+    ? `\n\n[MANDATORY COMPLETENESS CHECK — DO NOT SKIP ANY QUESTION]:
+1. Line 1 MUST list every question you see or were asked (e.g. "📋 **Detected Questions:** Q1, Q2, Q3, Q4, Q5 (Total: 5)").
+2. Start strictly from the FIRST question (Q1 or requested start number) and solve EVERY single question & sub-part in exact ascending order (Q1 → Q2 → Q3 → Q4 → Q5...) — NEVER skip Q1 or Q2 or jump straight to Q3!
+3. Give each question its own heading (### Q1., ### Q2., ### Q3., ...) with Given Data → Formula → Step-by-Step → Bold Final Answer.
+4. Keep each step crisp and exact so ALL questions fit completely in ONE reply. If an early question (like Q1/Q2) is slightly blurry, still write its heading + best reading + full solve attempt instead of omitting it.`
+    : '';
+
+  const userParts: Array<Record<string, unknown>> = [{ text: `${params.userQuery}${attachmentTextBlock}${completenessAnchor}` }];
 
   if (
     att?.dataBase64 &&
