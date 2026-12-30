@@ -63,6 +63,14 @@ function isHtmlDocument(doc: InAppDocumentPayload): boolean {
   return /\.html?(\?|$)/i.test(doc.fileName || '') || (doc.mimeType || '').toLowerCase() === 'text/html';
 }
 
+const CODE_PDF_RX =
+  /(?:^|[^a-z0-9])(html|css|js|javascript|typescript|react|web\s*design(?:ing)?|webd|25va151|c\+\+|cpp|25cs101|25cs151|programming|python|java|sql|source[\s_]*code|code|coding|dsa|data\s*structure|experiment|experiments|lab\s*manual|script)(?:$|[^a-z0-9])/i;
+
+function isCodePdfDocument(doc: InAppDocumentPayload): boolean {
+  const hay = `${doc.title || ''} ${doc.fileName || ''}`;
+  return CODE_PDF_RX.test(hay);
+}
+
 async function copyTextSafely(text: string): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   try {
@@ -346,6 +354,12 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
         return;
       }
 
+      const preferNativeFrame = isCodePdfDocument(doc);
+      if (preferNativeFrame && typeof navigator !== 'undefined' && navigator.onLine) {
+        // Open code/WebD/C++/programming PDFs straight in the native browser frame (instant & crisp copy)
+        setPdfStatus('fallback');
+      }
+
       if (!res.bytes || res.bytes.byteLength < 64) {
         setPdfStatus(navigator.onLine ? 'fallback' : 'error');
         setPdfErrorMsg(
@@ -367,7 +381,7 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
         }
         loadedPdf = docProxy;
         setPdfDoc(docProxy);
-        setPdfStatus('canvas');
+        setPdfStatus(preferNativeFrame ? 'fallback' : 'canvas');
         // Detect image-only / scanned PDFs (0 embedded text items on first 3 pages)
         try {
           const probeCount = Math.min(docProxy.numPages, 3);
@@ -582,69 +596,52 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
             </>
           )}
 
-          {!isImageDoc && (pdfStatus === 'canvas' || pdfStatus === 'fallback') && pdfDoc && (
-            <div className="flex items-center gap-0.5 bg-white/10 rounded-xl p-0.5 border border-white/15" role="group" aria-label="PDF View Mode">
+          {!isImageDoc && pdfStatus === 'canvas' && (
+            <>
+              {!isScannedPdf && (
+                <button
+                  type="button"
+                  data-testid="in-app-copy-pdf-text-btn"
+                  onClick={() => void handleCopyPdfText()}
+                  disabled={extractingPdfText}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                    copiedAll === 'copied'
+                      ? 'bg-emerald-500 border-emerald-300 text-black'
+                      : copiedAll === 'error'
+                      ? 'bg-amber-500/25 border-amber-400/50 text-amber-100'
+                      : 'bg-cyan-500/20 hover:bg-cyan-500/35 border-cyan-400/40 text-cyan-100'
+                  }`}
+                  title="Copy text/code extracted from this PDF"
+                >
+                  {extractingPdfText
+                    ? '...'
+                    : copiedAll === 'copied'
+                    ? '✓ Copied'
+                    : copiedAll === 'error'
+                    ? 'No Text'
+                    : '📋 Copy Text'}
+                </button>
+              )}
               <button
                 type="button"
-                data-testid="pdf-mode-canvas-btn"
-                onClick={() => setPdfStatus('canvas')}
-                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer transition ${
-                  pdfStatus === 'canvas'
-                    ? 'bg-emerald-500 text-black shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-                title="Canvas Mode (selectable text & copy)"
-              >
-                Canvas
-              </button>
-              <button
-                type="button"
-                data-testid="pdf-mode-frame-btn"
+                data-testid="in-app-frame-btn"
                 onClick={() => setPdfStatus('fallback')}
-                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer transition ${
-                  pdfStatus === 'fallback'
-                    ? 'bg-white text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-                title="Native Browser Frame Mode"
+                className="px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                title="Switch to native browser frame"
               >
                 Frame
               </button>
-            </div>
+            </>
           )}
 
-          {!isImageDoc && pdfStatus === 'canvas' && !isScannedPdf && (
+          {!isImageDoc && pdfStatus === 'fallback' && (pdfDoc || codeText) && (
             <button
               type="button"
-              data-testid="in-app-copy-pdf-text-btn"
-              onClick={() => void handleCopyPdfText()}
-              disabled={extractingPdfText}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
-                copiedAll === 'copied'
-                  ? 'bg-emerald-500 border-emerald-300 text-black'
-                  : copiedAll === 'error'
-                  ? 'bg-amber-500/25 border-amber-400/50 text-amber-100'
-                  : 'bg-cyan-500/20 hover:bg-cyan-500/35 border-cyan-400/40 text-cyan-100'
-              }`}
-              title="Copy text/code extracted from this PDF"
+              data-testid="in-app-canvas-btn"
+              onClick={() => setPdfStatus(codeText ? 'code' : 'canvas')}
+              className="px-2 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer"
             >
-              {extractingPdfText
-                ? '...'
-                : copiedAll === 'copied'
-                ? '✓ Copied'
-                : copiedAll === 'error'
-                ? 'No Text'
-                : '📋 Copy Text'}
-            </button>
-          )}
-
-          {!isImageDoc && pdfStatus === 'fallback' && !pdfDoc && codeText && (
-            <button
-              type="button"
-              onClick={() => setPdfStatus('code')}
-              className="px-2 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer"
-            >
-              Code
+              {codeText ? 'Code' : 'Canvas'}
             </button>
           )}
 
