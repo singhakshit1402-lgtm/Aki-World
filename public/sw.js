@@ -1,5 +1,5 @@
 // Service Worker for ikA's World — Full Offline App Shell, PDFs, Pre-Fed Music (Range 206) & Web Push
-const SHELL_CACHE = 'ika-shell-v3';
+const SHELL_CACHE = 'ika-shell-v4';
 const DOCS_CACHE = 'ika-offline-docs-v1';
 const AUDIO_CACHE = 'ika-offline-audio-v1';
 
