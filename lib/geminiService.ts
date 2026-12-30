@@ -55,11 +55,11 @@ const CHAT_GEMINI_MODELS = [
   'gemini-flash-latest',
 ];
 
-// Full preview model first for Maths/Physics/Electrical derivations, question sheets, vision OCR & PDFs
+// Full preview model first, instant 3.1-flash-lite fallback (2.5s, rock-solid), flash-latest last (occasionally 503)
 const DEEP_SOLVE_GEMINI_MODELS = [
   'gemini-3-flash-preview',
-  'gemini-flash-latest',
   'gemini-3.1-flash-lite-preview',
+  'gemini-flash-latest',
 ];
 
 const FAST_EXTRACT_MODELS = [
@@ -145,8 +145,8 @@ async function callGeminiGenerateContent(
     // Strict per-call timeout inside overall wall-clock budget so Vercel 60s & client timeout never trip!
     const desiredTimeout = isPrimary
       ? opts?.deepSolve
-        ? 18000
-        : 12000
+        ? 14000
+        : 10000
       : isSecondary
       ? opts?.deepSolve
         ? 14000
