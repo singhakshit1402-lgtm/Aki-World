@@ -11,6 +11,7 @@ import {
   normalizeDocCacheKey,
 } from '@/lib/offlineMedia';
 import { buildPaperShareUrl, shareDirectLink } from '@/lib/assignmentMeta';
+import { findCollegeLibraryIdByUrl } from '@/lib/collegeLibrary';
 import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 
 export type PaperTermTab = 'all' | 'mt1' | 'mt2' | 'endterm';
@@ -758,6 +759,24 @@ export default function PapersHubStudio({
                                 >
                                   📥
                                 </a>
+                                {isBoss && findCollegeLibraryIdByUrl(ef.url) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const cid = findCollegeLibraryIdByUrl(ef.url);
+                                      if (!cid) return;
+                                      const ok =
+                                        typeof window === 'undefined'
+                                          ? true
+                                          : window.confirm(`Delete "${ef.label}" everywhere for all students?`);
+                                      if (ok) onDeleteUpload(cid);
+                                    }}
+                                    className="px-2.5 py-2 rounded-xl bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                                    title={`Delete ${ef.label} everywhere`}
+                                  >
+                                    🗑️
+                                  </button>
+                                )}
                               </div>
                             </div>
                           );

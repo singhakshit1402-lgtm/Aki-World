@@ -90,6 +90,14 @@ export function findCollegeLibraryItem(id: string): TileUploadItem | undefined {
   return COLLEGE_LIBRARY_MAP.get(id);
 }
 
+const COLLEGE_URL_TO_ID = new Map<string, string>(
+  COLLEGE_LIBRARY_ITEMS.map((item) => [item.fileUrl, item.id])
+);
+
+export function findCollegeLibraryIdByUrl(url: string): string | undefined {
+  return COLLEGE_URL_TO_ID.get(url);
+}
+
 /** Office binaries (.pptx/.docx/.xlsx) cannot render inline in browser iframes — download directly. */
 export function isOfficeDownloadOnly(fileName?: string): boolean {
   return Boolean(fileName && OFFICE_DOWNLOAD_ONLY_RX.test(fileName));
