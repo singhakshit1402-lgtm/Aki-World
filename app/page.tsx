@@ -58,6 +58,12 @@ import {
   shouldNotifyAssignmentToday,
 } from '@/lib/assignmentMeta';
 import { matchUploadedFilesDetailed } from '@/lib/fileIntentEngine';
+import {
+  COLLEGE_LIBRARY_ITEMS,
+  findCollegeLibraryItem,
+  isOfficeDownloadOnly,
+  mergeWithCollegeLibrary,
+} from '@/lib/collegeLibrary';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
 import NuisanceCertificate, {
   FEMALE_ARCHETYPES,
@@ -435,6 +441,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     endTerm: [
       { label: 'End-Term PYQ Set-1 (Official 2025-26)', url: '/papers/endterm/maths_end.pdf', sizeLabel: '336 KB', pages: 3, autoCached: true },
       { label: 'End-Term PYQ Set-2 (Compressed Pack)', url: '/papers/endterm/maths2_end.pdf', sizeLabel: '195 KB', pages: 2, autoCached: true },
+      { label: 'All Papers Bundle (MT-1, Make-Up, Pre-End & End-Term)', url: '/college/maths/maths_all_papers_2025_26.pdf', sizeLabel: '2.7 MB', pages: 16, autoCached: false, onDemandHeavy: true },
     ],
   },
   {
@@ -447,6 +454,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt2: '/papers/sem1/physics_mt2.jpg',
     endTerm: [
       { label: 'Applied Physics End-Term PYQ', url: '/papers/endterm/physics_end.pdf', sizeLabel: '228 KB', pages: 2, autoCached: true },
+      { label: 'Applied Physics MT-1 Paper (2025-26)', url: '/college/physics/physics_mt1_2025_26.pdf', sizeLabel: '225 KB', pages: 1, autoCached: false },
     ],
   },
   {
@@ -482,6 +490,8 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt2: '/papers/sem1/electrical_mt2.jpg',
     endTerm: [
       { label: 'BEE End-Term PYQ Paper', url: '/papers/endterm/bee_end.pdf', sizeLabel: '266 KB', pages: 2, autoCached: true },
+      { label: 'BEE MT-1 Question Paper (2025-26)', url: '/college/bee/bee_mt1_2025_26.pdf', sizeLabel: '344 KB', pages: 2, autoCached: false },
+      { label: 'BEE MT-2 Question Paper (2025-26)', url: '/college/bee/bee_mt2_2025_26.pdf', sizeLabel: '169 KB', pages: 2, autoCached: false },
     ],
   },
   {
@@ -506,6 +516,7 @@ const ALL_PAPERS: PaperCatalogEntry[] = [
     mt2: '/papers/sem1/evs_mt2.jpg',
     endTerm: [
       { label: 'EVS End-Term PYQ Paper', url: '/papers/endterm/evs_end.pdf', sizeLabel: '226 KB', pages: 2, autoCached: true },
+      { label: 'EVS MT-1 Question Paper (2025-26)', url: '/college/evs/evs_mt1_2025_26.pdf', sizeLabel: '225 KB', pages: 1, autoCached: false },
     ],
   },
   {
@@ -3488,31 +3499,6 @@ function UploadedFileChatCard({
       }
     }
 
-    const openUrlSafe = (url: string, isDownload: boolean) => {
-      if (typeof window === 'undefined') return;
-      if (!isDownload) {
-        openInAppDocument({
-          url,
-          downloadUrl: `${fallbackEndpoint}&download=1`,
-          title: target?.title || target?.fileName || 'Document',
-          fileName: target?.fileName || `${fileId}`,
-          mimeType: target?.mimeType,
-        });
-        return;
-      }
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        const a = document.createElement('a');
-        a.href = url;
-        if (isDownload) a.download = target?.fileName || `${fileId}`;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      }
-    };
-
     const resolvedUrl =
       target?.fileUrl &&
       !target.fileUrl.includes('.private.blob.vercel-storage.com') &&
@@ -3520,8 +3506,29 @@ function UploadedFileChatCard({
         ? target.fileUrl
         : null;
 
-    if (!download && resolvedUrl) {
-      openUrlSafe(resolvedUrl, false);
+    const openUrlSafe = (url: string, isDownload: boolean) => {
+      if (typeof window === 'undefined') return;
+      if (!isDownload && !isOfficeDownloadOnly(target?.fileName)) {
+        openInAppDocument({
+          url,
+          downloadUrl: resolvedUrl || `${fallbackEndpoint}&download=1`,
+          title: target?.title || target?.fileName || 'Document',
+          fileName: target?.fileName || `${fileId}`,
+          mimeType: target?.mimeType,
+        });
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = target?.fileName || `${fileId}`;
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+
+    if (resolvedUrl) {
+      openUrlSafe(resolvedUrl, download || isOfficeDownloadOnly(target?.fileName));
       return;
     }
     openUrlSafe(download ? `${fallbackEndpoint}&download=1` : fallbackEndpoint, download);
@@ -4915,6 +4922,7 @@ export default function CampusAIChat() {
   const [bossSectionOverride, setBossSectionOverride] = useState<'CSE-2' | 'CSE-8' | 'CSE-12'>('CSE-2');
   // Shinigami Universal Tile Uploads State & Handlers
   const [tileUploads, setTileUploads] = useState<TileUploadItem[]>([]);
+  const allDisplayUploads = useMemo(() => mergeWithCollegeLibrary(tileUploads), [tileUploads]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
@@ -9392,6 +9400,32 @@ export default function CampusAIChat() {
 
   const scrollToUploadInSharedFiles = useCallback(
     (fileId: string, forceCloudSync = false) => {
+      if (fileId && fileId.startsWith('col-')) {
+        const colItem = findCollegeLibraryItem(fileId);
+        setCurrentWindow('folders');
+        if (colItem) {
+          window.setTimeout(() => {
+            if (isOfficeDownloadOnly(colItem.fileName)) {
+              const a = document.createElement('a');
+              a.href = colItem.fileUrl;
+              a.download = colItem.fileName;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            } else {
+              openInAppDocument({
+                url: colItem.fileUrl,
+                downloadUrl: colItem.fileUrl,
+                title: colItem.title,
+                fileName: colItem.fileName,
+                mimeType: colItem.mimeType,
+                uploadId: colItem.id,
+              });
+            }
+          }, 180);
+        }
+        return;
+      }
       setCurrentWindow('home');
       setShowHomeFilesDropdown(true);
       if (fileId) {
@@ -12034,7 +12068,7 @@ export default function CampusAIChat() {
           totalStudents={Object.keys(CSE2_ROSTER).length + Object.keys(CSE8_ROSTER).length + Object.keys(CSE12_ROSTER).length}
           solvedPapersCount={ALL_PAPERS.length}
           catalogSongsCount={getAllCleanCatalogSongs().length}
-          sharedFilesCount={tileUploads.length}
+          sharedFilesCount={tileUploads.length + COLLEGE_LIBRARY_ITEMS.length}
           offlineDocsCount={CORE_CAMPUS_OFFLINE_DOCS.length}
           offlineSongsCount={offlineCachedSongIds.size}
           liveClassText={currentClassInfo.text}
@@ -13651,11 +13685,11 @@ export default function CampusAIChat() {
               type="button"
               data-testid="laptop-bg-toggle-btn"
               onClick={toggleLaptopBgMode}
-              title={laptopBgMode === 'sky' ? 'Switch laptop background to Aurora Studio (BG 2)' : 'Switch laptop background back to Live Sky (BG 1)'}
+              title={laptopBgMode === 'sky' ? 'Switch laptop background to Black Celestial Cosmic Zone (BG 2)' : 'Switch laptop background back to Live Sky (BG 1)'}
               aria-label="Switch laptop background"
               className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full modern-glass text-[11px] font-semibold text-slate-200 hover:text-white border border-white/15 hover:border-white/35 transition cursor-pointer flex-shrink-0"
             >
-              <span aria-hidden="true">{laptopBgMode === 'sky' ? '🌌' : '✨'}</span>
+              <span aria-hidden="true">{laptopBgMode === 'sky' ? '🌌' : '🕳️'}</span>
               <span>{laptopBgMode === 'sky' ? 'BG 1' : 'BG 2'}</span>
             </button>
             {currentUser && <SubtleNotificationBell user={currentUser} />}
@@ -16921,7 +16955,7 @@ export default function CampusAIChat() {
                           onSelectSuggestion={handleSelectSuggestionStable}
                           onOpenCertificate={handleOpenCertStable}
                           currentUser={currentUser}
-                          tileUploads={tileUploads}
+                          tileUploads={allDisplayUploads}
                           portalTheme={activePortalTheme}
                         />
                       )}
@@ -16937,7 +16971,7 @@ export default function CampusAIChat() {
                         onSelectSuggestion={handleSelectSuggestionStable}
                         onOpenCertificate={handleOpenCertStable}
                         currentUser={currentUser}
-                        tileUploads={tileUploads}
+                        tileUploads={allDisplayUploads}
                         portalTheme={activePortalTheme}
                         isStreaming
                       />
@@ -17483,7 +17517,7 @@ export default function CampusAIChat() {
       {/* VIEW: MODERN FOLDERS EXPLORER (EXPERIMENTS, ASSIGNMENTS, NOTES, PAPERS, SUBJECTS) */}
       {currentWindow === 'folders' && (
         <FoldersExplorer
-          uploads={tileUploads}
+          uploads={allDisplayUploads}
           isBoss={isBoss}
           bossEmail={isBoss ? currentUser?.email : undefined}
           userSection={currentUser?.section}
@@ -18194,7 +18228,7 @@ export default function CampusAIChat() {
         isBoss={isBoss}
         likedCount={likedSongs.length}
         offlineSongsCount={offlineCachedSongIds.size}
-        sharedFilesCount={tileUploads.length}
+        sharedFilesCount={tileUploads.length + COLLEGE_LIBRARY_ITEMS.length}
         liveClassText={currentClassInfo.text}
         onNavigate={(target) => setCurrentWindow(target)}
       />

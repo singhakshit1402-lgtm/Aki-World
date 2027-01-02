@@ -23,6 +23,7 @@ import {
   matchUploadedFilesDetailed,
   sortUploadsNaturally,
 } from '@/lib/fileIntentEngine';
+import { isCollegeLibraryItem, isOfficeDownloadOnly } from '@/lib/collegeLibrary';
 import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 import {
   IconBack,
@@ -95,6 +96,10 @@ function getFileTypeChip(fileType: TileUploadItem['fileType']): { label: string;
 
 function openUploadSafely(item: TileUploadItem) {
   if (typeof window === 'undefined') return;
+  if (isOfficeDownloadOnly(item.fileName)) {
+    triggerDownload(item);
+    return;
+  }
   const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
   const downloadUrl = item.dataUrl || `${fallbackUrl}&download=1`;
   const isAssgn = isAssignmentUpload(item);
@@ -648,7 +653,7 @@ export default function FoldersExplorer({
                         onClick={() => openUploadSafely(item)}
                         className="px-3.5 py-1.5 rounded-full bg-white text-slate-950 hover:bg-slate-100 text-[12px] font-semibold cursor-pointer active:scale-95 transition"
                       >
-                        Open
+                        {isOfficeDownloadOnly(item.fileName) ? 'Download Slides' : 'Open'}
                       </button>
                       <button
                         type="button"
@@ -687,7 +692,7 @@ export default function FoldersExplorer({
                           {isDone ? '✓ Done' : 'Mark Done'}
                         </button>
                       )}
-                      {isBoss && isAssgn && (
+                      {isBoss && isAssgn && !isCollegeLibraryItem(item) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -709,7 +714,7 @@ export default function FoldersExplorer({
                           <span>Ask AI</span>
                         </button>
                       )}
-                      {isBoss && onDelete && (
+                      {isBoss && onDelete && !isCollegeLibraryItem(item) && (
                         <button
                           type="button"
                           onClick={() => onDelete(item.id)}

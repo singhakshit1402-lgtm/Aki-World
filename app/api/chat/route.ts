@@ -35,6 +35,7 @@ import {
   saveLearnedFactsAsync,
 } from '@/lib/learnedKnowledgeStore';
 import { attachFacultyPhotosIfRelevant } from '@/lib/facultyPhotos';
+import { COLLEGE_LIBRARY_ITEMS, isCollegeLibraryItem } from '@/lib/collegeLibrary';
 import {
   getFullWebsiteKnowledgeDigest,
   searchWebsiteKnowledgeLocal,
@@ -2109,7 +2110,7 @@ export async function POST(req: NextRequest) {
       ? (body.uploadedContext as TileUploadItem[])
       : [];
     const mergedUploadsMap = new Map<string, TileUploadItem>();
-    [...serverUploads, ...clientUploads].forEach((u) => {
+    [...COLLEGE_LIBRARY_ITEMS, ...serverUploads, ...clientUploads].forEach((u) => {
       if (u?.id) mergedUploadsMap.set(u.id, u);
     });
     const allKnownUploads = Array.from(mergedUploadsMap.values()).sort(
@@ -2140,7 +2141,7 @@ export async function POST(req: NextRequest) {
     const coveredUploadIds = new Set(learnedEntries.map((l) => l.sourceId).filter(Boolean));
     const uploadBacklogItem =
       geminiActive && visibleCatalogUploads.length > 0
-        ? visibleCatalogUploads.find((u) => !coveredUploadIds.has(u.id))
+        ? visibleCatalogUploads.find((u) => !coveredUploadIds.has(u.id) && !isCollegeLibraryItem(u))
         : undefined;
 
     const hasResourceTopicIntent =
