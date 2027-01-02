@@ -61,8 +61,8 @@ import {
 import { matchUploadedFilesDetailed } from '@/lib/fileIntentEngine';
 import {
   findCollegeLibraryItem,
-  getDeletedCollegeUrls,
   isOfficeDownloadOnly,
+  isPaperFileDeleted,
   mergeWithCollegeLibrary,
 } from '@/lib/collegeLibrary';
 import PersonalCardStudio from '@/components/PersonalCardStudio';
@@ -4950,11 +4950,12 @@ export default function CampusAIChat() {
     [tileUploads, deletedUploadIdSet]
   );
   const activePapers = useMemo(() => {
-    const blockedUrls = getDeletedCollegeUrls(deletedUploadIdSet);
-    if (blockedUrls.size === 0) return ALL_PAPERS;
+    if (deletedUploadIdSet.size === 0) return ALL_PAPERS;
     return ALL_PAPERS.map((p) => ({
       ...p,
-      endTerm: p.endTerm?.filter((ef) => !blockedUrls.has(ef.url)),
+      mt1: isPaperFileDeleted(p.mt1, deletedUploadIdSet) ? '' : p.mt1,
+      mt2: isPaperFileDeleted(p.mt2, deletedUploadIdSet) ? '' : p.mt2,
+      endTerm: p.endTerm?.filter((ef) => !isPaperFileDeleted(ef.url, deletedUploadIdSet)),
     }));
   }, [deletedUploadIdSet]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
@@ -11011,7 +11012,7 @@ export default function CampusAIChat() {
     }
 
     const wantsEndTermQ = /\b(end[\s\-]*(?:term|sem|semester)|endterm|last[\s\-]*year|previous\s*year|pyq|pyqs)\b/i.test(q);
-    const matchedPaper = ALL_PAPERS.find(
+    const matchedPaper = activePapers.find(
       (p) =>
         q.includes(p.id) ||
         q.includes(p.code.toLowerCase()) ||
@@ -11030,17 +11031,20 @@ export default function CampusAIChat() {
           cards.push(`🎓 **${matchedPaper.name} (${matchedPaper.code}) — ${ef.label} (${ef.sizeLabel}):**\n\n[DOWNLOAD_PAPER|🎓 ${matchedPaper.short} ${ef.label} (PDF)|${ef.url}]`);
         });
       }
-      if (wantsMT1) cards.push(`📘 **${matchedPaper.name} (${matchedPaper.code}) — MT 1 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 1|${matchedPaper.mt1}]`);
-      if (wantsMT2) cards.push(`🟣 **${matchedPaper.name} (${matchedPaper.code}) — MT 2 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 2|${matchedPaper.mt2}]`);
+      if (wantsMT1 && matchedPaper.mt1) cards.push(`📘 **${matchedPaper.name} (${matchedPaper.code}) — MT 1 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 1|${matchedPaper.mt1}]`);
+      if (wantsMT2 && matchedPaper.mt2) cards.push(`🟣 **${matchedPaper.name} (${matchedPaper.code}) — MT 2 Official Paper:**\n\n[DOWNLOAD_PAPER|${matchedPaper.name} (${matchedPaper.code}) - MT 2|${matchedPaper.mt2}]`);
+      if (cards.length === 0) {
+        return wrapRoleReply(`Abhi **${matchedPaper.short}** ke liye koi active paper file available nahi hai (removed ya not uploaded).`, `Solve full ${matchedPaper.short} MT2 paper`);
+      }
       return wrapRoleReply(`${cards.join('\n\n---\n\n')}\n\n💡 **Exam Tip:** Type **"Solve full ${matchedPaper.short} MT2 paper"** to view the complete solved answer key! 🎯`, `Solve full ${matchedPaper.short} MT2 paper`);
     }
     if (wantsEndTermQ && !q.includes('mt 1') && !q.includes('mt1') && !q.includes('mt 2') && !q.includes('mt2')) {
-      const endCards = ALL_PAPERS.filter((p) => p.endTerm && p.endTerm.length > 0).map((p) => {
+      const endCards = activePapers.filter((p) => p.endTerm && p.endTerm.length > 0).map((p) => {
         const ef = p.endTerm![0];
         return `[DOWNLOAD_PAPER|🎓 ${p.short} — ${ef.label} (${ef.sizeLabel})|${ef.url}]`;
       });
       return wrapRoleReply(
-        `🎓✨ **All 8 Subject Last-Year End-Term PYQs (PDF Vault):**\n*Tap **View** to open inside the portal or **📥 Download** for offline study!* 👇\n\n${endCards.join('\n')}`,
+        `🎓✨ **All ${endCards.length} Subject Last-Year End-Term PYQs (PDF Vault):**\n*Tap **View** to open inside the portal or **📥 Download** for offline study!* 👇\n\n${endCards.join('\n')}`,
         'Maths end term paper do'
       );
     }

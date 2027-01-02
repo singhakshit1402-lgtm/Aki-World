@@ -11,7 +11,7 @@ import {
   normalizeDocCacheKey,
 } from '@/lib/offlineMedia';
 import { buildPaperShareUrl, shareDirectLink } from '@/lib/assignmentMeta';
-import { findCollegeLibraryIdByUrl } from '@/lib/collegeLibrary';
+import { getPaperFileTombstoneId } from '@/lib/collegeLibrary';
 import { closeNavLayer, useNavBackLayer } from '@/lib/navStack';
 
 export type PaperTermTab = 'all' | 'mt1' | 'mt2' | 'endterm';
@@ -156,6 +156,19 @@ export default function PapersHubStudio({
       window.setTimeout(() => setSharedPaperKey((prev) => (prev === key ? null : prev)), 2000);
     }
   }, []);
+
+  const confirmAndDeletePaper = useCallback(
+    (url: string, label: string) => {
+      if (!isBoss || !url) return;
+      const tid = getPaperFileTombstoneId(url);
+      const ok =
+        typeof window === 'undefined'
+          ? true
+          : window.confirm(`Delete "${label}" everywhere for all students?`);
+      if (ok) onDeleteUpload(tid);
+    },
+    [isBoss, onDeleteUpload]
+  );
 
   const directLinkUrl = useMemo(() => {
     const base =
@@ -509,12 +522,12 @@ export default function PapersHubStudio({
                   const selected = p.id === activePaper.id;
                   const accent = p.accentHex || SUBJECT_ACCENT_HEX[p.id] || '#38bdf8';
                   const endCount = p.endTerm?.length || 0;
-                  const totalFiles = endCount + 2;
+                  const totalFiles = endCount + (p.mt1 ? 1 : 0) + (p.mt2 ? 1 : 0);
                   const isRev = Boolean(revisedPapersMap[p.id]);
                   const examDate = SUBJECT_EXAM_DATES[p.id];
-                  const isCached = [...(p.endTerm?.map((e) => e.url) || []), p.mt2, p.mt1].some((u) =>
-                    offlineKeys.has(normalizeDocCacheKey(u))
-                  );
+                  const isCached = [...(p.endTerm?.map((e) => e.url) || []), p.mt2, p.mt1]
+                    .filter(Boolean)
+                    .some((u) => offlineKeys.has(normalizeDocCacheKey(u)));
 
                   return (
                     <button
@@ -649,9 +662,19 @@ export default function PapersHubStudio({
                       </h3>
                       <p className="text-xs text-slate-300 mt-0.5">
                         {activePaper.short} •{' '}
-                        {activePaper.endTerm?.length
-                          ? `${activePaper.endTerm.length} Verified End-Term PDF${activePaper.endTerm.length > 1 ? 's' : ''} + MT-1 & MT-2`
-                          : 'Official MT-1 & MT-2 + AI Key (End-Term folder empty)'}
+                        {(() => {
+                          const parts: string[] = [];
+                          if (activePaper.endTerm?.length) {
+                            parts.push(
+                              `${activePaper.endTerm.length} Verified End-Term PDF${activePaper.endTerm.length > 1 ? 's' : ''}`
+                            );
+                          }
+                          if (activePaper.mt1) parts.push('MT-1');
+                          if (activePaper.mt2) parts.push('MT-2');
+                          return parts.length > 0
+                            ? `${parts.join(' + ')} + AI Key`
+                            : 'All files removed (AI Key available below)';
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -759,18 +782,10 @@ export default function PapersHubStudio({
                                 >
                                   📥
                                 </a>
-                                {isBoss && findCollegeLibraryIdByUrl(ef.url) && (
+                                {isBoss && (
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      const cid = findCollegeLibraryIdByUrl(ef.url);
-                                      if (!cid) return;
-                                      const ok =
-                                        typeof window === 'undefined'
-                                          ? true
-                                          : window.confirm(`Delete "${ef.label}" everywhere for all students?`);
-                                      if (ok) onDeleteUpload(cid);
-                                    }}
+                                    onClick={() => confirmAndDeletePaper(ef.url, `${activePaper.short} — ${ef.label}`)}
                                     className="px-2.5 py-2 rounded-xl bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-semibold text-rose-200 transition cursor-pointer"
                                     title={`Delete ${ef.label} everywhere`}
                                   >
@@ -796,97 +811,125 @@ export default function PapersHubStudio({
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                       📑 Official Mid-Term Question Sheets (Tap Sheet to Zoom / Expand)
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {(selectedTerm === 'all' || selectedTerm === 'mt1') && (
-                        <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 p-3 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-sky-100">📘 Mid-Term 1 (MT-1)</span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
-                                className="px-2.5 py-1 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[11px] font-bold text-white cursor-pointer"
-                              >
-                                👁️ View
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSharePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`, `${activePaper.id}-mt1`)}
-                                className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
-                                title="Share direct link to MT-1"
-                              >
-                                {sharedPaperKey === `${activePaper.id}-mt1` ? '✓' : '🔗'}
-                              </button>
-                              <a
-                                href={activePaper.mt1}
-                                download
-                                className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-sky-100 border border-white/10"
-                                title="Download MT-1"
-                              >
-                                📥
-                              </a>
+                    {(selectedTerm === 'mt1' && !activePaper.mt1) ||
+                    (selectedTerm === 'mt2' && !activePaper.mt2) ||
+                    (selectedTerm === 'all' && !activePaper.mt1 && !activePaper.mt2) ? (
+                      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.1] px-4 py-3 text-xs text-slate-300">
+                        Is subject ke Mid-Term sheet(s) remove kiye ja chuke hain.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {(selectedTerm === 'all' || selectedTerm === 'mt1') && activePaper.mt1 && (
+                          <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-sky-100">📘 Mid-Term 1 (MT-1)</span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
+                                  className="px-2.5 py-1 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-[11px] font-bold text-white cursor-pointer"
+                                >
+                                  👁️ View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSharePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`, `${activePaper.id}-mt1`)}
+                                  className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
+                                  title="Share direct link to MT-1"
+                                >
+                                  {sharedPaperKey === `${activePaper.id}-mt1` ? '✓' : '🔗'}
+                                </button>
+                                <a
+                                  href={activePaper.mt1}
+                                  download
+                                  className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-sky-100 border border-white/10"
+                                  title="Download MT-1"
+                                >
+                                  📥
+                                </a>
+                                {isBoss && (
+                                  <button
+                                    type="button"
+                                    onClick={() => confirmAndDeletePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`)}
+                                    className="px-2 py-1 rounded-lg bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-[11px] text-rose-200 cursor-pointer"
+                                    title="Delete MT-1 everywhere"
+                                  >
+                                    🗑️
+                                  </button>
+                                )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
+                              className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
+                            >
+                              <img
+                                src={activePaper.mt1}
+                                alt={`${activePaper.short} MT-1 Preview`}
+                                loading="lazy"
+                                className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                              />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
-                            className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
-                          >
-                            <img
-                              src={activePaper.mt1}
-                              alt={`${activePaper.short} MT-1 Preview`}
-                              loading="lazy"
-                              className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
-                            />
-                          </button>
-                        </div>
-                      )}
+                        )}
 
-                      {(selectedTerm === 'all' || selectedTerm === 'mt2') && (
-                        <div className="rounded-2xl bg-purple-500/10 border border-purple-400/25 p-3 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-purple-100">🟣 Mid-Term 2 (MT-2)</span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
-                                className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/35 text-[11px] font-bold text-white cursor-pointer"
-                              >
-                                👁️ View
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSharePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`, `${activePaper.id}-mt2`)}
-                                className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
-                                title="Share direct link to MT-2"
-                              >
-                                {sharedPaperKey === `${activePaper.id}-mt2` ? '✓' : '🔗'}
-                              </button>
-                              <a
-                                href={activePaper.mt2}
-                                download
-                                className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-purple-100 border border-white/10"
-                                title="Download MT-2"
-                              >
-                                📥
-                              </a>
+                        {(selectedTerm === 'all' || selectedTerm === 'mt2') && activePaper.mt2 && (
+                          <div className="rounded-2xl bg-purple-500/10 border border-purple-400/25 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-purple-100">🟣 Mid-Term 2 (MT-2)</span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
+                                  className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/35 text-[11px] font-bold text-white cursor-pointer"
+                                >
+                                  👁️ View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSharePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`, `${activePaper.id}-mt2`)}
+                                  className="px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/35 border border-emerald-400/30 text-[11px] text-emerald-100 cursor-pointer"
+                                  title="Share direct link to MT-2"
+                                >
+                                  {sharedPaperKey === `${activePaper.id}-mt2` ? '✓' : '🔗'}
+                                </button>
+                                <a
+                                  href={activePaper.mt2}
+                                  download
+                                  className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.18] text-[11px] text-purple-100 border border-white/10"
+                                  title="Download MT-2"
+                                >
+                                  📥
+                                </a>
+                                {isBoss && (
+                                  <button
+                                    type="button"
+                                    onClick={() => confirmAndDeletePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`)}
+                                    className="px-2 py-1 rounded-lg bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-[11px] text-rose-200 cursor-pointer"
+                                    title="Delete MT-2 everywhere"
+                                  >
+                                    🗑️
+                                  </button>
+                                )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
+                              className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
+                            >
+                              <img
+                                src={activePaper.mt2}
+                                alt={`${activePaper.short} MT-2 Preview`}
+                                loading="lazy"
+                                className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                              />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
-                            className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
-                          >
-                            <img
-                              src={activePaper.mt2}
-                              alt={`${activePaper.short} MT-2 Preview`}
-                              loading="lazy"
-                              className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
-                            />
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -976,29 +1019,72 @@ export default function PapersHubStudio({
                                   >
                                     📥
                                   </a>
+                                  {isBoss && (
+                                    <button
+                                      type="button"
+                                      onClick={() => confirmAndDeletePaper(ef.url, `${p.short} — ${ef.label}`)}
+                                      className="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-[11px] text-rose-200 cursor-pointer"
+                                      title={`Delete ${ef.label} everywhere`}
+                                    >
+                                      🗑️
+                                    </button>
+                                  )}
                                 </div>
                               ))}
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400">MT-1 &amp; MT-2 Ready</span>
+                            <span className="text-[11px] text-slate-400">
+                              {p.mt1 || p.mt2 ? 'MT-1 & MT-2 Ready' : 'No files left'}
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-3 align-top">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(p.mt1, p, 'MT-1')}
-                              className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-[11px] font-semibold text-sky-100 cursor-pointer"
-                            >
-                              MT-1
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(p.mt2, p, 'MT-2')}
-                              className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/30 text-[11px] font-semibold text-purple-100 cursor-pointer"
-                            >
-                              MT-2
-                            </button>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {p.mt1 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-lg bg-sky-500/20 border border-sky-400/30 overflow-hidden">
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentSafely(p.mt1, p, 'MT-1')}
+                                  className="px-2.5 py-1 hover:bg-sky-500/35 text-[11px] font-semibold text-sky-100 cursor-pointer"
+                                >
+                                  MT-1
+                                </button>
+                                {isBoss && (
+                                  <button
+                                    type="button"
+                                    onClick={() => confirmAndDeletePaper(p.mt1, `${p.short} MT-1 Paper`)}
+                                    className="px-1.5 py-1 hover:bg-rose-500/40 text-[10px] text-rose-200 border-l border-sky-400/25 cursor-pointer"
+                                    title={`Delete ${p.short} MT-1 everywhere`}
+                                  >
+                                    🗑️
+                                  </button>
+                                )}
+                              </span>
+                            )}
+                            {p.mt2 && (
+                              <span className="inline-flex items-center gap-0.5 rounded-lg bg-purple-500/20 border border-purple-400/30 overflow-hidden">
+                                <button
+                                  type="button"
+                                  onClick={() => openDocumentSafely(p.mt2, p, 'MT-2')}
+                                  className="px-2.5 py-1 hover:bg-purple-500/35 text-[11px] font-semibold text-purple-100 cursor-pointer"
+                                >
+                                  MT-2
+                                </button>
+                                {isBoss && (
+                                  <button
+                                    type="button"
+                                    onClick={() => confirmAndDeletePaper(p.mt2, `${p.short} MT-2 Paper`)}
+                                    className="px-1.5 py-1 hover:bg-rose-500/40 text-[10px] text-rose-200 border-l border-purple-400/25 cursor-pointer"
+                                    title={`Delete ${p.short} MT-2 everywhere`}
+                                  >
+                                    🗑️
+                                  </button>
+                                )}
+                              </span>
+                            )}
+                            {!p.mt1 && !p.mt2 && (
+                              <span className="text-[11px] text-slate-400">Removed</span>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3 align-top text-right">

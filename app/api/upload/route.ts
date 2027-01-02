@@ -549,9 +549,9 @@ export async function DELETE(req: NextRequest) {
     if (target) unlinkTargetSafely(target);
 
     const updatedList = currentList.filter((i) => i.id !== id);
-    const isStaticCollegeItem = Boolean(id && id.startsWith('col-'));
+    const isStaticLibraryItem = Boolean(id && (id.startsWith('col-') || id.startsWith('paper-')));
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList, id ? [id] : []);
-    if (id && !isStaticCollegeItem) {
+    if (id && !isStaticLibraryItem) {
       await deleteLearnedFactsAsync({ sourceId: id });
     }
     const { deletedIds } = await getStoredUploadsAsync(false);
@@ -562,7 +562,7 @@ export async function DELETE(req: NextRequest) {
       deletedIds,
       persistentStorage,
       storageProvider: provider,
-      message: isStaticCollegeItem
+      message: isStaticLibraryItem
         ? 'Built-in file removed globally for all students!'
         : 'File deleted successfully!',
       uploads: updatedList,

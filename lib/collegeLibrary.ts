@@ -147,6 +147,23 @@ export function getDeletedCollegeUrls(deletedIds?: ReadonlySet<string>): Set<str
   return urls;
 }
 
+/** Deterministic tombstone ID for built-in static Paper Hub files (uses existing `deletedIds` list; 0 extra storage ops). */
+export function getPaperFileTombstoneId(url: string): string {
+  const colId = COLLEGE_URL_TO_ID.get(url);
+  if (colId) return colId;
+  const clean = url
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+/, '')
+    .replace(/[^a-z0-9._-]+/g, '_');
+  return `paper-${clean}`;
+}
+
+export function isPaperFileDeleted(url: string, deletedIds?: ReadonlySet<string>): boolean {
+  if (!url || !deletedIds || deletedIds.size === 0) return false;
+  return deletedIds.has(getPaperFileTombstoneId(url));
+}
+
 /** Merges live uploaded items with the static College Library catalog while honoring global deleted tombstones. */
 export function mergeWithCollegeLibrary(
   liveUploads: TileUploadItem[],
