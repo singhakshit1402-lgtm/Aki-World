@@ -166,6 +166,7 @@ export async function getUploadsMetaFastAsync(): Promise<{
 
 export async function getStoredUploadsAsync(forceCloud = false): Promise<{
   uploads: TileUploadItem[];
+  deletedIds: string[];
   revision: number;
   provider: CloudStorageProvider;
   persistentStorage: boolean;
@@ -182,6 +183,7 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
   ) {
     return {
       uploads: g.__SHINIGAMI_UPLOADS__ || [],
+      deletedIds: g.__SHINIGAMI_DELETED_UPLOAD_IDS__ || [],
       revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
       provider,
       persistentStorage: persistent,
@@ -195,6 +197,7 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
       g.__SHINIGAMI_UPLOAD_META_TS__ = now;
       return {
         uploads: g.__SHINIGAMI_UPLOADS__ || [],
+        deletedIds: g.__SHINIGAMI_DELETED_UPLOAD_IDS__ || [],
         revision: g.__SHINIGAMI_UPLOAD_REV__ || 1,
         provider,
         persistentStorage: persistent,
@@ -254,14 +257,15 @@ export async function getStoredUploadsAsync(forceCloud = false): Promise<{
   const revision = hasAuthoritativeRemote && typeof remoteSnap?.revision === 'number'
     ? remoteSnap.revision
     : Math.max(g.__SHINIGAMI_UPLOAD_REV__ || 1, remoteSnap?.revision || 1);
+  const deletedArr = Array.from(deleted);
   g.__SHINIGAMI_UPLOADS__ = uploads;
-  g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = Array.from(deleted);
+  g.__SHINIGAMI_DELETED_UPLOAD_IDS__ = deletedArr;
   g.__SHINIGAMI_UPLOAD_REV__ = revision;
   g.__SHINIGAMI_UPLOADS_LOADED__ = true;
   g.__SHINIGAMI_UPLOAD_META_TS__ = now;
   g.__SHINIGAMI_UPLOAD_FULL_TS__ = now;
 
-  return { uploads, revision, provider, persistentStorage: persistent };
+  return { uploads, deletedIds: deletedArr, revision, provider, persistentStorage: persistent };
 }
 
 export async function saveStoredUploadsAsync(

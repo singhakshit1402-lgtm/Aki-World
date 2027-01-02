@@ -176,7 +176,7 @@ export async function GET(req: NextRequest) {
         });
       }
     }
-    const { uploads: all, revision, provider, persistentStorage } = await getStoredUploadsAsync(true);
+    const { uploads: all, deletedIds, revision, provider, persistentStorage } = await getStoredUploadsAsync(true);
     const visibleAll = isBoss ? all : all.filter((item) => item.tile !== 'personal_cards');
 
     if (tileFilter && tileFilter !== 'all') {
@@ -187,6 +187,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         success: true,
         revision,
+        deletedIds,
         persistentStorage,
         storageProvider: provider,
         uploads: filtered,
@@ -196,6 +197,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       revision,
+      deletedIds,
       persistentStorage,
       storageProvider: provider,
       uploads: visibleAll,
@@ -547,17 +549,22 @@ export async function DELETE(req: NextRequest) {
     if (target) unlinkTargetSafely(target);
 
     const updatedList = currentList.filter((i) => i.id !== id);
+    const isStaticCollegeItem = Boolean(id && id.startsWith('col-'));
     const { revision, provider, persistentStorage } = await saveStoredUploadsAsync(updatedList, id ? [id] : []);
-    if (id) {
+    if (id && !isStaticCollegeItem) {
       await deleteLearnedFactsAsync({ sourceId: id });
     }
+    const { deletedIds } = await getStoredUploadsAsync(false);
 
     return NextResponse.json({
       success: true,
       revision,
+      deletedIds,
       persistentStorage,
       storageProvider: provider,
-      message: 'File deleted successfully!',
+      message: isStaticCollegeItem
+        ? 'Built-in file removed globally for all students!'
+        : 'File deleted successfully!',
       uploads: updatedList,
     });
   } catch (err: unknown) {

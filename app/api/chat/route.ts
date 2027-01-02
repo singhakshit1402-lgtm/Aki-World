@@ -2102,16 +2102,17 @@ export async function POST(req: NextRequest) {
     // ========================================================================
     // 4. FULL WEBSITE KNOWLEDGE + SELF-LEARNING MEMORY + STRICT UPLOAD ENGINE
     // ========================================================================
-    const [{ uploads: serverUploads }, { entries: initialLearnedEntries }] = await Promise.all([
+    const [{ uploads: serverUploads, deletedIds: deletedUploadIds }, { entries: initialLearnedEntries }] = await Promise.all([
       getStoredUploadsAsync(),
       getLearnedKnowledgeAsync(),
     ]);
+    const deletedUploadIdSet = new Set(deletedUploadIds || []);
     const clientUploads: TileUploadItem[] = Array.isArray(body.uploadedContext)
       ? (body.uploadedContext as TileUploadItem[])
       : [];
     const mergedUploadsMap = new Map<string, TileUploadItem>();
     [...COLLEGE_LIBRARY_ITEMS, ...serverUploads, ...clientUploads].forEach((u) => {
-      if (u?.id) mergedUploadsMap.set(u.id, u);
+      if (u?.id && !deletedUploadIdSet.has(u.id)) mergedUploadsMap.set(u.id, u);
     });
     const allKnownUploads = Array.from(mergedUploadsMap.values()).sort(
       (a, b) => (b.uploadedAtMs || 0) - (a.uploadedAtMs || 0)

@@ -59,8 +59,8 @@ import {
 } from '@/lib/assignmentMeta';
 import { matchUploadedFilesDetailed } from '@/lib/fileIntentEngine';
 import {
-  COLLEGE_LIBRARY_ITEMS,
   findCollegeLibraryItem,
+  getDeletedCollegeUrls,
   isOfficeDownloadOnly,
   mergeWithCollegeLibrary,
 } from '@/lib/collegeLibrary';
@@ -3436,15 +3436,25 @@ function SlashCommandPopover({
 function UploadedFileChatCard({
   fileId,
   uploads,
+  isDeleted = false,
 }: {
   fileId: string;
   uploads?: TileUploadItem[];
+  isDeleted?: boolean;
 }) {
   const [fetchedItem, setFetchedItem] = useState<TileUploadItem | null>(null);
   const [isLoadingFile, setIsLoadingFile] = useState(false);
 
-  const item = uploads?.find((u) => u.id === fileId) || fetchedItem;
+  const item = isDeleted ? null : uploads?.find((u) => u.id === fileId) || fetchedItem;
   const fallbackEndpoint = `/api/upload?fileId=${encodeURIComponent(fileId)}`;
+
+  if (isDeleted) {
+    return (
+      <div className="my-2.5 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-[12px] text-slate-400 italic">
+        🗑️ This file was removed by Boss ikA.
+      </div>
+    );
+  }
 
   const resolveAndOpen = async (download = false) => {
     let target = item;
@@ -3750,6 +3760,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
   onOpenCertificate,
   currentUser,
   tileUploads,
+  deletedUploadIds,
   portalTheme = 'death_note',
   isStreaming = false,
 }: {
@@ -3758,6 +3769,7 @@ const FormattedMessage = React.memo(function FormattedMessage({
   onOpenCertificate?: () => void;
   currentUser?: StudentUser | null;
   tileUploads?: TileUploadItem[];
+  deletedUploadIds?: ReadonlySet<string>;
   portalTheme?: SkyThemeVariant;
   isStreaming?: boolean;
 }) {
@@ -3998,7 +4010,15 @@ const FormattedMessage = React.memo(function FormattedMessage({
         if (paperMatch) return <PaperDownloadCard key={i} title={paperMatch[1]} filesCsv={paperMatch[2]} />;
         const uploadFileMatch = line.trim().match(/^\[UPLOADED_FILE\|([^\]]+)\]$/);
         if (uploadFileMatch) {
-          return <UploadedFileChatCard key={i} fileId={uploadFileMatch[1].trim()} uploads={tileUploads} />;
+          const fid = uploadFileMatch[1].trim();
+          return (
+            <UploadedFileChatCard
+              key={i}
+              fileId={fid}
+              uploads={tileUploads}
+              isDeleted={Boolean(deletedUploadIds?.has(fid))}
+            />
+          );
         }
         if (line.trim() === '---') return <hr key={i} className={`${segAnimCls} border-white/15 my-4`} />;
         const hMatch = line.match(/^(#{2,4})\s+(.+)$/);
@@ -4922,7 +4942,20 @@ export default function CampusAIChat() {
   const [bossSectionOverride, setBossSectionOverride] = useState<'CSE-2' | 'CSE-8' | 'CSE-12'>('CSE-2');
   // Shinigami Universal Tile Uploads State & Handlers
   const [tileUploads, setTileUploads] = useState<TileUploadItem[]>([]);
-  const allDisplayUploads = useMemo(() => mergeWithCollegeLibrary(tileUploads), [tileUploads]);
+  const [deletedUploadIds, setDeletedUploadIds] = useState<string[]>([]);
+  const deletedUploadIdSet = useMemo(() => new Set(deletedUploadIds), [deletedUploadIds]);
+  const allDisplayUploads = useMemo(
+    () => mergeWithCollegeLibrary(tileUploads, deletedUploadIdSet),
+    [tileUploads, deletedUploadIdSet]
+  );
+  const activePapers = useMemo(() => {
+    const blockedUrls = getDeletedCollegeUrls(deletedUploadIdSet);
+    if (blockedUrls.size === 0) return ALL_PAPERS;
+    return ALL_PAPERS.map((p) => ({
+      ...p,
+      endTerm: p.endTerm?.filter((ef) => !blockedUrls.has(ef.url)),
+    }));
+  }, [deletedUploadIdSet]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [activeUploadTileId, setActiveUploadTileId] = useState<string>('home');
   const [showHomeFilesDropdown, setShowHomeFilesDropdown] = useState<boolean>(false);
@@ -4971,7 +5004,9 @@ export default function CampusAIChat() {
       try {
         const next = getLocalDeletedUploadIds();
         ids.forEach((id) => next.add(id));
-        localStorage.setItem('ika_deleted_upload_ids_v1', JSON.stringify(Array.from(next).slice(-200)));
+        const arr = Array.from(next).slice(-400);
+        localStorage.setItem('ika_deleted_upload_ids_v1', JSON.stringify(arr));
+        setDeletedUploadIds(arr);
       } catch {}
     },
     [getLocalDeletedUploadIds]
@@ -5041,6 +5076,7 @@ export default function CampusAIChat() {
         const data = (await res.json()) as {
           unchanged?: boolean;
           uploads?: TileUploadItem[];
+          deletedIds?: string[];
           revision?: number;
           persistentStorage?: boolean;
           storageProvider?: string;
@@ -5067,6 +5103,16 @@ export default function CampusAIChat() {
             } catch {}
           }
           const deletedSet = getLocalDeletedUploadIds();
+          if (Array.isArray(data.deletedIds) && data.deletedIds.length > 0) {
+            data.deletedIds.forEach((did) => {
+              if (typeof did === 'string') deletedSet.add(did);
+            });
+            const mergedDel = Array.from(deletedSet).slice(-400);
+            try {
+              localStorage.setItem('ika_deleted_upload_ids_v1', JSON.stringify(mergedDel));
+            } catch {}
+            setDeletedUploadIds(mergedDel);
+          }
 
           if (isPersistent) {
             const cleaned = data.uploads
@@ -5115,6 +5161,9 @@ export default function CampusAIChat() {
         }
 
         const deletedSet = getLocalDeletedUploadIds();
+        if (deletedSet.size > 0) {
+          setDeletedUploadIds(Array.from(deletedSet));
+        }
         let cached = await getAllUploadsFromDb();
         if (cached.length === 0) {
           const raw = localStorage.getItem('shinigami_tile_uploads');
@@ -5177,9 +5226,13 @@ export default function CampusAIChat() {
       );
       const data = (await res.json()) as {
         revision?: number;
+        deletedIds?: string[];
         persistentStorage?: boolean;
         uploads?: TileUploadItem[];
       };
+      if (Array.isArray(data.deletedIds) && data.deletedIds.length > 0) {
+        addLocalDeletedUploadIds(data.deletedIds);
+      }
       if (res.ok && Array.isArray(data.uploads)) {
         if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
         if (typeof data.persistentStorage === 'boolean') setIsServerUploadPersistent(data.persistentStorage);
@@ -5213,9 +5266,13 @@ export default function CampusAIChat() {
       );
       const data = (await res.json()) as {
         revision?: number;
+        deletedIds?: string[];
         persistentStorage?: boolean;
         uploads?: TileUploadItem[];
       };
+      if (Array.isArray(data.deletedIds) && data.deletedIds.length > 0) {
+        addLocalDeletedUploadIds(data.deletedIds);
+      }
       if (res.ok && Array.isArray(data.uploads) && data.persistentStorage !== false) {
         if (typeof data.revision === 'number') tileUploadRevRef.current = data.revision;
         setTileUploads(data.uploads);
@@ -9401,6 +9458,13 @@ export default function CampusAIChat() {
   const scrollToUploadInSharedFiles = useCallback(
     (fileId: string, forceCloudSync = false) => {
       if (fileId && fileId.startsWith('col-')) {
+        if (getLocalDeletedUploadIds().has(fileId)) {
+          setCurrentWindow('folders');
+          if (typeof window !== 'undefined') {
+            window.alert('Yeh file Boss ne portal se hata di hai.');
+          }
+          return;
+        }
         const colItem = findCollegeLibraryItem(fileId);
         setCurrentWindow('folders');
         if (colItem) {
@@ -9457,7 +9521,7 @@ export default function CampusAIChat() {
         );
       }
     },
-    [syncUploadsFromServer]
+    [getLocalDeletedUploadIds, syncUploadsFromServer]
   );
 
   // Consume deep-link parameters (?open=shared&fileId=... or ?open=playlists) as soon as user is logged in
@@ -12069,7 +12133,7 @@ export default function CampusAIChat() {
           totalStudents={Object.keys(CSE2_ROSTER).length + Object.keys(CSE8_ROSTER).length + Object.keys(CSE12_ROSTER).length}
           solvedPapersCount={ALL_PAPERS.length}
           catalogSongsCount={getAllCleanCatalogSongs().length}
-          sharedFilesCount={tileUploads.length + COLLEGE_LIBRARY_ITEMS.length}
+          sharedFilesCount={allDisplayUploads.length}
           offlineDocsCount={CORE_CAMPUS_OFFLINE_DOCS.length}
           offlineSongsCount={offlineCachedSongIds.size}
           liveClassText={currentClassInfo.text}
@@ -16876,7 +16940,7 @@ export default function CampusAIChat() {
           {/* VIEW: FUTURISTIC PAPERS HUB STUDIO (MT-1, MT-2 & LAST-YEAR END-TERM PYQs) */}
           {currentWindow === 'papers' && (
             <PapersHubStudio
-              papers={ALL_PAPERS}
+              papers={activePapers}
               selectedTerm={selectedTerm}
               onSelectTerm={(term) => {
                 setSelectedTerm(term);
@@ -16884,7 +16948,7 @@ export default function CampusAIChat() {
               }}
               revisedPapersMap={revisedPapersMap}
               onToggleRevised={(paperId) => {
-                const paperObj = ALL_PAPERS.find((p) => p.id === paperId);
+                const paperObj = activePapers.find((p) => p.id === paperId);
                 togglePaperRevised(paperId);
                 trackLiveActivity('Paper Revision Tracker', `Toggled revised: ${paperObj?.short || paperId}`, 'papers');
               }}
@@ -16961,6 +17025,7 @@ export default function CampusAIChat() {
                           onOpenCertificate={handleOpenCertStable}
                           currentUser={currentUser}
                           tileUploads={allDisplayUploads}
+                          deletedUploadIds={deletedUploadIdSet}
                           portalTheme={activePortalTheme}
                         />
                       )}
@@ -16977,6 +17042,7 @@ export default function CampusAIChat() {
                         onOpenCertificate={handleOpenCertStable}
                         currentUser={currentUser}
                         tileUploads={allDisplayUploads}
+                        deletedUploadIds={deletedUploadIdSet}
                         portalTheme={activePortalTheme}
                         isStreaming
                       />
@@ -18233,7 +18299,7 @@ export default function CampusAIChat() {
         isBoss={isBoss}
         likedCount={likedSongs.length}
         offlineSongsCount={offlineCachedSongIds.size}
-        sharedFilesCount={tileUploads.length + COLLEGE_LIBRARY_ITEMS.length}
+        sharedFilesCount={allDisplayUploads.length}
         liveClassText={currentClassInfo.text}
         onNavigate={(target) => setCurrentWindow(target)}
       />

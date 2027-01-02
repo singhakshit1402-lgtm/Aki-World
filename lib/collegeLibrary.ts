@@ -95,14 +95,61 @@ export function isOfficeDownloadOnly(fileName?: string): boolean {
   return Boolean(fileName && OFFICE_DOWNLOAD_ONLY_RX.test(fileName));
 }
 
-/** Merges live uploaded items with the static College Library catalog without mutating live state. */
-export function mergeWithCollegeLibrary(liveUploads: TileUploadItem[]): TileUploadItem[] {
+export interface UploadUnitMeta {
+  id: 'unit-1' | 'unit-2' | 'unit-3' | 'unit-4' | 'unit-5' | 'general';
+  label: string;
+  shortLabel: string;
+  order: number;
+  icon: string;
+}
+
+const UNIT_META_MAP: Record<UploadUnitMeta['id'], UploadUnitMeta> = {
+  'unit-1': { id: 'unit-1', label: 'Unit 1', shortLabel: 'U1', order: 1, icon: '1️⃣' },
+  'unit-2': { id: 'unit-2', label: 'Unit 2', shortLabel: 'U2', order: 2, icon: '2️⃣' },
+  'unit-3': { id: 'unit-3', label: 'Unit 3', shortLabel: 'U3', order: 3, icon: '3️⃣' },
+  'unit-4': { id: 'unit-4', label: 'Unit 4', shortLabel: 'U4', order: 4, icon: '4️⃣' },
+  'unit-5': { id: 'unit-5', label: 'Unit 5', shortLabel: 'U5', order: 5, icon: '5️⃣' },
+  general: { id: 'general', label: 'General / Labs & Papers', shortLabel: 'General', order: 99, icon: '📂' },
+};
+
+/** Detects Unit 1–5 strictly from explicit unit tags or filename `u1`..`u5` tokens (never matches MT-1 or course codes). */
+export function resolveUploadUnit(
+  item: Pick<TileUploadItem, 'title' | 'fileName' | 'keywords' | 'description'>
+): UploadUnitMeta {
+  const hay = `${item.title || ''} ${item.fileName || ''} ${(item.keywords || []).join(' ')} ${item.description || ''}`;
+  const explicitMatch = hay.match(/\bunit[\s._\-]*([1-5])\b/i);
+  if (explicitMatch) {
+    return UNIT_META_MAP[`unit-${explicitMatch[1]}` as UploadUnitMeta['id']];
+  }
+  const fnameMatch = (item.fileName || '').match(/(?:^|[_\-\s])u([1-5])(?:[_\-\s.]|$)/i);
+  if (fnameMatch) {
+    return UNIT_META_MAP[`unit-${fnameMatch[1]}` as UploadUnitMeta['id']];
+  }
+  return UNIT_META_MAP.general;
+}
+
+/** Returns static `/college/...` URLs belonging to deleted `col-*` IDs so Papers Hub hides them everywhere. */
+export function getDeletedCollegeUrls(deletedIds?: ReadonlySet<string>): Set<string> {
+  const urls = new Set<string>();
+  if (!deletedIds || deletedIds.size === 0) return urls;
+  for (const id of deletedIds) {
+    const item = COLLEGE_LIBRARY_MAP.get(id);
+    if (item?.fileUrl) urls.add(item.fileUrl);
+  }
+  return urls;
+}
+
+/** Merges live uploaded items with the static College Library catalog while honoring global deleted tombstones. */
+export function mergeWithCollegeLibrary(
+  liveUploads: TileUploadItem[],
+  deletedIds?: ReadonlySet<string>
+): TileUploadItem[] {
   const byId = new Map<string, TileUploadItem>();
   for (const item of liveUploads) {
-    if (item?.id) byId.set(item.id, item);
+    if (item?.id && !deletedIds?.has(item.id)) byId.set(item.id, item);
   }
   for (const item of COLLEGE_LIBRARY_ITEMS) {
-    if (!byId.has(item.id)) byId.set(item.id, item);
+    if (!byId.has(item.id) && !deletedIds?.has(item.id)) byId.set(item.id, item);
   }
   return Array.from(byId.values());
 }
