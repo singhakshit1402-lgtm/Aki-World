@@ -52,6 +52,7 @@ import {
 import {
   extractAssignmentDueDate,
   getDueStatusInfo,
+  isTrackableAssignment,
   loadCompletedAssignments,
   markAssignmentNotifiedToday,
   saveCompletedAssignments,
@@ -8771,7 +8772,7 @@ export default function CampusAIChat() {
     if (!currentUser || tileUploads.length === 0) return;
     const doneMap = loadCompletedAssignments();
     for (const u of tileUploads) {
-      if (doneMap[u.id]) continue;
+      if (!isTrackableAssignment(u) || doneMap[u.id]) continue;
       if (!u.dueDate && u.tile !== 'assignments' && !/\bassignment|assgn|homework|lab\s*sheet\b/i.test(`${u.title} ${u.badge || ''}`)) {
         continue;
       }

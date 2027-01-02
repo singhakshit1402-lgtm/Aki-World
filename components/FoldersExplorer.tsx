@@ -13,6 +13,7 @@ import {
   buildFileShareUrl,
   extractAssignmentDueDate,
   getDueStatusInfo,
+  isTrackableAssignment,
   loadCompletedAssignments,
   saveCompletedAssignments,
   shareDirectLink,
@@ -107,7 +108,7 @@ function openUploadSafely(item: TileUploadItem) {
   }
   const fallbackUrl = `/api/upload?fileId=${encodeURIComponent(item.id)}`;
   const downloadUrl = item.dataUrl || `${fallbackUrl}&download=1`;
-  const isAssgn = isAssignmentUpload(item);
+  const isAssgn = isAssignmentUpload(item) && isTrackableAssignment(item);
   const dueIso = extractAssignmentDueDate(item) || undefined;
 
   if (item.dataUrl) {
@@ -714,7 +715,7 @@ export default function FoldersExplorer({
               {bucketSubjectFolders.map(({ meta, items }) => {
                 const folderDoneCount =
                   activeBucket === 'assignments'
-                    ? items.filter((i) => completedMap[i.id]).length
+                    ? items.filter((i) => isTrackableAssignment(i) && completedMap[i.id]).length
                     : 0;
                 return (
                   <button
@@ -774,7 +775,7 @@ export default function FoldersExplorer({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {unitFolders.map(({ meta, items }) => {
                 const doneInUnit = items.filter(
-                  (i) => isAssignmentUpload(i) && completedMap[i.id]
+                  (i) => isAssignmentUpload(i) && isTrackableAssignment(i) && completedMap[i.id]
                 ).length;
                 return (
                   <button
@@ -905,9 +906,10 @@ export default function FoldersExplorer({
                 const chip = getFileTypeChip(item.fileType);
                 const folderMeta = getUploadFolderMeta(resolveUploadFolder(item));
                 const isAssgn = isAssignmentUpload(item);
+                const isTrackable = isAssgn && isTrackableAssignment(item);
                 const dueIso = extractAssignmentDueDate(item);
-                const dueInfo = getDueStatusInfo(dueIso);
-                const isDone = Boolean(completedMap[item.id]);
+                const dueInfo = isTrackable ? getDueStatusInfo(dueIso) : null;
+                const isDone = isTrackable && Boolean(completedMap[item.id]);
                 return (
                   <div
                     key={item.id}
@@ -1012,7 +1014,7 @@ export default function FoldersExplorer({
                       >
                         {sharedId === item.id ? '✓ Link Copy Hua' : '🔗 Share'}
                       </button>
-                      {isAssgn && (
+                      {isTrackable && (
                         <button
                           type="button"
                           onClick={() => handleToggleDone(item.id)}

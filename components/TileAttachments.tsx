@@ -17,6 +17,7 @@ import {
   buildFileShareUrl,
   extractAssignmentDueDate,
   getDueStatusInfo,
+  isTrackableAssignment,
   loadCompletedAssignments,
   shareDirectLink,
 } from '@/lib/assignmentMeta';
@@ -184,7 +185,7 @@ export default function TileAttachments({
           fileName: item.fileName,
           mimeType: mime,
           uploadId: item.id,
-          isAssignment: isAssignmentUpload(item),
+          isAssignment: isAssignmentUpload(item) && isTrackableAssignment(item),
           dueDate: extractAssignmentDueDate(item) || undefined,
         });
         return;
@@ -206,7 +207,7 @@ export default function TileAttachments({
         fileName: item.fileName,
         mimeType: item.mimeType,
         uploadId: item.id,
-        isAssignment: isAssignmentUpload(item),
+        isAssignment: isAssignmentUpload(item) && isTrackableAssignment(item),
         dueDate: extractAssignmentDueDate(item) || undefined,
       });
       return;
@@ -220,7 +221,7 @@ export default function TileAttachments({
       fileName: item.fileName,
       mimeType: item.mimeType,
       uploadId: item.id,
-      isAssignment: isAssignmentUpload(item),
+      isAssignment: isAssignmentUpload(item) && isTrackableAssignment(item),
       dueDate: extractAssignmentDueDate(item) || undefined,
     });
   };
@@ -602,9 +603,10 @@ export default function TileAttachments({
             const isHighlighted = Boolean(highlightedUploadId && highlightedUploadId === item.id);
             const itemFolderMeta = getUploadFolderMeta(resolveUploadFolder(item));
             const isAssgn = isAssignmentUpload(item);
+            const isTrackable = isAssgn && isTrackableAssignment(item);
             const dueIso = extractAssignmentDueDate(item);
-            const dueInfo = getDueStatusInfo(dueIso);
-            const isDone = Boolean(completedMap[item.id]);
+            const dueInfo = isTrackable ? getDueStatusInfo(dueIso) : null;
+            const isDone = isTrackable && Boolean(completedMap[item.id]);
             return (
             <div
               key={item.id}

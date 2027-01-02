@@ -256,6 +256,18 @@ export async function shareDirectLink(params: {
 
 export const REMINDER_COOLDOWN_KEY = 'ika_assignment_reminded_day_v1';
 
+/**
+ * Only assignments uploaded strictly after 2027-01-02T13:40:00+05:30 get Mark Done / Done badges,
+ * close-time "aapka pura hogya ???" prompts, and due-soon reminders.
+ * All built-in `col-*` archive files and previously uploaded assignments stay clean without marks.
+ */
+export const ASSIGNMENT_TRACKING_CUTOFF_MS = 1798877400000;
+
+export function isTrackableAssignment(item: { id?: string; uploadedAtMs?: number }): boolean {
+  if (!item?.id || item.id.startsWith('col-')) return false;
+  return typeof item.uploadedAtMs === 'number' && item.uploadedAtMs > ASSIGNMENT_TRACKING_CUTOFF_MS;
+}
+
 export function shouldNotifyAssignmentToday(id: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
