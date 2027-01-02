@@ -12,6 +12,8 @@ import {
 interface InAppDocumentModalProps {
   doc: InAppDocumentPayload | null;
   onClose: () => void;
+  canDelete?: boolean;
+  onDelete?: (uploadId: string) => void;
 }
 
 interface PdfPageLike {
@@ -263,7 +265,12 @@ function PdfCanvasPage({
   );
 }
 
-export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalProps) {
+export default function InAppDocumentModal({
+  doc,
+  onClose,
+  canDelete = false,
+  onDelete,
+}: InAppDocumentModalProps) {
   const [resolvedSrc, setResolvedSrc] = useState<string>('');
   const [isCachedOffline, setIsCachedOffline] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<PdfDocLike | null>(null);
@@ -642,6 +649,27 @@ export default function InAppDocumentModal({ doc, onClose }: InAppDocumentModalP
               className="px-2 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer"
             >
               {codeText ? 'Code' : 'Canvas'}
+            </button>
+          )}
+
+          {canDelete && onDelete && doc.uploadId && (
+            <button
+              type="button"
+              onClick={() => {
+                const ok =
+                  typeof window === 'undefined'
+                    ? true
+                    : window.confirm(`Delete "${doc.title}" everywhere for all students?`);
+                if (!ok) return;
+                const targetId = doc.uploadId!;
+                onClose();
+                onDelete(targetId);
+              }}
+              title="Delete file everywhere"
+              className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-600 border border-rose-400/40 text-xs font-bold text-rose-100 hover:text-white cursor-pointer flex items-center gap-1 transition"
+            >
+              <span>🗑️</span>
+              <span className="hidden sm:inline">Delete</span>
             </button>
           )}
 

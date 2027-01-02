@@ -18328,7 +18328,12 @@ export default function CampusAIChat() {
       />
 
       {/* BUILT-IN IN-APP PDF & DOCUMENT VIEWER WITH OFFLINE CACHING & BACK PROTECTION */}
-      <InAppDocumentModal doc={inAppViewerDoc} onClose={handleCloseInAppViewer} />
+      <InAppDocumentModal
+        doc={inAppViewerDoc}
+        onClose={handleCloseInAppViewer}
+        canDelete={isBoss}
+        onDelete={handleDeleteUpload}
+      />
 
       {/* ASSIGNMENT COMPLETION PROMPT ("Aapka pura hogya ???") */}
       {assignmentDonePrompt && (

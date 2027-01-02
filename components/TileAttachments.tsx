@@ -889,6 +889,22 @@ export default function TileAttachments({
                 >
                   ⬇️ Download
                 </a>
+                {isBoss && onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`Kya aap "${selectedPreviewImage.title}" file ko delete karna chahte hain?`)) {
+                        const delId = selectedPreviewImage.id;
+                        closeLightbox();
+                        onDelete(delId);
+                      }
+                    }}
+                    title="Delete Image Everywhere"
+                    className="px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-600 border border-rose-400/40 text-rose-100 hover:text-white text-xs font-semibold cursor-pointer transition"
+                  >
+                    🗑️ Delete
+                  </button>
+                )}
                 <button
                   onClick={closeLightbox}
                   className="w-8 h-8 rounded-xl bg-white/10 hover:bg-red-600 text-gray-300 hover:text-white text-xs font-bold cursor-pointer"

@@ -236,6 +236,7 @@ export default function PapersHubStudio({
         fileName:
           firstUrl.split('/').pop() || `${paper.short}_${docTitle}.${isPdf ? 'pdf' : 'jpg'}`,
         mimeType: isPdf ? 'application/pdf' : 'image/jpeg',
+        uploadId: getPaperFileTombstoneId(firstUrl),
       });
     },
     []
@@ -821,7 +822,7 @@ export default function PapersHubStudio({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {(selectedTerm === 'all' || selectedTerm === 'mt1') && activePaper.mt1 && (
                           <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 p-3 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="text-xs font-bold text-sky-100">📘 Mid-Term 1 (MT-1)</span>
                               <div className="flex items-center gap-1">
                                 <button
@@ -847,36 +848,38 @@ export default function PapersHubStudio({
                                 >
                                   📥
                                 </a>
-                                {isBoss && (
-                                  <button
-                                    type="button"
-                                    onClick={() => confirmAndDeletePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`)}
-                                    className="px-2 py-1 rounded-lg bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-[11px] text-rose-200 cursor-pointer"
-                                    title="Delete MT-1 everywhere"
-                                  >
-                                    🗑️
-                                  </button>
-                                )}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
-                              className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
-                            >
-                              <img
-                                src={activePaper.mt1}
-                                alt={`${activePaper.short} MT-1 Preview`}
-                                loading="lazy"
-                                className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
-                              />
-                            </button>
+                            <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black/30">
+                              <button
+                                type="button"
+                                onClick={() => openDocumentSafely(activePaper.mt1, activePaper, 'MT-1')}
+                                className="w-full h-36 cursor-pointer group block"
+                              >
+                                <img
+                                  src={activePaper.mt1}
+                                  alt={`${activePaper.short} MT-1 Preview`}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                                />
+                              </button>
+                              {isBoss && (
+                                <button
+                                  type="button"
+                                  onClick={() => confirmAndDeletePaper(activePaper.mt1, `${activePaper.short} MT-1 Paper`)}
+                                  className="absolute top-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 border border-rose-200/50 text-[11px] font-bold text-white shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition"
+                                  title="Delete MT-1 image everywhere"
+                                >
+                                  🗑️ Delete
+                                </button>
+                              )}
+                            </div>
                           </div>
                         )}
 
                         {(selectedTerm === 'all' || selectedTerm === 'mt2') && activePaper.mt2 && (
                           <div className="rounded-2xl bg-purple-500/10 border border-purple-400/25 p-3 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="text-xs font-bold text-purple-100">🟣 Mid-Term 2 (MT-2)</span>
                               <div className="flex items-center gap-1">
                                 <button
@@ -902,30 +905,32 @@ export default function PapersHubStudio({
                                 >
                                   📥
                                 </a>
-                                {isBoss && (
-                                  <button
-                                    type="button"
-                                    onClick={() => confirmAndDeletePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`)}
-                                    className="px-2 py-1 rounded-lg bg-rose-500/18 hover:bg-rose-500/35 border border-rose-400/35 text-[11px] text-rose-200 cursor-pointer"
-                                    title="Delete MT-2 everywhere"
-                                  >
-                                    🗑️
-                                  </button>
-                                )}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
-                              className="w-full h-36 rounded-xl overflow-hidden border border-white/10 bg-black/30 cursor-pointer group block"
-                            >
-                              <img
-                                src={activePaper.mt2}
-                                alt={`${activePaper.short} MT-2 Preview`}
-                                loading="lazy"
-                                className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
-                              />
-                            </button>
+                            <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black/30">
+                              <button
+                                type="button"
+                                onClick={() => openDocumentSafely(activePaper.mt2, activePaper, 'MT-2')}
+                                className="w-full h-36 cursor-pointer group block"
+                              >
+                                <img
+                                  src={activePaper.mt2}
+                                  alt={`${activePaper.short} MT-2 Preview`}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover object-top opacity-85 group-hover:opacity-100 group-hover:scale-[1.02] transition duration-300"
+                                />
+                              </button>
+                              {isBoss && (
+                                <button
+                                  type="button"
+                                  onClick={() => confirmAndDeletePaper(activePaper.mt2, `${activePaper.short} MT-2 Paper`)}
+                                  className="absolute top-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 border border-rose-200/50 text-[11px] font-bold text-white shadow-lg backdrop-blur-md cursor-pointer active:scale-95 transition"
+                                  title="Delete MT-2 image everywhere"
+                                >
+                                  🗑️ Delete
+                                </button>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
