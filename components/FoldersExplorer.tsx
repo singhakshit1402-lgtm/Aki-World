@@ -185,6 +185,7 @@ export default function FoldersExplorer({
 }: FoldersExplorerProps) {
   const [activeBucket, setActiveBucket] = useState<SmartBucketId | null>(null);
   const [activeSubject, setActiveSubject] = useState<UploadFolderId | null>(null);
+  const [showAllInBucket, setShowAllInBucket] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [bossSection, setBossSection] = useState<
     'all' | 'CSE-2' | 'CSE-8' | 'CSE-12' | 'CSE-4' | 'CSE-7' | 'CSE-11' | 'AIML-3'
@@ -272,8 +273,7 @@ export default function FoldersExplorer({
       .sort((a, b) => b.items.length - a.items.length);
   }, [visibleUploads]);
 
-  const activeFolderLabel = useMemo(() => {
-    if (activeSubject) return getUploadFolderMeta(activeSubject).label;
+  const activeCategoryLabel = useMemo(() => {
     switch (activeBucket) {
       case 'all': return 'All Shared Files';
       case 'experiments': return 'Experiments & Labs';
@@ -283,9 +283,41 @@ export default function FoldersExplorer({
       case 'other': return 'Other & Notices';
       default: return 'Folders';
     }
-  }, [activeBucket, activeSubject]);
+  }, [activeBucket]);
+
+  const activeFolderLabel = useMemo(() => {
+    if (activeBucket && activeBucket !== 'all' && activeSubject) {
+      return `${activeCategoryLabel} / ${getUploadFolderMeta(activeSubject).shortLabel}`;
+    }
+    if (activeSubject) return getUploadFolderMeta(activeSubject).label;
+    return activeCategoryLabel;
+  }, [activeBucket, activeCategoryLabel, activeSubject]);
+
+  // Subject folders inside the currently selected category (Experiments / Assignments / Notes / Papers)
+  const bucketSubjectFolders = useMemo(() => {
+    if (!activeBucket || activeBucket === 'all') return [];
+    const itemsInBucket = smartBuckets[activeBucket] || [];
+    const map = new Map<UploadFolderId, TileUploadItem[]>();
+    for (const u of itemsInBucket) {
+      const fid = resolveUploadFolder(u);
+      const list = map.get(fid) || [];
+      list.push(u);
+      map.set(fid, list);
+    }
+    return Array.from(map.entries())
+      .map(([id, items]) => ({
+        meta: getUploadFolderMeta(id),
+        items: sortUploadsNaturally(items),
+      }))
+      .sort((a, b) => b.items.length - a.items.length);
+  }, [activeBucket, smartBuckets]);
 
   const baseList = useMemo(() => {
+    if (activeBucket && activeBucket !== 'all' && activeSubject) {
+      return (smartBuckets[activeBucket] || []).filter(
+        (u) => resolveUploadFolder(u) === activeSubject
+      );
+    }
     if (activeSubject) {
       return subjectFolders.find((f) => f.meta.id === activeSubject)?.items || [];
     }
@@ -302,16 +334,34 @@ export default function FoldersExplorer({
   }, [trimmedQuery, baseList, userSection, isBoss]);
 
   const shownFiles = searchResult ? searchResult.exactMatches : baseList;
+  const isCategorySubfoldersView = Boolean(
+    activeBucket &&
+      activeBucket !== 'all' &&
+      !activeSubject &&
+      !showAllInBucket &&
+      !trimmedQuery &&
+      bucketSubjectFolders.length > 1
+  );
   const isFolderPicked = Boolean(activeBucket || activeSubject);
+  const isNestedInCategory = Boolean(activeBucket && activeBucket !== 'all' && (activeSubject || showAllInBucket));
   const isDrilledIn = Boolean(isFolderPicked || trimmedQuery);
 
   const resetFolderDrill = () => {
     setActiveBucket(null);
     setActiveSubject(null);
+    setShowAllInBucket(false);
     setSearchQuery('');
   };
 
+  const stepBackInsideCategory = () => {
+    setActiveSubject(null);
+    setShowAllInBucket(false);
+    setSearchQuery('');
+  };
+
+  // Register outer bucket layer first, then inner subject layer so Back steps 1 level at a time
   useNavBackLayer(isFolderPicked, 'folders:drill', resetFolderDrill, 'subview');
+  useNavBackLayer(isNestedInCategory, 'folders:subject-drill', stepBackInsideCategory, 'subview');
 
   const primaryCards: Array<{
     id: SmartBucketId;
@@ -374,7 +424,9 @@ export default function FoldersExplorer({
             <button
               type="button"
               onClick={() => {
-                if (isFolderPicked) {
+                if (isNestedInCategory) {
+                  closeNavLayer('folders:subject-drill', stepBackInsideCategory);
+                } else if (isFolderPicked) {
                   closeNavLayer('folders:drill', resetFolderDrill);
                 } else if (trimmedQuery) {
                   setSearchQuery('');
@@ -385,7 +437,13 @@ export default function FoldersExplorer({
               className={`${
                 isDrilledIn ? 'flex' : 'hidden md:flex'
               } w-9 h-9 rounded-full modern-glass items-center justify-center text-slate-200 hover:text-white cursor-pointer active:scale-95 transition flex-shrink-0`}
-              aria-label={isDrilledIn ? 'Back to Folders' : 'Back to Home'}
+              aria-label={
+                isNestedInCategory
+                  ? `Back to ${activeCategoryLabel}`
+                  : isDrilledIn
+                  ? 'Back to Folders'
+                  : 'Back to Home'
+              }
             >
               <IconBack className="w-4 h-4" />
             </button>
@@ -394,7 +452,9 @@ export default function FoldersExplorer({
                 {activeFolderLabel}
               </h1>
               <p className="text-[12px] text-slate-400">
-                {isDrilledIn
+                {isCategorySubfoldersView
+                  ? `${shownFiles.length} ${shownFiles.length === 1 ? 'file' : 'files'} · ${bucketSubjectFolders.length} subject folders`
+                  : isDrilledIn
                   ? `${shownFiles.length} ${shownFiles.length === 1 ? 'file' : 'files'} · Sorted cleanly`
                   : `${visibleUploads.length} shared ${visibleUploads.length === 1 ? 'file' : 'files'} organized by folder`}
               </p>
@@ -468,6 +528,7 @@ export default function FoldersExplorer({
                   type="button"
                   onClick={() => {
                     setActiveSubject(null);
+                    setShowAllInBucket(false);
                     setActiveBucket(card.id);
                   }}
                   className="modern-tile p-4 rounded-[22px] text-left flex flex-col items-start justify-between gap-4 cursor-pointer group"
@@ -564,9 +625,111 @@ export default function FoldersExplorer({
               )}
             </div>
           </div>
+        ) : isCategorySubfoldersView ? (
+          /* LEVEL 2: SUBJECT FOLDERS INSIDE SELECTED CATEGORY */
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">
+                {activeCategoryLabel} · Subject Folders
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAllInBucket(true)}
+                className="text-xs font-medium text-sky-300 hover:text-sky-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>View all ({shownFiles.length})</span>
+                <IconChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {bucketSubjectFolders.map(({ meta, items }) => {
+                const folderDoneCount =
+                  activeBucket === 'assignments'
+                    ? items.filter((i) => completedMap[i.id]).length
+                    : 0;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => {
+                      setShowAllInBucket(false);
+                      setActiveSubject(meta.id);
+                    }}
+                    className="modern-tile p-4 rounded-[20px] text-left flex items-center justify-between gap-3 cursor-pointer group micro-card-lift"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-lg flex-shrink-0">
+                        {meta.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold text-white truncate">
+                          {meta.label}
+                        </div>
+                        <div className="text-[11.5px] text-slate-400 truncate">
+                          {items.length} {items.length === 1 ? 'file' : 'files'}
+                          {folderDoneCount > 0 ? ` · ${folderDoneCount} done` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.10] text-slate-100 tabular-nums">
+                        {items.length}
+                      </span>
+                      <IconChevronRight className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ) : (
-          /* LEVEL 2: DRILLED-IN SORTED FILE LIST */
+          /* LEVEL 2/3: DRILLED-IN SORTED FILE LIST */
           <div className="space-y-3">
+            {isNestedInCategory && bucketSubjectFolders.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => closeNavLayer('folders:subject-drill', stepBackInsideCategory)}
+                  className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 border border-white/12 cursor-pointer whitespace-nowrap transition"
+                >
+                  ← Folders
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSubject(null);
+                    setShowAllInBucket(true);
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer whitespace-nowrap transition ${
+                    showAllInBucket && !activeSubject
+                      ? 'bg-white text-slate-950 font-semibold'
+                      : 'bg-white/[0.06] text-slate-300 hover:bg-white/[0.12]'
+                  }`}
+                >
+                  All ({activeBucket ? smartBuckets[activeBucket].length : 0})
+                </button>
+                {bucketSubjectFolders.map(({ meta, items }) => (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => {
+                      setShowAllInBucket(false);
+                      setActiveSubject(meta.id);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer whitespace-nowrap transition inline-flex items-center gap-1 ${
+                      activeSubject === meta.id
+                        ? 'bg-white text-slate-950 font-semibold'
+                        : 'bg-white/[0.06] text-slate-300 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    <span>{meta.icon}</span>
+                    <span>{meta.shortLabel}</span>
+                    <span className="opacity-70">{items.length}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {shownFiles.length > 0 ? (
               shownFiles.map((item) => {
                 const chip = getFileTypeChip(item.fileType);

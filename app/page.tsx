@@ -12013,6 +12013,7 @@ export default function CampusAIChat() {
   return (
     <div
       data-portal-theme={activePortalTheme}
+      data-bg-mode={laptopBgMode === 'aurora' ? 'cosmos' : 'sky'}
       onTouchStart={(e) => {
         if (e.touches.length !== 1) return;
         const touch = e.touches[0];
@@ -13687,7 +13688,11 @@ export default function CampusAIChat() {
               onClick={toggleLaptopBgMode}
               title={laptopBgMode === 'sky' ? 'Switch laptop background to Black Celestial Cosmic Zone (BG 2)' : 'Switch laptop background back to Live Sky (BG 1)'}
               aria-label="Switch laptop background"
-              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full modern-glass text-[11px] font-semibold text-slate-200 hover:text-white border border-white/15 hover:border-white/35 transition cursor-pointer flex-shrink-0"
+              className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full modern-glass text-[11px] font-semibold transition cursor-pointer flex-shrink-0 ${
+                laptopBgMode === 'aurora'
+                  ? 'text-white border border-violet-300/45 shadow-[0_0_16px_-4px_rgba(167,139,250,0.65)]'
+                  : 'text-slate-200 hover:text-white border border-white/15 hover:border-white/35'
+              }`}
             >
               <span aria-hidden="true">{laptopBgMode === 'sky' ? '🌌' : '🕳️'}</span>
               <span>{laptopBgMode === 'sky' ? 'BG 1' : 'BG 2'}</span>

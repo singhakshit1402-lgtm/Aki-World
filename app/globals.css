@@ -755,6 +755,224 @@ body {
   animation: microFloatIn 240ms var(--ease-spring) both;
 }
 
+/* ============================================================================
+   BG 2: BLACK CELESTIAL COSMIC ZONE — ADAPTIVE DESKTOP SURFACE HARMONY
+   Scoped strictly to desktop (>=768px) + [data-bg-mode="cosmos"] so BG 1 & mobile stay 100% untouched.
+   Lifts twilight-slate translucent glass clearly off the #020206 singularity void with crisp diamond-rim
+   edges, theme-reactive specular highlights, and high-contrast readable typography.
+   ============================================================================ */
+@media (min-width: 768px) {
+  [data-bg-mode="cosmos"] {
+    --cosmos-surface: rgba(20, 17, 42, 0.72);
+    --cosmos-surface-strong: rgba(24, 20, 50, 0.84);
+    --cosmos-surface-hover: rgba(33, 28, 66, 0.82);
+    --cosmos-edge: rgba(214, 204, 255, 0.28);
+    --cosmos-edge-hover: rgba(242, 236, 255, 0.56);
+    --cosmos-rim-rgb: 214, 224, 255;
+    --cosmos-secondary-rgb: 129, 108, 255;
+    --theme-panel-bg: rgba(16, 14, 34, 0.86);
+    --theme-tile-bg: rgba(21, 18, 44, 0.74);
+    --theme-bar-bg: rgba(15, 13, 32, 0.84);
+    --theme-border: rgba(206, 194, 255, 0.30);
+    --theme-border-hover: rgba(244, 238, 255, 0.62);
+    --theme-glow: rgba(139, 92, 246, 0.42);
+  }
+
+  [data-bg-mode="cosmos"][data-portal-theme="death_note"] {
+    --cosmos-surface: rgba(22, 16, 38, 0.74);
+    --cosmos-surface-strong: rgba(26, 19, 44, 0.86);
+    --cosmos-surface-hover: rgba(39, 26, 60, 0.84);
+    --cosmos-edge: rgba(235, 194, 220, 0.30);
+    --cosmos-edge-hover: rgba(255, 220, 238, 0.58);
+    --cosmos-secondary-rgb: 130, 92, 255;
+    --theme-glow: rgba(255, 42, 85, 0.38);
+  }
+
+  [data-bg-mode="cosmos"][data-portal-theme="sakura_pink"] {
+    --cosmos-surface: rgba(30, 16, 40, 0.74);
+    --cosmos-surface-strong: rgba(35, 19, 47, 0.86);
+    --cosmos-surface-hover: rgba(49, 26, 64, 0.84);
+    --cosmos-edge: rgba(255, 198, 232, 0.32);
+    --cosmos-edge-hover: rgba(255, 230, 245, 0.62);
+    --cosmos-secondary-rgb: 168, 85, 247;
+    --theme-glow: rgba(255, 92, 178, 0.40);
+  }
+
+  [data-bg-mode="cosmos"][data-portal-theme="l_sapphire"] {
+    --cosmos-surface: rgba(11, 24, 48, 0.74);
+    --cosmos-surface-strong: rgba(13, 29, 58, 0.86);
+    --cosmos-surface-hover: rgba(19, 40, 76, 0.84);
+    --cosmos-edge: rgba(176, 232, 255, 0.32);
+    --cosmos-edge-hover: rgba(224, 248, 255, 0.62);
+    --cosmos-secondary-rgb: 99, 102, 241;
+    --theme-glow: rgba(14, 165, 233, 0.42);
+  }
+
+  [data-bg-mode="cosmos"][data-portal-theme="kira_gold"] {
+    --cosmos-surface: rgba(28, 22, 16, 0.76);
+    --cosmos-surface-strong: rgba(34, 27, 19, 0.88);
+    --cosmos-surface-hover: rgba(49, 38, 25, 0.85);
+    --cosmos-edge: rgba(255, 226, 150, 0.32);
+    --cosmos-edge-hover: rgba(255, 242, 200, 0.62);
+    --cosmos-secondary-rgb: 245, 158, 11;
+    --theme-glow: rgba(251, 191, 36, 0.36);
+  }
+
+  [data-bg-mode="cosmos"][data-portal-theme="neon_emerald"] {
+    --cosmos-surface: rgba(10, 28, 30, 0.74);
+    --cosmos-surface-strong: rgba(12, 34, 37, 0.86);
+    --cosmos-surface-hover: rgba(18, 48, 52, 0.84);
+    --cosmos-edge: rgba(167, 243, 222, 0.32);
+    --cosmos-edge-hover: rgba(220, 252, 242, 0.62);
+    --cosmos-secondary-rgb: 20, 184, 166;
+    --theme-glow: rgba(16, 185, 129, 0.40);
+  }
+
+  [data-bg-mode="cosmos"] .modern-glass {
+    background: linear-gradient(
+      145deg,
+      rgba(var(--cosmos-rim-rgb), 0.11) 0%,
+      var(--cosmos-surface) 38%,
+      rgba(var(--cosmos-secondary-rgb), 0.14) 100%
+    );
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid var(--cosmos-edge);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+      0 14px 38px -12px rgba(0, 0, 0, 0.78),
+      0 0 28px -12px rgba(var(--cosmos-secondary-rgb), 0.38);
+  }
+
+  [data-bg-mode="cosmos"] .modern-tile {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      var(--cosmos-surface) 34%,
+      rgba(var(--cosmos-secondary-rgb), 0.16) 100%
+    );
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid var(--cosmos-edge);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+      inset 0 -1px 0 0 rgba(var(--theme-accent-rgb), 0.16),
+      0 14px 34px -12px rgba(0, 0, 0, 0.80),
+      0 0 24px -12px rgba(var(--cosmos-secondary-rgb), 0.42);
+  }
+
+  [data-bg-mode="cosmos"] .modern-tile::before {
+    background: radial-gradient(
+      210px circle at 18% 0%,
+      rgba(var(--theme-accent-rgb), 0.24),
+      rgba(var(--cosmos-secondary-rgb), 0.10) 48%,
+      transparent 72%
+    );
+    opacity: 0.45;
+  }
+
+  [data-bg-mode="cosmos"] .modern-tile:hover,
+  [data-bg-mode="cosmos"] .modern-tile:active {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      var(--cosmos-surface-hover) 36%,
+      rgba(var(--theme-accent-rgb), 0.22) 100%
+    );
+    border-color: var(--cosmos-edge-hover);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+      0 18px 42px -10px rgba(0, 0, 0, 0.86),
+      0 0 32px -6px var(--theme-glow);
+  }
+
+  [data-bg-mode="cosmos"] .modern-composer {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      var(--cosmos-surface-strong) 28%,
+      rgba(var(--cosmos-secondary-rgb), 0.20) 100%
+    );
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(var(--cosmos-rim-rgb), 0.40);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+      0 0 0 1px rgba(var(--cosmos-secondary-rgb), 0.22),
+      0 18px 48px -12px rgba(0, 0, 0, 0.88),
+      0 0 36px -10px var(--theme-glow);
+  }
+
+  [data-bg-mode="cosmos"] .modern-composer:focus-within {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      var(--cosmos-surface-hover) 30%,
+      rgba(var(--theme-accent-rgb), 0.18) 100%
+    );
+    border-color: var(--cosmos-edge-hover);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.40),
+      0 0 0 1.5px rgba(var(--theme-accent-rgb), 0.48),
+      0 20px 54px -10px rgba(0, 0, 0, 0.90),
+      0 0 44px -8px var(--theme-glow);
+  }
+
+  [data-bg-mode="cosmos"] .modern-composer input::placeholder {
+    color: rgba(226, 232, 240, 0.78);
+  }
+
+  [data-bg-mode="cosmos"] .modern-dock {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      var(--cosmos-surface-strong) 40%,
+      rgba(var(--cosmos-secondary-rgb), 0.20) 100%
+    );
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(var(--cosmos-rim-rgb), 0.34);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+      0 20px 50px -12px rgba(0, 0, 0, 0.88),
+      0 0 32px -12px rgba(var(--cosmos-secondary-rgb), 0.45);
+  }
+
+  [data-bg-mode="cosmos"] .glossy-panel {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      var(--cosmos-surface-strong) 22%,
+      rgba(13, 12, 30, 0.90) 100%
+    );
+    border-color: var(--cosmos-edge);
+  }
+
+  [data-bg-mode="cosmos"] .glossy-tile {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      var(--cosmos-surface) 38%,
+      rgba(var(--cosmos-secondary-rgb), 0.15) 100%
+    );
+    border-color: var(--cosmos-edge);
+  }
+
+  [data-bg-mode="cosmos"] .glossy-bar {
+    background: linear-gradient(
+      90deg,
+      rgba(var(--theme-accent-rgb), 0.16),
+      rgba(18, 16, 40, 0.86) 45%,
+      rgba(var(--cosmos-secondary-rgb), 0.18)
+    );
+    border-bottom: 1px solid var(--cosmos-edge);
+  }
+
+  [data-bg-mode="cosmos"] .text-slate-400 {
+    color: rgb(194, 206, 228);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .live-stagger-1,
   .live-stagger-2,
