@@ -1138,6 +1138,34 @@ export function isAssignmentUpload(item: {
   return /\b(assignment|assignments|assgn|asgn|homework|lab\s*sheet|tutorial\s*sheet)\b/i.test(haystack);
 }
 
+export type AcademicSubjectGroup = 'electrical' | 'electronics';
+
+/**
+ * Maps ABES 1st-year section codes to their official subject group per COE Ref 051/052 datesheets:
+ * - Electrical Group: CSE-1..7, AIML, ELCE/EE, DS
+ * - Electronics Group: CSE-8..15, ECE, ME, CE
+ */
+export function resolveAcademicGroup(section?: string | null): AcademicSubjectGroup {
+  const s = String(section || '').trim().toUpperCase();
+  if (!s) return 'electrical';
+  const cseNum = s.match(/^(?:CSE|CS)[\s\-_]*(\d+)$/);
+  if (cseNum) {
+    return parseInt(cseNum[1], 10) >= 8 ? 'electronics' : 'electrical';
+  }
+  if (/^(?:ECE|ENC|ME|MECH|CE|CIVIL)\b/.test(s)) return 'electronics';
+  return 'electrical';
+}
+
+const ELECTRICAL_ONLY_SUBJECT_IDS = new Set(['physics', 'bee', 'evs', 'ai']);
+const ELECTRONICS_ONLY_SUBJECT_IDS = new Set(['electronics', 'mech', 'mechanical', 'dt', 'dt_ss', 'softskills']);
+
+/** Returns true if a subject/folder ID is studied by the student's group (common subjects return true for both). */
+export function isSubjectInAcademicGroup(subjectId: string, group: AcademicSubjectGroup): boolean {
+  const id = String(subjectId || '').trim().toLowerCase();
+  if (group === 'electrical') return !ELECTRONICS_ONLY_SUBJECT_IDS.has(id);
+  return !ELECTRICAL_ONLY_SUBJECT_IDS.has(id);
+}
+
 export type UploadFolderId =
   | 'physics'
   | 'maths'

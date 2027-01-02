@@ -5,7 +5,9 @@ import type { TileUploadItem } from '@/app/api/upload/route';
 import {
   getUploadFolderMeta,
   isAssignmentUpload,
+  isSubjectInAcademicGroup,
   openInAppDocument,
+  resolveAcademicGroup,
   resolveUploadFolder,
   type UploadFolderId,
 } from '@/lib/academicLive';
@@ -237,6 +239,12 @@ export default function FoldersExplorer({
     }
   };
 
+  const activeGroupFilter = useMemo(() => {
+    if (!isBoss) return resolveAcademicGroup(userSection);
+    if (bossSection === 'all') return null;
+    return resolveAcademicGroup(bossSection);
+  }, [isBoss, userSection, bossSection]);
+
   const visibleUploads = useMemo(() => {
     return uploads.filter((u) => {
       if (!isItemVisibleToUser(u, userSection, isBoss, false)) return false;
@@ -244,9 +252,12 @@ export default function FoldersExplorer({
         const isCommon = !u.targetSection || u.targetSection === 'both' || String(u.targetSection) === 'all';
         if (!isCommon && String(u.targetSection) !== bossSection) return false;
       }
+      if (activeGroupFilter && !isSubjectInAcademicGroup(resolveUploadFolder(u), activeGroupFilter)) {
+        return false;
+      }
       return true;
     });
-  }, [uploads, userSection, isBoss, bossSection]);
+  }, [uploads, userSection, isBoss, bossSection, activeGroupFilter]);
 
   const smartBuckets = useMemo(() => {
     const experiments = sortUploadsNaturally(visibleUploads.filter(isExperimentUpload));
@@ -386,11 +397,13 @@ export default function FoldersExplorer({
       !trimmedQuery &&
       bucketSubjectFolders.length > 1
   );
+  // Only split into Unit-wise subfolders when there are enough files (>= 5) across >= 2 unit groups
   const isUnitSubfoldersView = Boolean(
     activeSubject &&
       !activeUnit &&
       !showAllInSubject &&
       !trimmedQuery &&
+      subjectBaseList.length >= 5 &&
       unitFolders.length > 1
   );
   const isFolderPicked = Boolean(activeBucket || activeSubject);
@@ -525,7 +538,11 @@ export default function FoldersExplorer({
                   ? `${shownFiles.length} ${shownFiles.length === 1 ? 'file' : 'files'} · ${unitFolders.length} unit folders`
                   : isDrilledIn
                   ? `${shownFiles.length} ${shownFiles.length === 1 ? 'file' : 'files'} · Sorted cleanly`
-                  : `${visibleUploads.length} shared ${visibleUploads.length === 1 ? 'file' : 'files'} organized by folder`}
+                  : `${visibleUploads.length} shared ${visibleUploads.length === 1 ? 'file' : 'files'}${
+                      activeGroupFilter
+                        ? ` · ${activeGroupFilter === 'electrical' ? 'Electrical Group' : 'Electronics Group'}`
+                        : ' · All Groups'
+                    }`}
               </p>
             </div>
           </div>

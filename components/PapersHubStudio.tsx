@@ -3,7 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import TileAttachments from '@/components/TileAttachments';
 import type { TileUploadItem } from '@/app/api/upload/route';
-import { openInAppDocument } from '@/lib/academicLive';
+import {
+  isSubjectInAcademicGroup,
+  openInAppDocument,
+  resolveAcademicGroup,
+  type AcademicSubjectGroup,
+} from '@/lib/academicLive';
 import { isSafeHrefOrSrc } from '@/lib/portalFixes';
 import {
   cacheDocumentOffline,
@@ -127,6 +132,17 @@ export default function PapersHubStudio({
   const [layoutMode, setLayoutMode] = useState<'desk' | 'index'>('desk');
   const [directLinkCopied, setDirectLinkCopied] = useState(false);
   const [sharedPaperKey, setSharedPaperKey] = useState<string | null>(null);
+  const [bossGroupFilter, setBossGroupFilter] = useState<'all' | AcademicSubjectGroup>('all');
+
+  const activeGroupFilter: AcademicSubjectGroup | null = useMemo(() => {
+    if (!isBoss) return resolveAcademicGroup(userSection);
+    return bossGroupFilter === 'all' ? null : bossGroupFilter;
+  }, [isBoss, userSection, bossGroupFilter]);
+
+  const groupScopedPapers = useMemo(() => {
+    if (!activeGroupFilter) return papers;
+    return papers.filter((p) => isSubjectInAcademicGroup(p.id, activeGroupFilter));
+  }, [papers, activeGroupFilter]);
 
   const closeSubjectModal = useCallback(() => {
     closeNavLayer('papers:subject', () => setSubjectModalOpen(false));
@@ -208,21 +224,21 @@ export default function PapersHubStudio({
   }, []);
 
   const totalEndTermPdfs = useMemo(
-    () => papers.reduce((acc, p) => acc + (p.endTerm?.length || 0), 0),
-    [papers]
+    () => groupScopedPapers.reduce((acc, p) => acc + (p.endTerm?.length || 0), 0),
+    [groupScopedPapers]
   );
 
   const endTermSubjectCount = useMemo(
-    () => papers.filter((p) => (p.endTerm?.length || 0) > 0).length,
-    [papers]
+    () => groupScopedPapers.filter((p) => (p.endTerm?.length || 0) > 0).length,
+    [groupScopedPapers]
   );
 
   const revisedCount = useMemo(
-    () => papers.filter((p) => Boolean(revisedPapersMap[p.id])).length,
-    [papers, revisedPapersMap]
+    () => groupScopedPapers.filter((p) => Boolean(revisedPapersMap[p.id])).length,
+    [groupScopedPapers, revisedPapersMap]
   );
 
-  const prepPct = Math.round((revisedCount / Math.max(1, papers.length)) * 100);
+  const prepPct = Math.round((revisedCount / Math.max(1, groupScopedPapers.length)) * 100);
 
   const openDocumentSafely = useCallback(
     (rawUrl: string, paper: PaperCatalogEntry, docTitle: string) => {
@@ -255,7 +271,7 @@ export default function PapersHubStudio({
 
   const visiblePapers = useMemo(() => {
     const q = paperSearch.trim().toLowerCase();
-    const list = papers.filter((p) => {
+    const list = groupScopedPapers.filter((p) => {
       const matchSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -272,7 +288,7 @@ export default function PapersHubStudio({
       return [...list].sort((a, b) => (b.endTerm?.length || 0) - (a.endTerm?.length || 0));
     }
     return list;
-  }, [papers, paperSearch, quickFilter, revisedPapersMap, selectedTerm]);
+  }, [groupScopedPapers, paperSearch, quickFilter, revisedPapersMap, selectedTerm]);
 
   useEffect(() => {
     if (visiblePapers.length > 0 && !visiblePapers.some((p) => p.id === activeSubjectId)) {
@@ -281,8 +297,12 @@ export default function PapersHubStudio({
   }, [visiblePapers, activeSubjectId]);
 
   const activePaper = useMemo(
-    () => visiblePapers.find((p) => p.id === activeSubjectId) || visiblePapers[0] || papers[0],
-    [visiblePapers, activeSubjectId, papers]
+    () =>
+      visiblePapers.find((p) => p.id === activeSubjectId) ||
+      visiblePapers[0] ||
+      groupScopedPapers[0] ||
+      papers[0],
+    [visiblePapers, activeSubjectId, groupScopedPapers, papers]
   );
 
   const activeAccent =
@@ -369,6 +389,11 @@ export default function PapersHubStudio({
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
                 Papers Hub
               </h2>
+              {activeGroupFilter && (
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-sky-400/15 text-sky-100 border border-sky-300/30 whitespace-nowrap">
+                  {activeGroupFilter === 'electrical' ? '⚡ Electrical' : '🔌 Electronics'}
+                </span>
+              )}
               <span className="hidden md:inline-block px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-amber-400/15 text-amber-100 border border-amber-300/30">
                 Make-Up 4–11 Jan • End 16–29 Jan
               </span>
@@ -417,7 +442,7 @@ export default function PapersHubStudio({
           <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-white/[0.08]">
             <div className="flex items-center gap-2">
               <span className="text-[10.5px] font-mono text-emerald-200 whitespace-nowrap">
-                {revisedCount}/{papers.length} Revised ({prepPct}%)
+                {revisedCount}/{groupScopedPapers.length} Revised ({prepPct}%)
               </span>
               <div className="h-1 w-16 rounded-full bg-white/[0.1] overflow-hidden hidden sm:block">
                 <div
@@ -482,11 +507,32 @@ export default function PapersHubStudio({
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
+            {isBoss &&
+              (
+                [
+                  { id: 'all', label: 'All Groups' },
+                  { id: 'electrical', label: '⚡ Elec' },
+                  { id: 'electronics', label: '🔌 Elex' },
+                ] as const
+              ).map((gp) => (
+                <button
+                  key={`grp-${gp.id}`}
+                  type="button"
+                  onClick={() => setBossGroupFilter(gp.id)}
+                  className={`px-2.5 py-1 rounded-xl text-[10.5px] font-semibold backdrop-blur-xl border transition cursor-pointer ${
+                    bossGroupFilter === gp.id
+                      ? 'bg-sky-500/25 border-sky-300/45 text-sky-100'
+                      : 'bg-slate-950/35 border-white/[0.1] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {gp.label}
+                </button>
+              ))}
             {(
               [
-                { id: 'all', label: `All (${papers.length})` },
+                { id: 'all', label: `All (${groupScopedPapers.length})` },
                 { id: 'endterm_ready', label: `End-Term (${endTermSubjectCount})` },
-                { id: 'pending', label: `Baaki (${papers.length - revisedCount})` },
+                { id: 'pending', label: `Baaki (${groupScopedPapers.length - revisedCount})` },
               ] as const
             ).map((chip) => (
               <button

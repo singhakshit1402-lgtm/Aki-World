@@ -16,11 +16,20 @@ interface PromoItem {
 interface DailyPromoUserContext {
   firstName: string;
   section: string;
+  academicGroup: 'electrical' | 'electronics';
   isBoss: boolean;
   likedCount: number;
   offlineSongsCount: number;
   sharedFilesCount: number;
   liveClassText?: string;
+  attendancePct?: number;
+  safeBunks?: number;
+  needToAttend?: number;
+  revisedCount?: number;
+  totalPapersCount?: number;
+  topArtist?: string;
+  topMood?: string;
+  lastVisitedWindow?: string;
 }
 
 type DailySlotId = 'morning' | 'midday' | 'afternoon' | 'evening' | 'night';
@@ -53,89 +62,184 @@ function getActiveCalmSlot(mins: number): DailySlotId | null {
   return null;
 }
 
+function titleCaseWords(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .split(/\s+/)
+    .slice(0, 3)
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ''))
+    .join(' ');
+}
+
 function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContext): PromoItem[] {
-  const name = ctx.isBoss ? 'Boss ikA' : ctx.firstName || 'Dost';
+  const name = ctx.isBoss ? 'Boss ikA' : titleCaseWords(ctx.firstName) || 'Dost';
   const sec = ctx.section || 'CSE-2';
+  const isElec = ctx.academicGroup === 'electrical';
+  const groupLabel = isElec ? 'Electrical Group' : 'Electronics Group';
+  const groupSubjects = isElec
+    ? 'Physics, BEE, EVS, AI, Maths & C++'
+    : 'Electronics, Mechanical, DT, Soft Skills, Maths & C++';
   const hasLiked = ctx.likedCount > 0;
   const hasFiles = ctx.sharedFilesCount > 0;
+  const artist = titleCaseWords(ctx.topArtist);
+  const mood = titleCaseWords(ctx.topMood);
+  const rev = typeof ctx.revisedCount === 'number' ? ctx.revisedCount : 0;
+  const totalP = typeof ctx.totalPapersCount === 'number' && ctx.totalPapersCount > 0 ? ctx.totalPapersCount : 6;
+  const leftP = Math.max(0, totalP - rev);
+  const attPct = typeof ctx.attendancePct === 'number' ? ctx.attendancePct : null;
+  const safeBunks = typeof ctx.safeBunks === 'number' ? ctx.safeBunks : 0;
+  const needAttend = typeof ctx.needToAttend === 'number' ? ctx.needToAttend : 0;
+
   const classLine =
     ctx.liveClassText && !/no class|free|holiday|off/i.test(ctx.liveClassText)
       ? `Abhi ${ctx.liveClassText} chal raha hai.`
       : `${sec} ka aaj ka schedule ek tap pe ready hai.`;
 
+  const attendanceTitle =
+    attPct === null
+      ? `Morning ${name}! Aaj ki attendance check kar li?`
+      : needAttend > 0
+      ? `${name}, attendance ${attPct}% hai — risk zone!`
+      : safeBunks > 0
+      ? `${name}, ${attPct}% pe ${safeBunks} safe bunk available hain!`
+      : `Morning ${name}! Attendance abhi ${attPct}% pe hai`;
+
+  const attendanceBody =
+    attPct === null
+      ? `Bunk Master Pro me ${sec} ka exact safe margin dekh lo — ${classLine}`
+      : needAttend > 0
+      ? `75% touch karne ke liye next ${needAttend} class attend karni hongi — ${classLine}`
+      : safeBunks > 0
+      ? `Bina 75% giraye ${safeBunks} lecture skip kar sakte ho. ${classLine}`
+      : `Ek bhi extra bunk mat maarna abhi — ${classLine}`;
+
+  const musicBody = artist
+    ? `Tumne ${artist} kaafi suna hai${hasLiked ? ` + ${ctx.likedCount} Liked Songs` : ''} — ads bilkul zero!`
+    : mood
+    ? `Tumhare ${mood} vibe ke songs${hasLiked ? ` (${ctx.likedCount} Liked)` : ''} turant bina ads bajenge!`
+    : hasLiked
+    ? `Tumhare ${ctx.likedCount} Liked Songs ya Golden Oldies playlist bina ads turant play karo.`
+    : 'Kishore Kumar, Rafi ji & Lata ji ka Golden Oldies playlist #1 pe ready hai — zero ads!';
+
+  const papersTitle =
+    rev > 0 && leftP > 0
+      ? `${name}, ${rev}/${totalP} ${groupLabel} papers done — ${leftP} baaki!`
+      : leftP === 0 && rev > 0
+      ? `Gazab ${name}! Saare ${totalP} ${groupLabel} papers revised!`
+      : `${name}, subah-subah 1 ${groupLabel} PYQ revize ho jaye?`;
+
+  const papersBody =
+    rev > 0 && leftP > 0
+      ? `${groupSubjects} me se aaj 1 aur End-Term PYQ khatam kar lein?`
+      : `End-Term Papers Hub me ${groupSubjects} sab sorted ready hain.`;
+
+  const lastTileNudge: PromoItem | null =
+    ctx.lastVisitedWindow === 'folders'
+      ? {
+          id: `${slot}-last-folders`,
+          badge: 'PICK UP WHERE YOU LEFT',
+          title: `${name}, pichhli baar Folders dekhe the — notes ready hain!`,
+          body: `${groupLabel} (${sec}) ke Experiments, Notes aur Papers ab clean order me sorted hain.`,
+          cta: 'Folders Kholo',
+          target: 'folders',
+        }
+      : ctx.lastVisitedWindow === 'playlists'
+      ? {
+          id: `${slot}-last-music`,
+          badge: 'YOUR VIBE',
+          title: artist ? `${name}, firse ${artist} sunna hai?` : `${name}, tumhara Music Studio ready hai!`,
+          body: musicBody,
+          cta: 'Play Vibe',
+          target: 'playlists',
+        }
+      : ctx.lastVisitedWindow === 'bunk_sgpa'
+      ? {
+          id: `${slot}-last-bunk`,
+          badge: 'ATTENDANCE CHECK',
+          title: attendanceTitle,
+          body: attendanceBody,
+          cta: 'Bunk Master',
+          target: 'bunk_sgpa',
+        }
+      : null;
+
   const bySlot: Record<DailySlotId, PromoItem[]> = {
     morning: [
       {
         id: 'm1',
-        badge: 'GOOD MORNING',
-        title: `Morning ${name}! Aaj ki attendance check kar li?`,
-        body: `Bunk Master Pro me ${sec} ka exact safe margin dekh lo — ${classLine}`,
+        badge: needAttend > 0 ? 'ATTENDANCE ALERT' : 'GOOD MORNING',
+        title: attendanceTitle,
+        body: attendanceBody,
         cta: 'Check Bunk',
         target: 'bunk_sgpa',
       },
       {
         id: 'm2',
         badge: 'EXAM READY',
-        title: `${name}, subah-subah 1 PYQ revize ho jaye?`,
-        body: `End-Term Papers Hub me Maths, Physics, C++ aur BEE sab subject-wise squares me ready hain.`,
+        title: papersTitle,
+        body: papersBody,
         cta: 'Papers Kholo',
         target: 'papers',
       },
       {
         id: 'm3',
         badge: 'FAST FOLDERS',
-        title: `${name}, ${sec} ke notes sab sorted hain!`,
+        title: `${name}, ${groupLabel} ke notes sab sorted hain!`,
         body: hasFiles
-          ? `${ctx.sharedFilesCount} shared files seedha Folders tab me ready — WhatsApp scroll karna band.`
-          : 'Experiments, Assignments aur Notes sab clean Folders tab me sorted milte hain.',
+          ? `${ctx.sharedFilesCount} files (${sec}) seedha Folders tab me ready — WhatsApp scroll band.`
+          : 'Experiments, Assignments aur Notes sab clean Folders tab me milte hain.',
         cta: 'Folders Kholo',
         target: 'folders',
       },
+      ...(lastTileNudge ? [lastTileNudge] : []),
     ],
     midday: [
       {
         id: 'md1',
         badge: 'BREAK VIBE',
-        title: `Break time ${name}! 10 min sukoon music?`,
-        body: hasLiked
-          ? `Tumhare ${ctx.likedCount} Liked Songs ya Golden Oldies playlist bina ads turant play karo.`
-          : 'Kishore Kumar, Rafi ji & Lata ji ka Golden Oldies playlist #1 pe ready hai — zero ads!',
+        title: artist ? `Break time ${name}! ${artist} lagayein?` : `Break time ${name}! 10 min sukoon music?`,
+        body: musicBody,
         cta: 'Gaana Bajao',
         target: 'playlists',
       },
       {
         id: 'md2',
-        badge: 'SAFE BUNK',
-        title: `${name}, lunch ke baad class skip karne ka plan?`,
-        body: `Pehle 75% margin check kar lo — Bunk Master roz khud +8 class jodta hai.`,
+        badge: needAttend > 0 ? 'SKIP MAT KARO' : 'SAFE BUNK',
+        title:
+          safeBunks > 0
+            ? `${name}, ${safeBunks} safe bunk bache hain — lunch break lein?`
+            : `${name}, lunch ke baad class skip karne se pehle check karo!`,
+        body: attendanceBody,
         cta: 'Check Margin',
         target: 'bunk_sgpa',
       },
       {
         id: 'md3',
         badge: 'SMART AI',
-        title: `${name}, lab file ya code me atak rahe ho?`,
-        body: 'Seedha "html experiment 8 dena" likho ya photo bhejo — AI saare questions Q1 se end tak solve karta hai.',
+        title: `${name}, lab file ya numerical me atak rahe ho?`,
+        body: `${groupSubjects} ke liye photo/PDF bhejo — AI Q1 se end tak solve karta hai.`,
         cta: 'AI se Poocho',
         target: 'chat',
       },
+      ...(lastTileNudge ? [lastTileNudge] : []),
     ],
     afternoon: [
       {
         id: 'af1',
         badge: 'COMPLETE SOLVER',
-        title: `${name}, assignment Q1 se last tak solve karwao!`,
-        body: 'Ab AI Q1–Q2 skip nahi karta — poori sheet photo/PDF bhejo aur step-by-step Hinglish answer lo.',
+        title: `${name}, ${groupLabel} numericals Q1–QN solve karwao!`,
+        body: 'AI bina skip kiye poori sheet ka step-by-step Hinglish answer deta hai.',
         cta: 'Solve Karo',
         target: 'chat',
       },
       {
         id: 'af2',
         badge: 'OFFLINE READY',
-        title: `${name}, ${sec} notes ek baar khol ke offline save karo!`,
+        title: `${name}, ${sec} papers ek baar khol ke offline save karo!`,
         body: ctx.offlineSongsCount > 0
-          ? `${ctx.offlineSongsCount} songs pehle se offline saved hain — papers bhi ek click pe fast khulenge.`
-          : 'Campus network slow ho tab bhi papers, syllabus aur Liked Songs bina net chalenge.',
+          ? `${ctx.offlineSongsCount} songs offline saved hain — ${groupSubjects} PDFs bhi fast khulenge.`
+          : `Campus network slow ho tab bhi ${groupLabel} PDFs aur Liked Songs bina net chalenge.`,
         cta: 'Papers Dekho',
         target: 'papers',
       },
@@ -143,7 +247,7 @@ function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContex
         id: 'af3',
         badge: 'SQUAD SHARE',
         title: `${name}, ${sec} ke dosto ko portal bheja?`,
-        body: 'Ek click me ABES Campus Oracle share karo — sabko papers, notes aur zero-ad music ek jagah mil jayega.',
+        body: 'Ek click me ABES Campus Oracle share karo — sabko apne group ke papers & music free mil jayenge.',
         cta: 'Share Link',
         target: 'share',
       },
@@ -152,18 +256,16 @@ function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContex
       {
         id: 'ev1',
         badge: 'EVENING CHILL',
-        title: `Shaam ka mood set karein, ${name}?`,
-        body: hasLiked
-          ? `Apne ${ctx.likedCount} Liked Songs ya World Radio autoplay chala lo — ads bilkul zero.`
-          : 'Music Studio me original singer search, mood shuffle aur Golden Oldies live hain!',
+        title: mood ? `${name}, aaj ${mood} mood lagayein?` : `Shaam ka mood set karein, ${name}?`,
+        body: musicBody,
         cta: 'Music Kholo',
         target: 'playlists',
       },
       {
         id: 'ev2',
         badge: 'EXAM SPRINT',
-        title: `${name}, aaj 1 End-Term paper done mark karein?`,
-        body: 'Papers Hub me revision tick lagate hi progress meter update hota rehta hai.',
+        title: papersTitle,
+        body: papersBody,
         cta: 'Papers Kholo',
         target: 'papers',
       },
@@ -175,31 +277,30 @@ function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContex
         cta: 'Chat Kholo',
         target: 'chat',
       },
+      ...(lastTileNudge ? [lastTileNudge] : []),
     ],
     night: [
       {
         id: 'n1',
         badge: 'LATE-NIGHT STUDY',
         title: `Abhi jaag rahe ho ${name}? Full Q1–QN AI ready hai!`,
-        body: `${sec} ke Maths, Physics ya BEE numericals ka photo ya PDF bhejo — ab Q1, Q2 bina skip kiye poora solve milega.`,
+        body: `${groupSubjects} ka koi bhi photo ya PDF bhejo — step-by-step complete solve milega.`,
         cta: 'AI Solve Karo',
         target: 'chat',
       },
       {
         id: 'n2',
         badge: 'NIGHT VIBES',
-        title: `${name}, padhai ke saath calm background music?`,
-        body: hasLiked
-          ? `Tumhare ${ctx.likedCount} Liked Songs + Late Night Chill & Golden Oldies ek tap pe ready hain.`
-          : 'Late Night Chill & Study ya Kishore Kumar classics lagao — bilkul ad-free aur smooth!',
+        title: artist ? `${name}, padhai ke saath ${artist} vibes?` : `${name}, padhai ke saath calm background music?`,
+        body: musicBody,
         cta: 'Play Vibe',
         target: 'playlists',
       },
       {
         id: 'n3',
         badge: 'TOMORROW PREP',
-        title: `${name}, kal se pehle ${sec} ke PYQs dekh lo!`,
-        body: 'Papers Hub me End-Term aur MT-1/MT-2 papers ready hain — 2 min me quick revision ho jayega.',
+        title: leftP > 0 ? `${name}, kal se pehle ${leftP} ${groupLabel} PYQ me se 1 dekhein?` : `${name}, kal se pehle ${sec} ke PYQs ek baar dekh lo!`,
+        body: papersBody,
         cta: 'Papers Dekho',
         target: 'papers',
       },
@@ -211,31 +312,60 @@ function buildPersonalizedPromoPool(slot: DailySlotId, ctx: DailyPromoUserContex
 
 interface DailyHinglishPromoProps {
   active: boolean; // logged in & NOT actively reading PDF/papers/assignments/timetable
+  currentWindow?: string;
   userName?: string;
   userSection?: string;
+  academicGroup?: 'electrical' | 'electronics';
   isBoss?: boolean;
   likedCount?: number;
   offlineSongsCount?: number;
   sharedFilesCount?: number;
   liveClassText?: string;
+  attendancePct?: number;
+  safeBunks?: number;
+  needToAttend?: number;
+  revisedCount?: number;
+  totalPapersCount?: number;
+  topArtist?: string;
+  topMood?: string;
+  lastVisitedWindow?: string;
   onNavigate: (target: Exclude<PromoItem['target'], 'share'>) => void;
 }
 
 export default function DailyHinglishPromo({
   active,
+  currentWindow,
   userName = '',
   userSection = 'CSE-2',
+  academicGroup = 'electrical',
   isBoss = false,
   likedCount = 0,
   offlineSongsCount = 0,
   sharedFilesCount = 0,
   liveClassText,
+  attendancePct,
+  safeBunks,
+  needToAttend,
+  revisedCount,
+  totalPapersCount,
+  topArtist,
+  topMood,
+  lastVisitedWindow,
   onNavigate,
 }: DailyHinglishPromoProps) {
   const [visiblePromo, setVisiblePromo] = useState<PromoItem | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
 
   const firstName = userName.trim().split(/\s+/)[0] || 'Dost';
+
+  useEffect(() => {
+    if (!currentWindow || typeof window === 'undefined') return;
+    if (['papers', 'folders', 'playlists', 'bunk_sgpa', 'chat'].includes(currentWindow)) {
+      try {
+        window.localStorage.setItem('ika_last_visited_tile_v1', currentWindow);
+      } catch {}
+    }
+  }, [currentWindow]);
 
   const muteForToday = () => {
     try {
@@ -284,14 +414,25 @@ export default function DailyHinglishPromo({
           return;
         }
 
+        const storedLastTile =
+          lastVisitedWindow || window.localStorage.getItem('ika_last_visited_tile_v1') || undefined;
         const slotPool = buildPersonalizedPromoPool(slot, {
           firstName,
           section: userSection,
+          academicGroup,
           isBoss,
           likedCount,
           offlineSongsCount,
           sharedFilesCount,
           liveClassText,
+          attendancePct,
+          safeBunks,
+          needToAttend,
+          revisedCount,
+          totalPapersCount,
+          topArtist,
+          topMood,
+          lastVisitedWindow: storedLastTile,
         });
         const used = Array.isArray(state.usedIds) ? state.usedIds : [];
         let candidates = slotPool.filter((p) => !used.includes(p.id));
@@ -324,7 +465,25 @@ export default function DailyHinglishPromo({
       window.clearTimeout(initTimer);
       window.clearInterval(poll);
     };
-  }, [active, firstName, userSection, isBoss, likedCount, offlineSongsCount, sharedFilesCount, liveClassText]);
+  }, [
+    active,
+    firstName,
+    userSection,
+    academicGroup,
+    isBoss,
+    likedCount,
+    offlineSongsCount,
+    sharedFilesCount,
+    liveClassText,
+    attendancePct,
+    safeBunks,
+    needToAttend,
+    revisedCount,
+    totalPapersCount,
+    topArtist,
+    topMood,
+    lastVisitedWindow,
+  ]);
 
   if (!active || !visiblePromo) return null;
 

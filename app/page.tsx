@@ -177,7 +177,9 @@ import {
   buildBossWhatsAppUrls,
   buildRandomBossPromoHookUrl,
   isAssignmentUpload,
+  isSubjectInAcademicGroup,
   openInAppDocument,
+  resolveAcademicGroup,
   type InAppDocumentPayload,
   type AcademicRollerSlide,
   type LiveAcademicPulse,
@@ -18289,25 +18291,59 @@ export default function CampusAIChat() {
       )}
 
       {/* DAILY PERSONALIZED HINGLISH MESSAGES (4-5 SLOTS/DAY, 0 API COST) */}
-      <DailyHinglishPromo
-        active={Boolean(
-          currentUser &&
-            !inAppViewerDoc &&
-            !assignmentDonePrompt &&
-            currentWindow !== 'papers' &&
-            currentWindow !== 'assignments' &&
-            currentWindow !== 'timetable' &&
-            currentWindow !== 'boss_intro'
-        )}
-        userName={currentUser?.name || ''}
-        userSection={currentUser?.section || 'CSE-2'}
-        isBoss={isBoss}
-        likedCount={likedSongs.length}
-        offlineSongsCount={offlineCachedSongIds.size}
-        sharedFilesCount={allDisplayUploads.length}
-        liveClassText={currentClassInfo.text}
-        onNavigate={(target) => setCurrentWindow(target)}
-      />
+      {(() => {
+        const promoGroup = resolveAcademicGroup(currentUser?.section);
+        const promoGroupPapers = activePapers.filter((p) =>
+          isSubjectInAcademicGroup(p.id, promoGroup)
+        );
+        const promoRevised = promoGroupPapers.filter((p) => Boolean(revisedPapersMap[p.id])).length;
+        const promoAttPct =
+          totalClasses > 0 ? Math.round((attendedClasses / totalClasses) * 100) : undefined;
+        const promoSafeBunks =
+          totalClasses > 0
+            ? Math.max(0, Math.floor((attendedClasses - 0.75 * totalClasses) / 0.75))
+            : 0;
+        const promoNeedAttend =
+          totalClasses > 0 && attendedClasses / totalClasses < 0.75
+            ? Math.max(0, Math.ceil((0.75 * totalClasses - attendedClasses) / 0.25))
+            : 0;
+        const topArtistEntry = Object.entries(tasteProfile.artistScores || {}).sort(
+          (a, b) => (b[1] || 0) - (a[1] || 0)
+        )[0];
+        const topMoodEntry = Object.entries(tasteProfile.moodScores || {}).sort(
+          (a, b) => (b[1] || 0) - (a[1] || 0)
+        )[0];
+        return (
+          <DailyHinglishPromo
+            active={Boolean(
+              currentUser &&
+                !inAppViewerDoc &&
+                !assignmentDonePrompt &&
+                currentWindow !== 'papers' &&
+                currentWindow !== 'assignments' &&
+                currentWindow !== 'timetable' &&
+                currentWindow !== 'boss_intro'
+            )}
+            currentWindow={currentWindow}
+            userName={currentUser?.name || ''}
+            userSection={currentUser?.section || 'CSE-2'}
+            academicGroup={promoGroup}
+            isBoss={isBoss}
+            likedCount={likedSongs.length}
+            offlineSongsCount={offlineCachedSongIds.size}
+            sharedFilesCount={allDisplayUploads.length}
+            liveClassText={currentClassInfo.text}
+            attendancePct={promoAttPct}
+            safeBunks={promoSafeBunks}
+            needToAttend={promoNeedAttend}
+            revisedCount={promoRevised}
+            totalPapersCount={promoGroupPapers.length}
+            topArtist={topArtistEntry && topArtistEntry[1] > 0 ? topArtistEntry[0] : undefined}
+            topMood={topMoodEntry && topMoodEntry[1] > 0 ? topMoodEntry[0] : undefined}
+            onNavigate={(target) => setCurrentWindow(target)}
+          />
+        );
+      })()}
 
       {/* CONTEXT-TIMED SMART NOTIFICATION PERMISSION PROMPT (NON-ANNOYING, REAL USER GESTURE) */}
       <SmartNotificationPrompt
